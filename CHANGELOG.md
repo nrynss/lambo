@@ -51,7 +51,7 @@
   `shutdown_no_silent_lossD`, `closeD_never_vouches_dropped` and
   `closeD_vouches_only_committed` stated and that the fate is unique, and
   the docs anchors and ledger rows cite it. Propositions kept ones entail
-  are deleted (those two, `lookupTimeout_run_holdsW`, which `outage_holds`
+  are deleted (those three, `lookupTimeout_run_holdsW`, which `outage_holds`
   states with the definition `heldErrW`, and
   `timeout_after_commit_settlesW`, which `lookupTimeout_settles` and
   `timeout_held_iff` state), and so are those a definition states
