@@ -13,8 +13,8 @@ Rust: `src/writeq/replay.rs` (`spawn_replay`, `replay_order`);
 `is_input_refusal` (`src/types/mod.rs`).
 
 Results:
-* `stepQ_failed`, `stepQ_skip`: which intents the replay settles `failed`, and which it
-  leaves owed with their agent deferred.
+* `stepQ_failed`, `stepQ_skip`: the inputs at which the replay's step answers `failed`, and
+  those at which it answers `skip`.
 * `stepQ_sessionWide`: any error that is neither an input refusal nor transient stops the replay.
 * `loopD_no_overtake`: no write applies while an earlier one of its agent is left owed.
 * `replayOrder_sorted`: each process's intents load in sequence order, with no clock assumption.
@@ -84,9 +84,9 @@ def stepQ (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
     | .softLock => (.stop .other, s)
     | .other => (.stop .other, s)
 
-/-- The replay settles an intent `failed` exactly when its receipt id is malformed, its payload
-does not decode, its run is refused for its input, or its vector lookup times out below the
-limit. Rust test `an_intent_with_an_unparseable_receipt_id_is_settled_failed`. -/
+/-- The replay's step answers `failed` exactly when the receipt id is malformed, the payload does
+not decode, the run is refused for its input, or its vector lookup times out below the limit.
+Rust test `an_intent_with_an_unparseable_receipt_id_is_settled_failed`. -/
 abbrev Spec.stepQ_failed : Prop :=
   ∀ (img : Bool) (rr : RR) (s : Streaks),
     (stepQ img rr s).1 = .failed ↔
@@ -94,8 +94,8 @@ abbrev Spec.stepQ_failed : Prop :=
         ∃ e, rr = .run (.err e) ∧
           (e.refusesInput = true ∨ (e = .lookupTimeout ∧ s.lookup + 1 < lookupTimeoutLimit))
 
-/-- The replay leaves an intent owed and defers its agent exactly at a receipt id of another
-format version or a transient embedder answer below the threshold. Rust test
+/-- The replay's step answers `skip` exactly at a receipt id of another format version or a
+transient embedder answer below the threshold. Rust test
 `an_intent_in_another_receipt_format_is_quarantined_not_settled`. -/
 abbrev Spec.stepQ_skip : Prop :=
   ∀ (img : Bool) (rr : RR) (s : Streaks),
