@@ -172,7 +172,11 @@ A row that cited a result over a layer now cites the result over `stepQ` or
 of `shutdown_exactly_one`, which now speaks of the close with its dead
 letters, and the rows cite that. S-136a and S-136d stay TESTED: what
 `stepQ_skip` and `stepQ_failed` say of an id of another format version and
-of a malformed id is the definition `stepQ` read back.
+of a malformed id is the definition `stepQ` read back. S-134a is TESTED, not
+PROVEN, by the same standard: `loopD_no_overtake` proves that the agent's
+later writes do not apply while the write the embedder did not answer is
+owed, but that this write waits and that the replay goes on with other
+agents' writes are the definitions `stepQ` and `loopD` read back.
 
 ## Summary
 
@@ -180,8 +184,8 @@ of a malformed id is the definition `stepQ` read back.
 
 | Class | Rows |
 |---|---|
-| PROVEN | 124 |
-| TESTED | 310 |
+| PROVEN | 123 |
+| TESTED | 311 |
 | CODE-ONLY | 215 |
 | COMMENT-ONLY | 0 |
 | CONTRADICTED | 53 |
@@ -193,7 +197,7 @@ of a malformed id is the definition `stepQ` read back.
 | 149-218: recall legs, arguments, confidence, truncation (R) | 72 | 27 | 17 | 16 | 6 | 6 |
 | 219-360: recall warnings, duplicates, supersession, layers (Q) | 172 | 42 | 66 | 54 | 6 | 4 |
 | 361-590: derive, derive_image, record_action (D) | 186 | 24 | 105 | 40 | 11 | 6 |
-| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 26 | 75 | 83 | 17 | 4 |
+| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 25 | 76 | 83 | 17 | 4 |
 
 The re-check moved six rows out of PROVEN (T-02, Q-33, Q-53a, Q-63, D-33,
 S-17b: the theorem was related but did not entail the claim) and twelve
@@ -1266,7 +1270,7 @@ already in order.
 | S-131 | 700 | lambo_stats | "`write_queue_deferred` counts acked writes a clean shutdown handed to the NEXT server as durable intents" | CODE-ONLY | `src/writeq/drain.rs:313-317` (only on `CloseFlush::Durable`) | Could pin: assert the counter in the S-106 test. |
 | S-132 | 700 | lambo_stats | "they are not summed into `write_queue_applied`, which counts only this server's own accepted writes." | CODE-ONLY | `src/mcp/server/stats.rs` (`replayed`) | Could pin: a replay test reading both counters. |
 | S-133 | 700 | lambo_stats | "`write_queue_replay_owed` is the other half of that pair and it is a debt, not a total" | CODE-ONLY | `src/mcp/server/stats.rs` (`replay_owed`) | Could pin: a replay test watching it fall. |
-| S-134a | 700 | lambo_stats | "that write and the agent's later replayed writes wait while the replay goes on with other agents' writes" | PROVEN | `loopD_no_overtake`, `stepQ_skip` in `Drain/Spec/Replay.lean` |  |
+| S-134a | 700 | lambo_stats | "that write and the agent's later replayed writes wait while the replay goes on with other agents' writes" | TESTED | `a_transient_answer_at_replay_defers_the_agent_instead_of_reordering_it` in `src/memory/tests/replay.rs` | `loopD_no_overtake` (`Drain/Spec/Replay.lean`) proves the agent's later writes do not apply ahead of the owed one; that the write itself waits and that the replay goes on are the definitions `stepQ` and `loopD` read back, as `stepQ_skip` reads the arm back. Was PROVEN on `loopD_no_overtake` and `stepQ_skip`. |
 | S-134b | 700 | lambo_stats | "at the end the replay tries each waiting agent once more, from its oldest owed write." | CODE-ONLY | `replayP` (`Drain/Spec/Replay.lean`, definition); `replayP_progress` is conditional | Could pin: a theorem that the retry pass visits each deferred agent's oldest owed row. |
 | S-134c | 700 | lambo_stats | "What still waits after that is left, in the order you sent it, for the next start" | PROVEN | `replayP_preserves` in `Drain/Spec/Replay.lean` | Per agent, within one issuing process: no write the serve applies is later than one it leaves owed. |
 | S-135 | 700 | lambo_stats | "it is `null` only while the replay runs or once nothing is owed" | PROVEN | `serveR_reported` in `Drain/Spec/Worker.lean`; `replay_blocked_names_the_reason_or_is_none` in `src/writeq/tests/receipts.rs` | The code also emits `image_config` in `src/writeq/counters.rs:113`, which the doc does not mention and the model lacks. |

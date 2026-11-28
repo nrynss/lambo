@@ -66,7 +66,9 @@
   (`held_at_close`, `outage_holds`, `lookupTimeout_settles`,
   `shutdown_exactly_one`, `closeD_retry`). The step's earlier layers and the
   close before #345 are in `Drain/History.lean` with the theorems over them.
-  The four `Spec` files are 1,191 lines with 30 propositions, from 1,392 and
+  Claims ledger row S-134a is TESTED, not PROVEN: `loopD_no_overtake`
+  proves that the agent's later writes wait, and the rest of its claim is
+  the definitions read back. The four `Spec` files are 1,191 lines with 30 propositions, from 1,392 and
   42, against about 2,900 lines of proofs; the models have 2,352 theorems,
   from 2,367 (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
   entry above and earlier ones name the theorems as they were.
