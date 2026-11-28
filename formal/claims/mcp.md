@@ -178,11 +178,13 @@ class: `timeout_held_iff` hands the timeout that reaches the limit to the
 worker as an outage, and `outage_holds` holds the write, so the two entail
 both rows, which cite both. S-136a and S-136d stay TESTED: what `stepQ_skip`
 and `stepQ_failed` say of an id of another format version and of a malformed
-id is the definition `stepQ` read back. S-134a is TESTED, not PROVEN, by the
-same standard: `loopD_no_overtake` proves that the agent's later writes do
-not apply while the write the embedder did not answer is owed, but that this
+id is the definition `stepQ` read back. S-134a left PROVEN by the same
+standard: `loopD_no_overtake` proves that the agent's later writes do not
+apply while the write the embedder did not answer is owed, but that this
 write waits and that the replay goes on with other agents' writes are the
-definitions `stepQ` and `loopD` read back. D-85 and S-87b, of the same
+definitions `stepQ` and `loopD` read back. The #373 review then found it
+CONTRADICTED: the third transient answer in a row stops the replay, which
+the sentence left out, and the page now says so. D-85 and S-87b, of the same
 shape, are TESTED, not PROVEN: `runW_ord`, `outage_holds` and
 `held_at_close` prove the order and that a held write answers
 `pending_replay`, but that the worker holds an agent's later writes behind
@@ -195,10 +197,10 @@ an owed one is `startW`'s `parkQueued` arm, which no result states.
 | Class | Rows |
 |---|---|
 | PROVEN | 122 |
-| TESTED | 312 |
+| TESTED | 311 |
 | CODE-ONLY | 215 |
 | COMMENT-ONLY | 0 |
-| CONTRADICTED | 53 |
+| CONTRADICTED | 54 |
 | NOT CHECKABLE | 24 |
 
 | Range (lines at `8cede2ae`) | Rows | PROVEN | TESTED | CODE-ONLY | CONTRADICTED | NOT CHECKABLE |
@@ -207,7 +209,7 @@ an owed one is `startW`'s `parkQueued` arm, which no result states.
 | 149-218: recall legs, arguments, confidence, truncation (R) | 72 | 27 | 17 | 16 | 6 | 6 |
 | 219-360: recall warnings, duplicates, supersession, layers (Q) | 172 | 42 | 66 | 54 | 6 | 4 |
 | 361-590: derive, derive_image, record_action (D) | 186 | 24 | 105 | 40 | 11 | 6 |
-| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 24 | 77 | 83 | 17 | 4 |
+| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 24 | 76 | 83 | 18 | 4 |
 
 The re-check moved six rows out of PROVEN (T-02, Q-33, Q-53a, Q-63, D-33,
 S-17b: the theorem was related but did not entail the claim) and twelve
@@ -291,6 +293,7 @@ list.
 | S-105 | 691 | Only admitted writes get an intent; a `dropped` write is acked with none. | Doc fixed. |
 | S-108 | 691 | The 1024 bound is per session, not per server. | Doc fixed. |
 | S-115 | 695 | No *acked* write is lost is false for `dropped` acks; it holds for admitted writes (`shutdown_exactly_one` in `Drain/Spec/Close.lean` with `Flush/Loop.lean` `no_silent_loss_fixed`). | Doc fixed. |
+| S-134a | 700 | The replay does not always go on past a transient embedder answer: the third in a row, counted across agents and into the retry pass, with no applied write or embedder refusal between, stops it as `embedder`, and the retry pass does not run (`src/writeq/replay.rs:547-566`; `stepQ`'s `sickThreshold` arm in `Drain/Spec/Replay.lean`). | Doc fixed. Found in the #373 review. |
 | S-145 | 737 | The layered text is appended to the same paragraph. | Doc fixed. |
 | S-146 | 755 | The schemas do not publish the per-call counts. | Doc fixed. |
 | S-147 | 759 | `image.data` may be longer than 16 KiB (2,796,204 characters); `image_id` and the caption are shorter. | Doc fixed. The first fix excepted `image_id` and the caption from the 16 KiB row too; corrected after review. |
@@ -1280,8 +1283,8 @@ already in order.
 | S-131 | 700 | lambo_stats | "`write_queue_deferred` counts acked writes a clean shutdown handed to the NEXT server as durable intents" | CODE-ONLY | `src/writeq/drain.rs:313-317` (only on `CloseFlush::Durable`) | Could pin: assert the counter in the S-106 test. |
 | S-132 | 700 | lambo_stats | "they are not summed into `write_queue_applied`, which counts only this server's own accepted writes." | CODE-ONLY | `src/mcp/server/stats.rs` (`replayed`) | Could pin: a replay test reading both counters. |
 | S-133 | 700 | lambo_stats | "`write_queue_replay_owed` is the other half of that pair and it is a debt, not a total" | CODE-ONLY | `src/mcp/server/stats.rs` (`replay_owed`) | Could pin: a replay test watching it fall. |
-| S-134a | 700 | lambo_stats | "that write and the agent's later replayed writes wait while the replay goes on with other agents' writes" | TESTED | `a_transient_answer_at_replay_defers_the_agent_instead_of_reordering_it` in `src/memory/tests/replay.rs` | `loopD_no_overtake` (`Drain/Spec/Replay.lean`) proves the agent's later writes do not apply ahead of the owed one; that the write itself waits and that the replay goes on are the definitions `stepQ` and `loopD` read back, as `stepQ_skip` reads the arm back. The sentence leaves out the threshold: at the third transient answer in a row (`sickThreshold`) the replay stops as `embedder`, it does not go on. Was PROVEN on `loopD_no_overtake` and `stepQ_skip`. |
-| S-134b | 700 | lambo_stats | "at the end the replay tries each waiting agent once more, from its oldest owed write." | CODE-ONLY | `replayP` (`Drain/Spec/Replay.lean`, definition); `replayP_progress` is conditional | Could pin: a theorem that the retry pass visits each deferred agent's oldest owed row. |
+| S-134a | 700 | lambo_stats | "that write and the agent's later replayed writes wait while the replay goes on with other agents' writes" | CONTRADICTED | `src/writeq/replay.rs:547-566` (the `EmbedUnavailable` arm, `EMBEDDER_SICK_THRESHOLD`); `stepQ`'s `.unavailable` arm (`Drain/Spec/Replay.lean`) with `sickThreshold` (`Drain/Spec/Base.lean`); `a_transient_answer_at_replay_defers_the_agent_instead_of_reordering_it` in `src/memory/tests/replay.rs` | The replay does not always go on: the third transient answer in a row stops it as `embedder` (`EMBEDDER_SICK_THRESHOLD` = `sickThreshold` = 3), leaving that write, the deferred agents' writes and every write not yet reached owed, and the retry pass does not run. The streak is one count across agents (`src/writeq/replay.rs:346`), carried into the retry pass (`:371-386` does not reset it), and reset only by an applied write (`:482`) or an `Embed` or `ImageIdTaken` refusal (`:624-628`); a store input refusal, a `Reference` refusal, a decode refusal, a lookup timeout or a quarantined id leaves it. Below the threshold the test backs the claim, and `loopD_no_overtake` proves the agent's later writes do not apply ahead of the owed one. No test drives the stop; `drain` in `src/formal_constants_tests.rs` pins the constant to the model. Was TESTED on that test, and before that PROVEN on `loopD_no_overtake` and `stepQ_skip`. |
+| S-134b | 700 | lambo_stats | "at the end the replay tries each waiting agent once more, from its oldest owed write." | CODE-ONLY | `replayP` (`Drain/Spec/Replay.lean`, definition); `replayP_progress` is conditional | Only a pass that reaches its end gets the retry: the loop takes it when the queue empties (`src/writeq/replay.rs:371-386`), so a pass that stops (S-134a's threshold, or a stop the next paragraph lists) has none; the page says the replay stops in the clause before. Could pin: a theorem that the retry pass visits each deferred agent's oldest owed row. |
 | S-134c | 700 | lambo_stats | "What still waits after that is left, in the order you sent it, for the next start" | PROVEN | `replayP_preserves` in `Drain/Spec/Replay.lean` | Per agent, within one issuing process: no write the serve applies is later than one it leaves owed. |
 | S-135 | 700 | lambo_stats | "it is `null` only while the replay runs or once nothing is owed" | PROVEN | `serveR_reported` in `Drain/Spec/Worker.lean`; `replay_blocked_names_the_reason_or_is_none` in `src/writeq/tests/receipts.rs` | The code also emits `image_config` (`src/writeq/counters.rs`, `ReplayBlockReason::ImageConfig`), which the doc names in the next sentence and the model has (`Block.imageConfig` in `Drain/Spec/Base.lean`, `stepQ`'s `config` arm); `serveR_reported` covers it as a reason that is not `null`. |
 | S-136a | 700 | lambo_stats | "A replayed write whose receipt id is in another version of the receipt format (`lwr2.` and on)" | TESTED | `an_intent_in_another_receipt_format_is_quarantined_not_settled` in `src/memory/tests/replay.rs`; `src/writeq/receipts.rs:313` (`is_other_version`) | Covers the claim that such a write is left owed with the agent's later writes behind it. Was PROVEN by `stepQ_unknownFormat`, an `rfl` unfolding of the definition `stepQ` (`Drain/Spec/Replay.lean`), since deleted; `stepQ_skip` reads the same arm back, so it does not prove the claim either. |

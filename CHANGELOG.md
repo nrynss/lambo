@@ -67,11 +67,13 @@
   (`held_at_close`, `outage_holds`, `lookupTimeout_settles`,
   `shutdown_exactly_one`, `closeD_retry`). The step's earlier layers and the
   close before #345 are in `Drain/History.lean` with the theorems over them.
-  Claims ledger rows S-134a, D-85 and S-87b are TESTED, not PROVEN:
-  `loopD_no_overtake` proves that the agent's later writes wait, and the
-  rest of S-134a's claim is the definitions read back; that the worker holds
-  an agent's later writes behind an owed one (D-85, S-87b) is an arm of
-  `startW` no result states. D-95a is PROVEN, as D-95b of the same shape
+  Claims ledger rows D-85 and S-87b are TESTED, not PROVEN: that the
+  worker holds an agent's later writes behind an owed one is an arm of
+  `startW` no result states. S-134a is no longer PROVEN either:
+  `loopD_no_overtake` proves that the agent's later writes wait, but the
+  page said the replay goes on past a transient embedder answer, and the
+  third in a row stops it, so the row is CONTRADICTED and the page's
+  `lambo_stats` replay paragraph now says when the replay stops. D-95a is PROVEN, as D-95b of the same shape
   is: `timeout_held_iff` and `outage_holds` entail both. The four `Spec` files are 1,174 lines with 28
   propositions, from 1,392 and 42, against about 2,900 lines of proofs; the
   models have 2,351 theorems, from 2,367
