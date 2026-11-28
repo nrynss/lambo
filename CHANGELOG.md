@@ -59,8 +59,8 @@
   transient answer, and `heldErrW_holds`, now a lemma of the proofs);
   `retry_settles_head` states what `retry_enabled` stated. A refused
   admission changes nothing in the worker model, as in
-  `WritePipeline::admit`. The three hypotheses ten propositions repeated are
-  one predicate, `ReachW`. Renamed: `fixedLoad` and its results to
+  `WritePipeline::admit`. The three hypotheses eleven propositions repeated
+  are one predicate, `ReachW`. Renamed: `fixedLoad` and its results to
   `replayOrder` (the Rust's `replay_order`), `streakNew` to `lookupStreak`,
   `heldNew_iff` to `timeout_held_iff`, `crash_never_reappliesW` to
   `flushed_write_never_reapplied`, and five results lose a `W` or `D` suffix
