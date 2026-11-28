@@ -15,7 +15,8 @@ Rust: `src/writeq/replay.rs` (`spawn_replay`, `replay_order`);
 Results:
 * `stepQ_failed`, `stepQ_skip`: the inputs at which the replay's step answers `failed`, and
   those at which it answers `skip`.
-* `stepQ_sessionWide`: any error that is neither an input refusal nor transient stops the replay.
+* `stepQ_sessionWide`: at any error that is neither an input refusal nor transient the step answers
+  `stop`.
 * `loopD_no_overtake`: no write applies while an earlier one of its agent is left owed.
 * `replayOrder_sorted`: each process's intents load in sequence order, with no clock assumption.
 * `replayOrder_epochs`, `replayOrder_agrees`: across processes the adapters' order is kept, and
@@ -102,8 +103,9 @@ abbrev Spec.stepQ_skip : Prop :=
     (stepQ img rr s).1 = .skip ↔
       rr = .unknownFormat ∨ (rr = .run (.err .unavailable) ∧ s.transient + 1 < sickThreshold)
 
-/-- Any error that is neither an input refusal nor transient stops the replay: a store error
-that can mean an inconsistent graph or store, `Config`, a lost lease, anything else. -/
+/-- The replay's step answers `stop` at any error that is neither an input refusal nor transient:
+a store error that can mean an inconsistent graph or store, `Config`, a lost lease, anything
+else. -/
 abbrev Spec.stepQ_sessionWide : Prop :=
   ∀ (img : Bool) (e : Err) (s : Streaks),
     e.refusesInput = false →
