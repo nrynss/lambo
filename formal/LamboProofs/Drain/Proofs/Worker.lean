@@ -378,7 +378,7 @@ theorem runW_caps : Spec.runW_caps := by
 /-! ### Retries -/
 
 theorem retry_settles_head : Spec.retry_settles_head := by
-  intro c sz now st a h t r hheld hrun hf hr
+  intro c sz now st a h t hheld hrun hf
   obtain ⟨d1, _, _, _⟩ := dropFirst_spec (fun _ => 0) a st.held h t hheld
   have ha := head_agent hheld
   have hs : startW now a { st with parked := st.parked.filter (· ≠ a) } =
@@ -392,25 +392,12 @@ theorem retry_settles_head : Spec.retry_settles_head := by
     simp [ofAgent_append, hrun, ofAgent_single, ha]
   simp only [runW, stepW]
   rw [hs]
+  refine ⟨rfl, d1, fun r hr => ?_⟩
   cases r with
   | ok => simp [finishW, takeHeld, settleRun, hr2, d1]
   | err e =>
     have he := hr e rfl
     simp [finishW, takeHeld, settleRun, hr2, d1, he]
-
-theorem retry_enabled : Spec.retry_enabled := by
-  intro c sz now st a h t hheld hrun hf
-  obtain ⟨d1, _, _, _⟩ := dropFirst_spec (fun _ => 0) a st.held h t hheld
-  have hs : startW now a { st with parked := st.parked.filter (· ≠ a) } =
-      takeHeld a h { st with parked := st.parked.filter (· ≠ a) } := by
-    unfold startW
-    have hn : ¬ ofAgent a st.running ≠ [] := by simp [hrun]
-    rw [ite_eq_right hn]
-    simp only [hheld, hf, Bool.false_eq_true, ite_false]
-    cases hq : ofAgent a st.queue <;> simp
-  simp only [runW, stepW]
-  rw [hs]
-  exact ⟨rfl, d1⟩
 
 /-! ### The fence -/
 

@@ -17,8 +17,8 @@ arm, `held_retry_backoff`); `Lanes` and admission in `WritePipeline`
 Results:
 * `runW_ord`: per agent, settled, running, held and queued writes are its admitted writes in order.
 * `runW_caps`: the lane, queue and byte caps hold over queued, running and held writes.
-* `retry_settles_head`, `retry_enabled`: a retry needs no admission, is available while
-  writes are held, and settles the oldest held write once the embedder answers.
+* `retry_settles_head`: a retry needs no admission, is available while writes are held, and
+  settles the oldest held write once the embedder answers.
 * `fence_stops_applies`: after the fence nothing taken is applied.
 * `serveR_reported`: the reported block reason is never `null` while intents are owed.
 * `sessionW_then_serve_order`: per-agent order from the session through the next serve.
@@ -195,29 +195,19 @@ abbrev Spec.runW_caps : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int),
     ∀ (evs : List Ev) (st : WS), CapsW c sz st → CapsW c sz (runW c sz now st evs)
 
-/-- With none of the agent's writes running and the lease held, a retry (`wake`, `start`, and a
-`finish` the worker does not hold) settles the agent's oldest held write, whatever the caps. Rust test
+/-- With none of the agent's writes running and the lease held, `wake` then `start` run the agent's
+oldest held write whatever the caps, and a `finish` the worker does not hold settles it. Rust test
 `held_writes_are_retried_without_a_new_write_even_when_the_lane_is_full`. -/
 abbrev Spec.retry_settles_head : Prop :=
-  ∀ (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (a : Nat) (h : Job) (t : List Job)
-    (r : RunResult),
-    ofAgent a st.held = h :: t →
-    ofAgent a st.running = [] →
-    st.fenced = false →
-    (∀ e, r = .err e → holdsS e = false) →
-    ofAgent a (runW c sz now st [.wake a, .start a, .finish a r]).held = t ∧
-      (runW c sz now st [.wake a, .start a, .finish a r]).settled =
-        st.settled ++ [(h, if r = .ok then .applied else .failed)]
-
-/-- With none of the agent's writes running and the lease held, `wake` then `start` run the
-agent's oldest held write, whatever the caps. -/
-abbrev Spec.retry_enabled : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (a : Nat) (h : Job) (t : List Job),
     ofAgent a st.held = h :: t →
     ofAgent a st.running = [] →
     st.fenced = false →
-    (runW c sz now st [.wake a, .start a]).running = st.running ++ [h] ∧
-      ofAgent a (runW c sz now st [.wake a, .start a]).held = t
+    let st' := runW c sz now st [.wake a, .start a]
+    st'.running = st.running ++ [h] ∧ ofAgent a st'.held = t ∧
+      ∀ r : RunResult, (∀ e, r = .err e → holdsS e = false) →
+        ofAgent a (finishW now a r st').held = t ∧
+          (finishW now a r st').settled = st.settled ++ [(h, if r = .ok then .applied else .failed)]
 
 /-- Once the lease is lost and nothing is running, no event applies or logs anything. -/
 abbrev Spec.fence_stops_applies : Prop :=

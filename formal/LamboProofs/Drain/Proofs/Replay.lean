@@ -37,15 +37,9 @@ theorem stepQ_skip : Spec.stepQ_skip := by
       cases e <;> simp [stepQ]
       all_goals (split <;> simp <;> omega)
 
-theorem unavailable_skips : Spec.unavailable_skips := by
-  intro img s h
-  simp only [stepQ]
-  rw [ite_eq_right (by omega)]
-
-theorem unavailable_stops : Spec.unavailable_stops := by
-  intro img s h
-  simp only [stepQ]
-  rw [ite_eq_left h]
+theorem stepQ_unavailable : Spec.stepQ_unavailable := by
+  intro img s
+  by_cases h : sickThreshold ≤ s.transient + 1 <;> simp [stepQ, h]
 
 theorem stepQ_sessionWide : Spec.stepQ_sessionWide := by
   intro img e s h1 h2

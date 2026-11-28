@@ -441,6 +441,7 @@ open Lambo
 -- input refusals, per-agent order and the in-session hold (#294, #295)
 #print axioms Lambo.Drain.replayStep_inputRefusal_stops
 #print axioms Lambo.Drain.stepQ_failed
+#print axioms Lambo.Drain.stepQ_unavailable
 #print axioms Lambo.Drain.stepQ_sessionWide
 #print axioms Lambo.Drain.fixed_sessionWide_stops
 #print axioms Lambo.Drain.stepFixed_refusesInput
@@ -505,7 +506,6 @@ open Lambo
 #print axioms Lambo.Drain.stepW_caps
 #print axioms Lambo.Drain.runW_caps
 #print axioms Lambo.Drain.retry_settles_head
-#print axioms Lambo.Drain.retry_enabled
 #print axioms Lambo.Drain.stepW_fenced
 #print axioms Lambo.Drain.fence_stops_applies
 #print axioms Lambo.Drain.sessionW_orderInv
@@ -522,8 +522,6 @@ open Lambo
 #print axioms Lambo.Drain.replay_order
 #print axioms Lambo.Drain.load_seq_order
 #print axioms Lambo.Drain.load_epoch_seq_order
-#print axioms Lambo.Drain.unavailable_skips
-#print axioms Lambo.Drain.unavailable_stops
 #print axioms Lambo.Drain.outage_failed_but_owed
 #print axioms Lambo.Drain.bad_id_never_settled
 -- The close, crash and shutdown over the current worker (#295 on)

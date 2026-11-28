@@ -35,7 +35,7 @@
 # next, the old forms of the restated results (the third column names the
 # result that states each now, under a new name where it was renamed too),
 # the results one or two kept ones state (the reason names them, the
-# third column the main one), their `Spec` propositions, and the lemmas
+# third column the main one), the pairs merged into one result, their `Spec` propositions, and the lemmas
 # only they used. Tab-separated: name, reason, the kept
 # theorem that states the same thing or more (`-` when there is none). Read by
 # scripts/formal/check-decl-equivalence.py --deletions and by
@@ -229,3 +229,9 @@ Lambo.Drain.closeD_vouches_only_committed	#350 Spec trim: shutdown_exactly_one s
 Lambo.Drain.Spec.closeD_vouches_only_committed	#350 Spec trim: the proposition of closeD_vouches_only_committed, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
 Lambo.Drain.streakNew_after_commit	#350 Spec trim: a lemma only timeout_after_commit_settlesW used, deleted with it	-
 Lambo.Drain.foldl_streakNew_zero	#350 Spec trim: a lemma only streakNew_after_commit used, deleted with it	-
+Lambo.Drain.unavailable_skips	#350 Spec trim: stated over replayStep, the step before #294; merged with unavailable_stops into stepQ_unavailable, one equation over the current step with an if on the transient streak	Lambo.Drain.stepQ_unavailable
+Lambo.Drain.Spec.unavailable_skips	#350 Spec trim: the proposition of unavailable_skips, merged with it	Lambo.Drain.Spec.stepQ_unavailable
+Lambo.Drain.unavailable_stops	#350 Spec trim: stated over replayStep, the step before #294; merged with unavailable_skips into stepQ_unavailable, one equation over the current step with an if on the transient streak	Lambo.Drain.stepQ_unavailable
+Lambo.Drain.Spec.unavailable_stops	#350 Spec trim: the proposition of unavailable_stops, merged with it	Lambo.Drain.Spec.stepQ_unavailable
+Lambo.Drain.retry_enabled	#350 Spec trim: merged into retry_settles_head, which states that wake then start run the oldest held write before stating what its finish settles	Lambo.Drain.retry_settles_head
+Lambo.Drain.Spec.retry_enabled	#350 Spec trim: the proposition of retry_enabled, merged with it	Lambo.Drain.Spec.retry_settles_head
