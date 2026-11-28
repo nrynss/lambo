@@ -38,6 +38,32 @@
   form and when a theorem gets a proposition; the other models are not in
   it yet. Earlier entries below name the drain files and theorems as they
   were.
+- Formal models: the drain specification states its results over what the
+  Rust runs, without the model's history (#350). The replay's step is one
+  definition, `stepQ`, where it was a chain of four layers, and the close is
+  one, `closeD` (`Memory::close`, with the puts a dead letter dropped); the
+  four propositions that only linked a layer to the next are gone, and each
+  result stated over an earlier layer is restated. `stepQ_failed` and
+  `stepQ_skip` say exactly which intents the replay settles `failed` and
+  which it leaves owed with their agent deferred, so claims ledger rows
+  S-136a and S-136d are PROVEN again. `held_at_close` and
+  `shutdown_exactly_one` hold at a close with any dead-lettered puts, where
+  they held only with none; `shutdown_exactly_one` states what
+  `shutdown_no_silent_lossD` stated and that the fate is unique, and the
+  docs anchors and ledger rows cite it. A refused admission changes nothing
+  in the worker model, as in `WritePipeline::admit`. The three hypotheses
+  ten propositions repeated are one predicate, `ReachW`. Renamed:
+  `fixedLoad` and its results to `replayOrder` (the Rust's `replay_order`),
+  `streakNew` to `lookupStreak`, `heldNew_iff` to `timeout_held_iff`, and
+  seven results lose a `W` or `D` suffix (`held_at_close`, `outage_holds`,
+  `lookupTimeout_settles`, `lookupTimeout_run_holds`,
+  `timeout_after_commit_settles`, `shutdown_exactly_one`, `closeD_retry`).
+  The step's earlier layers and the close before #345 are in
+  `Drain/History.lean` with the theorems over them. The four `Spec` files
+  are 1,261 lines with 36 propositions, from 1,392 and 42, against about
+  3,000 lines of proofs; the models have 2,360 theorems, from 2,367
+  (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The entry above
+  and earlier ones name the theorems as they were.
 
 ### Fixed
 

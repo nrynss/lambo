@@ -160,9 +160,8 @@ def replayD (step : Bool → RR → Streaks → Step × Streaks) (live : Bool) (
   | [] => ROut.empty
   | p => if live then loopD step rout ⟨0, 0⟩ [] p else { ROut.empty with block := some .embedder }
 
-/-- **No write overtakes an earlier one of its agent within a serve**: when the
-loop applies an intent, every earlier intent of its agent was settled in that
-serve, for any step and any run results. Rust test
+/-- When the loop applies an intent, it has settled every earlier intent of that agent in the same
+pass, for any step and any run results. Rust test
 `a_transient_answer_at_replay_defers_the_agent_instead_of_reordering_it`. -/
 abbrev Spec.loopD_no_overtake : Prop :=
   ∀ (step : Bool → RR → Streaks → Step × Streaks) (rout : Job → RR),
@@ -208,21 +207,20 @@ position's process, and each process's intents fill its positions in
 `lane_seq` order. -/
 def replayOrder (l : List Intent) : List Intent := regroup (loadOrder l)
 
-/-- **Each process's intents load in sequence order, with no clock
-assumption.** Rust test
+/-- Each process's intents load in sequence order, with no clock assumption. Rust test
 `a_clock_step_between_two_admissions_does_not_reorder_their_replay`. -/
 abbrev Spec.replayOrder_sorted : Prop :=
   ∀ (l : List Intent),
     EpochSorted (replayOrder l)
 
-/-- **The adapters' order across processes is kept**: each position of the
-load belongs to the same process as in the (`issued_ms`, `lane_seq`) order. -/
+/-- Each position of the load belongs to the same process as in the adapters' (`issued_ms`,
+`lane_seq`) order. -/
 abbrev Spec.replayOrder_epochs : Prop :=
   ∀ (l : List Intent),
     (replayOrder l).map (·.job.epoch) = (loadOrder l).map (·.job.epoch)
 
-/-- **While the clock behaves the load is the adapters'**: when no later
-sequence number of a process has an earlier issue time, it is `loadOrder`. -/
+/-- When no later sequence number of a process has an earlier issue time, the load is the
+adapters' order. -/
 abbrev Spec.replayOrder_agrees : Prop :=
   ∀ (l : List Intent),
     (∀ a ∈ l, ∀ b ∈ l, a.job.epoch = b.job.epoch → a.job.rid < b.job.rid →
@@ -254,9 +252,8 @@ def OrderInv (rows : List Intent) (applied : List Job) : Prop :=
   ∀ x ∈ applied, ∀ i ∈ rows, i.outcome = none → x.agent = i.job.agent →
     x.epoch = i.job.epoch → x.rid ≤ i.job.rid
 
-/-- **A serve keeps each agent's order through both passes**: what it applies
-stays in sequence order per agent and process, and none of it is later than a
-write of its agent and process left owed. -/
+/-- What a serve applies over both passes stays in sequence order per agent and process, and none
+of it is later than a write of its agent and process left owed. -/
 abbrev Spec.replayP_preserves : Prop :=
   ∀ (step : Bool → RR → Streaks → Step × Streaks) (live : Bool) (rout rout' : Job → RR)
     (s' : Streaks) (rows : List Intent) (A : List Job),
@@ -290,8 +287,8 @@ def serveQ (live : Bool) (rout rout' : Job → RR) (s' : Streaks) (intents : Lis
         then .embedder else .other) }
   else r
 
-/-- **The retry pass leaves nothing owed when it gets an answer for every
-write** (applied or refused), after a first pass that did not stop. Rust test
+/-- After a first pass that did not stop, a retry pass that gets an answer for every write
+(applied or refused) leaves nothing owed. Rust test
 `a_deferred_agent_is_retried_once_at_the_end_of_the_pass`. -/
 abbrev Spec.replayP_progress : Prop :=
   ∀ (step : Bool → RR → Streaks → Step × Streaks) (live : Bool) (rout rout' : Job → RR)
@@ -300,8 +297,8 @@ abbrev Spec.replayP_progress : Prop :=
     (∀ j s, (step j.image (rout' j) s).1 = .applied ∨ (step j.image (rout' j) s).1 = .failed) →
     pendingOf (applyLog rows (replayP step live rout rout' s' rows).log) = []
 
-/-- **A rejected mixed batch settles the bad intent and leaves its neighbour
-owed once**: after the second restart's commit neither is owed. Rust test
+/-- A rejected mixed batch settles the bad intent and leaves its neighbour owed once: after the
+second restart's commit neither is owed. Rust test
 `a_dead_letter_does_not_replay_the_bad_intent_on_every_restart`. -/
 abbrev Spec.replay_dead_letter_two_restarts : Prop :=
   ∀ (bad good : Job),

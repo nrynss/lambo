@@ -810,8 +810,10 @@ def main(argv=None):
         w(f"Each row's reason says why it went, and its group: found unreferenced by this audit; failed "
           f"the purpose review recorded in `{REVIEWED}` (\"purpose review\"); the unimplemented #280 "
           f"design model, at the owner's request; made false or redundant by a fix of the Rust (\"#N "
-          f"fixed\"); or no guarantee about the current Rust when the drain model went into Spec form "
-          f"(\"#350 Spec review\"). `{args.deleted}`'s header describes each group.\n")
+          f"fixed\"); no guarantee about the current Rust when the drain model went into Spec form "
+          f"(\"#350 Spec review\"); or restated over the step or close the Rust runs when the drain "
+          f"specification's history was taken out of it (\"#350 Spec trim\"). `{args.deleted}`'s "
+          f"header describes each group.\n")
         for name, reason, kept in deleted:
             w(f"- `{name.removeprefix('Lambo.')}`: {reason}"
               + (f"; kept: `{kept.removeprefix('Lambo.')}`" if kept != "-" else "") + ".")
