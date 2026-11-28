@@ -2101,9 +2101,9 @@ async fn attach_planted(
 /// (block reason `Other`): it and everything behind it stayed
 /// `pending_replay`, on every serve.
 ///
-/// Mirrors the Lean theorems `Drain.stepQ_failed` (an input refusal settles
-/// `failed`) and `Drain.stepQ_sessionWide` (any other non-transient error
-/// still stops the replay). The code before the fix is
+/// Mirrors the Lean theorems `Drain.stepQ_failed` (the replay's step answers
+/// `failed` at an input refusal) and `Drain.stepQ_sessionWide` (it answers
+/// `stop` at any other non-transient error). The code before the fix is
 /// `Drain.store_error_blocks_backlog` and
 /// `Drain.replayStep_inputRefusal_stops`.
 #[cfg(feature = "fixtures")]
@@ -2448,8 +2448,9 @@ async fn a_clock_step_between_two_admissions_does_not_reorder_their_replay() {
 /// `failed` (it can be neither applied nor looked up by its id), not skipped
 /// on every serve and counted owed forever.
 ///
-/// Mirrors the Lean theorem `Drain.stepQ_failed` (a malformed id settles
-/// `failed`); the code before the fix is `Drain.bad_id_never_settled`.
+/// Mirrors the Lean theorem `Drain.stepQ_failed` (the replay's step answers
+/// `failed` at a malformed id); the code before the fix is
+/// `Drain.bad_id_never_settled`.
 #[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn an_intent_with_an_unparseable_receipt_id_is_settled_failed() {
@@ -2874,8 +2875,8 @@ async fn a_deferred_agent_is_retried_once_at_the_end_of_the_pass() {
 /// id is still settled `failed`
 /// (`an_intent_with_an_unparseable_receipt_id_is_settled_failed`).
 ///
-/// Mirrors the Lean theorems `Drain.stepQ_skip` (an id of another format
-/// defers its agent) and `Drain.serveR_reported`.
+/// Mirrors the Lean theorems `Drain.stepQ_skip` (the replay's step answers
+/// `skip` at an id of another format version) and `Drain.serveR_reported`.
 #[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn an_intent_in_another_receipt_format_is_quarantined_not_settled() {
