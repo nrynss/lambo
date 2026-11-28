@@ -8,6 +8,8 @@
 # `fixedLoad`, named for the fix that added it. The `lookupStreak` rows rename
 # the worker's lookup-timeout streak and its result, which were `streakNew`
 # and `heldNew_iff`, named against the streaks #346 replaced.
+# `flushed_write_never_reapplied` was `crash_never_reappliesW`, named against
+# `crash_never_reapplies`, the worker before #295, in Drain/History.lean.
 # Read by scripts/formal/check-decl-equivalence.py --renames.
 Lambo.Fusion.any_of_mem	Lambo.Lib.any_of_mem
 Lambo.Fusion.length_filter_mono	Lambo.Lib.length_filter_mono
@@ -41,3 +43,5 @@ Lambo.Drain.streakNew_eq_runSince_rev	Lambo.Drain.lookupStreak_eq_runSince_rev
 Lambo.Drain.streakNew_eq_runSince	Lambo.Drain.lookupStreak_eq_runSince
 Lambo.Drain.heldNew_iff	Lambo.Drain.timeout_held_iff
 Lambo.Drain.Spec.heldNew_iff	Lambo.Drain.Spec.timeout_held_iff
+Lambo.Drain.crash_never_reappliesW	Lambo.Drain.flushed_write_never_reapplied
+Lambo.Drain.Spec.crash_never_reappliesW	Lambo.Drain.Spec.flushed_write_never_reapplied

@@ -821,7 +821,7 @@ theorem serveR_applied_pending : Spec.serveR_applied_pending := by
       have hnp := (replayD_facts stepQ live rout intents).2.2.1
       exact ⟨i', foldl_pending_mem _ _ hnp hi1 hio, rfl, hio⟩
 
-theorem crash_never_reappliesW : Spec.crash_never_reappliesW := by
+theorem flushed_write_never_reapplied : Spec.flushed_write_never_reapplied := by
   intro c sz now s evs all n r live rout rout' s' hw
   intro x hx hxr
   obtain ⟨i, hi, hix, hio⟩ := serveR_applied_pending hx

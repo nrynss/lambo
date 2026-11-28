@@ -18,7 +18,7 @@ Results:
 * `held_at_close`, `outage_holds`: an outage holds a write, which the close never answers `failed`.
 * `heldErrW_holds`, `lookupTimeout_settles`, `timeout_held_iff`: a lookup timeout settles
   `failed` unless it is a first attempt at least the limit-th since the last commit, which holds.
-* `serveR_applied_pending`, `crash_never_reappliesW`: the serve applies only unconsumed rows.
+* `serveR_applied_pending`, `flushed_write_never_reapplied`: the serve applies only unconsumed rows.
 * `shutdown_exactly_one`: at a close every admitted write is exactly one of applied, failed,
   `intent_durable` and owed, or `close_unflushed`; none is left pending.
 * `closeD_durable_iff`, `closeD_retry`: the close vouches exactly for committed puts.
@@ -146,7 +146,7 @@ abbrev Spec.serveR_applied_pending : Prop :=
 
 /-- A write in a durable prefix of the session's log has its consume beside it, so the next serve
 does not apply it again (one process's log over an empty intent table). -/
-abbrev Spec.crash_never_reappliesW : Prop :=
+abbrev Spec.flushed_write_never_reapplied : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int) (s : RStore) (evs : List Ev) (all : List Job) (n : Nat)
     (r : Key) (live : Bool) (rout rout' : Job → RR) (s' : Streaks),
     Mut.write r ∈ ((admitLog all ++ (runW c sz now (WS.init s) evs).log).take n).flatten →

@@ -22,7 +22,7 @@ doc comment names the current counterpart where there is one.
 * `crash_never_reapplies`: a write in the durable log has its consume beside
   it, so no replay after a crash applies it again, for logs shaped "all puts,
   then worker batches" over an empty intent table. Current:
-  `crash_never_reappliesW`.
+  `flushed_write_never_reapplied`.
 * `close_settles_all`, `close_answer`, `shutdown_no_silent_loss`: after
   `close()` each admitted write was drained, `intent_durable` and owed, or
   `close_unflushed`. Current: `shutdown_exactly_one`, `held_at_close`.
@@ -855,7 +855,7 @@ theorem fixedD_input_goes_on (rout : Job → RR) (s : Streaks) (d : List Nat) (i
 
 Over `work` and the replay before #294 and #295 (`replay`, `loadOrder`). The
 current counterpart, over `runW` and `serveR` with `replayOrder`, is
-`crash_never_reappliesW`. -/
+`flushed_write_never_reapplied`. -/
 
 /-- A mutation in a prefix of `work`'s batches (the worker before #295) is in
 one finished job's `workerStep` batch. Current counterpart: `runW_log_refines`. -/
@@ -884,7 +884,7 @@ write is in the durable prefix, its intent is consumed there too (the commit
 carries its consume), so the next serve's replay never applies it again
 (`Graph::consume_write_intent`'s doc, `WriteCtx::run`'s doc). Stated over the
 worker **before #295** (`work`) and the one-pass replay before #294
-(`replay`, `loadOrder`). Current counterpart: `crash_never_reappliesW`, over
+(`replay`, `loadOrder`). Current counterpart: `flushed_write_never_reapplied`, over
 `runW` and `serveR` (derived through `runW_log_refines`). -/
 theorem crash_never_reapplies (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (s : RStore) (n : Nat) (r : Key) (live : Bool)

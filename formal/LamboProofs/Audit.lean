@@ -539,7 +539,7 @@ open Lambo
 #print axioms Lambo.Drain.stepW_log
 #print axioms Lambo.Drain.runW_log_refines
 #print axioms Lambo.Drain.serveR_applied_pending
-#print axioms Lambo.Drain.crash_never_reappliesW
+#print axioms Lambo.Drain.flushed_write_never_reapplied
 #print axioms Lambo.Drain.FateW.holds_answer
 #print axioms Lambo.Drain.not_owed_of_consumed
 #print axioms Lambo.Drain.shutdown_exactly_one

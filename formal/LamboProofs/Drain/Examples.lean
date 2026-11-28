@@ -564,7 +564,7 @@ example :
         [some .intentRecorded, some .intentRecorded] := by
   decide
 
-/-- `crash_never_reappliesW`: the process dies after flushing `j1`'s commit;
+/-- `flushed_write_never_reapplied`: the process dies after flushing `j1`'s commit;
 the next serve applies only `j2`. -/
 example :
     let st := runW capsT one 0 (WS.init (admitStore [j1, j2]))
