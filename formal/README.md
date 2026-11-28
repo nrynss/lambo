@@ -11,8 +11,8 @@ to understand the modeled guarantees and run the local checks.
 
 `lake build` passes on Lean `v4.36.0` with no errors, no warnings and no
 `sorry`, and the axiom audit in `LamboProofs/Audit.lean` reports only Lean's
-standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for 339
-theorems); 33 of the 806 audited theorems use no axioms at all.
+standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for 334
+theorems); 32 of the 799 audited theorems use no axioms at all.
 
 What the models prove is in the table below, file by file, led by each model's
 end results: the theorems that state a property of the Rust, or, for a
@@ -49,7 +49,7 @@ oracle" below). It keeps
 module is not rebuilt. Besides the checkout pin `ci.yml` already uses, the only
 action is `actions/cache`, pinned by commit.
 
-[^count]: For the record: 2,360 theorems across 59 model files, and 18 shared
+[^count]: For the record: 2,352 theorems across 59 model files, and 18 shared
     lemmas about lists in `LamboProofs/Lib/List.lean`. The count is of `theorem`
     declarations in the model files (every `.lean` file under `LamboProofs/`,
     subdirectories included, other than `Audit.lean` and the shared lemmas under
@@ -102,7 +102,7 @@ still elaborates with no error or warning.
 
 ## Reading a Spec file
 
-A model in Spec and Proofs form is two layers. Its `Spec` file holds the definitions, which are the algorithm, and each result as a named proposition with no proof. Its `Proofs` file proves each proposition, as the theorem of its name, beside the lemmas the proofs need. So what a model says can be read without its proofs. The drain model (`Drain/`) is the first in this form (#350): its specification is four files of about 1,260 lines, comments included, against about 3,000 lines of proofs. Every other model still states each theorem in full beside its proof; they are to follow one at a time.
+A model in Spec and Proofs form is two layers. Its `Spec` file holds the definitions, which are the algorithm, and each result as a named proposition with no proof. Its `Proofs` file proves each proposition, as the theorem of its name, beside the lemmas the proofs need. So what a model says can be read without its proofs. The drain model (`Drain/`) is the first in this form (#350): its specification is four files of about 1,190 lines, comments included, against about 2,900 lines of proofs. Every other model still states each theorem in full beside its proof; they are to follow one at a time.
 
 A result that another model would state beside its proof,
 

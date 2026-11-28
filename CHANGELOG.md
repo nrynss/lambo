@@ -48,21 +48,28 @@
   which it leaves owed with their agent deferred. `held_at_close` and
   `shutdown_exactly_one` hold at a close with any dead-lettered puts, where
   they held only with none; `shutdown_exactly_one` states what
-  `shutdown_no_silent_lossD` stated and that the fate is unique, and the
-  docs anchors and ledger rows cite it. A refused admission changes nothing
-  in the worker model, as in `WritePipeline::admit`. The three hypotheses
-  ten propositions repeated are one predicate, `ReachW`. Renamed:
-  `fixedLoad` and its results to `replayOrder` (the Rust's `replay_order`),
-  `streakNew` to `lookupStreak`, `heldNew_iff` to `timeout_held_iff`, and
-  seven results lose a `W` or `D` suffix (`held_at_close`, `outage_holds`,
-  `lookupTimeout_settles`, `lookupTimeout_run_holds`,
-  `timeout_after_commit_settles`, `shutdown_exactly_one`, `closeD_retry`).
-  The step's earlier layers and the close before #345 are in
-  `Drain/History.lean` with the theorems over them. The four `Spec` files
-  are 1,261 lines with 36 propositions, from 1,392 and 42, against about
-  3,000 lines of proofs; the models have 2,360 theorems, from 2,367
-  (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The entry above
-  and earlier ones name the theorems as they were.
+  `shutdown_no_silent_lossD`, `closeD_never_vouches_dropped` and
+  `closeD_vouches_only_committed` stated and that the fate is unique, and
+  the docs anchors and ledger rows cite it. Propositions kept ones entail
+  are deleted (those two, `lookupTimeout_run_holdsW`, which
+  `heldErrW_holds` and `outage_holds` state, and
+  `timeout_after_commit_settlesW`, which `lookupTimeout_settles` and
+  `timeout_held_iff` state), and two pairs are one proposition each
+  (`unavailable_skips` and `unavailable_stops` are `stepQ_unavailable`,
+  and `retry_settles_head` states what `retry_enabled` stated). A refused
+  admission changes nothing in the worker model, as in
+  `WritePipeline::admit`. The three hypotheses ten propositions repeated are
+  one predicate, `ReachW`. Renamed: `fixedLoad` and its results to
+  `replayOrder` (the Rust's `replay_order`), `streakNew` to `lookupStreak`,
+  `heldNew_iff` to `timeout_held_iff`, `crash_never_reappliesW` to
+  `flushed_write_never_reapplied`, and five results lose a `W` or `D` suffix
+  (`held_at_close`, `outage_holds`, `lookupTimeout_settles`,
+  `shutdown_exactly_one`, `closeD_retry`). The step's earlier layers and the
+  close before #345 are in `Drain/History.lean` with the theorems over them.
+  The four `Spec` files are 1,191 lines with 30 propositions, from 1,392 and
+  42, against about 2,900 lines of proofs; the models have 2,352 theorems,
+  from 2,367 (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
+  entry above and earlier ones name the theorems as they were.
 
 ### Fixed
 
