@@ -28,8 +28,12 @@ When a retry comes due is the Rust's backoff timer, which is not modelled:
 `wake` and `start` are free events, so the retry results state enabledness,
 not that a retry happens. The hold decision is an input: a run of lookup
 timeouts that holds a write is handed over as `unavailable` (`Close.lean`'s
-`heldErrW`). A write running when the fence lands can still commit, and the
-store refuses that flush. A worker that panics after its commit is
+`heldErrW`). The Rust takes a write and then checks the fence, which `start`
+does as one step: a write the fence refuses after it was taken (settled
+`failed`, its intent not consumed) is `fence` then `start` here, and `start`,
+`fence`, `finish` is a fence that lands while the write runs, whose failure
+the Rust consumes. A write running when the fence lands can still commit, and
+the store refuses that flush. A worker that panics after its commit is
 `Close.lean`'s panic model, not `stepW`'s. Startup replay admission and
 restart-required parking are outside these events: the writer refuses fresh
 admissions while replay is staging or unconfirmed, and a lane parked for
