@@ -28,16 +28,17 @@
 # Audit.lean lines, README, claims ledger, docs anchor, Rust comment and
 # header mentions went with them, and the reason names the current
 # counterpart where there is one. Sixth, the rows whose reason starts "#350
-# Spec trim": when the drain specification's history was taken out of it,
-# the replay's step and the close each became one definition, and a result
-# stated over a layer the Rust had left behind was restated over what the
-# Rust runs. These are the propositions that only linked one layer to the
-# next, the old forms of the restated results (the third column names the
-# result that states each now, under a new name where it was renamed too),
-# the results one or two kept ones state (the reason names them, the
-# third column the main one), the pairs merged into one result, their `Spec` propositions, and the lemmas
-# only they used. Tab-separated: name, reason, the kept
-# theorem that states the same thing or more (`-` when there is none). Read by
+# Spec trim": when the drain specification's history was taken out of it, the
+# replay's step and the close each became one definition, and a result stated
+# over a layer the Rust had left behind was restated over what the Rust runs.
+# These are the propositions that only linked one layer to the next, the old
+# forms of the restated results (the third column names the result that
+# states each now, under a new name where it was renamed too), the results
+# one or two kept ones state (the reason names them, the third column the
+# main one), those a definition states (its arm or its composition read
+# back), a pair merged into one result, their `Spec` propositions, and the
+# lemmas only they used. Tab-separated: name, reason, the kept theorem that
+# states the same thing or more (`-` when there is none). Read by
 # scripts/formal/check-decl-equivalence.py --deletions and by
 # scripts/formal/audit-theorems.py.
 Lambo.BatchQueue.lengthChunks_nil	dead helper: an undocumented rfl unfolding of lengthChunks on [] that nothing uses or names	-

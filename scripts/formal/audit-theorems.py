@@ -811,8 +811,9 @@ def main(argv=None):
           f"the purpose review recorded in `{REVIEWED}` (\"purpose review\"); the unimplemented #280 "
           f"design model, at the owner's request; made false or redundant by a fix of the Rust (\"#N "
           f"fixed\"); no guarantee about the current Rust when the drain model went into Spec form "
-          f"(\"#350 Spec review\"); or restated over the step or close the Rust runs when the drain "
-          f"specification's history was taken out of it (\"#350 Spec trim\"). `{args.deleted}`'s "
+          f"(\"#350 Spec review\"); or, when the drain specification's history was taken out of it "
+          f"(\"#350 Spec trim\"), restated over the step or close the Rust runs, stated by kept results "
+          f"or by a definition, or merged into another result. `{args.deleted}`'s "
           f"header describes each group.\n")
         for name, reason, kept in deleted:
             w(f"- `{name.removeprefix('Lambo.')}`: {reason}"

@@ -441,7 +441,7 @@ Other references, theorems with at least one: named 1379, simp 37, example 6, an
 
 ## Deleted
 
-Each row's reason says why it went, and its group: found unreferenced by this audit; failed the purpose review recorded in `formal/audit/reviewed-theorems.tsv` ("purpose review"); the unimplemented #280 design model, at the owner's request; made false or redundant by a fix of the Rust ("#N fixed"); no guarantee about the current Rust when the drain model went into Spec form ("#350 Spec review"); or restated over the step or close the Rust runs when the drain specification's history was taken out of it ("#350 Spec trim"). `formal/audit/deleted-theorems.tsv`'s header describes each group.
+Each row's reason says why it went, and its group: found unreferenced by this audit; failed the purpose review recorded in `formal/audit/reviewed-theorems.tsv` ("purpose review"); the unimplemented #280 design model, at the owner's request; made false or redundant by a fix of the Rust ("#N fixed"); no guarantee about the current Rust when the drain model went into Spec form ("#350 Spec review"); or, when the drain specification's history was taken out of it ("#350 Spec trim"), restated over the step or close the Rust runs, stated by kept results or by a definition, or merged into another result. `formal/audit/deleted-theorems.tsv`'s header describes each group.
 
 - `BatchQueue.lengthChunks_nil`: dead helper: an undocumented rfl unfolding of lengthChunks on [] that nothing uses or names.
 - `Fit.ctxOf_nil`: dead helper: an undocumented rfl unfolding of ctxOf on [] that nothing uses or names.
