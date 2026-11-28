@@ -659,7 +659,7 @@ theorem keptAtConsume_vouches_after_panic :
 /-! ### Where the lookup-timeout streak resets (#346)
 
 The resets the fix did not keep, over `Drain/Spec/Close.lean`'s events
-(`SEv`, `streakNew`, `runSince`). -/
+(`SEv`, `lookupStreak`, `runSince`). -/
 
 /-- The streak before #346: reset in the settle block. -/
 def streakOld (s : Nat) : SEv → Nat
@@ -694,7 +694,7 @@ theorem streak_old_counts_across_commit :
     let pre := [SEv.timeout, .timeout, .commit]
     holdsS (heldErrW false (pre.foldl streakOld 0) .lookupTimeout) = true ∧
       runSince pre = 0 ∧
-      holdsS (heldErrW false (pre.foldl streakNew 0) .lookupTimeout) = false := by
+      holdsS (heldErrW false (pre.foldl lookupStreak 0) .lookupTimeout) = false := by
   decide
 
 /-- **#346's first fix still counted a timeout that follows a commit.** It
@@ -709,7 +709,7 @@ theorem streak_okArm_counts_across_commit :
     let pre := [SEv.timeout, .timeout, .commit]
     holdsS (heldErrW false (pre.foldl streakOkArm 0) .lookupTimeout) = true ∧
       runSince pre = 0 ∧
-      holdsS (heldErrW false (pre.foldl streakNew 0) .lookupTimeout) = false := by
+      holdsS (heldErrW false (pre.foldl lookupStreak 0) .lookupTimeout) = false := by
   decide
 
 /-- **Keeping the settle's reset as well is wrong the other way.** A write
@@ -721,7 +721,7 @@ theorem streak_both_forgets_run :
     let pre := [SEv.commit, .timeout, .timeout, .settleOk]
     holdsS (heldErrW false (pre.foldl streakBoth 0) .lookupTimeout) = false ∧
       runSince pre = 2 ∧
-      holdsS (heldErrW false (pre.foldl streakNew 0) .lookupTimeout) = true := by
+      holdsS (heldErrW false (pre.foldl lookupStreak 0) .lookupTimeout) = true := by
   decide
 
 end Lambo.Drain

@@ -3212,7 +3212,7 @@ async fn timeout_after_a_paused_commit(
 /// third of a run and was held (`pending_replay`).
 ///
 /// Mirrors `Drain.streak_old_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settles`, `Drain.heldNew_iff` (the fix).
+/// `Drain.timeout_after_commit_settles`, `Drain.timeout_held_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
     let answer =
@@ -3232,7 +3232,7 @@ async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
 /// fix), c's timeout still counted as the third of a run and was held.
 ///
 /// Mirrors `Drain.streak_okArm_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settles`, `Drain.heldNew_iff` (the fix).
+/// `Drain.timeout_after_commit_settles`, `Drain.timeout_held_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_ok_arm_settles_failed() {
     let answer =

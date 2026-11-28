@@ -562,9 +562,9 @@ open Lambo
 #print axioms Lambo.Drain.settlePrune_unsettled_bounded
 #print axioms Lambo.Drain.settlePrune_settled_forgotten
 -- Where the lookup-timeout streak resets (#346)
-#print axioms Lambo.Drain.streakNew_eq_runSince
-#print axioms Lambo.Drain.heldNew_iff
-#print axioms Lambo.Drain.streakNew_after_commit
+#print axioms Lambo.Drain.lookupStreak_eq_runSince
+#print axioms Lambo.Drain.timeout_held_iff
+#print axioms Lambo.Drain.lookupStreak_after_commit
 #print axioms Lambo.Drain.timeout_after_commit_settles
 #print axioms Lambo.Drain.streak_old_counts_across_commit
 #print axioms Lambo.Drain.streak_okArm_counts_across_commit

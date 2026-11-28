@@ -1234,50 +1234,50 @@ theorem settlePrune_settled_forgotten : Spec.settlePrune_settled_forgotten := by
 /-! ## The lookup-timeout streak -/
 
 theorem runSince_snoc (evs : List SEv) (e : SEv) :
-    runSince (evs ++ [e]) = streakNew (runSince evs) e := by
+    runSince (evs ++ [e]) = lookupStreak (runSince evs) e := by
   unfold runSince
   rw [List.reverse_append]
-  cases e <;> simp [streakNew]
+  cases e <;> simp [lookupStreak]
 
-theorem streakNew_eq_runSince_rev : ∀ (r : List SEv),
-    r.reverse.foldl streakNew 0 = runSince r.reverse
+theorem lookupStreak_eq_runSince_rev : ∀ (r : List SEv),
+    r.reverse.foldl lookupStreak 0 = runSince r.reverse
   | [] => rfl
   | e :: r => by
-    rw [List.reverse_cons, List.foldl_append, runSince_snoc, ← streakNew_eq_runSince_rev r]
+    rw [List.reverse_cons, List.foldl_append, runSince_snoc, ← lookupStreak_eq_runSince_rev r]
     rfl
 
-/-- **`streakNew` is the documented count**, over every trace. -/
-theorem streakNew_eq_runSince (evs : List SEv) : evs.foldl streakNew 0 = runSince evs := by
-  have h := streakNew_eq_runSince_rev evs.reverse
+/-- **`lookupStreak` is the documented count**, over every trace. -/
+theorem lookupStreak_eq_runSince (evs : List SEv) : evs.foldl lookupStreak 0 = runSince evs := by
+  have h := lookupStreak_eq_runSince_rev evs.reverse
   rwa [List.reverse_reverse] at h
 
-theorem heldNew_iff : Spec.heldNew_iff := by
+theorem timeout_held_iff : Spec.timeout_held_iff := by
   intro evs
-  rw [heldErrW_holds, streakNew_eq_runSince]
+  rw [heldErrW_holds, lookupStreak_eq_runSince]
   simp
 
-theorem foldl_streakNew_zero : ∀ (mid : List SEv), (∀ e ∈ mid, e ≠ .timeout) →
-    mid.foldl streakNew 0 = 0
+theorem foldl_lookupStreak_zero : ∀ (mid : List SEv), (∀ e ∈ mid, e ≠ .timeout) →
+    mid.foldl lookupStreak 0 = 0
   | [], _ => rfl
   | e :: mid, h => by
-    have he : streakNew 0 e = 0 := by
+    have he : lookupStreak 0 e = 0 := by
       cases e with
       | commit => rfl
       | okArm => rfl
       | settleOk => rfl
       | timeout => exact absurd rfl (h _ List.mem_cons_self)
     rw [List.foldl_cons, he]
-    exact foldl_streakNew_zero mid (fun x hx => h x (List.mem_cons_of_mem _ hx))
+    exact foldl_lookupStreak_zero mid (fun x hx => h x (List.mem_cons_of_mem _ hx))
 
 /-- After a commit with no timeout since, the streak is 0. -/
-theorem streakNew_after_commit (pre mid : List SEv) (hmid : ∀ e ∈ mid, e ≠ .timeout) :
-    (pre ++ SEv.commit :: mid).foldl streakNew 0 = 0 := by
+theorem lookupStreak_after_commit (pre mid : List SEv) (hmid : ∀ e ∈ mid, e ≠ .timeout) :
+    (pre ++ SEv.commit :: mid).foldl lookupStreak 0 = 0 := by
   rw [List.foldl_append, List.foldl_cons]
-  exact foldl_streakNew_zero mid hmid
+  exact foldl_lookupStreak_zero mid hmid
 
 theorem timeout_after_commit_settles : Spec.timeout_after_commit_settles := by
   intro all st h now a j t hrun pre mid hmid
   exact lookupTimeout_settles h now a j t hrun false _
-      (Or.inr (by rw [streakNew_after_commit pre mid hmid]; decide))
+      (Or.inr (by rw [lookupStreak_after_commit pre mid hmid]; decide))
 
 end Lambo.Drain

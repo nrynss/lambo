@@ -3,7 +3,7 @@
 
 What `close()` answers for each admitted write after any trace of `Worker.lean`'s worker, given
 the puts a dead letter dropped (`closeD`); what the serve after a crash applies; the dead-lettered set's bookkeeping with worker panics (`stepP`); and how the
-lookup-timeout streak counts (`streakNew`).
+lookup-timeout streak counts (`lookupStreak`).
 
 Rust: `quiesce`, `abort_workers`, `settle_deferred` (`src/writeq/drain.rs`); `Memory::close`,
 `Memory::finish_close`, `Memory::close_fenced` (`src/memory/shutdown.rs`);
@@ -17,7 +17,7 @@ Results:
 * `shutdown_exactly_one`: after a close every admitted write is exactly one of applied,
   failed, `intent_durable` and owed, or `close_unflushed`; none is left pending.
 * `held_at_close`, `outage_holds`: an outage holds a write, which the close never answers `failed`.
-* `heldErrW_holds`, `lookupTimeout_settles`, `lookupTimeout_run_holds`, `heldNew_iff`,
+* `heldErrW_holds`, `lookupTimeout_settles`, `lookupTimeout_run_holds`, `timeout_held_iff`,
   `timeout_after_commit_settles`: a lookup timeout settles `failed` unless it is a first
   attempt at least the limit-th since the last commit, which holds.
 * `serveR_applied_pending`, `crash_never_reappliesW`: the serve applies only unconsumed rows.
@@ -388,7 +388,7 @@ inductive SEv where
 
 /-- `lookup_streak` as the worker counts it: reset at the commit, in its
 critical section. -/
-def streakNew (s : Nat) : SEv → Nat
+def lookupStreak (s : Nat) : SEv → Nat
   | .commit => 0
   | .okArm => s
   | .settleOk => s
@@ -400,9 +400,9 @@ def runSince (evs : List SEv) : Nat :=
 
 /-- **A first-attempt lookup timeout is held exactly when it is at least the
 limit-th since the last commit.** -/
-abbrev Spec.heldNew_iff : Prop :=
+abbrev Spec.timeout_held_iff : Prop :=
   ∀ (evs : List SEv),
-    holdsS (heldErrW false (evs.foldl streakNew 0) .lookupTimeout) = true ↔
+    holdsS (heldErrW false (evs.foldl lookupStreak 0) .lookupTimeout) = true ↔
       lookupTimeoutLimit ≤ runSince evs + 1
 
 /-- **A first-attempt lookup timeout with none since the last commit settles
@@ -417,7 +417,7 @@ abbrev Spec.timeout_after_commit_settles : Prop :=
     ∀ (pre mid : List SEv),
     (∀ e ∈ mid, e ≠ .timeout) →
     let st' := finishW now a
-      (.err (heldErrW false ((pre ++ SEv.commit :: mid).foldl streakNew 0) .lookupTimeout)) st
+      (.err (heldErrW false ((pre ++ SEv.commit :: mid).foldl lookupStreak 0) .lookupTimeout)) st
     ansOf st'.store j.key = some .failed ∧ (j, Answer.failed) ∈ st'.settled ∧
       st'.log = st.log ++ [[Mut.consume j.key .failed]]
 
