@@ -8,12 +8,11 @@ next write run, with the lane drain it ran to completion (`drainLane`,
 `drain`); the replay loop before #294 (`loop`, `replay`, over `replayStep`);
 the replay loop over #294's step (`loopWith stepInput`); the replay loop over
 #295's first step (`loopD stepFixed`, before an id in another receipt format
-was quarantined); and the close before #345, which read no dead letter: the
-current worker's `closeW`, in a session where a put was dead-lettered. It
-is built and in the axiom audit, but `formal/models.toml` does not check it
-for drift and the docs do not cite it. Its theorems are the evidence for the
-findings in `Examples.lean`, or state an earlier layer's result; each doc
-comment names the current counterpart where there is one.
+was quarantined); and the close before #345 (`closeW`), which read no dead
+letter. It is built and in the axiom audit, but `formal/models.toml` does not
+check it for drift and the docs do not cite it. Its theorems are the evidence
+for the findings in `Examples.lean`, or state an earlier layer's result; each
+doc comment names the current counterpart where there is one.
 
 ## Results
 
@@ -23,33 +22,33 @@ comment names the current counterpart where there is one.
 * `crash_never_reapplies`: a write in the durable log has its consume beside
   it, so no replay after a crash applies it again, for logs shaped "all puts,
   then worker batches" over an empty intent table. Current:
-  `crash_never_reappliesW`.
+  `flushed_write_never_reapplied`.
 * `close_settles_all`, `close_answer`, `shutdown_no_silent_loss`: after
   `close()` each admitted write was drained, `intent_durable` and owed, or
-  `close_unflushed`. Current: `shutdown_no_silent_lossD`, `held_at_closeW`.
+  `close_unflushed`. Current: `shutdown_exactly_one`, `held_at_close`.
 * `outage_failed_but_owed`: an in-session `EmbedUnavailable` answered
-  `failed` and left the write owed. Current: `outage_holdsW`.
+  `failed` and left the write owed. Current: `outage_holds`.
 * `replay_applied_pending`, `replay_drained`, `replay_idempotent`,
   `replay_complete_idem`: the replay applied only unconsumed rows and never
   re-applied a replayed write. Current: `serveR_applied_pending`.
 * `replay_order`, `load_seq_order`, `replay_seq_order`,
   `replay_epoch_seq_order`: one serve applied in load order, sequence order
   within a process while no later admission carried an earlier issue time.
-  Current: `fixedLoad_sorted`.
+  Current: `replayOrder_sorted`.
 * `inputFact_goes_on`, `sessionWide_stops`, `replayStep_sessionWide`,
   `replayStep_inputRefusal_stops`: a fact about the input settled `failed`
   and the replay went on; any other non-transient error, the graph-dependent
-  refusals #294 fixed included, stopped it. Current: `stepInput_refusesInput`,
-  `stepInput_sessionWide`.
+  refusals #294 fixed included, stopped it. Current: `stepQ_failed`,
+  `stepQ_sessionWide`.
 * `fixed_sessionWide_stops`: over #294's loop (`loopWith stepInput`), any
   other non-transient error still stopped the replay. Current:
-  `stepInput_sessionWide`.
+  `stepQ_sessionWide`.
 * `fixedD_input_goes_on`: over `stepFixed`, an input refusal settled `failed`
   and the loop went on with that step, which consumed an id in another
   receipt format `failed` where the current `stepQ` quarantines it.
 * `closeW_vouches_dead_letteredW`: before #345 the close vouched for a
   set-aside write whose put a dead letter dropped. Current:
-  `closeD_never_vouches_dropped`.
+  `shutdown_exactly_one`, `closeD_durable_iff`.
 
 Boundary: a crash in the middle of a replay is not proved.
 -/
@@ -59,6 +58,95 @@ import LamboProofs.Drain.Proofs.Close
 namespace Lambo.Drain
 
 open Lambo.Receipts (Answer Entry settle Lane)
+
+/-- A fact about the write's own input against the graph it met, which the
+replay settles `failed` and goes on past: `Embed`, `ImageIdTaken`,
+`Reference`, and a cycle refusal (`StoreError::is_cycle_refusal`). -/
+def Err.inputFact : Err → Bool
+  | .embed => true
+  | .imageIdTaken => true
+  | .reference => true
+  | .cycle => true
+  | _ => false
+
+/-- The step of `spawn_replay` before #294 and #295: an unparseable receipt id
+is skipped and a graph-dependent input refusal stops the replay. The current
+step is `stepQ` (`Drain/Spec/Replay.lean`). -/
+def replayStep (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
+  match rr with
+  | .halt => (.stop .unset, s)
+  | .badId => (.skip, s)
+  | .unknownFormat => (.skip, s)
+  -- `decode_refused`: the content arm, no streak reset.
+  | .decodeRefused => (.failed, s)
+  | .run .ok => (.applied, ⟨0, 0⟩)
+  | .run (.err e) =>
+    match e with
+    | .lookupTimeout =>
+      if lookupTimeoutLimit ≤ s.lookup + 1 then (.stop .other, { s with lookup := s.lookup + 1 })
+      else (.failed, { s with lookup := s.lookup + 1 })
+    | .unavailable =>
+      if sickThreshold ≤ s.transient + 1 then
+        (.stop .embedder, { s with transient := s.transient + 1 })
+      else (.skip, { s with transient := s.transient + 1 })
+    -- The content arm. Only `Embed` and `ImageIdTaken` prove the embedder
+    -- answered, so only they reset the transient streak.
+    | .embed => (.failed, { s with transient := 0 })
+    | .imageIdTaken => (.failed, { s with transient := 0 })
+    | .reference => (.failed, s)
+    | .cycle => (.failed, s)
+    -- The "anything else" arm.
+    | .inputRefusal => (.stop .other, s)
+    -- An image derive this configuration cannot apply.
+    | .config => (.stop (if image then .imageConfig else .other), s)
+    -- "Anything else (store/lease/config)".
+    | .store => (.stop .other, s)
+    | .conflict => (.stop .other, s)
+    | .softLock => (.stop .other, s)
+    | .other => (.stop .other, s)
+
+/-- #294's step: an input refusal settles `failed`, both streaks untouched;
+every other result is `replayStep`'s. -/
+def stepInput (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
+  match rr with
+  | .run (.err .inputRefusal) => (.failed, s)
+  | rr => replayStep image rr s
+
+/-- #295's first step: a receipt id that does not parse settles `failed`,
+one in another receipt format included, which the current `stepQ`
+quarantines; every other result is `stepInput`'s. -/
+def stepFixed (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
+  match rr with
+  | .badId => (.failed, s)
+  | .unknownFormat => (.failed, s)
+  | rr => stepInput image rr s
+
+/-- `settle_deferred` over the set-aside ids, before #345: every receipt by
+the one flush outcome (current: `settleDeferredD`). -/
+def settleDeferred (flush : CloseFlush) (now : Int) (ids : List Key) (s : RStore) : RStore :=
+  ids.foldl (fun s r => update s r (deferEntry flush now)) s
+
+theorem lookup_settleDeferred (flush : CloseFlush) (now : Int) :
+    ∀ (ids : List Key) (s : RStore) (q : Key),
+      lookup (settleDeferred flush now ids s) q =
+        if q ∈ ids then (lookup s q).map (deferEntry flush now) else lookup s q := by
+  intro ids
+  induction ids with
+  | nil => intro s q; simp [settleDeferred]
+  | cons r ids ih =>
+    intro s q
+    show lookup (settleDeferred flush now ids (update s r (deferEntry flush now))) q = _
+    rw [ih, lookup_update]
+    by_cases hr : q = r
+    · subst hr
+      by_cases hq : q ∈ ids
+      · cases h : lookup s q with
+        | none => simp
+        | some e => simp [hq, deferEntry_idem]
+      · simp [hq]
+    · by_cases hq : q ∈ ids
+      · simp [hq, hr]
+      · simp [hq, hr]
 
 /-- The replay loop over the pending intents, strictly one at a time. An
 applied intent is consumed `applied_after_restart` in the same commit
@@ -144,8 +232,8 @@ hypothesis: `next_receipt` takes the sequence number before it reads the clock
 and before admission takes its lock, so two concurrent admissions can read
 the clock in the other order. It holds for sequential admissions under a
 clock that does not step back. `clock_step_reorders` is the other side.
-`loadOrder` is still the first stage of the current load `fixedLoad`, which
-needs no clock assumption (`fixedLoad_sorted`). -/
+`loadOrder` is still the first stage of the current load `replayOrder`, which
+needs no clock assumption (`replayOrder_sorted`). -/
 theorem load_seq_order (l : List Intent)
     (hmono : ∀ a ∈ l, ∀ b ∈ l, a.job.rid < b.job.rid → a.job.ms ≤ b.job.ms) :
     (loadOrder l).Pairwise (fun a b => a.job.rid ≤ b.job.rid) := by
@@ -172,7 +260,7 @@ def work (fence : Job → Bool) (out : Job → RunResult) (now : Int) :
     (rest.1, r.2 :: rest.2)
 
 /-- `quiesce` then the final flush then `settle_deferred`, over the worker
-**before #295** (current: `closeW`). `done` is what the
+**before #295** (current: `closeD`). `done` is what the
 workers finished before the drain budget ran out, in the order they finished
 them; everything else is either still queued (an orphan) or was in flight and
 aborted at an `.await` before its commit, which (no `.await` between a commit
@@ -192,7 +280,7 @@ counterparts: `InvW` and `sessionW_inv` (what each write's receipt holds),
 
 /-- The worker **before #295** only ever settles with a settled answer. The
 current worker also answers `pending_replay` (unsettled) for a held write:
-`InvW.held`, `held_at_closeW`. -/
+`InvW.held`, `held_at_close`. -/
 theorem workerStep_settled (f : Bool) (j : Job) (r : RunResult) :
     (workerStep f j r).1.isSettled = true := by
   unfold workerStep
@@ -206,7 +294,7 @@ theorem workerStep_settled (f : Bool) (j : Job) (r : RunResult) :
 /-- The worker **before #295** answers `applied` or `failed`, nothing else.
 The current worker settles only with those two as well (`InvW.settled`), but
 holds an outage's write `pending_replay` instead of answering it `failed`
-(`outage_holdsW`). -/
+(`outage_holds`). -/
 theorem workerStep_answer (f : Bool) (j : Job) (r : RunResult) :
     (workerStep f j r).1 = .applied ∨ (workerStep f j r).1 = .failed := by
   unfold workerStep
@@ -287,7 +375,7 @@ batch per job. **Before #295**: the current worker does not settle an
 outage's write but holds it, so a lane does not drain to completion while the
 embedder is down. Current counterparts: `runW_ord` (per agent, settled,
 running, held and queued writes are its admitted writes in order) and
-`shutdown_no_silent_lossW` (every admitted write's answer after a close). -/
+`shutdown_exactly_one` (every admitted write's answer after a close). -/
 theorem drain_settles_each (ops : List (Lambo.Receipts.Op Job)) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int)
     (hnd : ((Lambo.Receipts.submitted ops).map (·.key)).Nodup)
@@ -317,8 +405,8 @@ theorem drained_final (fence : Bool) (j : Job) (r : RunResult) (e : Entry)
 
 The theorems about `close` (`close_settles_all`, `close_final`,
 `close_answer`) are over the worker **before #295**; their current
-counterparts are `shutdown_no_silent_lossD`, `held_at_closeW` and
-`closeD_retryD`. The lemmas about `deferEntry` and `settleDeferred` they
+counterparts are `shutdown_exactly_one`, `held_at_close` and
+`closeD_retry`. The lemmas about `deferEntry` and `settleDeferred` they
 share with the current close are in `Drain/Proofs/Base.lean`. -/
 
 theorem mem_update {s : RStore} {r : Key} {f : Entry → Entry} {p : Key × Entry}
@@ -355,8 +443,8 @@ before its budget, every receipt in the store is settled afterwards: the drain
 settled some, and `abort_workers` set aside every other one for
 `settle_deferred` ("deferred, not lost"). Stated over `close`, the worker
 **before #295** (in-session outage answered `failed`). Current counterpart:
-`shutdown_no_silent_lossW` (no admitted write is left `pending` or
-`pending_replay` after `closeW`). -/
+`shutdown_exactly_one` (no admitted write is left `pending` or
+`pending_replay` after `closeD`). -/
 theorem close_settles_all (done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (flush : CloseFlush) (s : RStore) :
     ∀ p ∈ (close done fence out now flush s).1, p.2.answer.isSettled = true := by
@@ -368,7 +456,7 @@ theorem close_settles_all (done : List Job) (fence : Job → Bool) (out : Job �
 
 /-- And settled for good: no later settle attempt changes any receipt after a
 close (`Receipts.settleAll_fixed`). Over `close`, the worker **before #295**;
-`shutdown_no_silent_lossW`'s answers for the current close are all settled, so
+`shutdown_exactly_one`'s answers for the current close are all settled, so
 `settleAll_fixed` applies to them unchanged. -/
 theorem close_final (done : List Job) (fence : Job → Bool) (out : Job → RunResult) (now : Int)
     (flush : CloseFlush) (s : RStore) (p : Key × Entry)
@@ -382,8 +470,8 @@ carries the worker's answer (`applied` or `failed`); every other one is
 `intent_durable` when the final flush landed and `close_unflushed` when it did
 not. No job is in neither state. Stated over the worker **before #295**
 (`workerStep`, under which an in-session outage answers `failed`), so it says
-nothing about a held write. Current counterparts: `shutdown_no_silent_lossW`
-(every admitted write, held and fenced writes included) and `held_at_closeW`. -/
+nothing about a held write. Current counterparts: `shutdown_exactly_one`
+(every admitted write, held and fenced writes included) and `held_at_close`. -/
 theorem close_answer (all done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
     (hdone : ∀ d ∈ done, d ∈ all) (hdnd : (done.map (·.key)).Nodup) (j : Job) (hj : j ∈ all) :
@@ -434,7 +522,7 @@ theorem close_answer (all done : List Job) (fence : Job → Bool) (out : Job →
 /-! ## Replay (before #294 and #295)
 
 `loop` and `replay` over `replayStep`: the replay as it was before #294 and
-#295. The current replay is `serveR` over `fixedLoad` (`Drain/Spec/Worker.lean`). -/
+#295. The current replay is `serveR` over `replayOrder` (`Drain/Spec/Worker.lean`). -/
 
 theorem loop_nil (rout : Job → RR) (s : Streaks) : loop rout s [] = ROut.empty := rfl
 
@@ -653,7 +741,7 @@ about the input stopped `spawn_replay`: a non-cycle store error (another
 `Invariant`, a `NotFound`, a backend error), `Config`, a lost lease
 (`Conflict`), anything else, and a graph-dependent input refusal
 (`Err.inputRefusal`) with them. Since #294 `stepInput` settles that refusal
-`failed`; the current statement is `stepInput_sessionWide`. -/
+`failed`; the current statement is `stepQ_sessionWide`. -/
 theorem replayStep_sessionWide (img : Bool) (e : Err) (s : Streaks) (h1 : e.inputFact = false)
     (h2 : e.transient = false) : ∃ b, (replayStep img (.run (.err e)) s).1 = .stop b := by
   cases e <;> simp_all [Err.inputFact, Err.transient, replayStep]
@@ -670,7 +758,8 @@ theorem inputFact_goes_on (rout : Job → RR) (s : Streaks) (i : Intent) (rest :
         answers := (i.job.key, .failed) :: (loop rout s' rest).answers
         log := [.consume i.job.key .failed] :: (loop rout s' rest).log
         failed := i.job :: (loop rout s' rest).failed } := by
-  have h := replayStep_inputFact i.job.image e s hf
+  have h : (replayStep i.job.image (.run (.err e)) s).1 = .failed := by
+    cases e <;> simp_all [Err.inputFact, replayStep]
   refine ⟨(replayStep i.job.image (rout i.job) s).2, loop_failed ?_⟩
   rw [he]
   exact Prod.ext h rfl
@@ -694,7 +783,7 @@ theorem replayStep_inputRefusal_stops (img : Bool) (s : Streaks) :
 /-! ## How the replay loop over #294's step stops
 
 Over `loopWith stepInput`, which has no deferral and no retry pass; the
-current statement is `stepInput_sessionWide`, at the step. -/
+current statement is `stepQ_sessionWide`, at the step. -/
 
 /-- `loop` with its step as a parameter, so a fixed step can be run through
 the same loop. -/
@@ -724,7 +813,8 @@ theorem fixed_sessionWide_stops (rout : Job → RR) (s : Streaks) (i : Intent) (
     (e : Err) (he : rout i.job = .run (.err e)) (h1 : e.refusesInput = false)
     (h2 : e.transient = false) :
     ∃ b, loopWith stepInput rout s (i :: rest) = { ROut.empty with block := some b } := by
-  obtain ⟨b, hb⟩ := stepInput_sessionWide i.job.image e s h1 h2
+  obtain ⟨b, hb⟩ : ∃ b, (stepInput i.job.image (.run (.err e)) s).1 = .stop b := by
+    cases e <;> simp_all [Err.refusesInput, Err.transient, stepInput, replayStep]
   refine ⟨b, ?_⟩
   simp only [loopWith, he]
   cases hs : stepInput i.job.image (.run (.err e)) s with
@@ -743,8 +833,7 @@ consumes `failed`, so the loop on the rest is not the current replay's. -/
 /-- Every input refusal settles `failed` under `stepFixed` too. -/
 theorem stepFixed_refusesInput (img : Bool) (e : Err) (s : Streaks) (h : e.refusesInput = true) :
     (stepFixed img (.run (.err e)) s).1 = .failed := by
-  rw [stepFixed_agrees img _ s (by simp) (by simp)]
-  exact stepInput_refusesInput img e s h
+  cases e <;> simp_all [Err.refusesInput, stepFixed, stepInput, replayStep]
 
 /-- **#294 still held in the loop over `stepFixed`**: an input refusal is
 consumed `failed` and the loop goes on with `stepFixed`. No current statement
@@ -765,8 +854,8 @@ theorem fixedD_input_goes_on (rout : Job → RR) (s : Streaks) (d : List Nat) (i
 /-! ## Crash: a durable write is never replayed (worker before #295)
 
 Over `work` and the replay before #294 and #295 (`replay`, `loadOrder`). The
-current counterpart, over `runW` and `serveR` with `fixedLoad`, is
-`crash_never_reappliesW`. -/
+current counterpart, over `runW` and `serveR` with `replayOrder`, is
+`flushed_write_never_reapplied`. -/
 
 /-- A mutation in a prefix of `work`'s batches (the worker before #295) is in
 one finished job's `workerStep` batch. Current counterpart: `runW_log_refines`. -/
@@ -795,7 +884,7 @@ write is in the durable prefix, its intent is consumed there too (the commit
 carries its consume), so the next serve's replay never applies it again
 (`Graph::consume_write_intent`'s doc, `WriteCtx::run`'s doc). Stated over the
 worker **before #295** (`work`) and the one-pass replay before #294
-(`replay`, `loadOrder`). Current counterpart: `crash_never_reappliesW`, over
+(`replay`, `loadOrder`). Current counterpart: `flushed_write_never_reapplied`, over
 `runW` and `serveR` (derived through `runW_log_refines`). -/
 theorem crash_never_reapplies (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (s : RStore) (n : Nat) (r : Key) (live : Bool)
@@ -829,14 +918,14 @@ theorem crash_never_reapplies (all done : List Job) (fence : Job → Bool)
 /-! ## Shutdown: drained or persisted, never silently lost (worker before #295)
 
 Over `work` and `close`, the worker **before #295**. The current
-counterparts are in `Drain/Spec/Close.lean`: `shutdown_no_silent_lossD`,
-`held_at_closeW`, `outage_holdsW`. -/
+counterparts are in `Drain/Spec/Close.lean`: `shutdown_exactly_one`,
+`held_at_close`, `outage_holds`. -/
 
 /-- A job whose own batch consumes nothing, and whose number no other
 finished job shares, is still owed in the log: its row is unconsumed. Over
 `work`, the worker **before #295**; current counterpart: `owedW_of` with
 `InvW` (a running, held, queued or fenced write's intent has no consume in the
-log), as used by `shutdown_no_silent_lossW`. -/
+log), as used by `shutdown_exactly_one`. -/
 theorem owed_in_log (all done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (s : RStore) (j : Job) (hj : j ∈ all)
     (hno : ∀ d ∈ done, ∀ t, Mut.consume j.key t ∉ (workerStep (fence d) d (out d)).2) :
@@ -857,7 +946,7 @@ theorem owed_in_log (all done : List Job) (fence : Job → Bool) (out : Job → 
 
 /-- **Shutdown drains or persists every admitted write.** After `close()`,
 each admitted write is one of (for the current worker, exclusivity is proved
-by `shutdown_exactly_oneW`): finished by the drain, with the
+by `shutdown_exactly_one`): finished by the drain, with the
 worker's answer; deferred with the flush landed, answered `intent_durable`
 and owed by the next serve's replay (an unconsumed row in the flushed log);
 or deferred with the flush incomplete, answered `close_unflushed`, which says
@@ -865,7 +954,7 @@ the write may not have been saved. None is pending and none is unaccounted
 for ("Acked ⇒ (applied ∨ durable intent) at a clean close", `quiesce`).
 Stated over the worker **before #295** (`work`, `workerStep`: an in-session
 outage answered `failed`, so this theorem has no held writes in it). Current
-counterpart: `shutdown_no_silent_lossW`, over `runW` and `closeW`, held,
+counterpart: `shutdown_exactly_one`, over `runW` and `closeD`, held,
 queued, running and fenced writes included. -/
 theorem shutdown_no_silent_loss (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
@@ -913,8 +1002,8 @@ first-attempt one once a run of them has reached the limit is held. This
 theorem is kept because it
 documents the behaviour #295 replaced: an owed write answered `failed`, which
 let the agent's later writes overtake it (`outage_then_replay_reorders`).
-Current counterparts: `outage_holdsW`, `held_at_closeW`,
-`lookupTimeout_settlesW`, `lookupTimeout_run_holdsW`. -/
+Current counterparts: `outage_holds`, `held_at_close`,
+`lookupTimeout_settles`, `timeout_held_iff`. -/
 theorem outage_failed_but_owed (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
     (hdone : ∀ d ∈ done, d ∈ all) (hdnd : (done.map (·.key)).Nodup) (j : Job) (hjd : j ∈ done)
@@ -939,13 +1028,52 @@ theorem outage_failed_but_owed (all done : List Job) (fence : Job → Bool)
     rw [hws] at hm
     simp at hm
 
+/-! ## The close before #345
+
+`closeW` settles every set-aside receipt by the one flush outcome, reading
+no dead letter; `Memory::close` is `closeD` (`Drain/Spec/Close.lean`). -/
+
+/-- `close()` before #345: `abort_workers`, then `settle_deferred` by how the
+final flush ended, after any `runW` trace. -/
+def closeW (flush : CloseFlush) (now : Int) (st : WS) : RStore :=
+  settleDeferred flush now (deferredW st) st.store
+
+/-- What that close answers for a write it set aside. -/
+def closeAnswer : CloseFlush → Answer
+  | .durable => .intentRecorded
+  | .incomplete => .closeUnflushed
+
+theorem ansOf_closeW_unsettled {flush : CloseFlush} {now : Int} {st : WS} {k : Key} {a : Answer}
+    (h : ansOf st.store k = some a) (hu : a.isSettled = false) :
+    k ∈ deferredW st ∧ ansOf (closeW flush now st) k = some (closeAnswer flush) := by
+  unfold ansOf at h
+  cases hl : lookup st.store k with
+  | none => rw [hl] at h; simp at h
+  | some e =>
+    rw [hl] at h
+    have he : e.answer = a := by simpa using h
+    have hu' : e.answer.isSettled = false := he ▸ hu
+    have hm : k ∈ deferredW st := mem_pendingIds (lookup_mem _ _ _ hl) hu'
+    refine ⟨hm, ?_⟩
+    unfold ansOf closeW
+    rw [lookup_settleDeferred, ite_eq_left hm, hl]
+    have hs : ¬ e.answer.isSettled = true := by rw [hu']; decide
+    cases flush with
+    | durable =>
+      have hc : e.answer ≠ .closeUnflushed := by
+        intro hc; rw [hc] at hu'; exact absurd hu' (by decide)
+      simp only [Option.map_some, deferEntry_durable, ite_eq_right hc,
+        Lambo.Receipts.settle_unsettled e _ now hs]
+      rfl
+    | incomplete =>
+      simp only [Option.map_some, deferEntry_incomplete, Lambo.Receipts.settle_unsettled e _ now hs]
+      rfl
+
 /-- **#345, in general: the close before the fix vouches for a dead-lettered
 put.** In every reachable session, a set-aside write (running, held or
 queued when the close began) whose put the history dead-lettered answers
 `intent_durable` at a `closeW` whose flush completed, though its put is not
-committed. It is here because it reads `closeW` as the close before #345 in
-a session with a dead letter, where `Memory::close` is now `closeD`.
-Current: `closeD_never_vouches_dropped`. -/
+committed. Current: `shutdown_exactly_one`, `closeD_durable_iff`. -/
 theorem closeW_vouches_dead_letteredW {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
     {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
     (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)
@@ -954,8 +1082,9 @@ theorem closeW_vouches_dead_letteredW {c : Caps} {sz : Job → Nat} {now : Int} 
     (hd : j.key ∈ droppedPuts (sessLog all st) hist) :
     ansOf (closeW .durable now' st) j.key = some .intentRecorded ∧
       j.key ∉ committedPuts (sessLog all st) hist := by
-  obtain ⟨a, h1, h2⟩ := setAside_unsettled hst hnd hall hj
+  have h : ReachW all st := ⟨⟨c, sz, now, evs, hst⟩, hnd, hall⟩
+  obtain ⟨a, h1, h2⟩ := setAside_unsettled h hj
   exact ⟨(ansOf_closeW_unsettled h1 h2).2,
-    fun hc => keysLanded_disjoint _ hist (sessLog_puts_nodup hst hkeys) _ hc hd⟩
+    fun hc => keysLanded_disjoint _ hist (sessLog_puts_nodup h hkeys) _ hc hd⟩
 
 end Lambo.Drain

@@ -17,8 +17,8 @@ arm, `held_retry_backoff`); `Lanes` and admission in `WritePipeline`
 Results:
 * `runW_ord`: per agent, settled, running, held and queued writes are its admitted writes in order.
 * `runW_caps`: the lane, queue and byte caps hold over queued, running and held writes.
-* `retry_settles_head`, `retry_enabled`: a retry needs no admission, is available while
-  writes are held, and settles the oldest held write once the embedder answers.
+* `retry_settles_head`: a retry needs no admission, is available while writes are held, and
+  settles the oldest held write once the embedder answers.
 * `fence_stops_applies`: after the fence nothing taken is applied.
 * `serveR_reported`: the reported block reason is never `null` while intents are owed.
 * `sessionW_then_serve_order`: per-agent order from the session through the next serve.
@@ -26,16 +26,18 @@ Results:
 Boundary: each event is atomic and a run's result is an input per write.
 When a retry comes due is the Rust's backoff timer, which is not modelled:
 `wake` and `start` are free events, so the retry results state enabledness,
-not that a retry happens. A refused admission unparks its agent in `stepW`,
-which the Rust does only at the backoff; the Rust's refusal changes nothing,
-which is the model's trace without that event. The hold decision is an input:
-a run of lookup timeouts that holds a write is handed over as `unavailable`
-(`Close.lean`'s `heldErrW`). A write running when the fence lands can still
-commit, and the store refuses that flush. A worker that panics after its
-commit is `Close.lean`'s panic model, not `stepW`'s. Startup replay
-admission and restart-required parking are outside these events: the writer
-refuses fresh admissions while replay is staging or unconfirmed, and a lane
-parked for restart keeps its intents owed without timed retries.
+not that a retry happens. The hold decision is an input: a run of lookup
+timeouts that holds a write is handed over as `unavailable` (`Close.lean`'s
+`heldErrW`). The Rust takes a write and then checks the fence, which `start`
+does as one step: a write the fence refuses after it was taken (settled
+`failed`, its intent not consumed) is `fence` then `start` here, and `start`,
+`fence`, `finish` is a fence that lands while the write runs, whose failure
+the Rust consumes. A write running when the fence lands can still commit, and
+the store refuses that flush. A worker that panics after its commit is
+`Close.lean`'s panic model, not `stepW`'s. Startup replay admission and
+restart-required parking are outside these events: the writer refuses fresh
+admissions while replay is staging or unconfirmed, and a lane parked for
+restart keeps its intents owed without timed retries.
 -/
 
 import LamboProofs.Drain.Spec.Replay
@@ -161,8 +163,6 @@ def finishW (now : Int) (a : Nat) (r : RunResult) (st : WS) : WS :=
 def stepW (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) : Ev → WS
   | .submit j =>
     if fits c sz st j then { st with queue := st.queue ++ [j], admitted := st.admitted ++ [j] }
-    -- A refused write of an agent with held writes unparks it (see the boundary).
-    else if ofAgent j.agent st.held ≠ [] then { st with parked := st.parked.filter (· ≠ j.agent) }
     else st
   | .start a => startW now a st
   | .finish a r => finishW now a r st
@@ -181,8 +181,9 @@ def OrdW (st : WS) : Prop :=
   ∀ b, ofAgent b (st.settled.map (·.1)) ++ ofAgent b st.running ++ ofAgent b st.held ++
       ofAgent b st.queue = ofAgent b st.admitted ∧ (ofAgent b st.running).length ≤ 1
 
-/-- **An agent's writes settle in admission order**, held writes and retries
-included. Rust test `an_outage_in_session_holds_the_agents_later_writes_behind_the_owed_one`. -/
+/-- Every trace keeps each agent's settled, running, held and queued writes, in that order, equal
+to its admitted writes in admission order. Rust test
+`an_outage_in_session_holds_the_agents_later_writes_behind_the_owed_one`. -/
 abbrev Spec.runW_ord : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int),
     ∀ (evs : List Ev) (st : WS), OrdW st → OrdW (runW c sz now st evs)
@@ -192,38 +193,27 @@ def CapsW (c : Caps) (sz : Job → Nat) (st : WS) : Prop :=
   (∀ b, (ofAgent b st.load).length ≤ c.lane) ∧ st.load.length ≤ c.total ∧
     (st.load.map sz).sum ≤ c.bytes
 
-/-- **The lane, queue and byte caps hold over queued, running and held
-writes**, bytes included. Rust test `held_writes_keep_their_bytes_counted_until_they_settle`. -/
+/-- Every trace keeps the lane, queue and byte caps over queued, running and held writes. Rust
+test `held_writes_keep_their_bytes_counted_until_they_settle`. -/
 abbrev Spec.runW_caps : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int),
     ∀ (evs : List Ev) (st : WS), CapsW c sz st → CapsW c sz (runW c sz now st evs)
 
-/-- **A retry needs no admission**: once due, it settles the agent's oldest held
-write when the embedder answers. Rust test
+/-- With none of the agent's writes running and the lease held, `wake` then `start` run the agent's
+oldest held write whatever the caps, and a `finish` the worker does not hold settles it. Rust test
 `held_writes_are_retried_without_a_new_write_even_when_the_lane_is_full`. -/
 abbrev Spec.retry_settles_head : Prop :=
-  ∀ (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (a : Nat) (h : Job) (t : List Job)
-    (r : RunResult),
-    ofAgent a st.held = h :: t →
-    ofAgent a st.running = [] →
-    st.fenced = false →
-    (∀ e, r = .err e → holdsS e = false) →
-    ofAgent a (runW c sz now st [.wake a, .start a, .finish a r]).held = t ∧
-      (runW c sz now st [.wake a, .start a, .finish a r]).settled =
-        st.settled ++ [(h, if r = .ok then .applied else .failed)]
-
-/-- **A retry is available while writes are held**: with nothing running and
-the lease held, `wake` then `start` run the oldest held write, whatever the caps. -/
-abbrev Spec.retry_enabled : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (a : Nat) (h : Job) (t : List Job),
     ofAgent a st.held = h :: t →
     ofAgent a st.running = [] →
     st.fenced = false →
-    (runW c sz now st [.wake a, .start a]).running = st.running ++ [h] ∧
-      ofAgent a (runW c sz now st [.wake a, .start a]).held = t
+    let st' := runW c sz now st [.wake a, .start a]
+    st'.running = st.running ++ [h] ∧ ofAgent a st'.held = t ∧
+      ∀ r : RunResult, (∀ e, r = .err e → holdsS e = false) →
+        ofAgent a (finishW now a r st').held = t ∧
+          (finishW now a r st').settled = st.settled ++ [(h, if r = .ok then .applied else .failed)]
 
-/-- **No write taken after the fence is applied**: once the lease is lost and
-nothing is running, no event applies or logs anything. -/
+/-- Once the lease is lost and nothing is running, no event applies or logs anything. -/
 abbrev Spec.fence_stops_applies : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int),
     ∀ (evs : List Ev) (st : WS), st.fenced = true → st.running = [] →
@@ -244,15 +234,15 @@ def serveR (live : Bool) (rout rout' : Job → RR) (s' : Streaks) (intents : Lis
     { r with block := some .other }
   else r
 
-/-- **The reported block reason is never `null` while intents are owed**,
-halts included. Rust test `replay_blocked_names_the_reason_or_is_none`. -/
+/-- The reported block reason is never `null` while intents are owed, halts included. Rust test
+`replay_blocked_names_the_reason_or_is_none`. -/
 abbrev Spec.serveR_reported : Prop :=
   ∀ (live : Bool) (rout rout' : Job → RR) (s' : Streaks) (intents : List Intent),
     pendingOf (applyLog intents (serveR live rout rout' s' intents).log) ≠ [] →
     reported (serveR live rout rout' s' intents).block ≠ none
 
-/-- **Each agent's writes of one process apply in admission order from the
-session through the next serve**, whatever the embedder answers. -/
+/-- Each agent's writes of one process apply in admission order from the session through the next
+serve, whatever the embedder answers. -/
 abbrev Spec.sessionW_then_serve_order : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int) (s : RStore) (evs : List Ev) (e : Nat),
     (∀ j ∈ (runW c sz now (WS.init s) evs).admitted, j.epoch = e) →
@@ -266,7 +256,7 @@ abbrev Spec.sessionW_then_serve_order : Prop :=
       i.job ∈ (runW c sz now (WS.init s) evs).queue) →
     ∀ (live : Bool) (rout rout' : Job → RR) (s' : Streaks),
     ((runW c sz now (WS.init s) evs).applied ++
-        (serveR live rout rout' s' (fixedLoad rows)).applied).Pairwise
+        (serveR live rout rout' s' (replayOrder rows)).applied).Pairwise
       (fun a b => a.agent = b.agent → a.epoch = b.epoch → a.rid ≤ b.rid)
 
 end Lambo.Drain

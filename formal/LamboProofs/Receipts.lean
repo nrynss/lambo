@@ -31,7 +31,7 @@ Boundary: not modelled are the one settled-to-settled upgrade `CloseUnflushed
 `Lanes::held`, `DropReason::HeldLane`); the lookup-timeout streak; and the
 answers' `describe` text. The drain model (`Drain/`) covers the hold
 (`Drain.runW_ord`, `Drain.sessionW_then_serve_order`, the caps in `Drain.runW_caps`),
-the streak (`Drain.heldNew_iff`) and when a close answers `CloseUnflushed`
+the streak (`Drain.timeout_held_iff`) and when a close answers `CloseUnflushed`
 (`Drain.closeD`).
 -/
 

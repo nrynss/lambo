@@ -197,9 +197,7 @@ theorem stepW_ord (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : Ev) 
       obtain ⟨h1, h2⟩ := hI b
       refine ⟨?_, h2⟩
       simp only [ofAgent_append, ← h1, List.append_assoc]
-    · split
-      · exact hI
-      · exact hI
+    · exact hI
   | wake a => exact hI
   | fence => exact hI
   | start a => exact startW_ord now a st hI
@@ -364,7 +362,7 @@ theorem stepW_caps (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : Ev)
           simp [ofAgent_single, hb]; omega
       · simp only [WS.load, List.length_append] at f2 ⊢; simp; omega
       · simp only [WS.load, List.map_append, List.sum_append] at f3 ⊢; simp; omega
-    · split <;> exact ⟨cl, ct, cb⟩
+    · exact ⟨cl, ct, cb⟩
   | wake a => exact ⟨cl, ct, cb⟩
   | fence => exact ⟨cl, ct, cb⟩
   | start a => exact startW_caps c sz now a st ⟨cl, ct, cb⟩
@@ -380,7 +378,7 @@ theorem runW_caps : Spec.runW_caps := by
 /-! ### Retries -/
 
 theorem retry_settles_head : Spec.retry_settles_head := by
-  intro c sz now st a h t r hheld hrun hf hr
+  intro c sz now st a h t hheld hrun hf
   obtain ⟨d1, _, _, _⟩ := dropFirst_spec (fun _ => 0) a st.held h t hheld
   have ha := head_agent hheld
   have hs : startW now a { st with parked := st.parked.filter (· ≠ a) } =
@@ -394,25 +392,12 @@ theorem retry_settles_head : Spec.retry_settles_head := by
     simp [ofAgent_append, hrun, ofAgent_single, ha]
   simp only [runW, stepW]
   rw [hs]
+  refine ⟨rfl, d1, fun r hr => ?_⟩
   cases r with
   | ok => simp [finishW, takeHeld, settleRun, hr2, d1]
   | err e =>
     have he := hr e rfl
     simp [finishW, takeHeld, settleRun, hr2, d1, he]
-
-theorem retry_enabled : Spec.retry_enabled := by
-  intro c sz now st a h t hheld hrun hf
-  obtain ⟨d1, _, _, _⟩ := dropFirst_spec (fun _ => 0) a st.held h t hheld
-  have hs : startW now a { st with parked := st.parked.filter (· ≠ a) } =
-      takeHeld a h { st with parked := st.parked.filter (· ≠ a) } := by
-    unfold startW
-    have hn : ¬ ofAgent a st.running ≠ [] := by simp [hrun]
-    rw [ite_eq_right hn]
-    simp only [hheld, hf, Bool.false_eq_true, ite_false]
-    cases hq : ofAgent a st.queue <;> simp
-  simp only [runW, stepW]
-  rw [hs]
-  exact ⟨rfl, d1⟩
 
 /-! ### The fence -/
 
@@ -425,9 +410,7 @@ theorem stepW_fenced (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : E
     simp only [stepW]
     split
     · exact ⟨hf, hr, rfl, rfl⟩
-    · split
-      · exact ⟨hf, hr, rfl, rfl⟩
-      · exact ⟨hf, hr, rfl, rfl⟩
+    · exact ⟨hf, hr, rfl, rfl⟩
   | wake a => exact ⟨hf, hr, rfl, rfl⟩
   | fence => exact ⟨rfl, hr, rfl, rfl⟩
   | finish a r => simp [stepW, finishW, hr, ofAgent_nil, hf]
@@ -533,11 +516,11 @@ theorem serveR_log (live : Bool) (rout rout' : Job → RR) (s' : Streaks) (inten
 
 theorem sessionW_then_serve_order : Spec.sessionW_then_serve_order := by
   intro c sz now s evs e he hjs rows hnd hrows live rout rout' s'
-  have hI := orderInv_perm (fixedLoad_perm rows)
+  have hI := orderInv_perm (replayOrder_perm rows)
     (sessionW_orderInv c sz now s evs e he hjs rows hrows)
-  have hnd' : ((fixedLoad rows).map (·.job.key)).Nodup :=
-    ((fixedLoad_perm rows).map _).nodup_iff.mpr hnd
+  have hnd' : ((replayOrder rows).map (·.job.key)).Nodup :=
+    ((replayOrder_perm rows).map _).nodup_iff.mpr hnd
   rw [(serveR_log live rout rout' s' _).2, (serveQ_log live rout rout' s' _).2]
-  exact (replayP_preserves stepQ live rout rout' s' _ _ hnd' (fixedLoad_sorted rows) hI).1
+  exact (replayP_preserves stepQ live rout rout' s' _ _ hnd' (replayOrder_sorted rows) hI).1
 
 end Lambo.Drain

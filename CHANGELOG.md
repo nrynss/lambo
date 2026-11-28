@@ -38,6 +38,47 @@
   form and when a theorem gets a proposition; the other models are not in
   it yet. Earlier entries below name the drain files and theorems as they
   were.
+- Formal models: the drain specification states its results over what the
+  Rust runs, without the model's history (#350). The replay's step is one
+  definition, `stepQ`, where it was a chain of four layers, and the close is
+  one, `closeD` (`Memory::close`, with the puts a dead letter dropped); the
+  four propositions that only linked a layer to the next are gone, and each
+  result stated over an earlier layer is restated. `stepQ_failed` and
+  `stepQ_skip` say exactly at which inputs the replay's step answers
+  `failed` and at which it answers `skip`. `held_at_close` and
+  `shutdown_exactly_one` hold at a close with any dead-lettered puts, where
+  they held only with none; `shutdown_exactly_one` states what
+  `shutdown_no_silent_lossD`, `closeD_never_vouches_dropped` and
+  `closeD_vouches_only_committed` stated and that the fate is unique, and
+  the docs anchors and ledger rows cite it. Propositions kept ones entail
+  are deleted (those three, `lookupTimeout_run_holdsW`, which `outage_holds`
+  states with the definition `heldErrW`, and
+  `timeout_after_commit_settlesW`, which `lookupTimeout_settles` and
+  `timeout_held_iff` state), and so are those a definition states
+  (`unavailable_skips` and `unavailable_stops`, the arm of `stepQ` for a
+  transient answer, and `heldErrW_holds`, now a lemma of the proofs);
+  `retry_settles_head` states what `retry_enabled` stated. A refused
+  admission changes nothing in the worker model, as in
+  `WritePipeline::admit`. The three hypotheses eleven propositions repeated
+  are one predicate, `ReachW`. Renamed: `fixedLoad` and its results to
+  `replayOrder` (the Rust's `replay_order`), `streakNew` to `lookupStreak`,
+  `heldNew_iff` to `timeout_held_iff`, `crash_never_reappliesW` to
+  `flushed_write_never_reapplied`, and five results lose a `W` or `D` suffix
+  (`held_at_close`, `outage_holds`, `lookupTimeout_settles`,
+  `shutdown_exactly_one`, `closeD_retry`). The step's earlier layers and the
+  close before #345 are in `Drain/History.lean` with the theorems over them.
+  Claims ledger rows D-85 and S-87b are TESTED, not PROVEN: that the
+  worker holds an agent's later writes behind an owed one is an arm of
+  `startW` no result states. S-134a is no longer PROVEN either:
+  `loopD_no_overtake` proves that the agent's later writes wait, but the
+  page said the replay goes on past a transient embedder answer, and the
+  third in a row stops it, so the row is CONTRADICTED and the page's
+  `lambo_stats` replay paragraph now says when the replay stops. D-95a is PROVEN, as D-95b of the same shape
+  is: `timeout_held_iff` and `outage_holds` entail both. The four `Spec` files are 1,174 lines with 28
+  propositions, from 1,392 and 42, against about 2,900 lines of proofs; the
+  models have 2,351 theorems, from 2,367
+  (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
+  entry above and earlier ones name the theorems as they were.
 
 ### Fixed
 

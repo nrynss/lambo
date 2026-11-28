@@ -1,4 +1,4 @@
-# Theorems deleted from the models on purpose, in five groups. First, those
+# Theorems deleted from the models on purpose, in six groups. First, those
 # the audit in formal/audit/unreferenced-theorems.md found nothing referencing
 # (no proof in the dump's `uses`, no other declaration naming them, no example,
 # docs anchor, claims ledger row, Rust comment, oracle or README mention, and
@@ -27,8 +27,18 @@
 # (a definition is listed only when nothing left mentions it); their
 # Audit.lean lines, README, claims ledger, docs anchor, Rust comment and
 # header mentions went with them, and the reason names the current
-# counterpart where there is one. Tab-separated: name, reason, the kept
-# theorem that states the same thing or more (`-` when there is none). Read by
+# counterpart where there is one. Sixth, the rows whose reason starts "#350
+# Spec trim": when the drain specification's history was taken out of it, the
+# replay's step and the close each became one definition, and a result stated
+# over a layer the Rust had left behind was restated over what the Rust runs.
+# These are the propositions that only linked one layer to the next, the old
+# forms of the restated results (the third column names the result that
+# states each now, under a new name where it was renamed too), the results
+# one or two kept ones state (the reason names them, the third column the
+# main one), those a definition states (its arm or its composition read
+# back), a pair merged into one result, their `Spec` propositions, and the
+# lemmas only they used. Tab-separated: name, reason, the kept theorem that
+# states the same thing or more (`-` when there is none). Read by
 # scripts/formal/check-decl-equivalence.py --deletions and by
 # scripts/formal/audit-theorems.py.
 Lambo.BatchQueue.lengthChunks_nil	dead helper: an undocumented rfl unfolding of lengthChunks on [] that nothing uses or names	-
@@ -177,3 +187,53 @@ Lambo.Drain.consumedIn_false	#350 Spec review: a lemma only closeD_keptDropped u
 Lambo.Drain.keptDropped	#350 Spec review: a definition only closeD_keptDropped used	-
 Lambo.Drain.consumedIn	#350 Spec review: a definition only closeD_keptDropped and keptDropped used	-
 Lambo.Drain.settlePrune_never_vouches_dropped	#350 Spec review: settlePrune_exact states it: for a write not settled the set holds its put exactly when it was dropped, so vouches (not settled and not in the set) is false for every dropped put; vouches moved to Drain/Examples.lean, the only place left that uses it	Lambo.Drain.settlePrune_exact
+Lambo.Drain.stepInput_agrees	#350 Spec trim: linked the layer stepInput to replayStep; the step is one definition, stepQ, and both layers are in Drain/History.lean	-
+Lambo.Drain.Spec.stepInput_agrees	#350 Spec trim: the proposition of stepInput_agrees, deleted with it	-
+Lambo.Drain.stepFixed_agrees	#350 Spec trim: linked the layer stepFixed to stepInput; the step is one definition, stepQ, and both layers are in Drain/History.lean	-
+Lambo.Drain.Spec.stepFixed_agrees	#350 Spec trim: the proposition of stepFixed_agrees, deleted with it	-
+Lambo.Drain.stepQ_agrees	#350 Spec trim: linked stepQ to the layer stepFixed; stepQ is one definition now	-
+Lambo.Drain.Spec.stepQ_agrees	#350 Spec trim: the proposition of stepQ_agrees, deleted with it	-
+Lambo.Drain.replayStep_inputFact	#350 Spec trim: stated over replayStep, the step before #294; stepQ_failed states it of the current step, for every input refusal	Lambo.Drain.stepQ_failed
+Lambo.Drain.Spec.replayStep_inputFact	#350 Spec trim: the proposition of replayStep_inputFact, deleted with it	Lambo.Drain.Spec.stepQ_failed
+Lambo.Drain.stepInput_refusesInput	#350 Spec trim: stated over stepInput, #294's step; stepQ_failed states it of the current step, with the other intents the step settles failed	Lambo.Drain.stepQ_failed
+Lambo.Drain.Spec.stepInput_refusesInput	#350 Spec trim: the proposition of stepInput_refusesInput, deleted with it	Lambo.Drain.Spec.stepQ_failed
+Lambo.Drain.stepInput_sessionWide	#350 Spec trim: stated over stepInput, #294's step; stepQ_sessionWide is the same statement over the current step	Lambo.Drain.stepQ_sessionWide
+Lambo.Drain.Spec.stepInput_sessionWide	#350 Spec trim: the proposition of stepInput_sessionWide, deleted with it	Lambo.Drain.Spec.stepQ_sessionWide
+Lambo.Drain.stepFixed_skip	#350 Spec trim: a lemma over the layer stepFixed that only stepQ_skip used; stepQ_skip is proved over the one step	Lambo.Drain.stepQ_skip
+Lambo.Drain.closeD_agrees	#350 Spec trim: linked closeD to closeW, the close before #345; the close is one definition, closeD, and closeW is in Drain/History.lean	-
+Lambo.Drain.Spec.closeD_agrees	#350 Spec trim: the proposition of closeD_agrees, deleted with it	-
+Lambo.Drain.ansOf_closeD	#350 Spec trim: a lemma that read closeD through closeW, used only for that link	-
+Lambo.Drain.lookup_settleDeferredD_eq	#350 Spec trim: a lemma that read settleDeferredD through settleDeferred, used only for that link	-
+Lambo.Drain.shutdown_no_silent_lossD	#350 Spec trim: shutdown_exactly_one, restated over closeD, states it (the fate that exists is one of its five disjuncts) and that the fate is unique	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.shutdown_no_silent_lossD	#350 Spec trim: the proposition of shutdown_no_silent_lossD, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.shutdown_no_silent_lossW	#350 Spec trim: a lemma over closeW, the close before #345; shutdown_exactly_one states it over closeD	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.ansOf_closeW_settled	#350 Spec trim: a lemma over closeW, the close before #345; ansOf_closeD_settled states it over closeD	Lambo.Drain.ansOf_closeD_settled
+Lambo.Drain.closeW_retry_upgradesW	#350 Spec trim: a lemma over closeW, the close before #345; closeD_retry states the retried close over closeD	Lambo.Drain.closeD_retry
+Lambo.Drain.runW_noPut	#350 Spec trim: restated for a reachable state (ReachW), the hypothesis its users now carry	Lambo.Drain.ReachW.noPut
+Lambo.Drain.held_at_closeW	#350 Spec trim: restated over closeD (what the close answers a held write whatever was dead-lettered) and for a reachable state (ReachW), and renamed	Lambo.Drain.held_at_close
+Lambo.Drain.Spec.held_at_closeW	#350 Spec trim: the proposition of held_at_closeW, renamed and restated with it	Lambo.Drain.Spec.held_at_close
+Lambo.Drain.outage_holdsW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.outage_holds
+Lambo.Drain.Spec.outage_holdsW	#350 Spec trim: the proposition of outage_holdsW, renamed and restated with it	Lambo.Drain.Spec.outage_holds
+Lambo.Drain.lookupTimeout_settlesW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.lookupTimeout_settles
+Lambo.Drain.Spec.lookupTimeout_settlesW	#350 Spec trim: the proposition of lookupTimeout_settlesW, renamed and restated with it	Lambo.Drain.Spec.lookupTimeout_settles
+Lambo.Drain.lookupTimeout_run_holdsW	#350 Spec trim: outage_holds (an outage holds the write) states it with the definition of heldErrW (a first-attempt lookup timeout at the limit is handed over as an outage)	Lambo.Drain.outage_holds
+Lambo.Drain.Spec.lookupTimeout_run_holdsW	#350 Spec trim: the proposition of lookupTimeout_run_holdsW, deleted with it; outage_holds states it with the definition of heldErrW	Lambo.Drain.Spec.outage_holds
+Lambo.Drain.Spec.heldErrW_holds	#350 Spec trim: the definition heldErrW read back through holdsS, which no citation needs (lookupTimeout_settles, timeout_held_iff and outage_holds with the definitions state what it was cited for); its theorem stays a Proofs lemma, which the proof of timeout_held_iff uses	Lambo.Drain.heldErrW_holds
+Lambo.Drain.timeout_after_commit_settlesW	#350 Spec trim: timeout_held_iff (held exactly when the run since the last commit reaches the limit, and that run is 0 right after a commit) and lookupTimeout_settles (a timeout below the limit settles failed) state it together	Lambo.Drain.lookupTimeout_settles
+Lambo.Drain.Spec.timeout_after_commit_settlesW	#350 Spec trim: the proposition of timeout_after_commit_settlesW, deleted with it; timeout_held_iff and lookupTimeout_settles state it together	Lambo.Drain.Spec.lookupTimeout_settles
+Lambo.Drain.shutdown_exactly_oneW	#350 Spec trim: restated over closeD, for any dead-lettered puts, and for a reachable state (ReachW), and renamed	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.shutdown_exactly_oneW	#350 Spec trim: the proposition of shutdown_exactly_oneW, renamed and restated with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.closeD_retryD	#350 Spec trim: restated for a reachable state (ReachW) and renamed	Lambo.Drain.closeD_retry
+Lambo.Drain.Spec.closeD_retryD	#350 Spec trim: the proposition of closeD_retryD, renamed and restated with it	Lambo.Drain.Spec.closeD_retry
+Lambo.Drain.closeD_never_vouches_dropped	#350 Spec trim: shutdown_exactly_one states it (the one fate that answers intent_durable, durable, requires a put not dead-lettered)	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.closeD_never_vouches_dropped	#350 Spec trim: the proposition of closeD_never_vouches_dropped, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.closeD_vouches_only_committed	#350 Spec trim: shutdown_exactly_one states it (the durable fate requires a put not dead-lettered, and once every batch has landed such a put is committed, by the definitions of keysLanded and admitLog)	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.closeD_vouches_only_committed	#350 Spec trim: the proposition of closeD_vouches_only_committed, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.streakNew_after_commit	#350 Spec trim: a lemma only timeout_after_commit_settlesW used, deleted with it	-
+Lambo.Drain.foldl_streakNew_zero	#350 Spec trim: a lemma only streakNew_after_commit used, deleted with it	-
+Lambo.Drain.unavailable_skips	#350 Spec trim: stated over replayStep, the step before #294; the definition stepQ states it of the current step, in its arm for a transient answer	-
+Lambo.Drain.Spec.unavailable_skips	#350 Spec trim: the proposition of unavailable_skips, deleted with it	-
+Lambo.Drain.unavailable_stops	#350 Spec trim: stated over replayStep, the step before #294; the definition stepQ states it of the current step, in its arm for a transient answer	-
+Lambo.Drain.Spec.unavailable_stops	#350 Spec trim: the proposition of unavailable_stops, deleted with it	-
+Lambo.Drain.retry_enabled	#350 Spec trim: merged into retry_settles_head, which states that wake then start run the oldest held write before stating what its finish settles	Lambo.Drain.retry_settles_head
+Lambo.Drain.Spec.retry_enabled	#350 Spec trim: the proposition of retry_enabled, merged with it	Lambo.Drain.Spec.retry_settles_head

@@ -481,7 +481,7 @@ theorem stepW_admitted (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev :
     simp only [stepW]
     split
     · exact ⟨[j], rfl⟩
-    · split <;> exact ⟨[], by simp⟩
+    · exact ⟨[], by simp⟩
   | start a =>
     refine ⟨[], ?_⟩
     simp only [stepW, List.append_nil]
@@ -559,9 +559,7 @@ theorem stepW_inv (c : Caps) (sz : Job → Nat) (now : Int) {all : List Job} (st
       · intro y hy hn
         exact hI.fresh y hy (fun hm => hn (by
           rw [List.map_append]; exact List.mem_append_left _ hm))
-    · split
-      · exact ⟨hI.settled, hI.live, hI.held, hI.fresh⟩
-      · exact hI
+    · exact hI
   | start a => exact startW_inv now a hI hK
   | finish a r => exact finishW_inv now a r hI hK
   | wake a => exact ⟨hI.settled, hI.live, hI.held, hI.fresh⟩
@@ -602,25 +600,65 @@ theorem sessionW_inv (c : Caps) (sz : Job → Nat) (now : Int) (all : List Job) 
     InvW all (runW c sz now (WS.init (admitStore all)) evs) :=
   runW_inv c sz now all evs _ (ordW_init _) (invW_init all) hnd hall
 
+theorem ReachW.ord {all : List Job} {st : WS} (h : ReachW all st) : OrdW st := by
+  obtain ⟨⟨c, sz, now, evs, rfl⟩, _, _⟩ := h
+  exact runW_ord c sz now evs _ (ordW_init _)
+
+theorem ReachW.inv {all : List Job} {st : WS} (h : ReachW all st) : InvW all st := by
+  obtain ⟨⟨c, sz, now, evs, rfl⟩, hnd, hall⟩ := h
+  exact sessionW_inv c sz now all evs hnd hall
+
+/-- Every write the workers hold in a reachable state is one of `all`. -/
+theorem ReachW.mem_all {all : List Job} {st : WS} (h : ReachW all st) {j : Job} (hj : j ∈ DW st) :
+    j ∈ all :=
+  h.2.2 j ((keysW_of st h.ord h.2.1).adm j hj)
+
 /-! ### The close -/
 
-theorem ansOf_closeW_settled {flush : CloseFlush} {now : Int} {st : WS} {k : Key} {x : Answer}
-    (h : ansOf st.store k = some x) (hs : x.isSettled = true) (hc : x ≠ .closeUnflushed) :
-    ansOf (closeW flush now st) k = some x := by
-  unfold ansOf closeW at *
-  rw [lookup_settleDeferred]
+theorem lookup_settleDeferredD (flush : CloseFlush) (dropped : List Key) (now : Int) :
+    ∀ (ids : List Key) (s : RStore) (q : Key),
+      lookup (settleDeferredD flush dropped now ids s) q =
+        if q ∈ ids then (lookup s q).map (deferEntry (flushFor flush dropped q) now)
+        else lookup s q := by
+  intro ids
+  induction ids with
+  | nil => intro s q; simp [settleDeferredD]
+  | cons r ids ih =>
+    intro s q
+    show lookup (settleDeferredD flush dropped now ids
+      (update s r (deferEntry (flushFor flush dropped r) now))) q = _
+    rw [ih, lookup_update]
+    by_cases hr : q = r
+    · subst hr
+      by_cases hq : q ∈ ids
+      · cases h : lookup s q with
+        | none => simp
+        | some e => simp [hq, deferEntry_idem]
+      · simp [hq]
+    · by_cases hq : q ∈ ids
+      · simp [hq, hr]
+      · simp [hq, hr]
+
+/-- The close leaves a settled answer other than `close_unflushed` as it is. -/
+theorem ansOf_closeD_settled {flush : CloseFlush} {dropped : List Key} {now : Int} {st : WS}
+    {k : Key} {x : Answer} (h : ansOf st.store k = some x) (hs : x.isSettled = true)
+    (hc : x ≠ .closeUnflushed) : ansOf (closeD flush dropped now st) k = some x := by
+  unfold ansOf closeD at *
+  rw [lookup_settleDeferredD]
   cases hl : lookup st.store k with
   | none => rw [hl] at h; simp at h
   | some e =>
     rw [hl] at h
     have he : e.answer = x := by simpa using h
     split
-    · simp [deferEntry_of_settled flush now e (he ▸ hs) (he ▸ hc), he]
+    · simp [deferEntry_of_settled _ now e (he ▸ hs) (he ▸ hc), he]
     · simp [he]
 
-theorem ansOf_closeW_unsettled {flush : CloseFlush} {now : Int} {st : WS} {k : Key} {a : Answer}
-    (h : ansOf st.store k = some a) (hu : a.isSettled = false) :
-    k ∈ deferredW st ∧ ansOf (closeW flush now st) k = some (closeAnswer flush) := by
+/-- The close sets an unsettled receipt aside and answers it by its flush outcome. -/
+theorem ansOf_closeD_unsettled {flush : CloseFlush} {dropped : List Key} {now : Int} {st : WS}
+    {k : Key} {a : Answer} (h : ansOf st.store k = some a) (hu : a.isSettled = false) :
+    k ∈ deferredW st ∧ ansOf (closeD flush dropped now st) k =
+      some (if flush = .durable ∧ k ∉ dropped then .intentRecorded else .closeUnflushed) := by
   unfold ansOf at h
   cases hl : lookup st.store k with
   | none => rw [hl] at h; simp at h
@@ -630,115 +668,53 @@ theorem ansOf_closeW_unsettled {flush : CloseFlush} {now : Int} {st : WS} {k : K
     have hu' : e.answer.isSettled = false := he ▸ hu
     have hm : k ∈ deferredW st := mem_pendingIds (lookup_mem _ _ _ hl) hu'
     refine ⟨hm, ?_⟩
-    unfold ansOf closeW
-    rw [lookup_settleDeferred, ite_eq_left hm, hl]
+    unfold ansOf closeD
+    rw [lookup_settleDeferredD, ite_eq_left hm, hl]
     have hs : ¬ e.answer.isSettled = true := by rw [hu']; decide
-    cases flush with
-    | durable =>
-      have hc : e.answer ≠ .closeUnflushed := by
-        intro hc; rw [hc] at hu'; exact absurd hu' (by decide)
-      simp only [Option.map_some, deferEntry_durable, ite_eq_right hc,
-        Lambo.Receipts.settle_unsettled e _ now hs]
-      rfl
-    | incomplete =>
-      simp only [Option.map_some, deferEntry_incomplete, Lambo.Receipts.settle_unsettled e _ now hs]
-      rfl
+    have hc : e.answer ≠ .closeUnflushed := by
+      intro hc; rw [hc] at hu'; exact absurd hu' (by decide)
+    unfold flushFor
+    by_cases hd : k ∈ dropped
+    · simp [hd, deferEntry_incomplete, Lambo.Receipts.settle_unsettled e _ now hs]
+    · cases flush with
+      | durable =>
+        simp [hd, deferEntry_durable, hc, Lambo.Receipts.settle_unsettled e _ now hs]
+      | incomplete =>
+        simp [hd, deferEntry_incomplete, Lambo.Receipts.settle_unsettled e _ now hs]
 
 theorem owedW_of {all : List Job} {st : WS} {j : Job} (hj : j ∈ all) (hu : Untouched j.key st.log) :
     OwedW all st j := by
   apply List.mem_filter.mpr
-  refine ⟨(fixedLoad_perm _).mem_iff.mpr ?_, rfl⟩
+  refine ⟨(replayOrder_perm _).mem_iff.mpr ?_, rfl⟩
   unfold intentsOf
   rw [List.flatten_append, List.foldl_append, ← intentsOf, intentsOf_admit]
   exact foldl_keeps_owed _ _ (List.mem_map.mpr ⟨j, hj, rfl⟩) hu
 
-/-- After a session and `closeW`, every admitted write is applied, failed and
-consumed, failed after the fence and owed, `intent_durable` and owed, or
-`close_unflushed`. -/
-theorem shutdown_no_silent_lossW {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
-    {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
-    (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)
-    (flush : CloseFlush) (now' : Int) (j : Job) (hj : j ∈ st.admitted) :
-    ((j, Answer.applied) ∈ st.settled ∧ ansOf (closeW flush now' st) j.key = some .applied ∧
-      [Mut.write j.key, .consume j.key .applied] ∈ st.log) ∨
-    ((j, Answer.failed) ∈ st.settled ∧ ansOf (closeW flush now' st) j.key = some .failed ∧
-      [Mut.consume j.key .failed] ∈ st.log) ∨
-    ((j, Answer.failed) ∈ st.settled ∧ st.fenced = true ∧
-      ansOf (closeW flush now' st) j.key = some .failed ∧ OwedW all st j) ∨
-    (j ∈ st.running ++ st.held ++ st.queue ∧ flush = .durable ∧
-      ansOf (closeW flush now' st) j.key = some .intentRecorded ∧ OwedW all st j) ∨
-    (j ∈ st.running ++ st.held ++ st.queue ∧ flush = .incomplete ∧
-      ansOf (closeW flush now' st) j.key = some .closeUnflushed) := by
-  subst hst
-  have hO := runW_ord c sz now evs _ (ordW_init (admitStore all))
-  have hI := sessionW_inv c sz now all evs hnd hall
-  have hja := hall j hj
-  have hD := mem_DW_of_admitted hO hj
-  simp only [DW, List.mem_append] at hD
-  rcases hD with ((hD | hD) | hD) | hD
-  · obtain ⟨p, hp, hpj⟩ := List.mem_map.mp hD
-    subst hpj
-    obtain ⟨h1, h2⟩ := hI.settled p hp
-    rcases h2 with ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e1, e2, e3⟩
-    · refine Or.inl ⟨by rw [← e1]; exact hp, ?_, e2⟩
-      exact ansOf_closeW_settled (e1 ▸ h1) rfl (by decide)
-    · refine Or.inr (Or.inl ⟨by rw [← e1]; exact hp, ?_, e2⟩)
-      exact ansOf_closeW_settled (e1 ▸ h1) rfl (by decide)
-    · refine Or.inr (Or.inr (Or.inl ⟨by rw [← e1]; exact hp, e2, ?_, owedW_of hja e3⟩))
-      exact ansOf_closeW_settled (e1 ▸ h1) rfl (by decide)
-  · obtain ⟨⟨a, h1, h2⟩, h3⟩ := hI.live j (List.mem_append_left _ hD)
-    have hm : j ∈ (runW c sz now (WS.init (admitStore all)) evs).running ++
-        (runW c sz now (WS.init (admitStore all)) evs).held ++
-        (runW c sz now (WS.init (admitStore all)) evs).queue := by simp [hD]
-    have hc := (ansOf_closeW_unsettled (flush := flush) (now := now') h1 h2).2
-    cases flush with
-    | durable => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hm, rfl, hc, owedW_of hja h3⟩)))
-    | incomplete => exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hm, rfl, hc⟩)))
-  · obtain ⟨h1, h3⟩ := hI.held j hD
-    have hm : j ∈ (runW c sz now (WS.init (admitStore all)) evs).running ++
-        (runW c sz now (WS.init (admitStore all)) evs).held ++
-        (runW c sz now (WS.init (admitStore all)) evs).queue := by simp [hD]
-    have hc := (ansOf_closeW_unsettled (flush := flush) (now := now') h1 rfl).2
-    cases flush with
-    | durable => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hm, rfl, hc, owedW_of hja h3⟩)))
-    | incomplete => exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hm, rfl, hc⟩)))
-  · obtain ⟨⟨a, h1, h2⟩, h3⟩ := hI.live j (List.mem_append_right _ hD)
-    have hm : j ∈ (runW c sz now (WS.init (admitStore all)) evs).running ++
-        (runW c sz now (WS.init (admitStore all)) evs).held ++
-        (runW c sz now (WS.init (admitStore all)) evs).queue := by simp [hD]
-    have hc := (ansOf_closeW_unsettled (flush := flush) (now := now') h1 h2).2
-    cases flush with
-    | durable => exact Or.inr (Or.inr (Or.inr (Or.inl ⟨hm, rfl, hc, owedW_of hja h3⟩)))
-    | incomplete => exact Or.inr (Or.inr (Or.inr (Or.inr ⟨hm, rfl, hc⟩)))
+theorem held_at_close : Spec.held_at_close := by
+  intro all st h j hj flush dropped now'
+  obtain ⟨h1, h2⟩ := h.inv.held j hj
+  exact ⟨h1, owedW_of (h.mem_all (by simp [DW, hj])) h2, (ansOf_closeD_unsettled h1 rfl).2⟩
 
-theorem held_at_closeW : Spec.held_at_closeW := by
-  intro c sz now all evs st hst hnd hall j hj flush now'
-  subst hst
-  have hO := runW_ord c sz now evs _ (ordW_init (admitStore all))
-  have hI := sessionW_inv c sz now all evs hnd hall
-  obtain ⟨h1, h2⟩ := hI.held j hj
-  have hja : j ∈ all := hall j ((keysW_of _ hO hnd).adm j (by simp [DW, hj]))
-  exact ⟨h1, owedW_of hja h2, (ansOf_closeW_unsettled h1 rfl).2⟩
-
-theorem outage_holdsW : Spec.outage_holdsW := by
-  intro c sz now all evs st hst hnd hall a j t hrun
-  have hfin : stepW c sz now st (.finish a (.err .unavailable)) = holdRun now a j st := by
-    simp [stepW, finishW, hrun, holdsS]
-  rw [hfin]
-  subst hst
-  have hO := runW_ord c sz now evs _ (ordW_init (admitStore all))
-  have hI := sessionW_inv c sz now all evs hnd hall
+theorem outage_holds : Spec.outage_holds := by
+  intro all st h now a j t hrun
+  have hfin : finishW now a (.err .unavailable) st = holdRun now a j st := by
+    simp [finishW, hrun, holdsS]
+  simp only [hfin]
   have hm := head_mem hrun
-  obtain ⟨⟨x, h1, h2⟩, h3⟩ := hI.live j (List.mem_append_left _ hm)
-  have hja : j ∈ all := hall j ((keysW_of _ hO hnd).adm j (by simp [DW, hm]))
-  exact ⟨List.mem_cons_self, ansOf_settleOne_self _ now h1 h2, rfl, owedW_of hja h3⟩
+  obtain ⟨⟨x, h1, h2⟩, h3⟩ := h.inv.live j (List.mem_append_left _ hm)
+  exact ⟨List.mem_cons_self, ansOf_settleOne_self _ now h1 h2, rfl,
+    owedW_of (h.mem_all (by simp [DW, hm])) h3⟩
 
-theorem heldErrW_holds : Spec.heldErrW_holds := by
-  intro retried streak e
+/-- `heldErrW` hands over an error the worker holds exactly on an outage, or on a first-attempt
+lookup timeout that brings the streak to the limit or past it. -/
+theorem heldErrW_holds (retried : Bool) (streak : Nat) (e : Err) :
+    holdsS (heldErrW retried streak e) = true ↔
+      (e = .unavailable ∨
+        (e = .lookupTimeout ∧ retried = false ∧ lookupTimeoutLimit ≤ streak + 1)) := by
   cases e <;> simp only [heldErrW] <;> (try split) <;> simp_all [holdsS] <;> decide
 
-theorem lookupTimeout_settlesW : Spec.lookupTimeout_settlesW := by
-  intro c sz now all evs st hst hnd hall a j t hrun retried streak hone
+theorem lookupTimeout_settles : Spec.lookupTimeout_settles := by
+  intro all st h now a j t hrun retried streak hone
   have he : heldErrW retried streak .lookupTimeout = .lookupTimeout := by
     simp only [heldErrW]
     rw [ite_eq_right]
@@ -746,55 +722,12 @@ theorem lookupTimeout_settlesW : Spec.lookupTimeout_settlesW := by
     rcases hone with h | h
     · rw [h] at h1; cases h1
     · omega
-  have hfin : stepW c sz now st (.finish a (.err (heldErrW retried streak .lookupTimeout))) =
+  have hfin : finishW now a (.err (heldErrW retried streak .lookupTimeout)) st =
       settleRun now a j .failed [.consume j.key .failed] st := by
-    rw [he]; simp [stepW, finishW, hrun, holdsS]
+    rw [he]; simp [finishW, hrun, holdsS]
   simp only [hfin]
-  subst hst
-  have hI := sessionW_inv c sz now all evs hnd hall
-  obtain ⟨⟨x, h1, h2⟩, _⟩ := hI.live j (List.mem_append_left _ (head_mem hrun))
+  obtain ⟨⟨x, h1, h2⟩, _⟩ := h.inv.live j (List.mem_append_left _ (head_mem hrun))
   exact ⟨ansOf_settleOne_self _ now h1 h2, List.mem_append_right _ (List.mem_singleton.mpr rfl), rfl⟩
-
-theorem lookupTimeout_run_holdsW : Spec.lookupTimeout_run_holdsW := by
-  intro c sz now all evs st hst hnd hall a j t hrun streak hrun3
-  have he : heldErrW false streak .lookupTimeout = .unavailable := by
-    simp [heldErrW, hrun3]
-  simp only [he]
-  exact outage_holdsW hst hnd hall a j t hrun
-
-/-- A set-aside write answers `close_unflushed` after an incomplete flush, and
-`intent_durable` after a retried `closeW` whose flush completes. -/
-theorem closeW_retry_upgradesW {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
-    {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
-    (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)
-    (j : Job) (hj : j ∈ st.running ++ st.held ++ st.queue) (now1 now2 : Int) :
-    ansOf (closeW .incomplete now1 st) j.key = some .closeUnflushed ∧
-      ansOf (settleDeferred .durable now2 (deferredW st) (closeW .incomplete now1 st)) j.key =
-        some .intentRecorded := by
-  subst hst
-  have hI := sessionW_inv c sz now all evs hnd hall
-  have hu : ∃ a, ansOf (runW c sz now (WS.init (admitStore all)) evs).store j.key = some a ∧
-      a.isSettled = false := by
-    simp only [List.mem_append] at hj
-    rcases hj with (hj | hj) | hj
-    · exact (hI.live j (List.mem_append_left _ hj)).1
-    · exact ⟨_, (hI.held j hj).1, rfl⟩
-    · exact (hI.live j (List.mem_append_right _ hj)).1
-  obtain ⟨a, h1, h2⟩ := hu
-  obtain ⟨hm, hc⟩ := ansOf_closeW_unsettled (flush := .incomplete) (now := now1) h1 h2
-  refine ⟨hc, ?_⟩
-  unfold ansOf at h1 ⊢
-  cases hl : lookup (runW c sz now (WS.init (admitStore all)) evs).store j.key with
-  | none => rw [hl] at h1; simp at h1
-  | some e =>
-    rw [hl] at h1
-    have he : e.answer.isSettled = false := by
-      have : e.answer = a := by simpa using h1
-      rw [this]; exact h2
-    unfold closeW
-    rw [lookup_settleDeferred, ite_eq_left hm, lookup_settleDeferred, ite_eq_left hm, hl]
-    simp only [Option.map_some]
-    rw [retry_upgrades now1 now2 e he]
 
 /-! ### Crash and the serve that follows -/
 
@@ -820,7 +753,7 @@ theorem stepW_log (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : Ev) 
     simp only [stepW]
     split
     · exact Or.inl rfl
-    · split <;> exact Or.inl rfl
+    · exact Or.inl rfl
   | start a => exact Or.inl (startW_log now a st)
   | finish a r =>
     simp only [stepW]
@@ -892,11 +825,11 @@ theorem serveR_applied_pending : Spec.serveR_applied_pending := by
       have hnp := (replayD_facts stepQ live rout intents).2.2.1
       exact ⟨i', foldl_pending_mem _ _ hnp hi1 hio, rfl, hio⟩
 
-theorem crash_never_reappliesW : Spec.crash_never_reappliesW := by
+theorem flushed_write_never_reapplied : Spec.flushed_write_never_reapplied := by
   intro c sz now s evs all n r live rout rout' s' hw
   intro x hx hxr
   obtain ⟨i, hi, hix, hio⟩ := serveR_applied_pending hx
-  rw [(fixedLoad_perm _).mem_iff] at hi
+  rw [(replayOrder_perm _).mem_iff] at hi
   have hL := runW_log_refines c sz now evs (WS.init s) (by intro b hb; simp [WS.init] at hb)
   generalize (runW c sz now (WS.init s) evs).log = L at hw hi hL
   rw [List.take_append, List.flatten_append] at hw hi
@@ -921,6 +854,15 @@ theorem crash_never_reappliesW : Spec.crash_never_reappliesW := by
 
 /-! ### Exactly one fate at close -/
 
+/-- The worker's batches carry no put. -/
+theorem ReachW.noPut {all : List Job} {st : WS} (h : ReachW all st) : NoPut st.log.flatten := by
+  obtain ⟨⟨c, sz, now, evs, rfl⟩, _, _⟩ := h
+  intro m hm k he
+  obtain ⟨b, hb, hmb⟩ := List.mem_flatten.mp hm
+  obtain ⟨j', rr, rfl⟩ := runW_log_refines c sz now evs (WS.init (admitStore all))
+    (by intro b hb; simp [WS.init] at hb) b hb
+  rcases workerStep_keys hmb with h | ⟨t, h⟩ <;> rw [h] at he <;> cases he
+
 /-- The answer the close gives in each case. -/
 def FateW.answer : FateW → Answer
   | .applied => .applied
@@ -929,13 +871,13 @@ def FateW.answer : FateW → Answer
   | .durable => .intentRecorded
   | .unflushed => .closeUnflushed
 
-theorem FateW.holds_answer {all : List Job} {st : WS} {flush : CloseFlush} {now' : Int}
-    {j : Job} : ∀ f : FateW, f.holds all st flush now' j →
-      ansOf (closeW flush now' st) j.key = some f.answer
+theorem FateW.holds_answer {all : List Job} {st : WS} {flush : CloseFlush} {dropped : List Key}
+    {now' : Int} {j : Job} : ∀ f : FateW, f.holds all st flush dropped now' j →
+      ansOf (closeD flush dropped now' st) j.key = some f.answer
   | .applied, h => h.2.1
   | .failedConsumed, h => h.2.1
   | .failedFenced, h => h.2.2.1
-  | .durable, h => h.2.2.1
+  | .durable, h => h.2.2.2.1
   | .unflushed, h => h.2.2
 
 /-- A write whose `[consume failed]` batch is in the log is not owed: the
@@ -944,34 +886,57 @@ theorem not_owed_of_consumed {all : List Job} {st : WS} {j : Job} {t : Tag}
     (hnp : NoPut st.log.flatten) (hc : [Mut.consume j.key t] ∈ st.log) : ¬ OwedW all st j := by
   intro ho
   have hm := (List.mem_filter.mp ho).1
-  rw [(fixedLoad_perm _).mem_iff] at hm
+  rw [(replayOrder_perm _).mem_iff] at hm
   unfold intentsOf at hm
   rw [List.flatten_append, List.foldl_append] at hm
   have hc' : Mut.consume j.key t ∈ st.log.flatten :=
     List.mem_flatten.mpr ⟨_, hc, List.mem_singleton.mpr rfl⟩
   exact foldl_consumed _ _ hnp (Or.inl ⟨t, hc'⟩) _ hm rfl rfl
 
-theorem shutdown_exactly_oneW : Spec.shutdown_exactly_oneW := by
-  intro c sz now all evs st hst hnd hall flush now' j hj
+theorem shutdown_exactly_one : Spec.shutdown_exactly_one := by
+  intro all st h flush dropped now' j hj
   refine ⟨?_, ?_⟩
-  · rcases shutdown_no_silent_lossW hst hnd hall flush now' j hj with h | h | h | h | h
-    · exact ⟨.applied, h⟩
-    · exact ⟨.failedConsumed, h⟩
-    · exact ⟨.failedFenced, h⟩
-    · exact ⟨.durable, h⟩
-    · exact ⟨.unflushed, h⟩
-  · have hnp : NoPut st.log.flatten := by
-      subst hst
-      intro m hm k he
-      obtain ⟨b, hb, hmb⟩ := List.mem_flatten.mp hm
-      obtain ⟨j', rr, rfl⟩ := runW_log_refines c sz now evs (WS.init (admitStore all))
-        (by intro b hb; simp [WS.init] at hb) b hb
-      rcases workerStep_keys hmb with h | ⟨t, h⟩ <;> rw [h] at he <;> cases he
-    intro f g hf hg
+  · have hI := h.inv
+    have hja := h.2.2 j hj
+    -- A write the close sets aside: unsettled, its intent untouched.
+    have aside : ∀ a, ansOf st.store j.key = some a → a.isSettled = false →
+        Untouched j.key st.log → j ∈ st.running ++ st.held ++ st.queue →
+        ∃ f : FateW, f.holds all st flush dropped now' j := by
+      intro a h1 h2 h3 hm
+      have hc := (ansOf_closeD_unsettled (flush := flush) (dropped := dropped) (now := now')
+        h1 h2).2
+      by_cases hv : flush = .durable ∧ j.key ∉ dropped
+      · rw [ite_eq_left hv] at hc
+        exact ⟨.durable, hm, hv.1, hv.2, hc, owedW_of hja h3⟩
+      · rw [ite_eq_right hv] at hc
+        refine ⟨.unflushed, hm, ?_, hc⟩
+        cases flush with
+        | durable => exact Or.inr (Classical.byContradiction (fun hn => hv ⟨rfl, hn⟩))
+        | incomplete => exact Or.inl rfl
+    have hD := mem_DW_of_admitted h.ord hj
+    simp only [DW, List.mem_append] at hD
+    rcases hD with ((hD | hD) | hD) | hD
+    · obtain ⟨p, hp, hpj⟩ := List.mem_map.mp hD
+      subst hpj
+      obtain ⟨h1, h2⟩ := hI.settled p hp
+      rcases h2 with ⟨e1, e2⟩ | ⟨e1, e2⟩ | ⟨e1, e2, e3⟩
+      · exact ⟨.applied, by rw [← e1]; exact hp,
+          ansOf_closeD_settled (e1 ▸ h1) rfl (by decide), e2⟩
+      · exact ⟨.failedConsumed, by rw [← e1]; exact hp,
+          ansOf_closeD_settled (e1 ▸ h1) rfl (by decide), e2⟩
+      · exact ⟨.failedFenced, by rw [← e1]; exact hp, e2,
+          ansOf_closeD_settled (e1 ▸ h1) rfl (by decide), owedW_of hja e3⟩
+    · obtain ⟨⟨a, h1, h2⟩, h3⟩ := hI.live j (List.mem_append_left _ hD)
+      exact aside a h1 h2 h3 (by simp [hD])
+    · obtain ⟨h1, h3⟩ := hI.held j hD
+      exact aside _ h1 rfl h3 (by simp [hD])
+    · obtain ⟨⟨a, h1, h2⟩, h3⟩ := hI.live j (List.mem_append_right _ hD)
+      exact aside a h1 h2 h3 (by simp [hD])
+  · intro f g hf hg
     have ha := (FateW.holds_answer f hf).symm.trans (FateW.holds_answer g hg)
     cases f <;> cases g <;> simp [FateW.answer] at ha ⊢
-    · exact not_owed_of_consumed hnp hf.2.2 hg.2.2.2
-    · exact not_owed_of_consumed hnp hg.2.2 hf.2.2.2
+    · exact not_owed_of_consumed h.noPut hf.2.2 hg.2.2.2
+    · exact not_owed_of_consumed h.noPut hg.2.2 hf.2.2.2
 
 /-! ## Dead-lettered batches -/
 
@@ -1056,22 +1021,10 @@ theorem putKeys_noPut (log : List Batch) (h : NoPut log.flatten) : log.flatMap p
   | write _ => simp at he
   | consume _ _ => simp at he
 
-/-- The current worker's batches carry no put. -/
-theorem runW_noPut (c : Caps) (sz : Job → Nat) (now : Int) (all : List Job) (evs : List Ev) :
-    NoPut (runW c sz now (WS.init (admitStore all)) evs).log.flatten := by
-  intro m hm k he
-  obtain ⟨b, hb, hmb⟩ := List.mem_flatten.mp hm
-  obtain ⟨j', rr, rfl⟩ := runW_log_refines c sz now evs (WS.init (admitStore all))
-    (by intro b hb; simp [WS.init] at hb) b hb
-  rcases workerStep_keys hmb with h | ⟨t, h⟩ <;> rw [h] at he <;> cases he
-
 /-- Every put of the session's log has its own receipt id. -/
-theorem sessLog_puts_nodup {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
-    {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
+theorem sessLog_puts_nodup {all : List Job} {st : WS} (h : ReachW all st)
     (hkeys : (all.map (·.key)).Nodup) : ((sessLog all st).flatMap putKeys).Nodup := by
-  subst hst
-  rw [sessLog, List.flatMap_append, putKeys_admitLog,
-    putKeys_noPut _ (runW_noPut c sz now all evs), List.append_nil]
+  rw [sessLog, List.flatMap_append, putKeys_admitLog, putKeys_noPut _ h.noPut, List.append_nil]
   exact hkeys
 
 /-- Once every batch has a fate, an admitted job's put is committed or
@@ -1088,14 +1041,13 @@ theorem put_landed {all : List Job} {st : WS} {hist : List Landed}
 
 /-- With every batch landed and distinct put ids, a put is dead-lettered
 exactly when it is not committed. -/
-theorem dropped_iff_not_committed {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
-    {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
+theorem dropped_iff_not_committed {all : List Job} {st : WS} (h : ReachW all st)
     (hkeys : (all.map (·.key)).Nodup) {hist : List Landed}
     (hcov : hist.length = (sessLog all st).length) {j : Job} (hj : j ∈ all) :
     j.key ∈ droppedPuts (sessLog all st) hist ↔ j.key ∉ committedPuts (sessLog all st) hist := by
   constructor
   · intro hd hc
-    exact keysLanded_disjoint _ hist (sessLog_puts_nodup hst hkeys) _ hc hd
+    exact keysLanded_disjoint _ hist (sessLog_puts_nodup h hkeys) _ hc hd
   · intro hc
     rcases put_landed hcov hj with h | h
     · exact absurd h hc
@@ -1103,170 +1055,73 @@ theorem dropped_iff_not_committed {c : Caps} {sz : Job → Nat} {now : Int} {all
 
 /-! ### The close's receipts -/
 
-theorem lookup_settleDeferredD (flush : CloseFlush) (dropped : List Key) (now : Int) :
-    ∀ (ids : List Key) (s : RStore) (q : Key),
-      lookup (settleDeferredD flush dropped now ids s) q =
-        if q ∈ ids then (lookup s q).map (deferEntry (flushFor flush dropped q) now)
-        else lookup s q := by
-  intro ids
-  induction ids with
-  | nil => intro s q; simp [settleDeferredD]
-  | cons r ids ih =>
-    intro s q
-    show lookup (settleDeferredD flush dropped now ids
-      (update s r (deferEntry (flushFor flush dropped r) now))) q = _
-    rw [ih, lookup_update]
-    by_cases hr : q = r
-    · subst hr
-      by_cases hq : q ∈ ids
-      · cases h : lookup s q with
-        | none => simp
-        | some e => simp [hq, deferEntry_idem]
-      · simp [hq]
-    · by_cases hq : q ∈ ids
-      · simp [hq, hr]
-      · simp [hq, hr]
-
-/-- At each receipt `closeD` settles by its own `flushFor`. -/
-theorem lookup_settleDeferredD_eq (flush : CloseFlush) (dropped : List Key) (now : Int)
-    (ids : List Key) (s : RStore) (q : Key) :
-    lookup (settleDeferredD flush dropped now ids s) q =
-      lookup (settleDeferred (flushFor flush dropped q) now ids s) q := by
-  rw [lookup_settleDeferredD, lookup_settleDeferred]
-
-theorem ansOf_closeD (flush : CloseFlush) (dropped : List Key) (now : Int) (st : WS) (k : Key) :
-    ansOf (closeD flush dropped now st) k = ansOf (closeW (flushFor flush dropped k) now st) k := by
-  unfold ansOf closeD closeW
-  rw [lookup_settleDeferredD_eq]
-
-theorem closeD_agrees : Spec.closeD_agrees := by
-  intro flush now st k
-  rw [ansOf_closeD]
-  simp [flushFor]
-
-theorem setAside_unsettled {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
-    {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
-    (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)
-    {j : Job} (hj : j ∈ st.running ++ st.held ++ st.queue) :
+/-- A write the close sets aside (running, held or queued) is unsettled. -/
+theorem setAside_unsettled {all : List Job} {st : WS} (h : ReachW all st) {j : Job}
+    (hj : j ∈ st.running ++ st.held ++ st.queue) :
     ∃ a, ansOf st.store j.key = some a ∧ a.isSettled = false := by
-  subst hst
-  have hI := sessionW_inv c sz now all evs hnd hall
+  have hI := h.inv
   simp only [List.mem_append] at hj
   rcases hj with (hj | hj) | hj
   · exact (hI.live j (List.mem_append_left _ hj)).1
   · exact ⟨_, (hI.held j hj).1, rfl⟩
   · exact (hI.live j (List.mem_append_right _ hj)).1
 
-theorem setAside_mem_all {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
-    {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
-    (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)
-    {j : Job} (hj : j ∈ st.running ++ st.held ++ st.queue) : j ∈ all := by
-  subst hst
-  have hO := runW_ord c sz now evs _ (ordW_init (admitStore all))
-  apply hall j
-  apply (keysW_of _ hO hnd).adm j
+theorem setAside_mem_all {all : List Job} {st : WS} (h : ReachW all st) {j : Job}
+    (hj : j ∈ st.running ++ st.held ++ st.queue) : j ∈ all := by
+  apply h.mem_all
   simp only [DW, List.mem_append] at hj ⊢
   rcases hj with (hj | hj) | hj
   · exact Or.inl (Or.inl (Or.inr hj))
   · exact Or.inl (Or.inr hj)
   · exact Or.inr hj
 
-/-- A set-aside write's answer under `closeD`. -/
-theorem closeD_setAside {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
-    {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
-    (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)
-    (flush : CloseFlush) (dropped : List Key) (now' : Int)
-    {j : Job} (hj : j ∈ st.running ++ st.held ++ st.queue) :
+/-- A set-aside write's answer at the close. -/
+theorem closeD_setAside {all : List Job} {st : WS} (h : ReachW all st) (flush : CloseFlush)
+    (dropped : List Key) (now' : Int) {j : Job} (hj : j ∈ st.running ++ st.held ++ st.queue) :
     ansOf (closeD flush dropped now' st) j.key =
-      some (closeAnswer (flushFor flush dropped j.key)) := by
-  obtain ⟨a, h1, h2⟩ := setAside_unsettled hst hnd hall hj
-  rw [ansOf_closeD]
-  exact (ansOf_closeW_unsettled h1 h2).2
+      some (if flush = .durable ∧ j.key ∉ dropped then .intentRecorded else .closeUnflushed) := by
+  obtain ⟨a, h1, h2⟩ := setAside_unsettled h hj
+  exact (ansOf_closeD_unsettled h1 h2).2
 
 /-! ### The rule -/
 
-theorem shutdown_no_silent_lossD : Spec.shutdown_no_silent_lossD := by
-  intro c sz now all evs st hst hnd hall flush dropped now' j hj
-  rw [ansOf_closeD]
-  rcases shutdown_no_silent_lossW hst hnd hall (flushFor flush dropped j.key) now' j hj with
-    h | h | h | ⟨h1, h2, h3, h4⟩ | ⟨h1, h2, h3⟩
-  · exact Or.inl h
-  · exact Or.inr (Or.inl h)
-  · exact Or.inr (Or.inr (Or.inl h))
-  · unfold flushFor at h2
-    split at h2
-    · cases h2
-    · rename_i hn
-      exact Or.inr (Or.inr (Or.inr (Or.inl ⟨h1, h2, hn, h3, h4⟩)))
-  · unfold flushFor at h2
-    split at h2
-    · rename_i hm
-      exact Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, Or.inr hm, h3⟩)))
-    · exact Or.inr (Or.inr (Or.inr (Or.inr ⟨h1, Or.inl h2, h3⟩)))
-
-theorem closeD_never_vouches_dropped : Spec.closeD_never_vouches_dropped := by
-  intro c sz now all evs st hst hnd hall flush hist now' j hj hd
-  intro hv
-  rcases shutdown_no_silent_lossD hst hnd hall flush (droppedPuts (sessLog all st) hist) now' j hj
-    with ⟨_, h, _⟩ | ⟨_, h, _⟩ | ⟨_, _, h, _⟩ | ⟨_, _, hn, _, _⟩ | ⟨_, _, h⟩
-  · rw [hv] at h; cases h
-  · rw [hv] at h; cases h
-  · rw [hv] at h; cases h
-  · exact hn hd
-  · rw [hv] at h; cases h
-
-theorem closeD_vouches_only_committed : Spec.closeD_vouches_only_committed := by
-  intro c sz now all evs st hst hnd hall flush hist now' j hj hcov hv
-  rcases put_landed hcov (hall j hj) with h | h
-  · exact h
-  · exact absurd hv (closeD_never_vouches_dropped hst hnd hall flush hist now' j hj h)
-
 theorem closeD_durable_iff : Spec.closeD_durable_iff := by
-  intro c sz now all evs st hst hnd hall hkeys hist now' hcov j hj
-  have hiff := dropped_iff_not_committed hst hkeys hcov (setAside_mem_all hst hnd hall hj)
-  rw [closeD_setAside hst hnd hall .durable _ now' hj]
-  unfold flushFor
+  intro all st h hkeys hist now' hcov j hj
+  have hiff := dropped_iff_not_committed h hkeys hcov (setAside_mem_all h hj)
+  rw [closeD_setAside h .durable _ now' hj]
   by_cases hd : j.key ∈ droppedPuts (sessLog all st) hist
-  · rw [ite_eq_left hd]
-    have hc := hiff.mp hd
-    exact ⟨⟨fun h => by simp [closeAnswer] at h, fun h => absurd h hc⟩, fun _ => rfl⟩
-  · rw [ite_eq_right hd]
-    have hc : j.key ∈ committedPuts (sessLog all st) hist := by
-      exact Classical.byContradiction (fun hn => hd (hiff.mpr hn))
-    exact ⟨⟨fun _ => hc, fun _ => rfl⟩, fun hn => absurd hc hn⟩
+  · have hc := hiff.mp hd
+    simp [hd, hc]
+  · have hc : j.key ∈ committedPuts (sessLog all st) hist :=
+      Classical.byContradiction (fun hn => hd (hiff.mpr hn))
+    simp [hd, hc]
 
-theorem closeD_retryD : Spec.closeD_retryD := by
-  intro c sz now all evs st hst hnd hall dropped j hj now1 now2
-  have hinc : ∀ k, flushFor .incomplete dropped k = .incomplete := by
-    intro k; unfold flushFor; split <;> rfl
-  obtain ⟨a, h1, h2⟩ := setAside_unsettled hst hnd hall hj
-  have hm := (ansOf_closeW_unsettled (flush := .incomplete) (now := now1) h1 h2).1
-  have hc1 : ansOf (closeD .incomplete dropped now1 st) j.key = some .closeUnflushed := by
-    rw [ansOf_closeD, hinc]; exact (ansOf_closeW_unsettled h1 h2).2
-  refine ⟨hc1, ?_⟩
-  have hl : lookup (closeD .incomplete dropped now1 st) j.key =
-      lookup (closeW .incomplete now1 st) j.key := by
-    unfold closeD closeW; rw [lookup_settleDeferredD_eq, hinc]
-  unfold ansOf
-  rw [lookup_settleDeferredD, ite_eq_left hm, hl]
-  unfold flushFor
-  by_cases hd : j.key ∈ dropped
-  · rw [ite_eq_left hd, ite_eq_left hd]
-    unfold ansOf at hc1
-    rw [hl] at hc1
-    cases hx : lookup (closeW .incomplete now1 st) j.key with
-    | none => rw [hx] at hc1; cases hc1
-    | some x =>
-      rw [hx] at hc1
-      have hxa : x.answer = .closeUnflushed := by simpa using hc1
-      have hs : x.answer.isSettled = true := by rw [hxa]; rfl
-      simp only [Option.map_some, deferEntry_incomplete,
-        Lambo.Receipts.settle_settled x _ now2 hs, hxa]
-  · rw [ite_eq_right hd, ite_eq_right hd]
-    have hr := (closeW_retry_upgradesW hst hnd hall j hj now1 now2).2
-    unfold ansOf at hr
-    rw [lookup_settleDeferred, ite_eq_left hm] at hr
-    exact hr
+theorem closeD_retry : Spec.closeD_retry := by
+  intro all st h dropped j hj now1 now2
+  obtain ⟨a, h1, h2⟩ := setAside_unsettled h hj
+  obtain ⟨hm, hc1⟩ := ansOf_closeD_unsettled (flush := .incomplete) (dropped := dropped)
+    (now := now1) h1 h2
+  refine ⟨by simpa using hc1, ?_⟩
+  unfold ansOf at h1 ⊢
+  cases hl : lookup st.store j.key with
+  | none => rw [hl] at h1; simp at h1
+  | some e =>
+    rw [hl] at h1
+    have he : e.answer.isSettled = false := by
+      have : e.answer = a := by simpa using h1
+      rw [this]; exact h2
+    have hs : ¬ e.answer.isSettled = true := by rw [he]; decide
+    have hinc : flushFor .incomplete dropped j.key = .incomplete := by
+      unfold flushFor; split <;> rfl
+    unfold closeD
+    rw [lookup_settleDeferredD, ite_eq_left hm, lookup_settleDeferredD, ite_eq_left hm, hl, hinc]
+    simp only [Option.map_some]
+    unfold flushFor
+    by_cases hd : j.key ∈ dropped
+    · rw [ite_eq_left hd, ite_eq_left hd, deferEntry_incomplete, deferEntry_incomplete,
+        Lambo.Receipts.settle_unsettled e _ now1 hs]
+      rfl
+    · rw [ite_eq_right hd, ite_eq_right hd, retry_upgrades now1 now2 e he]
 
 /-! ## Worker panics and the dead-lettered set -/
 
@@ -1361,50 +1216,26 @@ theorem settlePrune_settled_forgotten : Spec.settlePrune_settled_forgotten := by
 /-! ## The lookup-timeout streak -/
 
 theorem runSince_snoc (evs : List SEv) (e : SEv) :
-    runSince (evs ++ [e]) = streakNew (runSince evs) e := by
+    runSince (evs ++ [e]) = lookupStreak (runSince evs) e := by
   unfold runSince
   rw [List.reverse_append]
-  cases e <;> simp [streakNew]
+  cases e <;> simp [lookupStreak]
 
-theorem streakNew_eq_runSince_rev : ∀ (r : List SEv),
-    r.reverse.foldl streakNew 0 = runSince r.reverse
+theorem lookupStreak_eq_runSince_rev : ∀ (r : List SEv),
+    r.reverse.foldl lookupStreak 0 = runSince r.reverse
   | [] => rfl
   | e :: r => by
-    rw [List.reverse_cons, List.foldl_append, runSince_snoc, ← streakNew_eq_runSince_rev r]
+    rw [List.reverse_cons, List.foldl_append, runSince_snoc, ← lookupStreak_eq_runSince_rev r]
     rfl
 
-/-- **`streakNew` is the documented count**, over every trace. -/
-theorem streakNew_eq_runSince (evs : List SEv) : evs.foldl streakNew 0 = runSince evs := by
-  have h := streakNew_eq_runSince_rev evs.reverse
+/-- **`lookupStreak` is the documented count**, over every trace. -/
+theorem lookupStreak_eq_runSince (evs : List SEv) : evs.foldl lookupStreak 0 = runSince evs := by
+  have h := lookupStreak_eq_runSince_rev evs.reverse
   rwa [List.reverse_reverse] at h
 
-theorem heldNew_iff : Spec.heldNew_iff := by
+theorem timeout_held_iff : Spec.timeout_held_iff := by
   intro evs
-  rw [heldErrW_holds, streakNew_eq_runSince]
+  rw [heldErrW_holds, lookupStreak_eq_runSince]
   simp
-
-theorem foldl_streakNew_zero : ∀ (mid : List SEv), (∀ e ∈ mid, e ≠ .timeout) →
-    mid.foldl streakNew 0 = 0
-  | [], _ => rfl
-  | e :: mid, h => by
-    have he : streakNew 0 e = 0 := by
-      cases e with
-      | commit => rfl
-      | okArm => rfl
-      | settleOk => rfl
-      | timeout => exact absurd rfl (h _ List.mem_cons_self)
-    rw [List.foldl_cons, he]
-    exact foldl_streakNew_zero mid (fun x hx => h x (List.mem_cons_of_mem _ hx))
-
-/-- After a commit with no timeout since, the streak is 0. -/
-theorem streakNew_after_commit (pre mid : List SEv) (hmid : ∀ e ∈ mid, e ≠ .timeout) :
-    (pre ++ SEv.commit :: mid).foldl streakNew 0 = 0 := by
-  rw [List.foldl_append, List.foldl_cons]
-  exact foldl_streakNew_zero mid hmid
-
-theorem timeout_after_commit_settlesW : Spec.timeout_after_commit_settlesW := by
-  intro c sz now all evs st hst hnd hall a j t hrun pre mid hmid
-  exact lookupTimeout_settlesW hst hnd hall a j t hrun false _
-      (Or.inr (by rw [streakNew_after_commit pre mid hmid]; decide))
 
 end Lambo.Drain

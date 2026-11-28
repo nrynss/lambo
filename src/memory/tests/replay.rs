@@ -755,8 +755,7 @@ async fn replay_receipt_retention_starts_with_the_successful_store_attempt() {
 /// `close_unflushed`.
 ///
 /// Mirrors `Drain.closeW_vouches_dead_lettered` (the bug) and
-/// `Drain.closeD_never_vouches_dropped`, `Drain.closeD_durable_iff` (the
-/// fix).
+/// `Drain.shutdown_exactly_one`, `Drain.closeD_durable_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent() {
     let inner = Arc::new(MemoryStore::new());
@@ -808,7 +807,7 @@ async fn a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent() 
 /// leaves the first `close_unflushed`. Before the fix the retry upgraded
 /// both.
 ///
-/// Mirrors `Drain.closeD_retryD` and the example after
+/// Mirrors `Drain.closeD_retry` and the example after
 /// `Drain.closeW_vouches_dead_lettered`.
 #[tokio::test(start_paused = true)]
 async fn a_retried_close_upgrades_only_the_intents_it_can_vouch_for() {
@@ -2102,12 +2101,9 @@ async fn attach_planted(
 /// (block reason `Other`): it and everything behind it stayed
 /// `pending_replay`, on every serve.
 ///
-/// Mirrors the Lean theorems `Drain.stepInput_refusesInput` (an input
-/// refusal settles `failed`) and `Drain.stepInput_sessionWide` (any other
-/// non-transient error still stops the replay), stated over a layer of the
-/// current step `Drain.stepQ`, which agrees with it on every run result.
-/// That the loop goes on is `Drain.fixedD_input_goes_on` (`Drain/History.lean`),
-/// over #295's first step. The code before the fix is
+/// Mirrors the Lean theorems `Drain.stepQ_failed` (the replay's step answers
+/// `failed` at an input refusal) and `Drain.stepQ_sessionWide` (it answers
+/// `stop` at any other non-transient error). The code before the fix is
 /// `Drain.store_error_blocks_backlog` and
 /// `Drain.replayStep_inputRefusal_stops`.
 #[cfg(feature = "fixtures")]
@@ -2395,7 +2391,7 @@ async fn a_transient_answer_at_replay_defers_the_agent_instead_of_reordering_it(
 /// Observation, so whichever applies first wins and the other is refused
 /// (#294). Before the fix the second write won.
 ///
-/// Mirrors the Lean theorem `Drain.fixedLoad_sorted` (per-process sequence
+/// Mirrors the Lean theorem `Drain.replayOrder_sorted` (per-process sequence
 /// order with no clock assumption); the code before the fix is
 /// `Drain.clock_step_reorders`.
 #[cfg(feature = "fixtures")]
@@ -2452,8 +2448,9 @@ async fn a_clock_step_between_two_admissions_does_not_reorder_their_replay() {
 /// `failed` (it can be neither applied nor looked up by its id), not skipped
 /// on every serve and counted owed forever.
 ///
-/// Mirrors the Lean step `Drain.stepQ` (a malformed id settles `failed`); the
-/// code before the fix is `Drain.bad_id_never_settled`.
+/// Mirrors the Lean theorem `Drain.stepQ_failed` (the replay's step answers
+/// `failed` at a malformed id); the code before the fix is
+/// `Drain.bad_id_never_settled`.
 #[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn an_intent_with_an_unparseable_receipt_id_is_settled_failed() {
@@ -2878,8 +2875,8 @@ async fn a_deferred_agent_is_retried_once_at_the_end_of_the_pass() {
 /// id is still settled `failed`
 /// (`an_intent_with_an_unparseable_receipt_id_is_settled_failed`).
 ///
-/// Mirrors the Lean step `Drain.stepQ` (an id of another format defers its
-/// agent) and `Drain.serveR_reported`.
+/// Mirrors the Lean theorems `Drain.stepQ_skip` (the replay's step answers
+/// `skip` at an id of another format version) and `Drain.serveR_reported`.
 #[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn an_intent_in_another_receipt_format_is_quarantined_not_settled() {
@@ -3215,7 +3212,7 @@ async fn timeout_after_a_paused_commit(
 /// third of a run and was held (`pending_replay`).
 ///
 /// Mirrors `Drain.streak_old_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settlesW`, `Drain.heldNew_iff` (the fix).
+/// `Drain.lookupTimeout_settles`, `Drain.timeout_held_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
     let answer =
@@ -3235,7 +3232,7 @@ async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
 /// fix), c's timeout still counted as the third of a run and was held.
 ///
 /// Mirrors `Drain.streak_okArm_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settlesW`, `Drain.heldNew_iff` (the fix).
+/// `Drain.lookupTimeout_settles`, `Drain.timeout_held_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_ok_arm_settles_failed() {
     let answer =

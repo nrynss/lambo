@@ -45,7 +45,8 @@
 //!   The write intents the batch put are dropped with it, so the loop notes
 //!   their receipt ids in the graph (`Graph::note_dead_lettered_intents`),
 //!   and a close answers those receipts `close_unflushed`, never
-//!   `intent_durable` (#345; Lean: `Drain.closeD_never_vouches_dropped`).
+//!   `intent_durable` (#345; Lean: `Drain.shutdown_exactly_one`,
+//!   `Drain.closeD_durable_iff`, `Drain.closeD_retry`).
 //! * **A permanent error about the store degrades (#301).** A flush the store
 //!   refuses with [`StoreError::Permanent`] (an error no replay can fix that
 //!   is about the store, not the batch, such as an undefined table; the codes

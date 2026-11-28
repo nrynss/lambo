@@ -7,50 +7,41 @@ namespace Lambo.Drain
 
 open Lambo.Receipts (Answer Entry settle Lane)
 
-/-! ## Input refusals -/
+/-! ## The step -/
 
-theorem stepInput_agrees : Spec.stepInput_agrees := by
-  intro img rr s h
-  unfold stepInput
-  split
-  · exact absurd rfl h
-  · rfl
-
-theorem stepInput_refusesInput : Spec.stepInput_refusesInput := by
-  intro img e s h
-  cases e <;> simp_all [Err.refusesInput, Err.inputFact, stepInput, replayStep]
-
-theorem stepInput_sessionWide : Spec.stepInput_sessionWide := by
-  intro img e s h1 h2
-  cases e <;> simp_all [Err.refusesInput, Err.inputFact, Err.transient, stepInput, replayStep]
-
-/-! ## Deferring an agent -/
-
-theorem stepFixed_agrees : Spec.stepFixed_agrees := by
-  intro img rr s h h'
-  unfold stepFixed
-  split
-  · exact absurd rfl h
-  · exact absurd rfl h'
-  · rfl
-
-/-- The only result `stepFixed` leaves unsettled without stopping is a
-transient embedder answer: so only it defers an agent. -/
-theorem stepFixed_skip {img : Bool} {rr : RR} {s : Streaks} (h : (stepFixed img rr s).1 = .skip) :
-    rr = .run (.err .unavailable) := by
+theorem stepQ_failed : Spec.stepQ_failed := by
+  intro img rr s
   cases rr with
-  | halt => simp [stepFixed, stepInput, replayStep] at h
-  | badId => simp [stepFixed] at h
-  | unknownFormat => simp [stepFixed] at h
-  | decodeRefused => simp [stepFixed, stepInput, replayStep] at h
+  | halt => simp [stepQ]
+  | badId => simp [stepQ]
+  | unknownFormat => simp [stepQ]
+  | decodeRefused => simp [stepQ]
   | run r =>
     cases r with
-    | ok => simp [stepFixed, stepInput, replayStep] at h
+    | ok => simp [stepQ]
     | err e =>
-      cases e <;> simp [stepFixed, stepInput, replayStep] at h ⊢
-      all_goals (split at h <;> simp at h)
+      cases e <;> simp [stepQ, Err.refusesInput]
+      all_goals (split <;> simp <;> omega)
 
-/-! ### The loop -/
+theorem stepQ_skip : Spec.stepQ_skip := by
+  intro img rr s
+  cases rr with
+  | halt => simp [stepQ]
+  | badId => simp [stepQ]
+  | unknownFormat => simp [stepQ]
+  | decodeRefused => simp [stepQ]
+  | run r =>
+    cases r with
+    | ok => simp [stepQ]
+    | err e =>
+      cases e <;> simp [stepQ]
+      all_goals (split <;> simp <;> omega)
+
+theorem stepQ_sessionWide : Spec.stepQ_sessionWide := by
+  intro img e s h1 h2
+  cases e <;> simp_all [Err.refusesInput, Err.transient, stepQ]
+
+/-! ## The loop -/
 
 theorem loopD_deferred {step : Bool → RR → Streaks → Step × Streaks} {rout : Job → RR}
     {s : Streaks} {d : List Nat} {i : Intent} {rest : List Intent} (h : i.job.agent ∈ d) :
@@ -478,19 +469,19 @@ theorem loadOrder_perm : ∀ (l : List Intent), (loadOrder l).Perm l := by
   | nil => exact List.Perm.refl _
   | cons x xs ih => exact (insertK_perm x _).trans (ih.cons x)
 
-/-- `fixedLoad` holds the same rows. -/
-theorem fixedLoad_perm (l : List Intent) : (fixedLoad l).Perm l :=
+/-- `replayOrder` holds the same rows. -/
+theorem replayOrder_perm (l : List Intent) : (replayOrder l).Perm l :=
   (regroupN_perm _ _).trans (loadOrder_perm l)
 
-theorem fixedLoad_sorted : Spec.fixedLoad_sorted := by
+theorem replayOrder_sorted : Spec.replayOrder_sorted := by
   intro l
   exact regroupN_sorted _ _ (Nat.le_refl _)
 
-theorem fixedLoad_epochs : Spec.fixedLoad_epochs := by
+theorem replayOrder_epochs : Spec.replayOrder_epochs := by
   intro l
   exact regroupN_epochs _ _
 
-theorem fixedLoad_agrees : Spec.fixedLoad_agrees := by
+theorem replayOrder_agrees : Spec.replayOrder_agrees := by
   intro l hmono
   exact regroupN_of_sorted _ _ (load_epoch_seq_order l hmono)
 
@@ -632,21 +623,7 @@ theorem pairwise_of_agent_filters {P : Job → Job → Prop} :
         exact (List.pairwise_cons.mp hx).2
       · simpa [List.filter_cons, hxa] using hx
 
-/-! ## Quarantine, the retry pass and the block reason -/
-
-theorem stepQ_agrees : Spec.stepQ_agrees := by
-  intro img rr s h
-  unfold stepQ
-  split
-  · exact absurd rfl h
-  · rfl
-
-theorem stepQ_skip : Spec.stepQ_skip := by
-  intro img rr s h
-  by_cases hq : rr = .unknownFormat
-  · exact Or.inr hq
-  · rw [stepQ_agrees img rr s hq] at h
-    exact Or.inl (stepFixed_skip h)
+/-! ## The retry pass and the block reason -/
 
 /-- **The block reason is never null while writes are owed** after a serve
 that did not stop: `write_queue_replay_blocked` names why. -/

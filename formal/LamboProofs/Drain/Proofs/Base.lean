@@ -163,28 +163,6 @@ theorem deferEntry_idem (flush : CloseFlush) (now : Int) (e : Entry) :
     show (settle (deferEntry .incomplete now e) .closeUnflushed now).1 = _
     rw [Lambo.Receipts.settle_settled _ _ now (deferEntry_settled .incomplete now e)]
 
-theorem lookup_settleDeferred (flush : CloseFlush) (now : Int) :
-    ∀ (ids : List Key) (s : RStore) (q : Key),
-      lookup (settleDeferred flush now ids s) q =
-        if q ∈ ids then (lookup s q).map (deferEntry flush now) else lookup s q := by
-  intro ids
-  induction ids with
-  | nil => intro s q; simp [settleDeferred]
-  | cons r ids ih =>
-    intro s q
-    show lookup (settleDeferred flush now ids (update s r (deferEntry flush now))) q = _
-    rw [ih, lookup_update]
-    by_cases hr : q = r
-    · subst hr
-      by_cases hq : q ∈ ids
-      · cases h : lookup s q with
-        | none => simp
-        | some e => simp [hq, deferEntry_idem]
-      · simp [hq]
-    · by_cases hq : q ∈ ids
-      · simp [hq, hr]
-      · simp [hq, hr]
-
 theorem mem_pendingIds {s : RStore} {p : Key × Entry} (hp : p ∈ s)
     (hu : p.2.answer.isSettled = false) : p.1 ∈ pendingIds s := by
   unfold pendingIds
@@ -434,21 +412,5 @@ theorem mem_admit_flatten {all : List Job} {n : Nat} {m : Mut}
   obtain ⟨b, hb, hmb⟩ := List.mem_flatten.mp hm
   obtain ⟨j, _, rfl⟩ := List.mem_map.mp ((List.take_sublist n _).subset hb)
   exact ⟨j, List.mem_singleton.mp hmb⟩
-
-/-! ## The replay step's arms -/
-
-theorem replayStep_inputFact : Spec.replayStep_inputFact := by
-  intro img e s h
-  cases e <;> simp_all [Err.inputFact, replayStep]
-
-theorem unavailable_skips : Spec.unavailable_skips := by
-  intro img s h
-  simp only [replayStep]
-  rw [ite_eq_right (by omega)]
-
-theorem unavailable_stops : Spec.unavailable_stops := by
-  intro img s h
-  simp only [replayStep]
-  rw [ite_eq_left h]
 
 end Lambo.Drain
