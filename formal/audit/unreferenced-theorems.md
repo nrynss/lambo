@@ -75,7 +75,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `TopK.lean` | 55 | 40 | 5 | 5 | 0 | 0 |
 | **Total** | 2351 | 1416 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1379, simp 37, example 6, anchor 267, ledger 215, rust 234, audit 798.
+Other references, theorems with at least one: named 1379, simp 37, example 6, anchor 267, ledger 214, rust 234, audit 798.
 
 ## `BatchQueue/Pure.lean`
 
