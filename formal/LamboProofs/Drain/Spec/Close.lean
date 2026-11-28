@@ -21,7 +21,10 @@ Results:
 * `serveR_applied_pending`, `flushed_write_never_reapplied`: the serve applies only unconsumed rows.
 * `shutdown_exactly_one`: at a close every admitted write is exactly one of applied, failed,
   `intent_durable` and owed, or `close_unflushed`; none is left pending.
-* `closeD_durable_iff`, `closeD_retry`: the close vouches exactly for committed puts.
+* `closeD_durable_iff`: a close whose flush completed vouches exactly for committed puts.
+* `closeD_retry`: a close whose flush did not complete answers a set-aside write
+  `close_unflushed`, and a retried close that completes upgrades it unless its put was
+  dead-lettered.
 * `settlePrune_exact`, `settlePrune_unsettled_bounded`, `settlePrune_settled_forgotten`: the
   dead-lettered set holds exactly the dropped puts of the writes not settled.
 
