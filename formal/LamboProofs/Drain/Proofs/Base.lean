@@ -435,20 +435,4 @@ theorem mem_admit_flatten {all : List Job} {n : Nat} {m : Mut}
   obtain ⟨j, _, rfl⟩ := List.mem_map.mp ((List.take_sublist n _).subset hb)
   exact ⟨j, List.mem_singleton.mp hmb⟩
 
-/-! ## The replay step's arms -/
-
-theorem replayStep_inputFact : Spec.replayStep_inputFact := by
-  intro img e s h
-  cases e <;> simp_all [Err.inputFact, replayStep]
-
-theorem unavailable_skips : Spec.unavailable_skips := by
-  intro img s h
-  simp only [replayStep]
-  rw [ite_eq_right (by omega)]
-
-theorem unavailable_stops : Spec.unavailable_stops := by
-  intro img s h
-  simp only [replayStep]
-  rw [ite_eq_left h]
-
 end Lambo.Drain

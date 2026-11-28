@@ -163,14 +163,23 @@ unfoldings of the definition `stepQ` and were deleted, and a definition
 proves nothing. The replay tests for a quarantined and a malformed receipt
 id back them.
 
+**Drain specification trimmed (2026-11-28, #350).** The replay's step is one
+definition, `stepQ`: the layers it was built from, and the propositions that
+linked a layer to the next, are gone from the specification (the layers the
+Rust left behind are in `Drain/History.lean`). A row that cited a result over
+a layer now cites the result over `stepQ` that entails its claim. S-136a and
+S-136d are PROVEN again: `stepQ_skip` and `stepQ_failed` say exactly which
+intents the step defers and which it settles `failed`, and an id of another
+format version and a malformed id are among them.
+
 ## Summary
 
 726 claims.
 
 | Class | Rows |
 |---|---|
-| PROVEN | 124 |
-| TESTED | 310 |
+| PROVEN | 126 |
+| TESTED | 308 |
 | CODE-ONLY | 215 |
 | COMMENT-ONLY | 0 |
 | CONTRADICTED | 53 |
@@ -182,7 +191,7 @@ id back them.
 | 149-218: recall legs, arguments, confidence, truncation (R) | 72 | 27 | 17 | 16 | 6 | 6 |
 | 219-360: recall warnings, duplicates, supersession, layers (Q) | 172 | 42 | 66 | 54 | 6 | 4 |
 | 361-590: derive, derive_image, record_action (D) | 186 | 24 | 105 | 40 | 11 | 6 |
-| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 26 | 75 | 83 | 17 | 4 |
+| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 28 | 73 | 83 | 17 | 4 |
 
 The re-check moved six rows out of PROVEN (T-02, Q-33, Q-53a, Q-63, D-33,
 S-17b: the theorem was related but did not entail the claim) and twelve
@@ -251,7 +260,7 @@ list.
 | D-64b | 405 | Across a restart a new write can apply before an owed one (`src/writeq/replay.rs`, `spawn_replay`). | Doc fixed. |
 | D-83a | 417 | The embedder is needed only on a store with vector search. | Doc fixed. |
 | D-83b | 417 | Same condition. | Doc fixed. |
-| D-102 | 417 | The "only" list of `failed` causes omits lookup timeouts, undecodable intents, a lost lease and other in-session errors; at replay a configuration error leaves the write owed (`sessionWide_stops` in `Drain/History.lean`, the replay before #294; now: `stepInput_sessionWide` in `Drain/Spec/Replay.lean`, at a layer of the current step `stepQ`, which agrees with it on every run result: the step stops, and the loop's stop arm leaves the write owed). | Doc fixed. |
+| D-102 | 417 | The "only" list of `failed` causes omits lookup timeouts, undecodable intents, a lost lease and other in-session errors; at replay a configuration error leaves the write owed (`sessionWide_stops` in `Drain/History.lean`, the replay before #294; now: `stepQ_sessionWide` in `Drain/Spec/Replay.lean`: the step stops, and the loop's stop arm leaves the write owed). | Doc fixed. |
 | D-143 | 552 | The MCP library's serde errors quote a wrongly typed value back to the caller. | Doc fixed. |
 | D-147b | 562 | Same as D-64b, for actions. | Doc fixed (one sentence covers both). |
 | S-13 | 616 | A Canonical concept's line has no `-> <next>`; the reasons can be a line saying every gate holds. | Doc fixed. |
@@ -1194,7 +1203,7 @@ already in order.
 | S-92 | 678 | lambo_stats | "a single timeout, the retry of a write held because three lookups in a row timed out" | PROVEN | `lookupTimeout_settlesW`, `heldErrW_holds` in `Drain/Spec/Close.lean`; `a_lookup_timeout_run_holds_the_third_write_and_its_retry_settles_it` in `src/memory/tests/replay.rs` | Was CODE-ONLY. The theorem covers both cases (a first attempt below the run limit, and a held write's retry). `REPLAY_LOOKUP_TIMEOUT_LIMIT` = 3 is pinned by `drain` in `src/formal_constants_tests.rs`. |
 | S-93a | 679 | lambo_stats | "The session closed before this write was applied, and the close's final flush completed" | PROVEN | `shutdown_no_silent_lossD` in `Drain/Spec/Close.lean`; `a_close_that_cannot_drain_defers_acked_writes_as_durable_intents` in `src/writeq/pipeline_tests/drain.rs` | PROVEN, then TESTED when the review found its theorems (`close_answer`, `shutdown_no_silent_loss`) stated over the worker before #295, then PROVEN again by their current counterpart: `intent_durable` only for a write not applied when the close began, and only after a completed flush. Since #345 also only when its intent reached the store (`closeD_durable_iff`, `closeD_never_vouches_dropped`; `a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent` in `src/memory/tests/replay.rs`); the page now says so. |
 | S-93b | 679 | lambo_stats | "in the order you sent it" | PROVEN | `sessionW_then_serve_order` in `Drain/Spec/Worker.lean` | Per agent, within one issuing process. Was two theorems over the one-pass `replayD`, not the two-pass serve, since deleted. |
-| S-94 | 679 | lambo_stats | "the write no longer fits the graph it meets then" | CODE-ONLY | error classes in `src/types/mod.rs` | `stepInput_refusesInput` in `Drain/Spec/Replay.lean` proves the class (an input refusal settles `failed`) at a layer of the current step `stepQ`, which agrees with it on every run result (`stepQ_agrees`, `stepFixed_agrees`), not this mapping. Could pin: a replay test for each listed refusal. |
+| S-94 | 679 | lambo_stats | "the write no longer fits the graph it meets then" | CODE-ONLY | error classes in `src/types/mod.rs` | `stepQ_failed` in `Drain/Spec/Replay.lean` proves the class (an input refusal settles `failed`), not this mapping. Could pin: a replay test for each listed refusal. |
 | S-95a | 680 | lambo_stats | "the store failed, the session was degraded, or the lease had passed to another writer" | CODE-ONLY | `src/memory/shutdown.rs:448` (lease lost), `:867` (degraded), `:938` (flush failed), each `CloseFlush::Incomplete`, answered `CloseUnflushed` in `src/writeq/drain.rs` `settle_deferred` | Could pin: one close test per cause. Since #345 the page names a fourth cause, a dead-lettered intent: `closeD_never_vouches_dropped` in `Drain/Spec/Close.lean`, `a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent` in `src/memory/tests/replay.rs`. |
 | S-95b | 680 | lambo_stats | "A retried shutdown whose flush completes changes the answer to `intent_durable`." | PROVEN | `closeD_retryD` in `Drain/Spec/Close.lean`; `an_unflushed_close_answers_close_unflushed_and_a_retry_upgrades_it` in `src/writeq/pipeline_tests/drain.rs`; `a_retried_close_upgrades_only_the_intents_it_can_vouch_for` in `src/memory/tests/replay.rs` | Since #345, except a write whose intent a background flush dead-lettered, which stays `close_unflushed` (`closeD_retryD`); the page now says so. |
 | S-96 | 681 | lambo_stats | "either replayed from its durable intent by this server, or applied by the previous one with the fact carried over" | CODE-ONLY | `src/writeq/replay.rs:269` (carried over from a consumed row), `:505` (replayed by this server) | Could pin: `src/memory/tests/replay.rs` assertion on the receipt. |
@@ -1259,10 +1268,10 @@ already in order.
 | S-134b | 700 | lambo_stats | "at the end the replay tries each waiting agent once more, from its oldest owed write." | CODE-ONLY | `replayP` (`Drain/Spec/Replay.lean`, definition); `replayP_progress` is conditional | Could pin: a theorem that the retry pass visits each deferred agent's oldest owed row. |
 | S-134c | 700 | lambo_stats | "What still waits after that is left, in the order you sent it, for the next start" | PROVEN | `replayP_preserves` in `Drain/Spec/Replay.lean` | Per agent, within one issuing process: no write the serve applies is later than one it leaves owed. |
 | S-135 | 700 | lambo_stats | "it is `null` only while the replay runs or once nothing is owed" | PROVEN | `serveR_reported` in `Drain/Spec/Worker.lean`; `replay_blocked_names_the_reason_or_is_none` in `src/writeq/tests/receipts.rs` | The code also emits `image_config` in `src/writeq/counters.rs:113`, which the doc does not mention and the model lacks. |
-| S-136a | 700 | lambo_stats | "A replayed write whose receipt id is in another version of the receipt format (`lwr2.` and on)" | TESTED | `an_intent_in_another_receipt_format_is_quarantined_not_settled` in `src/memory/tests/replay.rs`; `src/writeq/receipts.rs:313` (`is_other_version`) | Covers the claim that such a write is left owed with the agent's later writes behind it. Was PROVEN by `stepQ_unknownFormat`, an `rfl` unfolding of the definition `stepQ` (`Drain/Spec/Replay.lean`), since deleted. |
+| S-136a | 700 | lambo_stats | "A replayed write whose receipt id is in another version of the receipt format (`lwr2.` and on)" | PROVEN | `stepQ_skip`, `loopD_no_overtake` in `Drain/Spec/Replay.lean`; `an_intent_in_another_receipt_format_is_quarantined_not_settled` in `src/memory/tests/replay.rs`; `src/writeq/receipts.rs:313` (`is_other_version`) | Covers the claim that such a write is left owed with the agent's later writes behind it: the step defers the agent at such an id (`stepQ_skip`, an equivalence), and no write of a deferred agent applies ahead of the one left owed (`loopD_no_overtake`). That the id is of another version is the model's input (`RR.unknownFormat`). Was TESTED after `stepQ_unknownFormat`, an `rfl` unfolding of one arm, was deleted. |
 | S-136b | 700 | lambo_stats | "the server log names it at every start." | CODE-ONLY | `src/writeq/replay.rs:236-252` | Could pin: a log-capture test. |
 | S-136c | 700 | lambo_stats | "`DELETE FROM write_intents WHERE session_id = '<session>' AND receipt = '<receipt>';`, the same in SQLite and Postgres" | CODE-ONLY | `migrations/sqlite/001_init.sql:240`, `migrations/postgres/001_init.sql:242`, `migrations/cockroach/001_init.sql:334` (PK `session_id, receipt`) | Could pin: run the statement in an adapter test. |
-| S-136d | 700 | lambo_stats | "A receipt id that is simply malformed settles its write `failed`." | TESTED | `an_intent_with_an_unparseable_receipt_id_is_settled_failed` in `src/memory/tests/replay.rs` | Was PROVEN by `stepQ_badId`, an `rfl` unfolding of the definition `stepQ` (`Drain/Spec/Replay.lean`), since deleted. |
+| S-136d | 700 | lambo_stats | "A receipt id that is simply malformed settles its write `failed`." | PROVEN | `stepQ_failed` in `Drain/Spec/Replay.lean`; `an_intent_with_an_unparseable_receipt_id_is_settled_failed` in `src/memory/tests/replay.rs` | The step answers `failed` at a malformed id (`RR.badId`, the model's input), and the loop consumes a `failed` intent with that outcome (`loopD`). Was TESTED after `stepQ_badId`, an `rfl` unfolding of one arm, was deleted. |
 | S-137 | 700 | lambo_stats | "Order across a restart holds among the writes an earlier server left owed, not between them and new ones" | CODE-ONLY | `src/writeq/replay.rs:spawn_replay` (owed rows replay in order in one task; new writes are admitted beside it) | New admissions interleaved with the replay are not modelled. Could pin: a test admitting during replay. |
 
 ### lambo_stats: ledger keys

@@ -484,9 +484,10 @@ rust = [
 # commit's batch), receipt ids (epoch, sequence) and the intent rows they
 # key, the replay's block reasons, the receipt store's settle,
 # `settle_deferred`'s set-aside, the intent log, the adapters' load order, the
-# error classes, the replay's step, its constants and the restart map's seed
-# (`spawn_replay`), and in its boundary the `Drop` path (`abort_all_sync`,
-# from `Memory`'s `Drop`), which settles nothing.
+# error classes, what the replay meets and answers at one intent, its
+# constants and the restart map's seed (`spawn_replay`), and in its boundary
+# the `Drop` path (`abort_all_sync`, from `Memory`'s `Drop`), which settles
+# nothing.
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Base.lean"
 read_against = "e9b647cf"
@@ -518,8 +519,8 @@ rust = [
   "src/types/mod.rs#is_lookup_timeout",
 ]
 
-# Replay: the replay loop, its deferral, retry pass, quarantine of another
-# receipt format, block reason and load order (#294, #295).
+# Replay: the replay's step and loop, its deferral, retry pass, quarantine of
+# another receipt format, block reason and load order (#294, #295).
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Replay.lean"
 read_against = "e9b647cf"

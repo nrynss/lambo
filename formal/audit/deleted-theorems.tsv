@@ -177,3 +177,16 @@ Lambo.Drain.consumedIn_false	#350 Spec review: a lemma only closeD_keptDropped u
 Lambo.Drain.keptDropped	#350 Spec review: a definition only closeD_keptDropped used	-
 Lambo.Drain.consumedIn	#350 Spec review: a definition only closeD_keptDropped and keptDropped used	-
 Lambo.Drain.settlePrune_never_vouches_dropped	#350 Spec review: settlePrune_exact states it: for a write not settled the set holds its put exactly when it was dropped, so vouches (not settled and not in the set) is false for every dropped put; vouches moved to Drain/Examples.lean, the only place left that uses it	Lambo.Drain.settlePrune_exact
+Lambo.Drain.stepInput_agrees	#350 Spec trim: linked the layer stepInput to replayStep; the step is one definition, stepQ, and both layers are in Drain/History.lean	-
+Lambo.Drain.Spec.stepInput_agrees	#350 Spec trim: the proposition of stepInput_agrees, deleted with it	-
+Lambo.Drain.stepFixed_agrees	#350 Spec trim: linked the layer stepFixed to stepInput; the step is one definition, stepQ, and both layers are in Drain/History.lean	-
+Lambo.Drain.Spec.stepFixed_agrees	#350 Spec trim: the proposition of stepFixed_agrees, deleted with it	-
+Lambo.Drain.stepQ_agrees	#350 Spec trim: linked stepQ to the layer stepFixed; stepQ is one definition now	-
+Lambo.Drain.Spec.stepQ_agrees	#350 Spec trim: the proposition of stepQ_agrees, deleted with it	-
+Lambo.Drain.replayStep_inputFact	#350 Spec trim: stated over replayStep, the step before #294; stepQ_failed states it of the current step, for every input refusal	Lambo.Drain.stepQ_failed
+Lambo.Drain.Spec.replayStep_inputFact	#350 Spec trim: the proposition of replayStep_inputFact, deleted with it	Lambo.Drain.Spec.stepQ_failed
+Lambo.Drain.stepInput_refusesInput	#350 Spec trim: stated over stepInput, #294's step; stepQ_failed states it of the current step, with the other intents the step settles failed	Lambo.Drain.stepQ_failed
+Lambo.Drain.Spec.stepInput_refusesInput	#350 Spec trim: the proposition of stepInput_refusesInput, deleted with it	Lambo.Drain.Spec.stepQ_failed
+Lambo.Drain.stepInput_sessionWide	#350 Spec trim: stated over stepInput, #294's step; stepQ_sessionWide is the same statement over the current step	Lambo.Drain.stepQ_sessionWide
+Lambo.Drain.Spec.stepInput_sessionWide	#350 Spec trim: the proposition of stepInput_sessionWide, deleted with it	Lambo.Drain.Spec.stepQ_sessionWide
+Lambo.Drain.stepFixed_skip	#350 Spec trim: a lemma over the layer stepFixed that only stepQ_skip used; stepQ_skip is proved over the one step	Lambo.Drain.stepQ_skip

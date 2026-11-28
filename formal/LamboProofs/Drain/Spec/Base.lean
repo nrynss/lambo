@@ -5,7 +5,8 @@ How the write queue's admitted writes end: drained by the lane workers, set
 aside and settled at `close()`, or replayed from their durable intents by a
 later serve. This file holds what the other `Drain/Spec/` files share: jobs,
 run results and the mutation log, the receipt store, `settle_deferred`'s
-set-aside, durable intents and their load order, and the replay's step.
+set-aside, durable intents and their load order, and what the replay meets
+and answers at one intent (its step is `Replay.lean`'s `stepQ`).
 
 Rust: `WriteCtx::run`, `ConsumeStamp` and the batches of
 `WritePipeline::spawn_worker` (`src/writeq/execution.rs`); `settle_one`,
@@ -17,11 +18,6 @@ Rust: `WriteCtx::run`, `ConsumeStamp` and the batches of
 constants of `spawn_replay` (`src/writeq/replay.rs`); `record_write_intent`,
 `consume_write_intent` (`src/graph/graph/mutation_log.rs`); the adapters'
 load order (`src/store/{sqlite,pg}/session_load.rs`).
-
-Results:
-* `replayStep_inputFact`: a refusal that is a fact about the input settles `failed`.
-* `unavailable_skips`, `unavailable_stops`: a transient answer skips its
-  intent, and the third in a row stops the replay.
 
 Boundary: concurrency is out of scope. Each worker step (run, commit with its
 consume, settle) and each replay step is atomic, and an aborted worker is a
@@ -39,10 +35,7 @@ receipt retention, eviction, the undelivered queue, delivery destinations and
 the live entry a replay inserts; the stale consumed-row skip at seeding; the
 adapters' purge of old consumed rows (never a pending one); counters, the
 ledger and logging; the lease fence at the flush (a fenced flush is refused
-at the store); `calibration.rs`. `spawn_replay`'s step is `Replay.lean`'s
-`stepQ`: outside the arms its layers override (`badId`, `unknownFormat`,
-`inputRefusal`), the results here carry to it through `stepQ_agrees`,
-`stepFixed_agrees` and `stepInput_agrees`.
+at the store); `calibration.rs`.
 -/
 
 import LamboProofs.Receipts
@@ -92,16 +85,6 @@ inductive Err where
 def Err.transient : Err → Bool
   | .unavailable => true
   | .lookupTimeout => true
-  | _ => false
-
-/-- A fact about the write's own input against the graph it met, which the
-replay settles `failed` and goes on past: `Embed`, `ImageIdTaken`,
-`Reference`, and a cycle refusal (`StoreError::is_cycle_refusal`). -/
-def Err.inputFact : Err → Bool
-  | .embed => true
-  | .imageIdTaken => true
-  | .reference => true
-  | .cycle => true
   | _ => false
 
 /-- What one `WriteCtx::run` of a job returned. -/
@@ -212,7 +195,7 @@ def loadOrder : List Intent → List Intent
   | [] => []
   | x :: xs => insertK x (loadOrder xs)
 
-/-! ## The replay's step (`spawn_replay`, `replay.rs`) -/
+/-! ## The replay's inputs and outcomes (`spawn_replay`, `replay.rs`) -/
 
 /-- What the replay meets at one intent: a lost lease or seal (`halt`), an id
 that does not parse (`badId`) or is of another version (`unknownFormat`,
@@ -256,41 +239,6 @@ def sickThreshold : Nat := 3
 Pinned by `formal_constants_tests::drain`. -/
 def lookupTimeoutLimit : Nat := sickThreshold
 
-/-- The match on the run's result in `spawn_replay`, arm by arm in source
-order; `stepQ` (`Replay.lean`) overrides its `badId` and `inputRefusal` arms. -/
-def replayStep (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
-  match rr with
-  | .halt => (.stop .unset, s)
-  | .badId => (.skip, s)
-  | .unknownFormat => (.skip, s)
-  -- `decode_refused`: the content arm, no streak reset.
-  | .decodeRefused => (.failed, s)
-  | .run .ok => (.applied, ⟨0, 0⟩)
-  | .run (.err e) =>
-    match e with
-    | .lookupTimeout =>
-      if lookupTimeoutLimit ≤ s.lookup + 1 then (.stop .other, { s with lookup := s.lookup + 1 })
-      else (.failed, { s with lookup := s.lookup + 1 })
-    | .unavailable =>
-      if sickThreshold ≤ s.transient + 1 then
-        (.stop .embedder, { s with transient := s.transient + 1 })
-      else (.skip, { s with transient := s.transient + 1 })
-    -- The content arm. Only `Embed` and `ImageIdTaken` prove the embedder
-    -- answered, so only they reset the transient streak.
-    | .embed => (.failed, { s with transient := 0 })
-    | .imageIdTaken => (.failed, { s with transient := 0 })
-    | .reference => (.failed, s)
-    | .cycle => (.failed, s)
-    -- The "anything else" arm: `stepInput`, a layer of `stepQ`, answers it first.
-    | .inputRefusal => (.stop .other, s)
-    -- An image derive this configuration cannot apply.
-    | .config => (.stop (if image then .imageConfig else .other), s)
-    -- "Anything else (store/lease/config)".
-    | .store => (.stop .other, s)
-    | .conflict => (.stop .other, s)
-    | .softLock => (.stop .other, s)
-    | .other => (.stop .other, s)
-
 /-- What a replay did: its answers by receipt id (restart-map inserts, but for
 a `badId` row's `failed`, which has no parsed id to key the map), the batches
 appended, the jobs applied and failed, and the block reason if it stopped. -/
@@ -310,28 +258,5 @@ def pendingOf (intents : List Intent) : List Intent := intents.filter (fun i => 
 /-- The rows after the replay's own consumes have landed. -/
 def applyLog (intents : List Intent) (log : List Batch) : List Intent :=
   log.flatten.foldl applyMut intents
-
-/-! ## Results -/
-
-/-- A refusal that is a fact about the intent's own input settles `failed`. -/
-abbrev Spec.replayStep_inputFact : Prop :=
-  ∀ (img : Bool) (e : Err) (s : Streaks),
-    e.inputFact = true →
-    (replayStep img (.run (.err e)) s).1 = .failed
-
-/-- A transient embed answer below the threshold is a `skip`, and adds one to
-the transient streak. -/
-abbrev Spec.unavailable_skips : Prop :=
-  ∀ (img : Bool) (s : Streaks),
-    s.transient + 1 < sickThreshold →
-    replayStep img (.run (.err .unavailable)) s =
-      (.skip, { s with transient := s.transient + 1 })
-
-/-- The third transient in a row with nothing answered between stops the
-replay as `embedder` (`EMBEDDER_SICK_THRESHOLD`). -/
-abbrev Spec.unavailable_stops : Prop :=
-  ∀ (img : Bool) (s : Streaks),
-    sickThreshold ≤ s.transient + 1 →
-    (replayStep img (.run (.err .unavailable)) s).1 = .stop .embedder
 
 end Lambo.Drain

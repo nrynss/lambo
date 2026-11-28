@@ -2102,12 +2102,9 @@ async fn attach_planted(
 /// (block reason `Other`): it and everything behind it stayed
 /// `pending_replay`, on every serve.
 ///
-/// Mirrors the Lean theorems `Drain.stepInput_refusesInput` (an input
-/// refusal settles `failed`) and `Drain.stepInput_sessionWide` (any other
-/// non-transient error still stops the replay), stated over a layer of the
-/// current step `Drain.stepQ`, which agrees with it on every run result.
-/// That the loop goes on is `Drain.fixedD_input_goes_on` (`Drain/History.lean`),
-/// over #295's first step. The code before the fix is
+/// Mirrors the Lean theorems `Drain.stepQ_failed` (an input refusal settles
+/// `failed`) and `Drain.stepQ_sessionWide` (any other non-transient error
+/// still stops the replay). The code before the fix is
 /// `Drain.store_error_blocks_backlog` and
 /// `Drain.replayStep_inputRefusal_stops`.
 #[cfg(feature = "fixtures")]
@@ -2452,8 +2449,8 @@ async fn a_clock_step_between_two_admissions_does_not_reorder_their_replay() {
 /// `failed` (it can be neither applied nor looked up by its id), not skipped
 /// on every serve and counted owed forever.
 ///
-/// Mirrors the Lean step `Drain.stepQ` (a malformed id settles `failed`); the
-/// code before the fix is `Drain.bad_id_never_settled`.
+/// Mirrors the Lean theorem `Drain.stepQ_failed` (a malformed id settles
+/// `failed`); the code before the fix is `Drain.bad_id_never_settled`.
 #[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn an_intent_with_an_unparseable_receipt_id_is_settled_failed() {
@@ -2878,8 +2875,8 @@ async fn a_deferred_agent_is_retried_once_at_the_end_of_the_pass() {
 /// id is still settled `failed`
 /// (`an_intent_with_an_unparseable_receipt_id_is_settled_failed`).
 ///
-/// Mirrors the Lean step `Drain.stepQ` (an id of another format defers its
-/// agent) and `Drain.serveR_reported`.
+/// Mirrors the Lean theorems `Drain.stepQ_skip` (an id of another format
+/// defers its agent) and `Drain.serveR_reported`.
 #[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn an_intent_in_another_receipt_format_is_quarantined_not_settled() {

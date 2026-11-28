@@ -1,11 +1,10 @@
 /-
 # Write-queue drain: the replay
 
-The replay of a session's durable intents at serve: its step (`stepQ`, over
-`stepFixed`, `stepInput` and `Base.lean`'s `replayStep`), the loop that
-defers an agent at a transient answer or a quarantined id (`loopD`), the
-retry pass (`replayP`), the block reason (`serveQ`, reported by `Worker.lean`'s
-`serveR`), and the load order (`fixedLoad`).
+The replay of a session's durable intents at serve: its step (`stepQ`), the
+loop that defers an agent at a transient answer or a quarantined id (`loopD`),
+the retry pass (`replayP`), the block reason (`serveQ`, reported by
+`Worker.lean`'s `serveR`), and the load order (`fixedLoad`).
 
 Rust: `src/writeq/replay.rs` (`spawn_replay`, `replay_order`);
 `src/store/replay_flush.rs`; `ReceiptId` (`src/writeq/receipts.rs`);
@@ -14,20 +13,19 @@ Rust: `src/writeq/replay.rs` (`spawn_replay`, `replay_order`);
 `is_input_refusal` (`src/types/mod.rs`).
 
 Results:
+* `stepQ_failed`, `stepQ_skip`: which intents the replay settles `failed`, and which it
+  leaves owed with their agent deferred.
+* `unavailable_skips`, `unavailable_stops`, `stepQ_sessionWide`: a transient answer counts
+  toward the threshold, the third in a row stops the replay, and so does any other error
+  that is not an input refusal.
 * `loopD_no_overtake`: no write applies while an earlier one of its agent is left owed.
 * `fixedLoad_sorted`: each process's intents load in sequence order, with no clock assumption.
 * `fixedLoad_epochs`, `fixedLoad_agrees`: across processes the adapters' order is kept, and
   while the clock behaves the load is the adapters'.
-* `stepQ_skip`: only a transient answer or a quarantined id defers an agent.
 * `replayP_progress`: if the retry pass gets an answer for every write, nothing stays owed.
 * `replayP_preserves`: a serve applies each agent's writes in order, none after one left owed.
 * `replay_dead_letter_two_restarts`: a rejected mixed batch settles the bad intent and
   leaves its neighbour owed once.
-* `stepInput_refusesInput`, `stepInput_sessionWide`: an input refusal settles `failed`, and
-  any other non-transient error stops the replay.
-* `stepInput_agrees`, `stepFixed_agrees`, `stepQ_agrees`: outside an input refusal `stepInput`
-  is `replayStep`, outside a `badId` or `unknownFormat` id `stepFixed` is `stepInput`, and
-  outside an `unknownFormat` id `stepQ` is `stepFixed`.
 
 Boundary: each replay step is atomic and a run's result is an input per
 write. A deferred agent stays deferred for the rest of the serve, and the
@@ -35,8 +33,7 @@ retry pass is one more attempt, not a timer. A deferred agent's intent is
 passed over before its run result is read, where the Rust checks the lease
 and the seal first: that moves only where a halting replay stops. `fixedLoad`
 regroups a row whose id does not parse with its process, where
-`replay_order` leaves it in place; such a row is never applied. On a run
-result `stepQ` is `stepInput` (`stepQ_agrees`, `stepFixed_agrees`).
+`replay_order` leaves it in place; such a row is never applied.
 -/
 
 import LamboProofs.Drain.Spec.Base
@@ -46,61 +43,90 @@ namespace Lambo.Drain
 
 open Lambo.Receipts (Answer Entry settle Lane)
 
-/-! ## Input refusals -/
+/-! ## The step -/
 
-/-- The errors the replay settles `failed` and goes on past: a fact about the
-input, or an input refusal (`StoreError::is_input_refusal`). -/
-def Err.refusesInput (e : Err) : Bool := e.inputFact || e == .inputRefusal
+/-- The errors the replay settles `failed` and goes on past (`spawn_replay`'s content arm):
+`Embed`, `ImageIdTaken`, `Reference`, and an input refusal (`StoreError::is_input_refusal`),
+a cycle refusal among them. -/
+def Err.refusesInput : Err → Bool
+  | .embed => true
+  | .imageIdTaken => true
+  | .reference => true
+  | .cycle => true
+  | .inputRefusal => true
+  | _ => false
 
-/-- `spawn_replay`'s content arm: an input refusal settles `failed`, both
-streaks untouched; every other result goes to `replayStep`. -/
-def stepInput (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
+/-- `spawn_replay`'s step: what the loop does with one intent it reaches, and the streaks
+after it, arm by arm in source order. -/
+def stepQ (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
   match rr with
-  | .run (.err .inputRefusal) => (.failed, s)
-  | rr => replayStep image rr s
+  | .halt => (.stop .unset, s)
+  | .unknownFormat => (.skip, s)
+  | .badId => (.failed, s)
+  | .decodeRefused => (.failed, s)
+  | .run .ok => (.applied, ⟨0, 0⟩)
+  | .run (.err e) =>
+    match e with
+    | .lookupTimeout =>
+      if lookupTimeoutLimit ≤ s.lookup + 1 then (.stop .other, { s with lookup := s.lookup + 1 })
+      else (.failed, { s with lookup := s.lookup + 1 })
+    | .unavailable =>
+      if sickThreshold ≤ s.transient + 1 then
+        (.stop .embedder, { s with transient := s.transient + 1 })
+      else (.skip, { s with transient := s.transient + 1 })
+    -- Only `Embed` and `ImageIdTaken` prove the embedder answered and reset its streak.
+    | .embed => (.failed, { s with transient := 0 })
+    | .imageIdTaken => (.failed, { s with transient := 0 })
+    | .reference => (.failed, s)
+    | .cycle => (.failed, s)
+    | .inputRefusal => (.failed, s)
+    | .config => (.stop (if image then .imageConfig else .other), s)
+    | .store => (.stop .other, s)
+    | .conflict => (.stop .other, s)
+    | .softLock => (.stop .other, s)
+    | .other => (.stop .other, s)
 
-/-- **On every result but an input refusal, `stepInput` is `replayStep`.** -/
-abbrev Spec.stepInput_agrees : Prop :=
+/-- The replay settles an intent `failed` exactly when its receipt id is malformed, its payload
+does not decode, its run is refused for its input, or its vector lookup times out below the
+limit. Rust test `an_intent_with_an_unparseable_receipt_id_is_settled_failed`. -/
+abbrev Spec.stepQ_failed : Prop :=
   ∀ (img : Bool) (rr : RR) (s : Streaks),
-    rr ≠ .run (.err .inputRefusal) →
-    stepInput img rr s = replayStep img rr s
+    (stepQ img rr s).1 = .failed ↔
+      rr = .badId ∨ rr = .decodeRefused ∨
+        ∃ e, rr = .run (.err e) ∧
+          (e.refusesInput = true ∨ (e = .lookupTimeout ∧ s.lookup + 1 < lookupTimeoutLimit))
 
-/-- **Every input refusal settles `failed`**: a fact about the input, or a
-graph-dependent refusal (`StoreError::is_input_refusal`). -/
-abbrev Spec.stepInput_refusesInput : Prop :=
-  ∀ (img : Bool) (e : Err) (s : Streaks),
-    e.refusesInput = true →
-    (stepInput img (.run (.err e)) s).1 = .failed
+/-- The replay leaves an intent owed and defers its agent exactly at a receipt id of another
+format version or a transient embedder answer below the threshold. Rust test
+`an_intent_in_another_receipt_format_is_quarantined_not_settled`. -/
+abbrev Spec.stepQ_skip : Prop :=
+  ∀ (img : Bool) (rr : RR) (s : Streaks),
+    (stepQ img rr s).1 = .skip ↔
+      rr = .unknownFormat ∨ (rr = .run (.err .unavailable) ∧ s.transient + 1 < sickThreshold)
 
-/-- **On any other non-transient error the step is a `stop`**: a store error
-that can mean an inconsistent graph or store, `Config`, a lost lease, anything
-else. -/
-abbrev Spec.stepInput_sessionWide : Prop :=
+/-- A transient embedder answer below the threshold leaves the intent owed and adds one to the
+transient streak. -/
+abbrev Spec.unavailable_skips : Prop :=
+  ∀ (img : Bool) (s : Streaks),
+    s.transient + 1 < sickThreshold →
+    stepQ img (.run (.err .unavailable)) s = (.skip, { s with transient := s.transient + 1 })
+
+/-- The third transient in a row with nothing answered between stops the replay as `embedder`
+(`EMBEDDER_SICK_THRESHOLD`). -/
+abbrev Spec.unavailable_stops : Prop :=
+  ∀ (img : Bool) (s : Streaks),
+    sickThreshold ≤ s.transient + 1 →
+    (stepQ img (.run (.err .unavailable)) s).1 = .stop .embedder
+
+/-- Any error that is neither an input refusal nor transient stops the replay: a store error
+that can mean an inconsistent graph or store, `Config`, a lost lease, anything else. -/
+abbrev Spec.stepQ_sessionWide : Prop :=
   ∀ (img : Bool) (e : Err) (s : Streaks),
     e.refusesInput = false →
     e.transient = false →
-    ∃ b, (stepInput img (.run (.err e)) s).1 = .stop b
+    ∃ b, (stepQ img (.run (.err e)) s).1 = .stop b
 
-/-! ## Deferring an agent
-
-A transient answer below the threshold leaves its intent owed and defers its
-agent for the rest of the serve; the threshold counts across agents. -/
-
-/-- An unparseable receipt id settles `failed`; everything else is
-`stepInput`. `stepQ` overrides the `unknownFormat` arm. -/
-def stepFixed (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
-  match rr with
-  | .badId => (.failed, s)
-  | .unknownFormat => (.failed, s)
-  | rr => stepInput image rr s
-
-/-- **On every result but an id that does not parse or is of another format,
-`stepFixed` is `stepInput`.** -/
-abbrev Spec.stepFixed_agrees : Prop :=
-  ∀ (img : Bool) (rr : RR) (s : Streaks),
-    rr ≠ .badId →
-    rr ≠ .unknownFormat →
-    stepFixed img rr s = stepInput img rr s
+/-! ## The loop -/
 
 /-- `spawn_replay`'s loop: `d` holds the deferred agents, whose intents are
 passed over unconsumed; a `skip` defers the intent's agent. -/
@@ -203,29 +229,7 @@ abbrev Spec.fixedLoad_agrees : Prop :=
       a.job.ms ≤ b.job.ms) →
     fixedLoad l = loadOrder l
 
-/-! ## Quarantine, the retry pass and the block reason
-
-An id in another receipt format (`unknownFormat`) is quarantined: left owed
-with its agent deferred. -/
-
-/-- `spawn_replay`'s step: an id of another format defers its agent (a
-`skip`); everything else is `stepFixed`. -/
-def stepQ (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
-  match rr with
-  | .unknownFormat => (.skip, s)
-  | rr => stepFixed image rr s
-
-/-- **On every result but an id of another format, `stepQ` is `stepFixed`.** -/
-abbrev Spec.stepQ_agrees : Prop :=
-  ∀ (img : Bool) (rr : RR) (s : Streaks),
-    rr ≠ .unknownFormat →
-    stepQ img rr s = stepFixed img rr s
-
-/-- Only a transient answer or a quarantined id defers an agent. -/
-abbrev Spec.stepQ_skip : Prop :=
-  ∀ {img : Bool} {rr : RR} {s : Streaks},
-    (stepQ img rr s).1 = .skip →
-    rr = .run (.err .unavailable) ∨ rr = .unknownFormat
+/-! ## The retry pass and the block reason -/
 
 /-- One serve: the first pass, then, unless it stopped, one retry pass over
 the rows it left owed, from streaks `s'` (the Rust carries the first pass's). -/

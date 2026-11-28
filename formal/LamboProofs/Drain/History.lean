@@ -39,11 +39,11 @@ comment names the current counterpart where there is one.
 * `inputFact_goes_on`, `sessionWide_stops`, `replayStep_sessionWide`,
   `replayStep_inputRefusal_stops`: a fact about the input settled `failed`
   and the replay went on; any other non-transient error, the graph-dependent
-  refusals #294 fixed included, stopped it. Current: `stepInput_refusesInput`,
-  `stepInput_sessionWide`.
+  refusals #294 fixed included, stopped it. Current: `stepQ_failed`,
+  `stepQ_sessionWide`.
 * `fixed_sessionWide_stops`: over #294's loop (`loopWith stepInput`), any
   other non-transient error still stopped the replay. Current:
-  `stepInput_sessionWide`.
+  `stepQ_sessionWide`.
 * `fixedD_input_goes_on`: over `stepFixed`, an input refusal settled `failed`
   and the loop went on with that step, which consumed an id in another
   receipt format `failed` where the current `stepQ` quarantines it.
@@ -59,6 +59,68 @@ import LamboProofs.Drain.Proofs.Close
 namespace Lambo.Drain
 
 open Lambo.Receipts (Answer Entry settle Lane)
+
+/-- A fact about the write's own input against the graph it met, which the
+replay settles `failed` and goes on past: `Embed`, `ImageIdTaken`,
+`Reference`, and a cycle refusal (`StoreError::is_cycle_refusal`). -/
+def Err.inputFact : Err → Bool
+  | .embed => true
+  | .imageIdTaken => true
+  | .reference => true
+  | .cycle => true
+  | _ => false
+
+/-- The step of `spawn_replay` before #294 and #295: an unparseable receipt id
+is skipped and a graph-dependent input refusal stops the replay. The current
+step is `stepQ` (`Drain/Spec/Replay.lean`). -/
+def replayStep (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
+  match rr with
+  | .halt => (.stop .unset, s)
+  | .badId => (.skip, s)
+  | .unknownFormat => (.skip, s)
+  -- `decode_refused`: the content arm, no streak reset.
+  | .decodeRefused => (.failed, s)
+  | .run .ok => (.applied, ⟨0, 0⟩)
+  | .run (.err e) =>
+    match e with
+    | .lookupTimeout =>
+      if lookupTimeoutLimit ≤ s.lookup + 1 then (.stop .other, { s with lookup := s.lookup + 1 })
+      else (.failed, { s with lookup := s.lookup + 1 })
+    | .unavailable =>
+      if sickThreshold ≤ s.transient + 1 then
+        (.stop .embedder, { s with transient := s.transient + 1 })
+      else (.skip, { s with transient := s.transient + 1 })
+    -- The content arm. Only `Embed` and `ImageIdTaken` prove the embedder
+    -- answered, so only they reset the transient streak.
+    | .embed => (.failed, { s with transient := 0 })
+    | .imageIdTaken => (.failed, { s with transient := 0 })
+    | .reference => (.failed, s)
+    | .cycle => (.failed, s)
+    -- The "anything else" arm.
+    | .inputRefusal => (.stop .other, s)
+    -- An image derive this configuration cannot apply.
+    | .config => (.stop (if image then .imageConfig else .other), s)
+    -- "Anything else (store/lease/config)".
+    | .store => (.stop .other, s)
+    | .conflict => (.stop .other, s)
+    | .softLock => (.stop .other, s)
+    | .other => (.stop .other, s)
+
+/-- #294's step: an input refusal settles `failed`, both streaks untouched;
+every other result is `replayStep`'s. -/
+def stepInput (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
+  match rr with
+  | .run (.err .inputRefusal) => (.failed, s)
+  | rr => replayStep image rr s
+
+/-- #295's first step: a receipt id that does not parse settles `failed`,
+one in another receipt format included, which the current `stepQ`
+quarantines; every other result is `stepInput`'s. -/
+def stepFixed (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
+  match rr with
+  | .badId => (.failed, s)
+  | .unknownFormat => (.failed, s)
+  | rr => stepInput image rr s
 
 /-- The replay loop over the pending intents, strictly one at a time. An
 applied intent is consumed `applied_after_restart` in the same commit
@@ -653,7 +715,7 @@ about the input stopped `spawn_replay`: a non-cycle store error (another
 `Invariant`, a `NotFound`, a backend error), `Config`, a lost lease
 (`Conflict`), anything else, and a graph-dependent input refusal
 (`Err.inputRefusal`) with them. Since #294 `stepInput` settles that refusal
-`failed`; the current statement is `stepInput_sessionWide`. -/
+`failed`; the current statement is `stepQ_sessionWide`. -/
 theorem replayStep_sessionWide (img : Bool) (e : Err) (s : Streaks) (h1 : e.inputFact = false)
     (h2 : e.transient = false) : ∃ b, (replayStep img (.run (.err e)) s).1 = .stop b := by
   cases e <;> simp_all [Err.inputFact, Err.transient, replayStep]
@@ -670,7 +732,8 @@ theorem inputFact_goes_on (rout : Job → RR) (s : Streaks) (i : Intent) (rest :
         answers := (i.job.key, .failed) :: (loop rout s' rest).answers
         log := [.consume i.job.key .failed] :: (loop rout s' rest).log
         failed := i.job :: (loop rout s' rest).failed } := by
-  have h := replayStep_inputFact i.job.image e s hf
+  have h : (replayStep i.job.image (.run (.err e)) s).1 = .failed := by
+    cases e <;> simp_all [Err.inputFact, replayStep]
   refine ⟨(replayStep i.job.image (rout i.job) s).2, loop_failed ?_⟩
   rw [he]
   exact Prod.ext h rfl
@@ -694,7 +757,7 @@ theorem replayStep_inputRefusal_stops (img : Bool) (s : Streaks) :
 /-! ## How the replay loop over #294's step stops
 
 Over `loopWith stepInput`, which has no deferral and no retry pass; the
-current statement is `stepInput_sessionWide`, at the step. -/
+current statement is `stepQ_sessionWide`, at the step. -/
 
 /-- `loop` with its step as a parameter, so a fixed step can be run through
 the same loop. -/
@@ -724,7 +787,8 @@ theorem fixed_sessionWide_stops (rout : Job → RR) (s : Streaks) (i : Intent) (
     (e : Err) (he : rout i.job = .run (.err e)) (h1 : e.refusesInput = false)
     (h2 : e.transient = false) :
     ∃ b, loopWith stepInput rout s (i :: rest) = { ROut.empty with block := some b } := by
-  obtain ⟨b, hb⟩ := stepInput_sessionWide i.job.image e s h1 h2
+  obtain ⟨b, hb⟩ : ∃ b, (stepInput i.job.image (.run (.err e)) s).1 = .stop b := by
+    cases e <;> simp_all [Err.refusesInput, Err.transient, stepInput, replayStep]
   refine ⟨b, ?_⟩
   simp only [loopWith, he]
   cases hs : stepInput i.job.image (.run (.err e)) s with
@@ -743,8 +807,7 @@ consumes `failed`, so the loop on the rest is not the current replay's. -/
 /-- Every input refusal settles `failed` under `stepFixed` too. -/
 theorem stepFixed_refusesInput (img : Bool) (e : Err) (s : Streaks) (h : e.refusesInput = true) :
     (stepFixed img (.run (.err e)) s).1 = .failed := by
-  rw [stepFixed_agrees img _ s (by simp) (by simp)]
-  exact stepInput_refusesInput img e s h
+  cases e <;> simp_all [Err.refusesInput, stepFixed, stepInput, replayStep]
 
 /-- **#294 still held in the loop over `stepFixed`**: an input refusal is
 consumed `failed` and the loop goes on with `stepFixed`. No current statement

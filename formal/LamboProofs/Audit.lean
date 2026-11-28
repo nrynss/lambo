@@ -440,13 +440,10 @@ open Lambo
 #print axioms Lambo.Drain.store_error_blocks_backlog
 -- input refusals, per-agent order and the in-session hold (#294, #295)
 #print axioms Lambo.Drain.replayStep_inputRefusal_stops
-#print axioms Lambo.Drain.stepInput_agrees
-#print axioms Lambo.Drain.stepInput_refusesInput
-#print axioms Lambo.Drain.stepInput_sessionWide
+#print axioms Lambo.Drain.stepQ_failed
+#print axioms Lambo.Drain.stepQ_sessionWide
 #print axioms Lambo.Drain.fixed_sessionWide_stops
-#print axioms Lambo.Drain.stepFixed_agrees
 #print axioms Lambo.Drain.stepFixed_refusesInput
-#print axioms Lambo.Drain.stepFixed_skip
 #print axioms Lambo.Drain.loopD_deferred
 #print axioms Lambo.Drain.loopD_applied
 #print axioms Lambo.Drain.loopD_failed
@@ -480,7 +477,6 @@ open Lambo
 #print axioms Lambo.Drain.loopD_preserves
 #print axioms Lambo.Drain.replayD_preserves
 #print axioms Lambo.Drain.pairwise_of_agent_filters
-#print axioms Lambo.Drain.stepQ_agrees
 #print axioms Lambo.Drain.stepQ_skip
 #print axioms Lambo.Drain.serveQ_block
 #print axioms Lambo.Drain.serveQ_log
