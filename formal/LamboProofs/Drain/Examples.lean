@@ -504,7 +504,7 @@ example :
 
 /-! ### The close over the current worker -/
 
-/-- `held_at_closeW`, `shutdown_no_silent_lossW` on #295's scenario. `j1`
+/-- `held_at_closeW`, `shutdown_exactly_oneW` on #295's scenario. `j1`
 meets an outage and is held; `j2` joins it, unrun; agent 1's `k1` applies.
 Both held writes answer `pending_replay` while held; the close never answers
 them `failed`, but `intent_durable` after a completed flush and `close_unflushed`
@@ -517,9 +517,9 @@ example :
     st.held = [j1, j2] ∧ st.applied = [k1] ∧
       [j1.key, j2.key, k1.key].map (ansOf st.store) =
         [some .pendingReplay, some .pendingReplay, some .applied] ∧
-      [j1.key, j2.key, k1.key].map (ansOf (closeW .durable 1 st)) =
+      [j1.key, j2.key, k1.key].map (ansOf (closeD .durable [] 1 st)) =
         [some .intentRecorded, some .intentRecorded, some .applied] ∧
-      [j1.key, j2.key, k1.key].map (ansOf (closeW .incomplete 1 st)) =
+      [j1.key, j2.key, k1.key].map (ansOf (closeD .incomplete [] 1 st)) =
         [some .closeUnflushed, some .closeUnflushed, some .applied] ∧
       (pendingOf (fixedLoad (intentsOf (admitLog [j1, j2, k1] ++ st.log).flatten))).map (·.job) =
         [j1, j2] := by
@@ -532,7 +532,7 @@ example :
     let st := runW capsT one 0 (WS.init (admitStore [j1]))
       [.submit j1, .start 0, .finish 0 (.err .unavailable)]
     let rows := fixedLoad (intentsOf (admitLog [j1] ++ st.log).flatten)
-    ansOf (closeW .durable 1 st) j1.key = some .intentRecorded ∧
+    ansOf (closeD .durable [] 1 st) j1.key = some .intentRecorded ∧
       (serveR true okAll okAll ⟨0, 0⟩ rows).applied = [j1] ∧
       (lookup (close [j1] (fun _ => false) (fun _ => .err .unavailable) 0 .durable
         (admitStore [j1])).1 j1.key).map (·.answer) = some .failed := by
@@ -545,7 +545,7 @@ earlier flush took it). -/
 example :
     let st := runW capsT one 0 (WS.init (admitStore [j1, j2]))
       [.submit j1, .submit j2, .start 0, .fence, .finish 0 .ok, .start 0]
-    [j1.key, j2.key].map (ansOf (closeW .incomplete 1 st)) = [some .applied, some .failed] ∧
+    [j1.key, j2.key].map (ansOf (closeD .incomplete [] 1 st)) = [some .applied, some .failed] ∧
       st.log = [[.write j1.key, .consume j1.key .applied]] ∧
       (pendingOf (fixedLoad (intentsOf (admitLog [j1, j2] ++ st.log).flatten))).map (·.job) =
         [j2] := by
@@ -553,15 +553,15 @@ example :
 
 /-- A write running when the close starts (aborted before its commit) and one
 still queued: both `close_unflushed` after an incomplete flush, and both
-`intent_durable` once a retried close's flush lands (`closeW_retry_upgradesW`). -/
+`intent_durable` once a retried close's flush lands (`closeD_retryD`). -/
 example :
     let st := runW capsT one 0 (WS.init (admitStore [j1, j2]))
       [.submit j1, .submit j2, .start 0]
     st.running = [j1] ∧ st.queue = [j2] ∧
-      [j1.key, j2.key].map (ansOf (closeW .incomplete 1 st)) =
+      [j1.key, j2.key].map (ansOf (closeD .incomplete [] 1 st)) =
         [some .closeUnflushed, some .closeUnflushed] ∧
       [j1.key, j2.key].map
-        (ansOf (settleDeferred .durable 2 (deferredW st) (closeW .incomplete 1 st))) =
+        (ansOf (settleDeferredD .durable [] 2 (deferredW st) (closeD .incomplete [] 1 st))) =
         [some .intentRecorded, some .intentRecorded] := by
   decide
 

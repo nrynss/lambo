@@ -160,10 +160,6 @@ the workers are aborted and joined. -/
 def pendingIds (s : RStore) : List Key :=
   (s.filter (fun p => !p.2.answer.isSettled)).map (·.1)
 
-/-- `settle_deferred` over the set-aside ids. -/
-def settleDeferred (flush : CloseFlush) (now : Int) (ids : List Key) (s : RStore) : RStore :=
-  ids.foldl (fun s r => update s r (deferEntry flush now)) s
-
 /-! ## Durable intents and their load order -/
 
 /-- A durable `WriteIntent` row: the job, and its outcome once consumed. -/

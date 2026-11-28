@@ -8,12 +8,11 @@ next write run, with the lane drain it ran to completion (`drainLane`,
 `drain`); the replay loop before #294 (`loop`, `replay`, over `replayStep`);
 the replay loop over #294's step (`loopWith stepInput`); the replay loop over
 #295's first step (`loopD stepFixed`, before an id in another receipt format
-was quarantined); and the close before #345, which read no dead letter: the
-current worker's `closeW`, in a session where a put was dead-lettered. It
-is built and in the axiom audit, but `formal/models.toml` does not check it
-for drift and the docs do not cite it. Its theorems are the evidence for the
-findings in `Examples.lean`, or state an earlier layer's result; each doc
-comment names the current counterpart where there is one.
+was quarantined); and the close before #345 (`closeW`), which read no dead
+letter. It is built and in the axiom audit, but `formal/models.toml` does not
+check it for drift and the docs do not cite it. Its theorems are the evidence
+for the findings in `Examples.lean`, or state an earlier layer's result; each
+doc comment names the current counterpart where there is one.
 
 ## Results
 
@@ -26,7 +25,7 @@ comment names the current counterpart where there is one.
   `crash_never_reappliesW`.
 * `close_settles_all`, `close_answer`, `shutdown_no_silent_loss`: after
   `close()` each admitted write was drained, `intent_durable` and owed, or
-  `close_unflushed`. Current: `shutdown_no_silent_lossD`, `held_at_closeW`.
+  `close_unflushed`. Current: `shutdown_exactly_oneW`, `held_at_closeW`.
 * `outage_failed_but_owed`: an in-session `EmbedUnavailable` answered
   `failed` and left the write owed. Current: `outage_holdsW`.
 * `replay_applied_pending`, `replay_drained`, `replay_idempotent`,
@@ -121,6 +120,33 @@ def stepFixed (image : Bool) (rr : RR) (s : Streaks) : Step × Streaks :=
   | .badId => (.failed, s)
   | .unknownFormat => (.failed, s)
   | rr => stepInput image rr s
+
+/-- `settle_deferred` over the set-aside ids, before #345: every receipt by
+the one flush outcome (current: `settleDeferredD`). -/
+def settleDeferred (flush : CloseFlush) (now : Int) (ids : List Key) (s : RStore) : RStore :=
+  ids.foldl (fun s r => update s r (deferEntry flush now)) s
+
+theorem lookup_settleDeferred (flush : CloseFlush) (now : Int) :
+    ∀ (ids : List Key) (s : RStore) (q : Key),
+      lookup (settleDeferred flush now ids s) q =
+        if q ∈ ids then (lookup s q).map (deferEntry flush now) else lookup s q := by
+  intro ids
+  induction ids with
+  | nil => intro s q; simp [settleDeferred]
+  | cons r ids ih =>
+    intro s q
+    show lookup (settleDeferred flush now ids (update s r (deferEntry flush now))) q = _
+    rw [ih, lookup_update]
+    by_cases hr : q = r
+    · subst hr
+      by_cases hq : q ∈ ids
+      · cases h : lookup s q with
+        | none => simp
+        | some e => simp [hq, deferEntry_idem]
+      · simp [hq]
+    · by_cases hq : q ∈ ids
+      · simp [hq, hr]
+      · simp [hq, hr]
 
 /-- The replay loop over the pending intents, strictly one at a time. An
 applied intent is consumed `applied_after_restart` in the same commit
@@ -234,7 +260,7 @@ def work (fence : Job → Bool) (out : Job → RunResult) (now : Int) :
     (rest.1, r.2 :: rest.2)
 
 /-- `quiesce` then the final flush then `settle_deferred`, over the worker
-**before #295** (current: `closeW`). `done` is what the
+**before #295** (current: `closeD`). `done` is what the
 workers finished before the drain budget ran out, in the order they finished
 them; everything else is either still queued (an orphan) or was in flight and
 aborted at an `.await` before its commit, which (no `.await` between a commit
@@ -349,7 +375,7 @@ batch per job. **Before #295**: the current worker does not settle an
 outage's write but holds it, so a lane does not drain to completion while the
 embedder is down. Current counterparts: `runW_ord` (per agent, settled,
 running, held and queued writes are its admitted writes in order) and
-`shutdown_no_silent_lossW` (every admitted write's answer after a close). -/
+`shutdown_exactly_oneW` (every admitted write's answer after a close). -/
 theorem drain_settles_each (ops : List (Lambo.Receipts.Op Job)) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int)
     (hnd : ((Lambo.Receipts.submitted ops).map (·.key)).Nodup)
@@ -379,7 +405,7 @@ theorem drained_final (fence : Bool) (j : Job) (r : RunResult) (e : Entry)
 
 The theorems about `close` (`close_settles_all`, `close_final`,
 `close_answer`) are over the worker **before #295**; their current
-counterparts are `shutdown_no_silent_lossD`, `held_at_closeW` and
+counterparts are `shutdown_exactly_oneW`, `held_at_closeW` and
 `closeD_retryD`. The lemmas about `deferEntry` and `settleDeferred` they
 share with the current close are in `Drain/Proofs/Base.lean`. -/
 
@@ -417,8 +443,8 @@ before its budget, every receipt in the store is settled afterwards: the drain
 settled some, and `abort_workers` set aside every other one for
 `settle_deferred` ("deferred, not lost"). Stated over `close`, the worker
 **before #295** (in-session outage answered `failed`). Current counterpart:
-`shutdown_no_silent_lossW` (no admitted write is left `pending` or
-`pending_replay` after `closeW`). -/
+`shutdown_exactly_oneW` (no admitted write is left `pending` or
+`pending_replay` after `closeD`). -/
 theorem close_settles_all (done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (flush : CloseFlush) (s : RStore) :
     ∀ p ∈ (close done fence out now flush s).1, p.2.answer.isSettled = true := by
@@ -430,7 +456,7 @@ theorem close_settles_all (done : List Job) (fence : Job → Bool) (out : Job �
 
 /-- And settled for good: no later settle attempt changes any receipt after a
 close (`Receipts.settleAll_fixed`). Over `close`, the worker **before #295**;
-`shutdown_no_silent_lossW`'s answers for the current close are all settled, so
+`shutdown_exactly_oneW`'s answers for the current close are all settled, so
 `settleAll_fixed` applies to them unchanged. -/
 theorem close_final (done : List Job) (fence : Job → Bool) (out : Job → RunResult) (now : Int)
     (flush : CloseFlush) (s : RStore) (p : Key × Entry)
@@ -444,7 +470,7 @@ carries the worker's answer (`applied` or `failed`); every other one is
 `intent_durable` when the final flush landed and `close_unflushed` when it did
 not. No job is in neither state. Stated over the worker **before #295**
 (`workerStep`, under which an in-session outage answers `failed`), so it says
-nothing about a held write. Current counterparts: `shutdown_no_silent_lossW`
+nothing about a held write. Current counterparts: `shutdown_exactly_oneW`
 (every admitted write, held and fenced writes included) and `held_at_closeW`. -/
 theorem close_answer (all done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
@@ -892,14 +918,14 @@ theorem crash_never_reapplies (all done : List Job) (fence : Job → Bool)
 /-! ## Shutdown: drained or persisted, never silently lost (worker before #295)
 
 Over `work` and `close`, the worker **before #295**. The current
-counterparts are in `Drain/Spec/Close.lean`: `shutdown_no_silent_lossD`,
+counterparts are in `Drain/Spec/Close.lean`: `shutdown_exactly_oneW`,
 `held_at_closeW`, `outage_holdsW`. -/
 
 /-- A job whose own batch consumes nothing, and whose number no other
 finished job shares, is still owed in the log: its row is unconsumed. Over
 `work`, the worker **before #295**; current counterpart: `owedW_of` with
 `InvW` (a running, held, queued or fenced write's intent has no consume in the
-log), as used by `shutdown_no_silent_lossW`. -/
+log), as used by `shutdown_exactly_oneW`. -/
 theorem owed_in_log (all done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (s : RStore) (j : Job) (hj : j ∈ all)
     (hno : ∀ d ∈ done, ∀ t, Mut.consume j.key t ∉ (workerStep (fence d) d (out d)).2) :
@@ -928,7 +954,7 @@ the write may not have been saved. None is pending and none is unaccounted
 for ("Acked ⇒ (applied ∨ durable intent) at a clean close", `quiesce`).
 Stated over the worker **before #295** (`work`, `workerStep`: an in-session
 outage answered `failed`, so this theorem has no held writes in it). Current
-counterpart: `shutdown_no_silent_lossW`, over `runW` and `closeW`, held,
+counterpart: `shutdown_exactly_oneW`, over `runW` and `closeD`, held,
 queued, running and fenced writes included. -/
 theorem shutdown_no_silent_loss (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
@@ -1002,13 +1028,52 @@ theorem outage_failed_but_owed (all done : List Job) (fence : Job → Bool)
     rw [hws] at hm
     simp at hm
 
+/-! ## The close before #345
+
+`closeW` settles every set-aside receipt by the one flush outcome, reading
+no dead letter; `Memory::close` is `closeD` (`Drain/Spec/Close.lean`). -/
+
+/-- `close()` before #345: `abort_workers`, then `settle_deferred` by how the
+final flush ended, after any `runW` trace. -/
+def closeW (flush : CloseFlush) (now : Int) (st : WS) : RStore :=
+  settleDeferred flush now (deferredW st) st.store
+
+/-- What that close answers for a write it set aside. -/
+def closeAnswer : CloseFlush → Answer
+  | .durable => .intentRecorded
+  | .incomplete => .closeUnflushed
+
+theorem ansOf_closeW_unsettled {flush : CloseFlush} {now : Int} {st : WS} {k : Key} {a : Answer}
+    (h : ansOf st.store k = some a) (hu : a.isSettled = false) :
+    k ∈ deferredW st ∧ ansOf (closeW flush now st) k = some (closeAnswer flush) := by
+  unfold ansOf at h
+  cases hl : lookup st.store k with
+  | none => rw [hl] at h; simp at h
+  | some e =>
+    rw [hl] at h
+    have he : e.answer = a := by simpa using h
+    have hu' : e.answer.isSettled = false := he ▸ hu
+    have hm : k ∈ deferredW st := mem_pendingIds (lookup_mem _ _ _ hl) hu'
+    refine ⟨hm, ?_⟩
+    unfold ansOf closeW
+    rw [lookup_settleDeferred, ite_eq_left hm, hl]
+    have hs : ¬ e.answer.isSettled = true := by rw [hu']; decide
+    cases flush with
+    | durable =>
+      have hc : e.answer ≠ .closeUnflushed := by
+        intro hc; rw [hc] at hu'; exact absurd hu' (by decide)
+      simp only [Option.map_some, deferEntry_durable, ite_eq_right hc,
+        Lambo.Receipts.settle_unsettled e _ now hs]
+      rfl
+    | incomplete =>
+      simp only [Option.map_some, deferEntry_incomplete, Lambo.Receipts.settle_unsettled e _ now hs]
+      rfl
+
 /-- **#345, in general: the close before the fix vouches for a dead-lettered
 put.** In every reachable session, a set-aside write (running, held or
 queued when the close began) whose put the history dead-lettered answers
 `intent_durable` at a `closeW` whose flush completed, though its put is not
-committed. It is here because it reads `closeW` as the close before #345 in
-a session with a dead letter, where `Memory::close` is now `closeD`.
-Current: `closeD_never_vouches_dropped`. -/
+committed. Current: `closeD_never_vouches_dropped`. -/
 theorem closeW_vouches_dead_letteredW {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
     {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
     (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)

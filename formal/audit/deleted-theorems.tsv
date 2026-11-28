@@ -190,3 +190,12 @@ Lambo.Drain.Spec.stepInput_refusesInput	#350 Spec trim: the proposition of stepI
 Lambo.Drain.stepInput_sessionWide	#350 Spec trim: stated over stepInput, #294's step; stepQ_sessionWide is the same statement over the current step	Lambo.Drain.stepQ_sessionWide
 Lambo.Drain.Spec.stepInput_sessionWide	#350 Spec trim: the proposition of stepInput_sessionWide, deleted with it	Lambo.Drain.Spec.stepQ_sessionWide
 Lambo.Drain.stepFixed_skip	#350 Spec trim: a lemma over the layer stepFixed that only stepQ_skip used; stepQ_skip is proved over the one step	Lambo.Drain.stepQ_skip
+Lambo.Drain.closeD_agrees	#350 Spec trim: linked closeD to closeW, the close before #345; the close is one definition, closeD, and closeW is in Drain/History.lean	-
+Lambo.Drain.Spec.closeD_agrees	#350 Spec trim: the proposition of closeD_agrees, deleted with it	-
+Lambo.Drain.ansOf_closeD	#350 Spec trim: a lemma that read closeD through closeW, used only for that link	-
+Lambo.Drain.lookup_settleDeferredD_eq	#350 Spec trim: a lemma that read settleDeferredD through settleDeferred, used only for that link	-
+Lambo.Drain.shutdown_no_silent_lossD	#350 Spec trim: shutdown_exactly_oneW, restated over closeD, states it (the fate that exists is one of its five disjuncts) and that the fate is unique	Lambo.Drain.shutdown_exactly_oneW
+Lambo.Drain.Spec.shutdown_no_silent_lossD	#350 Spec trim: the proposition of shutdown_no_silent_lossD, deleted with it	Lambo.Drain.Spec.shutdown_exactly_oneW
+Lambo.Drain.shutdown_no_silent_lossW	#350 Spec trim: a lemma over closeW, the close before #345; shutdown_exactly_oneW states it over closeD	Lambo.Drain.shutdown_exactly_oneW
+Lambo.Drain.ansOf_closeW_settled	#350 Spec trim: a lemma over closeW, the close before #345; ansOf_closeD_settled states it over closeD	Lambo.Drain.ansOf_closeD_settled
+Lambo.Drain.closeW_retry_upgradesW	#350 Spec trim: a lemma over closeW, the close before #345; closeD_retryD states the retried close over closeD	Lambo.Drain.closeD_retryD
