@@ -39,7 +39,5 @@ Lambo.Drain.Spec.fixedLoad_agrees	Lambo.Drain.Spec.replayOrder_agrees
 Lambo.Drain.streakNew	Lambo.Drain.lookupStreak
 Lambo.Drain.streakNew_eq_runSince_rev	Lambo.Drain.lookupStreak_eq_runSince_rev
 Lambo.Drain.streakNew_eq_runSince	Lambo.Drain.lookupStreak_eq_runSince
-Lambo.Drain.streakNew_after_commit	Lambo.Drain.lookupStreak_after_commit
-Lambo.Drain.foldl_streakNew_zero	Lambo.Drain.foldl_lookupStreak_zero
 Lambo.Drain.heldNew_iff	Lambo.Drain.timeout_held_iff
 Lambo.Drain.Spec.heldNew_iff	Lambo.Drain.Spec.timeout_held_iff

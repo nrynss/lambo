@@ -34,7 +34,9 @@
 # Rust runs. These are the propositions that only linked one layer to the
 # next, the old forms of the restated results (the third column names the
 # result that states each now, under a new name where it was renamed too),
-# their `Spec` propositions, and the lemmas only they used. Tab-separated: name, reason, the kept
+# the results one or two kept ones state (the reason names them, the
+# third column the main one), their `Spec` propositions, and the lemmas
+# only they used. Tab-separated: name, reason, the kept
 # theorem that states the same thing or more (`-` when there is none). Read by
 # scripts/formal/check-decl-equivalence.py --deletions and by
 # scripts/formal/audit-theorems.py.
@@ -213,11 +215,17 @@ Lambo.Drain.outage_holdsW	#350 Spec trim: restated for a reachable state (ReachW
 Lambo.Drain.Spec.outage_holdsW	#350 Spec trim: the proposition of outage_holdsW, renamed and restated with it	Lambo.Drain.Spec.outage_holds
 Lambo.Drain.lookupTimeout_settlesW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.lookupTimeout_settles
 Lambo.Drain.Spec.lookupTimeout_settlesW	#350 Spec trim: the proposition of lookupTimeout_settlesW, renamed and restated with it	Lambo.Drain.Spec.lookupTimeout_settles
-Lambo.Drain.lookupTimeout_run_holdsW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.lookupTimeout_run_holds
-Lambo.Drain.Spec.lookupTimeout_run_holdsW	#350 Spec trim: the proposition of lookupTimeout_run_holdsW, renamed and restated with it	Lambo.Drain.Spec.lookupTimeout_run_holds
-Lambo.Drain.timeout_after_commit_settlesW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.timeout_after_commit_settles
-Lambo.Drain.Spec.timeout_after_commit_settlesW	#350 Spec trim: the proposition of timeout_after_commit_settlesW, renamed and restated with it	Lambo.Drain.Spec.timeout_after_commit_settles
+Lambo.Drain.lookupTimeout_run_holdsW	#350 Spec trim: heldErrW_holds (a first-attempt lookup timeout at the limit is handed over as an outage) and outage_holds (an outage holds the write) state it together	Lambo.Drain.outage_holds
+Lambo.Drain.Spec.lookupTimeout_run_holdsW	#350 Spec trim: the proposition of lookupTimeout_run_holdsW, deleted with it; heldErrW_holds and outage_holds state it together	Lambo.Drain.Spec.outage_holds
+Lambo.Drain.timeout_after_commit_settlesW	#350 Spec trim: timeout_held_iff (held exactly when the run since the last commit reaches the limit, and that run is 0 right after a commit) and lookupTimeout_settles (a timeout below the limit settles failed) state it together	Lambo.Drain.lookupTimeout_settles
+Lambo.Drain.Spec.timeout_after_commit_settlesW	#350 Spec trim: the proposition of timeout_after_commit_settlesW, deleted with it; timeout_held_iff and lookupTimeout_settles state it together	Lambo.Drain.Spec.lookupTimeout_settles
 Lambo.Drain.shutdown_exactly_oneW	#350 Spec trim: restated over closeD, for any dead-lettered puts, and for a reachable state (ReachW), and renamed	Lambo.Drain.shutdown_exactly_one
 Lambo.Drain.Spec.shutdown_exactly_oneW	#350 Spec trim: the proposition of shutdown_exactly_oneW, renamed and restated with it	Lambo.Drain.Spec.shutdown_exactly_one
 Lambo.Drain.closeD_retryD	#350 Spec trim: restated for a reachable state (ReachW) and renamed	Lambo.Drain.closeD_retry
 Lambo.Drain.Spec.closeD_retryD	#350 Spec trim: the proposition of closeD_retryD, renamed and restated with it	Lambo.Drain.Spec.closeD_retry
+Lambo.Drain.closeD_never_vouches_dropped	#350 Spec trim: shutdown_exactly_one states it (the one fate that answers intent_durable, durable, requires a put not dead-lettered)	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.closeD_never_vouches_dropped	#350 Spec trim: the proposition of closeD_never_vouches_dropped, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.closeD_vouches_only_committed	#350 Spec trim: shutdown_exactly_one states it (the durable fate requires a put not dead-lettered, and once every batch has landed such a put is committed, by the definitions of keysLanded and admitLog)	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.closeD_vouches_only_committed	#350 Spec trim: the proposition of closeD_vouches_only_committed, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.streakNew_after_commit	#350 Spec trim: a lemma only timeout_after_commit_settlesW used, deleted with it	-
+Lambo.Drain.foldl_streakNew_zero	#350 Spec trim: a lemma only streakNew_after_commit used, deleted with it	-

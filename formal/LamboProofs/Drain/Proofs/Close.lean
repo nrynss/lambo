@@ -725,13 +725,6 @@ theorem lookupTimeout_settles : Spec.lookupTimeout_settles := by
   obtain ⟨⟨x, h1, h2⟩, _⟩ := h.inv.live j (List.mem_append_left _ (head_mem hrun))
   exact ⟨ansOf_settleOne_self _ now h1 h2, List.mem_append_right _ (List.mem_singleton.mpr rfl), rfl⟩
 
-theorem lookupTimeout_run_holds : Spec.lookupTimeout_run_holds := by
-  intro all st h now a j t hrun streak hrun3
-  have he : heldErrW false streak .lookupTimeout = .unavailable := by
-    simp [heldErrW, hrun3]
-  simp only [he]
-  exact outage_holds h now a j t hrun
-
 /-! ### Crash and the serve that follows -/
 
 theorem startW_log (now : Int) (a : Nat) (st : WS) : (startW now a st).log = st.log := by
@@ -1088,21 +1081,6 @@ theorem closeD_setAside {all : List Job} {st : WS} (h : ReachW all st) (flush : 
 
 /-! ### The rule -/
 
-theorem closeD_never_vouches_dropped : Spec.closeD_never_vouches_dropped := by
-  intro all st h flush hist now' j hj hd hv
-  obtain ⟨f, hf⟩ :=
-    (shutdown_exactly_one h flush (droppedPuts (sessLog all st) hist) now' j hj).1
-  have ha := FateW.holds_answer f hf
-  rw [hv] at ha
-  cases f <;> simp [FateW.answer] at ha
-  exact hf.2.2.1 hd
-
-theorem closeD_vouches_only_committed : Spec.closeD_vouches_only_committed := by
-  intro all st h flush hist now' j hj hcov hv
-  rcases put_landed hcov (h.2.2 j hj) with hp | hp
-  · exact hp
-  · exact absurd hv (closeD_never_vouches_dropped h flush hist now' j hj hp)
-
 theorem closeD_durable_iff : Spec.closeD_durable_iff := by
   intro all st h hkeys hist now' hcov j hj
   have hiff := dropped_iff_not_committed h hkeys hcov (setAside_mem_all h hj)
@@ -1255,29 +1233,5 @@ theorem timeout_held_iff : Spec.timeout_held_iff := by
   intro evs
   rw [heldErrW_holds, lookupStreak_eq_runSince]
   simp
-
-theorem foldl_lookupStreak_zero : ∀ (mid : List SEv), (∀ e ∈ mid, e ≠ .timeout) →
-    mid.foldl lookupStreak 0 = 0
-  | [], _ => rfl
-  | e :: mid, h => by
-    have he : lookupStreak 0 e = 0 := by
-      cases e with
-      | commit => rfl
-      | okArm => rfl
-      | settleOk => rfl
-      | timeout => exact absurd rfl (h _ List.mem_cons_self)
-    rw [List.foldl_cons, he]
-    exact foldl_lookupStreak_zero mid (fun x hx => h x (List.mem_cons_of_mem _ hx))
-
-/-- After a commit with no timeout since, the streak is 0. -/
-theorem lookupStreak_after_commit (pre mid : List SEv) (hmid : ∀ e ∈ mid, e ≠ .timeout) :
-    (pre ++ SEv.commit :: mid).foldl lookupStreak 0 = 0 := by
-  rw [List.foldl_append, List.foldl_cons]
-  exact foldl_lookupStreak_zero mid hmid
-
-theorem timeout_after_commit_settles : Spec.timeout_after_commit_settles := by
-  intro all st h now a j t hrun pre mid hmid
-  exact lookupTimeout_settles h now a j t hrun false _
-      (Or.inr (by rw [lookupStreak_after_commit pre mid hmid]; decide))
 
 end Lambo.Drain

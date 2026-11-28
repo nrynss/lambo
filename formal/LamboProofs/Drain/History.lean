@@ -48,7 +48,7 @@ doc comment names the current counterpart where there is one.
   receipt format `failed` where the current `stepQ` quarantines it.
 * `closeW_vouches_dead_letteredW`: before #345 the close vouched for a
   set-aside write whose put a dead letter dropped. Current:
-  `closeD_never_vouches_dropped`.
+  `shutdown_exactly_one`, `closeD_durable_iff`.
 
 Boundary: a crash in the middle of a replay is not proved.
 -/
@@ -1003,7 +1003,7 @@ theorem is kept because it
 documents the behaviour #295 replaced: an owed write answered `failed`, which
 let the agent's later writes overtake it (`outage_then_replay_reorders`).
 Current counterparts: `outage_holds`, `held_at_close`,
-`lookupTimeout_settles`, `lookupTimeout_run_holds`. -/
+`lookupTimeout_settles`, `heldErrW_holds`. -/
 theorem outage_failed_but_owed (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
     (hdone : ∀ d ∈ done, d ∈ all) (hdnd : (done.map (·.key)).Nodup) (j : Job) (hjd : j ∈ done)
@@ -1073,7 +1073,7 @@ theorem ansOf_closeW_unsettled {flush : CloseFlush} {now : Int} {st : WS} {k : K
 put.** In every reachable session, a set-aside write (running, held or
 queued when the close began) whose put the history dead-lettered answers
 `intent_durable` at a `closeW` whose flush completed, though its put is not
-committed. Current: `closeD_never_vouches_dropped`. -/
+committed. Current: `shutdown_exactly_one`, `closeD_durable_iff`. -/
 theorem closeW_vouches_dead_letteredW {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job}
     {evs : List Ev} {st : WS} (hst : st = runW c sz now (WS.init (admitStore all)) evs)
     (hnd : (st.admitted.map (·.key)).Nodup) (hall : ∀ j ∈ st.admitted, j ∈ all)

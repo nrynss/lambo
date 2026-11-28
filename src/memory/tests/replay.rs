@@ -755,8 +755,7 @@ async fn replay_receipt_retention_starts_with_the_successful_store_attempt() {
 /// `close_unflushed`.
 ///
 /// Mirrors `Drain.closeW_vouches_dead_lettered` (the bug) and
-/// `Drain.closeD_never_vouches_dropped`, `Drain.closeD_durable_iff` (the
-/// fix).
+/// `Drain.shutdown_exactly_one`, `Drain.closeD_durable_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent() {
     let inner = Arc::new(MemoryStore::new());
@@ -3212,7 +3211,7 @@ async fn timeout_after_a_paused_commit(
 /// third of a run and was held (`pending_replay`).
 ///
 /// Mirrors `Drain.streak_old_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settles`, `Drain.timeout_held_iff` (the fix).
+/// `Drain.lookupTimeout_settles`, `Drain.timeout_held_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
     let answer =
@@ -3232,7 +3231,7 @@ async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
 /// fix), c's timeout still counted as the third of a run and was held.
 ///
 /// Mirrors `Drain.streak_okArm_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settles`, `Drain.timeout_held_iff` (the fix).
+/// `Drain.lookupTimeout_settles`, `Drain.timeout_held_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_ok_arm_settles_failed() {
     let answer =

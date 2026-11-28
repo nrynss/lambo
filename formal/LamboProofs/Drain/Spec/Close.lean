@@ -16,14 +16,12 @@ Rust: `quiesce`, `abort_workers`, `settle_deferred` (`src/writeq/drain.rs`); `Me
 
 Results:
 * `held_at_close`, `outage_holds`: an outage holds a write, which the close never answers `failed`.
-* `heldErrW_holds`, `lookupTimeout_settles`, `lookupTimeout_run_holds`, `timeout_held_iff`,
-  `timeout_after_commit_settles`: a lookup timeout settles `failed` unless it is a first
-  attempt at least the limit-th since the last commit, which holds.
+* `heldErrW_holds`, `lookupTimeout_settles`, `timeout_held_iff`: a lookup timeout settles
+  `failed` unless it is a first attempt at least the limit-th since the last commit, which holds.
 * `serveR_applied_pending`, `crash_never_reappliesW`: the serve applies only unconsumed rows.
 * `shutdown_exactly_one`: at a close every admitted write is exactly one of applied, failed,
   `intent_durable` and owed, or `close_unflushed`; none is left pending.
-* `closeD_durable_iff`, `closeD_vouches_only_committed`, `closeD_never_vouches_dropped`,
-  `closeD_retry`: the close vouches exactly for committed puts.
+* `closeD_durable_iff`, `closeD_retry`: the close vouches exactly for committed puts.
 * `settlePrune_exact`, `settlePrune_unsettled_bounded`, `settlePrune_settled_forgotten`: the
   dead-lettered set holds exactly the dropped puts of the writes not settled.
 
@@ -138,19 +136,6 @@ abbrev Spec.lookupTimeout_settles : Prop :=
     ansOf st'.store j.key = some .failed ∧ (j, Answer.failed) ∈ st'.settled ∧
       st'.log = st.log ++ [[Mut.consume j.key .failed]]
 
-/-- A first-attempt lookup timeout that brings the run to the limit holds the write, as an outage
-does. Rust test `a_lookup_timeout_run_holds_the_third_write_and_its_retry_settles_it`. -/
-abbrev Spec.lookupTimeout_run_holds : Prop :=
-  ∀ {all : List Job} {st : WS},
-    ReachW all st →
-    ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
-    ofAgent a st.running = j :: t →
-    ∀ (streak : Nat),
-    lookupTimeoutLimit ≤ streak + 1 →
-    let st' := finishW now a (.err (heldErrW false streak .lookupTimeout)) st
-    j ∈ st'.held ∧ ansOf st'.store j.key = some .pendingReplay ∧ st'.log = st.log ∧
-      OwedW all st' j
-
 /-! ## The serve after a crash -/
 
 /-- The serve applies only stored, unconsumed rows. -/
@@ -244,30 +229,6 @@ def committedPuts (log : List Batch) (hist : List Landed) : List Key :=
 
 /-- The session's whole log: admission's puts, then the workers' batches. -/
 def sessLog (all : List Job) (st : WS) : List Batch := admitLog all ++ st.log
-
-/-- The close never answers `intent_durable` for a write whose put a dead letter dropped, whatever
-the flush outcome. Rust test
-`a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent`. -/
-abbrev Spec.closeD_never_vouches_dropped : Prop :=
-  ∀ {all : List Job} {st : WS},
-    ReachW all st →
-    ∀ (flush : CloseFlush) (hist : List Landed) (now' : Int) (j : Job),
-    j ∈ st.admitted →
-    j.key ∈ droppedPuts (sessLog all st) hist →
-    ansOf (closeD flush (droppedPuts (sessLog all st) hist) now' st) j.key ≠
-      some .intentRecorded
-
-/-- Once every batch has landed, a write the close answers `intent_durable` has its put committed.
--/
-abbrev Spec.closeD_vouches_only_committed : Prop :=
-  ∀ {all : List Job} {st : WS},
-    ReachW all st →
-    ∀ (flush : CloseFlush) (hist : List Landed) (now' : Int) (j : Job),
-    j ∈ st.admitted →
-    hist.length = (sessLog all st).length →
-    ansOf (closeD flush (droppedPuts (sessLog all st) hist) now' st) j.key =
-      some .intentRecorded →
-    j.key ∈ committedPuts (sessLog all st) hist
 
 /-- At a close whose flush completed, a set-aside write answers `intent_durable` exactly when its
 put is committed, else `close_unflushed`. -/
@@ -403,20 +364,5 @@ abbrev Spec.timeout_held_iff : Prop :=
   ∀ (evs : List SEv),
     holdsS (heldErrW false (evs.foldl lookupStreak 0) .lookupTimeout) = true ↔
       lookupTimeoutLimit ≤ runSince evs + 1
-
-/-- A first-attempt lookup timeout with none since the last commit settles `failed` and consumes
-its intent. Rust tests `a_lookup_timeout_between_a_commit_and_its_settle_settles_failed`,
-`a_lookup_timeout_between_a_commit_and_its_ok_arm_settles_failed`. -/
-abbrev Spec.timeout_after_commit_settles : Prop :=
-  ∀ {all : List Job} {st : WS},
-    ReachW all st →
-    ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
-    ofAgent a st.running = j :: t →
-    ∀ (pre mid : List SEv),
-    (∀ e ∈ mid, e ≠ .timeout) →
-    let st' := finishW now a
-      (.err (heldErrW false ((pre ++ SEv.commit :: mid).foldl lookupStreak 0) .lookupTimeout)) st
-    ansOf st'.store j.key = some .failed ∧ (j, Answer.failed) ∈ st'.settled ∧
-      st'.log = st.log ++ [[Mut.consume j.key .failed]]
 
 end Lambo.Drain
