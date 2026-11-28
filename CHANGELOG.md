@@ -45,8 +45,7 @@
   four propositions that only linked a layer to the next are gone, and each
   result stated over an earlier layer is restated. `stepQ_failed` and
   `stepQ_skip` say exactly which intents the replay settles `failed` and
-  which it leaves owed with their agent deferred, so claims ledger rows
-  S-136a and S-136d are PROVEN again. `held_at_close` and
+  which it leaves owed with their agent deferred. `held_at_close` and
   `shutdown_exactly_one` hold at a close with any dead-lettered puts, where
   they held only with none; `shutdown_exactly_one` states what
   `shutdown_no_silent_lossD` stated and that the fate is unique, and the

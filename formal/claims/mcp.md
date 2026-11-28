@@ -170,10 +170,9 @@ specification (the layers the Rust left behind are in `Drain/History.lean`).
 A row that cited a result over a layer now cites the result over `stepQ` or
 `closeD` that entails its claim; `shutdown_no_silent_lossD` is the first half
 of `shutdown_exactly_one`, which now speaks of the close with its dead
-letters, and the rows cite that. S-136a and
-S-136d are PROVEN again: `stepQ_skip` and `stepQ_failed` say exactly which
-intents the step defers and which it settles `failed`, and an id of another
-format version and a malformed id are among them.
+letters, and the rows cite that. S-136a and S-136d stay TESTED: what
+`stepQ_skip` and `stepQ_failed` say of an id of another format version and
+of a malformed id is the definition `stepQ` read back.
 
 ## Summary
 
@@ -181,8 +180,8 @@ format version and a malformed id are among them.
 
 | Class | Rows |
 |---|---|
-| PROVEN | 126 |
-| TESTED | 308 |
+| PROVEN | 124 |
+| TESTED | 310 |
 | CODE-ONLY | 215 |
 | COMMENT-ONLY | 0 |
 | CONTRADICTED | 53 |
@@ -194,7 +193,7 @@ format version and a malformed id are among them.
 | 149-218: recall legs, arguments, confidence, truncation (R) | 72 | 27 | 17 | 16 | 6 | 6 |
 | 219-360: recall warnings, duplicates, supersession, layers (Q) | 172 | 42 | 66 | 54 | 6 | 4 |
 | 361-590: derive, derive_image, record_action (D) | 186 | 24 | 105 | 40 | 11 | 6 |
-| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 28 | 73 | 83 | 17 | 4 |
+| 591-790: reserve, inspect, stale, saints, stats, limits (S) | 205 | 26 | 75 | 83 | 17 | 4 |
 
 The re-check moved six rows out of PROVEN (T-02, Q-33, Q-53a, Q-63, D-33,
 S-17b: the theorem was related but did not entail the claim) and twelve
@@ -1271,10 +1270,10 @@ already in order.
 | S-134b | 700 | lambo_stats | "at the end the replay tries each waiting agent once more, from its oldest owed write." | CODE-ONLY | `replayP` (`Drain/Spec/Replay.lean`, definition); `replayP_progress` is conditional | Could pin: a theorem that the retry pass visits each deferred agent's oldest owed row. |
 | S-134c | 700 | lambo_stats | "What still waits after that is left, in the order you sent it, for the next start" | PROVEN | `replayP_preserves` in `Drain/Spec/Replay.lean` | Per agent, within one issuing process: no write the serve applies is later than one it leaves owed. |
 | S-135 | 700 | lambo_stats | "it is `null` only while the replay runs or once nothing is owed" | PROVEN | `serveR_reported` in `Drain/Spec/Worker.lean`; `replay_blocked_names_the_reason_or_is_none` in `src/writeq/tests/receipts.rs` | The code also emits `image_config` in `src/writeq/counters.rs:113`, which the doc does not mention and the model lacks. |
-| S-136a | 700 | lambo_stats | "A replayed write whose receipt id is in another version of the receipt format (`lwr2.` and on)" | PROVEN | `stepQ_skip`, `loopD_no_overtake` in `Drain/Spec/Replay.lean`; `an_intent_in_another_receipt_format_is_quarantined_not_settled` in `src/memory/tests/replay.rs`; `src/writeq/receipts.rs:313` (`is_other_version`) | Covers the claim that such a write is left owed with the agent's later writes behind it: the step defers the agent at such an id (`stepQ_skip`, an equivalence), and no write of a deferred agent applies ahead of the one left owed (`loopD_no_overtake`). That the id is of another version is the model's input (`RR.unknownFormat`). Was TESTED after `stepQ_unknownFormat`, an `rfl` unfolding of one arm, was deleted. |
+| S-136a | 700 | lambo_stats | "A replayed write whose receipt id is in another version of the receipt format (`lwr2.` and on)" | TESTED | `an_intent_in_another_receipt_format_is_quarantined_not_settled` in `src/memory/tests/replay.rs`; `src/writeq/receipts.rs:313` (`is_other_version`) | Covers the claim that such a write is left owed with the agent's later writes behind it. Was PROVEN by `stepQ_unknownFormat`, an `rfl` unfolding of the definition `stepQ` (`Drain/Spec/Replay.lean`), since deleted; `stepQ_skip` reads the same arm back, so it does not prove the claim either. |
 | S-136b | 700 | lambo_stats | "the server log names it at every start." | CODE-ONLY | `src/writeq/replay.rs:236-252` | Could pin: a log-capture test. |
 | S-136c | 700 | lambo_stats | "`DELETE FROM write_intents WHERE session_id = '<session>' AND receipt = '<receipt>';`, the same in SQLite and Postgres" | CODE-ONLY | `migrations/sqlite/001_init.sql:240`, `migrations/postgres/001_init.sql:242`, `migrations/cockroach/001_init.sql:334` (PK `session_id, receipt`) | Could pin: run the statement in an adapter test. |
-| S-136d | 700 | lambo_stats | "A receipt id that is simply malformed settles its write `failed`." | PROVEN | `stepQ_failed` in `Drain/Spec/Replay.lean`; `an_intent_with_an_unparseable_receipt_id_is_settled_failed` in `src/memory/tests/replay.rs` | The step answers `failed` at a malformed id (`RR.badId`, the model's input), and the loop consumes a `failed` intent with that outcome (`loopD`). Was TESTED after `stepQ_badId`, an `rfl` unfolding of one arm, was deleted. |
+| S-136d | 700 | lambo_stats | "A receipt id that is simply malformed settles its write `failed`." | TESTED | `an_intent_with_an_unparseable_receipt_id_is_settled_failed` in `src/memory/tests/replay.rs` | Was PROVEN by `stepQ_badId`, an `rfl` unfolding of the definition `stepQ` (`Drain/Spec/Replay.lean`), since deleted; `stepQ_failed` reads the same arm back, so it does not prove the claim either. |
 | S-137 | 700 | lambo_stats | "Order across a restart holds among the writes an earlier server left owed, not between them and new ones" | CODE-ONLY | `src/writeq/replay.rs:spawn_replay` (owed rows replay in order in one task; new writes are admitted beside it) | New admissions interleaved with the replay are not modelled. Could pin: a test admitting during replay. |
 
 ### lambo_stats: ledger keys
