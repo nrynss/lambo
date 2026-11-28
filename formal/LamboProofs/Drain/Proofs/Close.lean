@@ -705,8 +705,12 @@ theorem outage_holds : Spec.outage_holds := by
   exact ⟨List.mem_cons_self, ansOf_settleOne_self _ now h1 h2, rfl,
     owedW_of (h.mem_all (by simp [DW, hm])) h3⟩
 
-theorem heldErrW_holds : Spec.heldErrW_holds := by
-  intro retried streak e
+/-- `heldErrW` hands over an error the worker holds exactly on an outage, or on a first-attempt
+lookup timeout that brings the streak to the limit or past it. -/
+theorem heldErrW_holds (retried : Bool) (streak : Nat) (e : Err) :
+    holdsS (heldErrW retried streak e) = true ↔
+      (e = .unavailable ∨
+        (e = .lookupTimeout ∧ retried = false ∧ lookupTimeoutLimit ≤ streak + 1)) := by
   cases e <;> simp only [heldErrW] <;> (try split) <;> simp_all [holdsS] <;> decide
 
 theorem lookupTimeout_settles : Spec.lookupTimeout_settles := by

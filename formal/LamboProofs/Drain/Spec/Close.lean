@@ -16,7 +16,7 @@ Rust: `quiesce`, `abort_workers`, `settle_deferred` (`src/writeq/drain.rs`); `Me
 
 Results:
 * `held_at_close`, `outage_holds`: an outage holds a write, which the close never answers `failed`.
-* `heldErrW_holds`, `lookupTimeout_settles`, `timeout_held_iff`: a lookup timeout settles
+* `lookupTimeout_settles`, `timeout_held_iff`: a lookup timeout settles
   `failed` unless it is a first attempt at least the limit-th since the last commit, which holds.
 * `serveR_applied_pending`, `flushed_write_never_reapplied`: the serve applies only unconsumed rows.
 * `shutdown_exactly_one`: at a close every admitted write is exactly one of applied, failed,
@@ -114,13 +114,6 @@ def heldErrW (retried : Bool) (streak : Nat) : Err → Err
   | .lookupTimeout =>
     if retried = false ∧ lookupTimeoutLimit ≤ streak + 1 then .unavailable else .lookupTimeout
   | e => e
-
-/-- The worker holds a write exactly on an outage, or on a first-attempt lookup
-timeout that brings the run of them to the limit or past it. -/
-abbrev Spec.heldErrW_holds : Prop :=
-  ∀ (retried : Bool) (streak : Nat) (e : Err),
-    holdsS (heldErrW retried streak e) = true ↔
-      (e = .unavailable ∨ (e = .lookupTimeout ∧ retried = false ∧ lookupTimeoutLimit ≤ streak + 1))
 
 /-- A lookup timeout below the run limit, or at a held write's retry, settles the write `failed`
 and consumes its intent. Rust test `a_lookup_timeout_in_session_settles_failed_and_holds_nothing`.

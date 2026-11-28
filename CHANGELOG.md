@@ -51,12 +51,13 @@
   `shutdown_no_silent_lossD`, `closeD_never_vouches_dropped` and
   `closeD_vouches_only_committed` stated and that the fate is unique, and
   the docs anchors and ledger rows cite it. Propositions kept ones entail
-  are deleted (those two, `lookupTimeout_run_holdsW`, which
-  `heldErrW_holds` and `outage_holds` state, and
+  are deleted (those two, `lookupTimeout_run_holdsW`, which `outage_holds`
+  states with the definition `heldErrW`, and
   `timeout_after_commit_settlesW`, which `lookupTimeout_settles` and
-  `timeout_held_iff` state), and two pairs are one proposition each
-  (`unavailable_skips` and `unavailable_stops` are `stepQ_unavailable`,
-  and `retry_settles_head` states what `retry_enabled` stated). A refused
+  `timeout_held_iff` state), and so are those a definition states
+  (`unavailable_skips` and `unavailable_stops`, the arm of `stepQ` for a
+  transient answer, and `heldErrW_holds`, now a lemma of the proofs);
+  `retry_settles_head` states what `retry_enabled` stated. A refused
   admission changes nothing in the worker model, as in
   `WritePipeline::admit`. The three hypotheses ten propositions repeated are
   one predicate, `ReachW`. Renamed: `fixedLoad` and its results to
@@ -68,9 +69,10 @@
   close before #345 are in `Drain/History.lean` with the theorems over them.
   Claims ledger row S-134a is TESTED, not PROVEN: `loopD_no_overtake`
   proves that the agent's later writes wait, and the rest of its claim is
-  the definitions read back. The four `Spec` files are 1,191 lines with 30 propositions, from 1,392 and
-  42, against about 2,900 lines of proofs; the models have 2,352 theorems,
-  from 2,367 (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
+  the definitions read back. The four `Spec` files are 1,174 lines with 28
+  propositions, from 1,392 and 42, against about 2,900 lines of proofs; the
+  models have 2,351 theorems, from 2,367
+  (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
   entry above and earlier ones name the theorems as they were.
 
 ### Fixed

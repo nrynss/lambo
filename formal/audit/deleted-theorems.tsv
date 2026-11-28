@@ -215,8 +215,9 @@ Lambo.Drain.outage_holdsW	#350 Spec trim: restated for a reachable state (ReachW
 Lambo.Drain.Spec.outage_holdsW	#350 Spec trim: the proposition of outage_holdsW, renamed and restated with it	Lambo.Drain.Spec.outage_holds
 Lambo.Drain.lookupTimeout_settlesW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.lookupTimeout_settles
 Lambo.Drain.Spec.lookupTimeout_settlesW	#350 Spec trim: the proposition of lookupTimeout_settlesW, renamed and restated with it	Lambo.Drain.Spec.lookupTimeout_settles
-Lambo.Drain.lookupTimeout_run_holdsW	#350 Spec trim: heldErrW_holds (a first-attempt lookup timeout at the limit is handed over as an outage) and outage_holds (an outage holds the write) state it together	Lambo.Drain.outage_holds
-Lambo.Drain.Spec.lookupTimeout_run_holdsW	#350 Spec trim: the proposition of lookupTimeout_run_holdsW, deleted with it; heldErrW_holds and outage_holds state it together	Lambo.Drain.Spec.outage_holds
+Lambo.Drain.lookupTimeout_run_holdsW	#350 Spec trim: outage_holds (an outage holds the write) states it with the definition of heldErrW (a first-attempt lookup timeout at the limit is handed over as an outage)	Lambo.Drain.outage_holds
+Lambo.Drain.Spec.lookupTimeout_run_holdsW	#350 Spec trim: the proposition of lookupTimeout_run_holdsW, deleted with it; outage_holds states it with the definition of heldErrW	Lambo.Drain.Spec.outage_holds
+Lambo.Drain.Spec.heldErrW_holds	#350 Spec trim: the definition heldErrW read back through holdsS, which no citation needs (lookupTimeout_settles, timeout_held_iff and outage_holds with the definitions state what it was cited for); its theorem stays a Proofs lemma, which the proof of timeout_held_iff uses	Lambo.Drain.heldErrW_holds
 Lambo.Drain.timeout_after_commit_settlesW	#350 Spec trim: timeout_held_iff (held exactly when the run since the last commit reaches the limit, and that run is 0 right after a commit) and lookupTimeout_settles (a timeout below the limit settles failed) state it together	Lambo.Drain.lookupTimeout_settles
 Lambo.Drain.Spec.timeout_after_commit_settlesW	#350 Spec trim: the proposition of timeout_after_commit_settlesW, deleted with it; timeout_held_iff and lookupTimeout_settles state it together	Lambo.Drain.Spec.lookupTimeout_settles
 Lambo.Drain.shutdown_exactly_oneW	#350 Spec trim: restated over closeD, for any dead-lettered puts, and for a reachable state (ReachW), and renamed	Lambo.Drain.shutdown_exactly_one
@@ -229,9 +230,9 @@ Lambo.Drain.closeD_vouches_only_committed	#350 Spec trim: shutdown_exactly_one s
 Lambo.Drain.Spec.closeD_vouches_only_committed	#350 Spec trim: the proposition of closeD_vouches_only_committed, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
 Lambo.Drain.streakNew_after_commit	#350 Spec trim: a lemma only timeout_after_commit_settlesW used, deleted with it	-
 Lambo.Drain.foldl_streakNew_zero	#350 Spec trim: a lemma only streakNew_after_commit used, deleted with it	-
-Lambo.Drain.unavailable_skips	#350 Spec trim: stated over replayStep, the step before #294; merged with unavailable_stops into stepQ_unavailable, one equation over the current step with an if on the transient streak	Lambo.Drain.stepQ_unavailable
-Lambo.Drain.Spec.unavailable_skips	#350 Spec trim: the proposition of unavailable_skips, merged with it	Lambo.Drain.Spec.stepQ_unavailable
-Lambo.Drain.unavailable_stops	#350 Spec trim: stated over replayStep, the step before #294; merged with unavailable_skips into stepQ_unavailable, one equation over the current step with an if on the transient streak	Lambo.Drain.stepQ_unavailable
-Lambo.Drain.Spec.unavailable_stops	#350 Spec trim: the proposition of unavailable_stops, merged with it	Lambo.Drain.Spec.stepQ_unavailable
+Lambo.Drain.unavailable_skips	#350 Spec trim: stated over replayStep, the step before #294; the definition stepQ states it of the current step, in its arm for a transient answer	-
+Lambo.Drain.Spec.unavailable_skips	#350 Spec trim: the proposition of unavailable_skips, deleted with it	-
+Lambo.Drain.unavailable_stops	#350 Spec trim: stated over replayStep, the step before #294; the definition stepQ states it of the current step, in its arm for a transient answer	-
+Lambo.Drain.Spec.unavailable_stops	#350 Spec trim: the proposition of unavailable_stops, deleted with it	-
 Lambo.Drain.retry_enabled	#350 Spec trim: merged into retry_settles_head, which states that wake then start run the oldest held write before stating what its finish settles	Lambo.Drain.retry_settles_head
 Lambo.Drain.Spec.retry_enabled	#350 Spec trim: the proposition of retry_enabled, merged with it	Lambo.Drain.Spec.retry_settles_head

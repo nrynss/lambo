@@ -15,8 +15,7 @@ Rust: `src/writeq/replay.rs` (`spawn_replay`, `replay_order`);
 Results:
 * `stepQ_failed`, `stepQ_skip`: which intents the replay settles `failed`, and which it
   leaves owed with their agent deferred.
-* `stepQ_unavailable`, `stepQ_sessionWide`: a transient answer counts toward the threshold,
-  the third in a row stops the replay, and so does any other error that is not an input refusal.
+* `stepQ_sessionWide`: any error that is neither an input refusal nor transient stops the replay.
 * `loopD_no_overtake`: no write applies while an earlier one of its agent is left owed.
 * `replayOrder_sorted`: each process's intents load in sequence order, with no clock assumption.
 * `replayOrder_epochs`, `replayOrder_agrees`: across processes the adapters' order is kept, and
@@ -102,15 +101,6 @@ abbrev Spec.stepQ_skip : Prop :=
   ∀ (img : Bool) (rr : RR) (s : Streaks),
     (stepQ img rr s).1 = .skip ↔
       rr = .unknownFormat ∨ (rr = .run (.err .unavailable) ∧ s.transient + 1 < sickThreshold)
-
-/-- A transient embedder answer adds one to the transient streak, and leaves the intent owed below
-the threshold or stops the replay as `embedder` at the third in a row (`EMBEDDER_SICK_THRESHOLD`).
--/
-abbrev Spec.stepQ_unavailable : Prop :=
-  ∀ (img : Bool) (s : Streaks),
-    stepQ img (.run (.err .unavailable)) s =
-      (if sickThreshold ≤ s.transient + 1 then .stop .embedder else .skip,
-        { s with transient := s.transient + 1 })
 
 /-- Any error that is neither an input refusal nor transient stops the replay: a store error
 that can mean an inconsistent graph or store, `Config`, a lost lease, anything else. -/

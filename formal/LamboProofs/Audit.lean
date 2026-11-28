@@ -441,7 +441,6 @@ open Lambo
 -- input refusals, per-agent order and the in-session hold (#294, #295)
 #print axioms Lambo.Drain.replayStep_inputRefusal_stops
 #print axioms Lambo.Drain.stepQ_failed
-#print axioms Lambo.Drain.stepQ_unavailable
 #print axioms Lambo.Drain.stepQ_sessionWide
 #print axioms Lambo.Drain.fixed_sessionWide_stops
 #print axioms Lambo.Drain.stepFixed_refusesInput

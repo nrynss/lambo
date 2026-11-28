@@ -1003,7 +1003,7 @@ theorem is kept because it
 documents the behaviour #295 replaced: an owed write answered `failed`, which
 let the agent's later writes overtake it (`outage_then_replay_reorders`).
 Current counterparts: `outage_holds`, `held_at_close`,
-`lookupTimeout_settles`, `heldErrW_holds`. -/
+`lookupTimeout_settles`, `timeout_held_iff`. -/
 theorem outage_failed_but_owed (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
     (hdone : ∀ d ∈ done, d ∈ all) (hdnd : (done.map (·.key)).Nodup) (j : Job) (hjd : j ∈ done)
