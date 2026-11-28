@@ -104,7 +104,10 @@ pub const REPLAY_LOOKUP_TIMEOUT_LIMIT: usize = EMBEDDER_SICK_THRESHOLD;
 /// adapter's `ORDER BY` could not express it.
 ///
 /// Modelled by `replayOrder` in `formal/LamboProofs/Drain/Spec/Replay.lean`
-/// (`replayOrder_sorted`, `replayOrder_epochs`, `replayOrder_agrees`).
+/// (`replayOrder_sorted`, `replayOrder_epochs`, `replayOrder_agrees`). Those
+/// results cover sequence order and epochs, not the order of two rows of one
+/// epoch with one sequence number (which one process never issues): the
+/// stable sort below keeps their loaded order, and `replayOrder` may not.
 pub(crate) fn replay_order(intents: Vec<WriteIntent>) -> Vec<WriteIntent> {
     let epochs: Vec<Option<u64>> = intents
         .iter()

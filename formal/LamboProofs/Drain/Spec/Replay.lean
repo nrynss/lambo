@@ -32,7 +32,9 @@ retry pass is one more attempt, not a timer. A deferred agent's intent is
 passed over before its run result is read, where the Rust checks the lease
 and the seal first: that moves only where a halting replay stops. `replayOrder`
 regroups a row whose id does not parse with its process, where
-`replay_order` leaves it in place; such a row is never applied.
+`replay_order` leaves it in place; such a row is never applied. Nor does it
+keep the loaded order of two rows of one epoch with one sequence number, as
+`replay_order`'s stable sort does; one process never issues such rows.
 -/
 
 import LamboProofs.Drain.Spec.Base
