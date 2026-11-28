@@ -88,8 +88,8 @@ on CockroachDB).
 **Close and crash over the current worker (2026-11-23).** `Drain.lean` now
 states the close, crash and shutdown accounting over the current worker
 (`stepW`/`runW`, closed by `closeW`) and the current two-pass serve
-(`serveR`): `shutdown_no_silent_lossW`, `held_at_close`, `outage_holds`,
-`lookupTimeout_settles`, `lookupTimeout_run_holds`, `heldErrW_holds`,
+(`serveR`): `shutdown_no_silent_lossW`, `held_at_closeW`, `outage_holdsW`,
+`lookupTimeout_settlesW`, `lookupTimeout_run_holdsW`, `heldErrW_holds`,
 `closeW_retry_upgradesW`, `serveR_applied_pending` and
 `crash_never_reappliesW`. The old layer's theorems are kept, each labelled as
 describing the worker before #295. No anchor now cites an old-layer close,
@@ -108,10 +108,10 @@ write whose intent a background flush had dead-lettered
 `close_unflushed`, and a close whose final flush completes answers
 `intent_durable` exactly when the write's intent reached the store (one
 whose flush does not complete answers every set-aside write
-`close_unflushed`) (`closeD_durable_iff`, `closeD_retry`,
+`close_unflushed`) (`closeD_durable_iff`, `closeD_retryD`,
 `shutdown_no_silent_lossD`). #346: the lookup-timeout streak reset at a
 write's settle, not its commit (`streak_old_counts_across_commit`); it now
-resets at the commit (`lookupStreak_eq_runSince`, `timeout_held_iff`). The page's
+resets at the commit (`streakNew_eq_runSince`, `heldNew_iff`). The page's
 two known-gap qualifiers are replaced by the corrected rules, with anchors.
 Rows S-93a, S-95a, S-95b, S-106, S-116 and S-117b note the dead-letter
 case; D-95a notes the counted streak; D-95b moved from CODE-ONLY to
