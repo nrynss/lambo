@@ -195,8 +195,8 @@ abbrev Spec.runW_caps : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int),
     ∀ (evs : List Ev) (st : WS), CapsW c sz st → CapsW c sz (runW c sz now st evs)
 
-/-- With nothing running and the lease held, a retry (`wake`, `start`, and a `finish` the worker
-does not hold) settles the agent's oldest held write, whatever the caps. Rust test
+/-- With none of the agent's writes running and the lease held, a retry (`wake`, `start`, and a
+`finish` the worker does not hold) settles the agent's oldest held write, whatever the caps. Rust test
 `held_writes_are_retried_without_a_new_write_even_when_the_lane_is_full`. -/
 abbrev Spec.retry_settles_head : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (a : Nat) (h : Job) (t : List Job)
@@ -209,8 +209,8 @@ abbrev Spec.retry_settles_head : Prop :=
       (runW c sz now st [.wake a, .start a, .finish a r]).settled =
         st.settled ++ [(h, if r = .ok then .applied else .failed)]
 
-/-- With nothing running and the lease held, `wake` then `start` run the agent's oldest held
-write, whatever the caps. -/
+/-- With none of the agent's writes running and the lease held, `wake` then `start` run the
+agent's oldest held write, whatever the caps. -/
 abbrev Spec.retry_enabled : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (a : Nat) (h : Job) (t : List Job),
     ofAgent a st.held = h :: t →
