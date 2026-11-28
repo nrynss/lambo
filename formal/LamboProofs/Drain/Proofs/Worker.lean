@@ -197,9 +197,7 @@ theorem stepW_ord (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : Ev) 
       obtain ⟨h1, h2⟩ := hI b
       refine ⟨?_, h2⟩
       simp only [ofAgent_append, ← h1, List.append_assoc]
-    · split
-      · exact hI
-      · exact hI
+    · exact hI
   | wake a => exact hI
   | fence => exact hI
   | start a => exact startW_ord now a st hI
@@ -364,7 +362,7 @@ theorem stepW_caps (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : Ev)
           simp [ofAgent_single, hb]; omega
       · simp only [WS.load, List.length_append] at f2 ⊢; simp; omega
       · simp only [WS.load, List.map_append, List.sum_append] at f3 ⊢; simp; omega
-    · split <;> exact ⟨cl, ct, cb⟩
+    · exact ⟨cl, ct, cb⟩
   | wake a => exact ⟨cl, ct, cb⟩
   | fence => exact ⟨cl, ct, cb⟩
   | start a => exact startW_caps c sz now a st ⟨cl, ct, cb⟩
@@ -425,9 +423,7 @@ theorem stepW_fenced (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : E
     simp only [stepW]
     split
     · exact ⟨hf, hr, rfl, rfl⟩
-    · split
-      · exact ⟨hf, hr, rfl, rfl⟩
-      · exact ⟨hf, hr, rfl, rfl⟩
+    · exact ⟨hf, hr, rfl, rfl⟩
   | wake a => exact ⟨hf, hr, rfl, rfl⟩
   | fence => exact ⟨rfl, hr, rfl, rfl⟩
   | finish a r => simp [stepW, finishW, hr, ofAgent_nil, hf]

@@ -26,9 +26,7 @@ Results:
 Boundary: each event is atomic and a run's result is an input per write.
 When a retry comes due is the Rust's backoff timer, which is not modelled:
 `wake` and `start` are free events, so the retry results state enabledness,
-not that a retry happens. A refused admission unparks its agent in `stepW`,
-which the Rust does only at the backoff; the Rust's refusal changes nothing,
-which is the model's trace without that event. The hold decision is an input:
+not that a retry happens. The hold decision is an input:
 a run of lookup timeouts that holds a write is handed over as `unavailable`
 (`Close.lean`'s `heldErrW`). A write running when the fence lands can still
 commit, and the store refuses that flush. A worker that panics after its
@@ -161,8 +159,6 @@ def finishW (now : Int) (a : Nat) (r : RunResult) (st : WS) : WS :=
 def stepW (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) : Ev → WS
   | .submit j =>
     if fits c sz st j then { st with queue := st.queue ++ [j], admitted := st.admitted ++ [j] }
-    -- A refused write of an agent with held writes unparks it (see the boundary).
-    else if ofAgent j.agent st.held ≠ [] then { st with parked := st.parked.filter (· ≠ j.agent) }
     else st
   | .start a => startW now a st
   | .finish a r => finishW now a r st

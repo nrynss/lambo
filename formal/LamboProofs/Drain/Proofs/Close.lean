@@ -481,7 +481,7 @@ theorem stepW_admitted (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev :
     simp only [stepW]
     split
     · exact ⟨[j], rfl⟩
-    · split <;> exact ⟨[], by simp⟩
+    · exact ⟨[], by simp⟩
   | start a =>
     refine ⟨[], ?_⟩
     simp only [stepW, List.append_nil]
@@ -559,9 +559,7 @@ theorem stepW_inv (c : Caps) (sz : Job → Nat) (now : Int) {all : List Job} (st
       · intro y hy hn
         exact hI.fresh y hy (fun hm => hn (by
           rw [List.map_append]; exact List.mem_append_left _ hm))
-    · split
-      · exact ⟨hI.settled, hI.live, hI.held, hI.fresh⟩
-      · exact hI
+    · exact hI
   | start a => exact startW_inv now a hI hK
   | finish a r => exact finishW_inv now a r hI hK
   | wake a => exact ⟨hI.settled, hI.live, hI.held, hI.fresh⟩
@@ -754,7 +752,7 @@ theorem stepW_log (c : Caps) (sz : Job → Nat) (now : Int) (st : WS) (ev : Ev) 
     simp only [stepW]
     split
     · exact Or.inl rfl
-    · split <;> exact Or.inl rfl
+    · exact Or.inl rfl
   | start a => exact Or.inl (startW_log now a st)
   | finish a r =>
     simp only [stepW]

@@ -457,8 +457,7 @@ private def one : Job → Nat := fun _ => 1
 
 /-- The lane wedge the review found, gone. `j1` meets an outage and is held;
 `j2` is admitted and joins it; `j3` is refused, the lane of two being full of
-held writes, and the refusal wakes the retry. With no further write, the
-retry applies `j1`, then `j2`. -/
+held writes. With no further write, the retry applies `j1`, then `j2`. -/
 example :
     let st := runW capsT one 0 (WS.init (admitStore [j1, j2, j3]))
       [.submit j1, .start 0, .finish 0 (.err .unavailable), .submit j2, .start 0, .submit j3]
