@@ -25,16 +25,16 @@ doc comment names the current counterpart where there is one.
   `crash_never_reappliesW`.
 * `close_settles_all`, `close_answer`, `shutdown_no_silent_loss`: after
   `close()` each admitted write was drained, `intent_durable` and owed, or
-  `close_unflushed`. Current: `shutdown_exactly_oneW`, `held_at_closeW`.
+  `close_unflushed`. Current: `shutdown_exactly_one`, `held_at_close`.
 * `outage_failed_but_owed`: an in-session `EmbedUnavailable` answered
-  `failed` and left the write owed. Current: `outage_holdsW`.
+  `failed` and left the write owed. Current: `outage_holds`.
 * `replay_applied_pending`, `replay_drained`, `replay_idempotent`,
   `replay_complete_idem`: the replay applied only unconsumed rows and never
   re-applied a replayed write. Current: `serveR_applied_pending`.
 * `replay_order`, `load_seq_order`, `replay_seq_order`,
   `replay_epoch_seq_order`: one serve applied in load order, sequence order
   within a process while no later admission carried an earlier issue time.
-  Current: `fixedLoad_sorted`.
+  Current: `replayOrder_sorted`.
 * `inputFact_goes_on`, `sessionWide_stops`, `replayStep_sessionWide`,
   `replayStep_inputRefusal_stops`: a fact about the input settled `failed`
   and the replay went on; any other non-transient error, the graph-dependent
@@ -232,8 +232,8 @@ hypothesis: `next_receipt` takes the sequence number before it reads the clock
 and before admission takes its lock, so two concurrent admissions can read
 the clock in the other order. It holds for sequential admissions under a
 clock that does not step back. `clock_step_reorders` is the other side.
-`loadOrder` is still the first stage of the current load `fixedLoad`, which
-needs no clock assumption (`fixedLoad_sorted`). -/
+`loadOrder` is still the first stage of the current load `replayOrder`, which
+needs no clock assumption (`replayOrder_sorted`). -/
 theorem load_seq_order (l : List Intent)
     (hmono : ∀ a ∈ l, ∀ b ∈ l, a.job.rid < b.job.rid → a.job.ms ≤ b.job.ms) :
     (loadOrder l).Pairwise (fun a b => a.job.rid ≤ b.job.rid) := by
@@ -280,7 +280,7 @@ counterparts: `InvW` and `sessionW_inv` (what each write's receipt holds),
 
 /-- The worker **before #295** only ever settles with a settled answer. The
 current worker also answers `pending_replay` (unsettled) for a held write:
-`InvW.held`, `held_at_closeW`. -/
+`InvW.held`, `held_at_close`. -/
 theorem workerStep_settled (f : Bool) (j : Job) (r : RunResult) :
     (workerStep f j r).1.isSettled = true := by
   unfold workerStep
@@ -294,7 +294,7 @@ theorem workerStep_settled (f : Bool) (j : Job) (r : RunResult) :
 /-- The worker **before #295** answers `applied` or `failed`, nothing else.
 The current worker settles only with those two as well (`InvW.settled`), but
 holds an outage's write `pending_replay` instead of answering it `failed`
-(`outage_holdsW`). -/
+(`outage_holds`). -/
 theorem workerStep_answer (f : Bool) (j : Job) (r : RunResult) :
     (workerStep f j r).1 = .applied ∨ (workerStep f j r).1 = .failed := by
   unfold workerStep
@@ -375,7 +375,7 @@ batch per job. **Before #295**: the current worker does not settle an
 outage's write but holds it, so a lane does not drain to completion while the
 embedder is down. Current counterparts: `runW_ord` (per agent, settled,
 running, held and queued writes are its admitted writes in order) and
-`shutdown_exactly_oneW` (every admitted write's answer after a close). -/
+`shutdown_exactly_one` (every admitted write's answer after a close). -/
 theorem drain_settles_each (ops : List (Lambo.Receipts.Op Job)) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int)
     (hnd : ((Lambo.Receipts.submitted ops).map (·.key)).Nodup)
@@ -405,8 +405,8 @@ theorem drained_final (fence : Bool) (j : Job) (r : RunResult) (e : Entry)
 
 The theorems about `close` (`close_settles_all`, `close_final`,
 `close_answer`) are over the worker **before #295**; their current
-counterparts are `shutdown_exactly_oneW`, `held_at_closeW` and
-`closeD_retryD`. The lemmas about `deferEntry` and `settleDeferred` they
+counterparts are `shutdown_exactly_one`, `held_at_close` and
+`closeD_retry`. The lemmas about `deferEntry` and `settleDeferred` they
 share with the current close are in `Drain/Proofs/Base.lean`. -/
 
 theorem mem_update {s : RStore} {r : Key} {f : Entry → Entry} {p : Key × Entry}
@@ -443,7 +443,7 @@ before its budget, every receipt in the store is settled afterwards: the drain
 settled some, and `abort_workers` set aside every other one for
 `settle_deferred` ("deferred, not lost"). Stated over `close`, the worker
 **before #295** (in-session outage answered `failed`). Current counterpart:
-`shutdown_exactly_oneW` (no admitted write is left `pending` or
+`shutdown_exactly_one` (no admitted write is left `pending` or
 `pending_replay` after `closeD`). -/
 theorem close_settles_all (done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (flush : CloseFlush) (s : RStore) :
@@ -456,7 +456,7 @@ theorem close_settles_all (done : List Job) (fence : Job → Bool) (out : Job �
 
 /-- And settled for good: no later settle attempt changes any receipt after a
 close (`Receipts.settleAll_fixed`). Over `close`, the worker **before #295**;
-`shutdown_exactly_oneW`'s answers for the current close are all settled, so
+`shutdown_exactly_one`'s answers for the current close are all settled, so
 `settleAll_fixed` applies to them unchanged. -/
 theorem close_final (done : List Job) (fence : Job → Bool) (out : Job → RunResult) (now : Int)
     (flush : CloseFlush) (s : RStore) (p : Key × Entry)
@@ -470,8 +470,8 @@ carries the worker's answer (`applied` or `failed`); every other one is
 `intent_durable` when the final flush landed and `close_unflushed` when it did
 not. No job is in neither state. Stated over the worker **before #295**
 (`workerStep`, under which an in-session outage answers `failed`), so it says
-nothing about a held write. Current counterparts: `shutdown_exactly_oneW`
-(every admitted write, held and fenced writes included) and `held_at_closeW`. -/
+nothing about a held write. Current counterparts: `shutdown_exactly_one`
+(every admitted write, held and fenced writes included) and `held_at_close`. -/
 theorem close_answer (all done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
     (hdone : ∀ d ∈ done, d ∈ all) (hdnd : (done.map (·.key)).Nodup) (j : Job) (hj : j ∈ all) :
@@ -522,7 +522,7 @@ theorem close_answer (all done : List Job) (fence : Job → Bool) (out : Job →
 /-! ## Replay (before #294 and #295)
 
 `loop` and `replay` over `replayStep`: the replay as it was before #294 and
-#295. The current replay is `serveR` over `fixedLoad` (`Drain/Spec/Worker.lean`). -/
+#295. The current replay is `serveR` over `replayOrder` (`Drain/Spec/Worker.lean`). -/
 
 theorem loop_nil (rout : Job → RR) (s : Streaks) : loop rout s [] = ROut.empty := rfl
 
@@ -854,7 +854,7 @@ theorem fixedD_input_goes_on (rout : Job → RR) (s : Streaks) (d : List Nat) (i
 /-! ## Crash: a durable write is never replayed (worker before #295)
 
 Over `work` and the replay before #294 and #295 (`replay`, `loadOrder`). The
-current counterpart, over `runW` and `serveR` with `fixedLoad`, is
+current counterpart, over `runW` and `serveR` with `replayOrder`, is
 `crash_never_reappliesW`. -/
 
 /-- A mutation in a prefix of `work`'s batches (the worker before #295) is in
@@ -918,14 +918,14 @@ theorem crash_never_reapplies (all done : List Job) (fence : Job → Bool)
 /-! ## Shutdown: drained or persisted, never silently lost (worker before #295)
 
 Over `work` and `close`, the worker **before #295**. The current
-counterparts are in `Drain/Spec/Close.lean`: `shutdown_exactly_oneW`,
-`held_at_closeW`, `outage_holdsW`. -/
+counterparts are in `Drain/Spec/Close.lean`: `shutdown_exactly_one`,
+`held_at_close`, `outage_holds`. -/
 
 /-- A job whose own batch consumes nothing, and whose number no other
 finished job shares, is still owed in the log: its row is unconsumed. Over
 `work`, the worker **before #295**; current counterpart: `owedW_of` with
 `InvW` (a running, held, queued or fenced write's intent has no consume in the
-log), as used by `shutdown_exactly_oneW`. -/
+log), as used by `shutdown_exactly_one`. -/
 theorem owed_in_log (all done : List Job) (fence : Job → Bool) (out : Job → RunResult)
     (now : Int) (s : RStore) (j : Job) (hj : j ∈ all)
     (hno : ∀ d ∈ done, ∀ t, Mut.consume j.key t ∉ (workerStep (fence d) d (out d)).2) :
@@ -946,7 +946,7 @@ theorem owed_in_log (all done : List Job) (fence : Job → Bool) (out : Job → 
 
 /-- **Shutdown drains or persists every admitted write.** After `close()`,
 each admitted write is one of (for the current worker, exclusivity is proved
-by `shutdown_exactly_oneW`): finished by the drain, with the
+by `shutdown_exactly_one`): finished by the drain, with the
 worker's answer; deferred with the flush landed, answered `intent_durable`
 and owed by the next serve's replay (an unconsumed row in the flushed log);
 or deferred with the flush incomplete, answered `close_unflushed`, which says
@@ -954,7 +954,7 @@ the write may not have been saved. None is pending and none is unaccounted
 for ("Acked ⇒ (applied ∨ durable intent) at a clean close", `quiesce`).
 Stated over the worker **before #295** (`work`, `workerStep`: an in-session
 outage answered `failed`, so this theorem has no held writes in it). Current
-counterpart: `shutdown_exactly_oneW`, over `runW` and `closeD`, held,
+counterpart: `shutdown_exactly_one`, over `runW` and `closeD`, held,
 queued, running and fenced writes included. -/
 theorem shutdown_no_silent_loss (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
@@ -1002,8 +1002,8 @@ first-attempt one once a run of them has reached the limit is held. This
 theorem is kept because it
 documents the behaviour #295 replaced: an owed write answered `failed`, which
 let the agent's later writes overtake it (`outage_then_replay_reorders`).
-Current counterparts: `outage_holdsW`, `held_at_closeW`,
-`lookupTimeout_settlesW`, `lookupTimeout_run_holdsW`. -/
+Current counterparts: `outage_holds`, `held_at_close`,
+`lookupTimeout_settles`, `lookupTimeout_run_holds`. -/
 theorem outage_failed_but_owed (all done : List Job) (fence : Job → Bool)
     (out : Job → RunResult) (now : Int) (flush : CloseFlush) (hnd : (all.map (·.key)).Nodup)
     (hdone : ∀ d ∈ done, d ∈ all) (hdnd : (done.map (·.key)).Nodup) (j : Job) (hjd : j ∈ done)

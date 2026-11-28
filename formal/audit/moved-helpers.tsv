@@ -3,6 +3,9 @@
 # namespace changed. A row whose two names are the same lists a declaration
 # that went private or public, which changes its kernel name and nothing
 # else: Drain's kP went public when it moved to Drain/Examples.lean (#350).
+# The `replayOrder` rows (#350) rename the drain model's load order and its
+# results after the Rust function they model, `replay_order`: they were
+# `fixedLoad`, named for the fix that added it.
 # Read by scripts/formal/check-decl-equivalence.py --renames.
 Lambo.Fusion.any_of_mem	Lambo.Lib.any_of_mem
 Lambo.Fusion.length_filter_mono	Lambo.Lib.length_filter_mono
@@ -23,3 +26,11 @@ Lambo.Confidence.foldl_max_mem	Lambo.Lib.foldl_max_mem
 Lambo.Policy.nodup_eraseDups	Lambo.Lib.nodup_eraseDups
 Lambo.Policy.length_eraseDups_le_cons	Lambo.Lib.length_eraseDups_le_cons
 Lambo.Drain.kP	Lambo.Drain.kP
+Lambo.Drain.fixedLoad	Lambo.Drain.replayOrder
+Lambo.Drain.fixedLoad_perm	Lambo.Drain.replayOrder_perm
+Lambo.Drain.fixedLoad_sorted	Lambo.Drain.replayOrder_sorted
+Lambo.Drain.Spec.fixedLoad_sorted	Lambo.Drain.Spec.replayOrder_sorted
+Lambo.Drain.fixedLoad_epochs	Lambo.Drain.replayOrder_epochs
+Lambo.Drain.Spec.fixedLoad_epochs	Lambo.Drain.Spec.replayOrder_epochs
+Lambo.Drain.fixedLoad_agrees	Lambo.Drain.replayOrder_agrees
+Lambo.Drain.Spec.fixedLoad_agrees	Lambo.Drain.Spec.replayOrder_agrees

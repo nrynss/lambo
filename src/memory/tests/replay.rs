@@ -808,7 +808,7 @@ async fn a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent() 
 /// leaves the first `close_unflushed`. Before the fix the retry upgraded
 /// both.
 ///
-/// Mirrors `Drain.closeD_retryD` and the example after
+/// Mirrors `Drain.closeD_retry` and the example after
 /// `Drain.closeW_vouches_dead_lettered`.
 #[tokio::test(start_paused = true)]
 async fn a_retried_close_upgrades_only_the_intents_it_can_vouch_for() {
@@ -2392,7 +2392,7 @@ async fn a_transient_answer_at_replay_defers_the_agent_instead_of_reordering_it(
 /// Observation, so whichever applies first wins and the other is refused
 /// (#294). Before the fix the second write won.
 ///
-/// Mirrors the Lean theorem `Drain.fixedLoad_sorted` (per-process sequence
+/// Mirrors the Lean theorem `Drain.replayOrder_sorted` (per-process sequence
 /// order with no clock assumption); the code before the fix is
 /// `Drain.clock_step_reorders`.
 #[cfg(feature = "fixtures")]
@@ -3212,7 +3212,7 @@ async fn timeout_after_a_paused_commit(
 /// third of a run and was held (`pending_replay`).
 ///
 /// Mirrors `Drain.streak_old_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settlesW`, `Drain.heldNew_iff` (the fix).
+/// `Drain.timeout_after_commit_settles`, `Drain.heldNew_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
     let answer =
@@ -3232,7 +3232,7 @@ async fn a_lookup_timeout_between_a_commit_and_its_settle_settles_failed() {
 /// fix), c's timeout still counted as the third of a run and was held.
 ///
 /// Mirrors `Drain.streak_okArm_counts_across_commit` (the bug) and
-/// `Drain.timeout_after_commit_settlesW`, `Drain.heldNew_iff` (the fix).
+/// `Drain.timeout_after_commit_settles`, `Drain.heldNew_iff` (the fix).
 #[tokio::test(start_paused = true)]
 async fn a_lookup_timeout_between_a_commit_and_its_ok_arm_settles_failed() {
     let answer =

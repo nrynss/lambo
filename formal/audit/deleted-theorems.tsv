@@ -194,9 +194,23 @@ Lambo.Drain.closeD_agrees	#350 Spec trim: linked closeD to closeW, the close bef
 Lambo.Drain.Spec.closeD_agrees	#350 Spec trim: the proposition of closeD_agrees, deleted with it	-
 Lambo.Drain.ansOf_closeD	#350 Spec trim: a lemma that read closeD through closeW, used only for that link	-
 Lambo.Drain.lookup_settleDeferredD_eq	#350 Spec trim: a lemma that read settleDeferredD through settleDeferred, used only for that link	-
-Lambo.Drain.shutdown_no_silent_lossD	#350 Spec trim: shutdown_exactly_oneW, restated over closeD, states it (the fate that exists is one of its five disjuncts) and that the fate is unique	Lambo.Drain.shutdown_exactly_oneW
-Lambo.Drain.Spec.shutdown_no_silent_lossD	#350 Spec trim: the proposition of shutdown_no_silent_lossD, deleted with it	Lambo.Drain.Spec.shutdown_exactly_oneW
-Lambo.Drain.shutdown_no_silent_lossW	#350 Spec trim: a lemma over closeW, the close before #345; shutdown_exactly_oneW states it over closeD	Lambo.Drain.shutdown_exactly_oneW
+Lambo.Drain.shutdown_no_silent_lossD	#350 Spec trim: shutdown_exactly_one, restated over closeD, states it (the fate that exists is one of its five disjuncts) and that the fate is unique	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.shutdown_no_silent_lossD	#350 Spec trim: the proposition of shutdown_no_silent_lossD, deleted with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.shutdown_no_silent_lossW	#350 Spec trim: a lemma over closeW, the close before #345; shutdown_exactly_one states it over closeD	Lambo.Drain.shutdown_exactly_one
 Lambo.Drain.ansOf_closeW_settled	#350 Spec trim: a lemma over closeW, the close before #345; ansOf_closeD_settled states it over closeD	Lambo.Drain.ansOf_closeD_settled
-Lambo.Drain.closeW_retry_upgradesW	#350 Spec trim: a lemma over closeW, the close before #345; closeD_retryD states the retried close over closeD	Lambo.Drain.closeD_retryD
+Lambo.Drain.closeW_retry_upgradesW	#350 Spec trim: a lemma over closeW, the close before #345; closeD_retry states the retried close over closeD	Lambo.Drain.closeD_retry
 Lambo.Drain.runW_noPut	#350 Spec trim: restated for a reachable state (ReachW), the hypothesis its users now carry	Lambo.Drain.ReachW.noPut
+Lambo.Drain.held_at_closeW	#350 Spec trim: restated over closeD (what the close answers a held write whatever was dead-lettered) and for a reachable state (ReachW), and renamed	Lambo.Drain.held_at_close
+Lambo.Drain.Spec.held_at_closeW	#350 Spec trim: the proposition of held_at_closeW, renamed and restated with it	Lambo.Drain.Spec.held_at_close
+Lambo.Drain.outage_holdsW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.outage_holds
+Lambo.Drain.Spec.outage_holdsW	#350 Spec trim: the proposition of outage_holdsW, renamed and restated with it	Lambo.Drain.Spec.outage_holds
+Lambo.Drain.lookupTimeout_settlesW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.lookupTimeout_settles
+Lambo.Drain.Spec.lookupTimeout_settlesW	#350 Spec trim: the proposition of lookupTimeout_settlesW, renamed and restated with it	Lambo.Drain.Spec.lookupTimeout_settles
+Lambo.Drain.lookupTimeout_run_holdsW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.lookupTimeout_run_holds
+Lambo.Drain.Spec.lookupTimeout_run_holdsW	#350 Spec trim: the proposition of lookupTimeout_run_holdsW, renamed and restated with it	Lambo.Drain.Spec.lookupTimeout_run_holds
+Lambo.Drain.timeout_after_commit_settlesW	#350 Spec trim: restated for a reachable state (ReachW) over finishW, the move the finish event makes, and renamed	Lambo.Drain.timeout_after_commit_settles
+Lambo.Drain.Spec.timeout_after_commit_settlesW	#350 Spec trim: the proposition of timeout_after_commit_settlesW, renamed and restated with it	Lambo.Drain.Spec.timeout_after_commit_settles
+Lambo.Drain.shutdown_exactly_oneW	#350 Spec trim: restated over closeD, for any dead-lettered puts, and for a reachable state (ReachW), and renamed	Lambo.Drain.shutdown_exactly_one
+Lambo.Drain.Spec.shutdown_exactly_oneW	#350 Spec trim: the proposition of shutdown_exactly_oneW, renamed and restated with it	Lambo.Drain.Spec.shutdown_exactly_one
+Lambo.Drain.closeD_retryD	#350 Spec trim: restated for a reachable state (ReachW) and renamed	Lambo.Drain.closeD_retry
+Lambo.Drain.Spec.closeD_retryD	#350 Spec trim: the proposition of closeD_retryD, renamed and restated with it	Lambo.Drain.Spec.closeD_retry

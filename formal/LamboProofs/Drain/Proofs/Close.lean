@@ -685,17 +685,17 @@ theorem ansOf_closeD_unsettled {flush : CloseFlush} {dropped : List Key} {now : 
 theorem owedW_of {all : List Job} {st : WS} {j : Job} (hj : j ∈ all) (hu : Untouched j.key st.log) :
     OwedW all st j := by
   apply List.mem_filter.mpr
-  refine ⟨(fixedLoad_perm _).mem_iff.mpr ?_, rfl⟩
+  refine ⟨(replayOrder_perm _).mem_iff.mpr ?_, rfl⟩
   unfold intentsOf
   rw [List.flatten_append, List.foldl_append, ← intentsOf, intentsOf_admit]
   exact foldl_keeps_owed _ _ (List.mem_map.mpr ⟨j, hj, rfl⟩) hu
 
-theorem held_at_closeW : Spec.held_at_closeW := by
+theorem held_at_close : Spec.held_at_close := by
   intro all st h j hj flush dropped now'
   obtain ⟨h1, h2⟩ := h.inv.held j hj
   exact ⟨h1, owedW_of (h.mem_all (by simp [DW, hj])) h2, (ansOf_closeD_unsettled h1 rfl).2⟩
 
-theorem outage_holdsW : Spec.outage_holdsW := by
+theorem outage_holds : Spec.outage_holds := by
   intro all st h now a j t hrun
   have hfin : finishW now a (.err .unavailable) st = holdRun now a j st := by
     simp [finishW, hrun, holdsS]
@@ -709,7 +709,7 @@ theorem heldErrW_holds : Spec.heldErrW_holds := by
   intro retried streak e
   cases e <;> simp only [heldErrW] <;> (try split) <;> simp_all [holdsS] <;> decide
 
-theorem lookupTimeout_settlesW : Spec.lookupTimeout_settlesW := by
+theorem lookupTimeout_settles : Spec.lookupTimeout_settles := by
   intro all st h now a j t hrun retried streak hone
   have he : heldErrW retried streak .lookupTimeout = .lookupTimeout := by
     simp only [heldErrW]
@@ -725,12 +725,12 @@ theorem lookupTimeout_settlesW : Spec.lookupTimeout_settlesW := by
   obtain ⟨⟨x, h1, h2⟩, _⟩ := h.inv.live j (List.mem_append_left _ (head_mem hrun))
   exact ⟨ansOf_settleOne_self _ now h1 h2, List.mem_append_right _ (List.mem_singleton.mpr rfl), rfl⟩
 
-theorem lookupTimeout_run_holdsW : Spec.lookupTimeout_run_holdsW := by
+theorem lookupTimeout_run_holds : Spec.lookupTimeout_run_holds := by
   intro all st h now a j t hrun streak hrun3
   have he : heldErrW false streak .lookupTimeout = .unavailable := by
     simp [heldErrW, hrun3]
   simp only [he]
-  exact outage_holdsW h now a j t hrun
+  exact outage_holds h now a j t hrun
 
 /-! ### Crash and the serve that follows -/
 
@@ -832,7 +832,7 @@ theorem crash_never_reappliesW : Spec.crash_never_reappliesW := by
   intro c sz now s evs all n r live rout rout' s' hw
   intro x hx hxr
   obtain ⟨i, hi, hix, hio⟩ := serveR_applied_pending hx
-  rw [(fixedLoad_perm _).mem_iff] at hi
+  rw [(replayOrder_perm _).mem_iff] at hi
   have hL := runW_log_refines c sz now evs (WS.init s) (by intro b hb; simp [WS.init] at hb)
   generalize (runW c sz now (WS.init s) evs).log = L at hw hi hL
   rw [List.take_append, List.flatten_append] at hw hi
@@ -889,14 +889,14 @@ theorem not_owed_of_consumed {all : List Job} {st : WS} {j : Job} {t : Tag}
     (hnp : NoPut st.log.flatten) (hc : [Mut.consume j.key t] ∈ st.log) : ¬ OwedW all st j := by
   intro ho
   have hm := (List.mem_filter.mp ho).1
-  rw [(fixedLoad_perm _).mem_iff] at hm
+  rw [(replayOrder_perm _).mem_iff] at hm
   unfold intentsOf at hm
   rw [List.flatten_append, List.foldl_append] at hm
   have hc' : Mut.consume j.key t ∈ st.log.flatten :=
     List.mem_flatten.mpr ⟨_, hc, List.mem_singleton.mpr rfl⟩
   exact foldl_consumed _ _ hnp (Or.inl ⟨t, hc'⟩) _ hm rfl rfl
 
-theorem shutdown_exactly_oneW : Spec.shutdown_exactly_oneW := by
+theorem shutdown_exactly_one : Spec.shutdown_exactly_one := by
   intro all st h flush dropped now' j hj
   refine ⟨?_, ?_⟩
   · have hI := h.inv
@@ -1091,7 +1091,7 @@ theorem closeD_setAside {all : List Job} {st : WS} (h : ReachW all st) (flush : 
 theorem closeD_never_vouches_dropped : Spec.closeD_never_vouches_dropped := by
   intro all st h flush hist now' j hj hd hv
   obtain ⟨f, hf⟩ :=
-    (shutdown_exactly_oneW h flush (droppedPuts (sessLog all st) hist) now' j hj).1
+    (shutdown_exactly_one h flush (droppedPuts (sessLog all st) hist) now' j hj).1
   have ha := FateW.holds_answer f hf
   rw [hv] at ha
   cases f <;> simp [FateW.answer] at ha
@@ -1114,7 +1114,7 @@ theorem closeD_durable_iff : Spec.closeD_durable_iff := by
       Classical.byContradiction (fun hn => hd (hiff.mpr hn))
     simp [hd, hc]
 
-theorem closeD_retryD : Spec.closeD_retryD := by
+theorem closeD_retry : Spec.closeD_retry := by
   intro all st h dropped j hj now1 now2
   obtain ⟨a, h1, h2⟩ := setAside_unsettled h hj
   obtain ⟨hm, hc1⟩ := ansOf_closeD_unsettled (flush := .incomplete) (dropped := dropped)
@@ -1275,9 +1275,9 @@ theorem streakNew_after_commit (pre mid : List SEv) (hmid : ∀ e ∈ mid, e ≠
   rw [List.foldl_append, List.foldl_cons]
   exact foldl_streakNew_zero mid hmid
 
-theorem timeout_after_commit_settlesW : Spec.timeout_after_commit_settlesW := by
+theorem timeout_after_commit_settles : Spec.timeout_after_commit_settles := by
   intro all st h now a j t hrun pre mid hmid
-  exact lookupTimeout_settlesW h now a j t hrun false _
+  exact lookupTimeout_settles h now a j t hrun false _
       (Or.inr (by rw [streakNew_after_commit pre mid hmid]; decide))
 
 end Lambo.Drain

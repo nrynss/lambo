@@ -518,7 +518,7 @@ fn a_settled_contradicting_intent_decodes_under_the_0_5_0_payload() {
 /// #295: the replay order keeps each position's process as loaded and puts
 /// each process's intents in `lane_seq` order, so a clock step inside one
 /// process no longer reorders it; an unparseable id keeps its place.
-/// Mirrors `Drain.fixedLoad_sorted` and `Drain.fixedLoad_epochs`; the
+/// Mirrors `Drain.replayOrder_sorted` and `Drain.replayOrder_epochs`; the
 /// loaded order alone is `Drain.clock_step_reorders`.
 #[test]
 fn the_replay_order_is_admission_order_within_a_process() {

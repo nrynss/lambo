@@ -4,7 +4,7 @@
 The replay of a session's durable intents at serve: its step (`stepQ`), the
 loop that defers an agent at a transient answer or a quarantined id (`loopD`),
 the retry pass (`replayP`), the block reason (`serveQ`, reported by
-`Worker.lean`'s `serveR`), and the load order (`fixedLoad`).
+`Worker.lean`'s `serveR`), and the load order (`replayOrder`).
 
 Rust: `src/writeq/replay.rs` (`spawn_replay`, `replay_order`);
 `src/store/replay_flush.rs`; `ReceiptId` (`src/writeq/receipts.rs`);
@@ -19,8 +19,8 @@ Results:
   toward the threshold, the third in a row stops the replay, and so does any other error
   that is not an input refusal.
 * `loopD_no_overtake`: no write applies while an earlier one of its agent is left owed.
-* `fixedLoad_sorted`: each process's intents load in sequence order, with no clock assumption.
-* `fixedLoad_epochs`, `fixedLoad_agrees`: across processes the adapters' order is kept, and
+* `replayOrder_sorted`: each process's intents load in sequence order, with no clock assumption.
+* `replayOrder_epochs`, `replayOrder_agrees`: across processes the adapters' order is kept, and
   while the clock behaves the load is the adapters'.
 * `replayP_progress`: if the retry pass gets an answer for every write, nothing stays owed.
 * `replayP_preserves`: a serve applies each agent's writes in order, none after one left owed.
@@ -31,7 +31,7 @@ Boundary: each replay step is atomic and a run's result is an input per
 write. A deferred agent stays deferred for the rest of the serve, and the
 retry pass is one more attempt, not a timer. A deferred agent's intent is
 passed over before its run result is read, where the Rust checks the lease
-and the seal first: that moves only where a halting replay stops. `fixedLoad`
+and the seal first: that moves only where a halting replay stops. `replayOrder`
 regroups a row whose id does not parse with its process, where
 `replay_order` leaves it in place; such a row is never applied.
 -/
@@ -206,28 +206,28 @@ def regroup (l : List Intent) : List Intent := regroupN l.length l
 /-- `replay_order`: the adapters' (`issued_ms`, `lane_seq`) order picks each
 position's process, and each process's intents fill its positions in
 `lane_seq` order. -/
-def fixedLoad (l : List Intent) : List Intent := regroup (loadOrder l)
+def replayOrder (l : List Intent) : List Intent := regroup (loadOrder l)
 
 /-- **Each process's intents load in sequence order, with no clock
 assumption.** Rust test
 `a_clock_step_between_two_admissions_does_not_reorder_their_replay`. -/
-abbrev Spec.fixedLoad_sorted : Prop :=
+abbrev Spec.replayOrder_sorted : Prop :=
   ∀ (l : List Intent),
-    EpochSorted (fixedLoad l)
+    EpochSorted (replayOrder l)
 
 /-- **The adapters' order across processes is kept**: each position of the
 load belongs to the same process as in the (`issued_ms`, `lane_seq`) order. -/
-abbrev Spec.fixedLoad_epochs : Prop :=
+abbrev Spec.replayOrder_epochs : Prop :=
   ∀ (l : List Intent),
-    (fixedLoad l).map (·.job.epoch) = (loadOrder l).map (·.job.epoch)
+    (replayOrder l).map (·.job.epoch) = (loadOrder l).map (·.job.epoch)
 
 /-- **While the clock behaves the load is the adapters'**: when no later
 sequence number of a process has an earlier issue time, it is `loadOrder`. -/
-abbrev Spec.fixedLoad_agrees : Prop :=
+abbrev Spec.replayOrder_agrees : Prop :=
   ∀ (l : List Intent),
     (∀ a ∈ l, ∀ b ∈ l, a.job.epoch = b.job.epoch → a.job.rid < b.job.rid →
       a.job.ms ≤ b.job.ms) →
-    fixedLoad l = loadOrder l
+    replayOrder l = loadOrder l
 
 /-! ## The retry pass and the block reason -/
 

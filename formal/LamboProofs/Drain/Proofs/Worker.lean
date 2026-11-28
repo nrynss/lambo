@@ -529,11 +529,11 @@ theorem serveR_log (live : Bool) (rout rout' : Job → RR) (s' : Streaks) (inten
 
 theorem sessionW_then_serve_order : Spec.sessionW_then_serve_order := by
   intro c sz now s evs e he hjs rows hnd hrows live rout rout' s'
-  have hI := orderInv_perm (fixedLoad_perm rows)
+  have hI := orderInv_perm (replayOrder_perm rows)
     (sessionW_orderInv c sz now s evs e he hjs rows hrows)
-  have hnd' : ((fixedLoad rows).map (·.job.key)).Nodup :=
-    ((fixedLoad_perm rows).map _).nodup_iff.mpr hnd
+  have hnd' : ((replayOrder rows).map (·.job.key)).Nodup :=
+    ((replayOrder_perm rows).map _).nodup_iff.mpr hnd
   rw [(serveR_log live rout rout' s' _).2, (serveQ_log live rout rout' s' _).2]
-  exact (replayP_preserves stepQ live rout rout' s' _ _ hnd' (fixedLoad_sorted rows) hI).1
+  exact (replayP_preserves stepQ live rout rout' s' _ _ hnd' (replayOrder_sorted rows) hI).1
 
 end Lambo.Drain

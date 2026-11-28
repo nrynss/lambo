@@ -200,7 +200,7 @@ theorem transient_skip_reorders :
 worker meets an outage at `j1` and applies `j2`; the close lands; the next
 serve applies `j1`. Writes in the order they reached the graph: `j2`, then
 `j1`. Over the worker **before #295** (`close`); the current worker holds `j2`
-behind `j1` (`stepW_ord`, `sessionW_then_serve_order`, `outage_holdsW`). -/
+behind `j1` (`stepW_ord`, `sessionW_then_serve_order`, `outage_holds`). -/
 theorem outage_then_replay_reorders :
     let c := close [j1, j2] (fun _ => false)
       (fun j => if j.rid = 1 then .err .unavailable else .ok) 0 .durable (admitStore [j1, j2])
@@ -244,8 +244,8 @@ or "yet".
 
 **This finding is about the worker before #295.** #295 removed its cause:
 the current worker no longer answers `failed` for an outage but holds the
-write (`pending_replay`, `outage_holdsW`), and the close answers a held write
-`intent_durable` (`held_at_closeW`), so the receipt goes from
+write (`pending_replay`, `outage_holds`), and the close answers a held write
+`intent_durable` (`held_at_close`), so the receipt goes from
 `pending_replay` or `intent_durable` to `applied_after_restart` with no
 `failed` between. The `ReceiptAnswer::Failed` rustdoc and mcp.mdx's `failed`
 row now say an outage does not answer `failed`. -/
@@ -261,7 +261,7 @@ def restartAnswer (live : Bool) (rout : Job → RR) (intents : List Intent) (r :
 a write met by an in-session outage answers `failed`, and the next serve
 applies it. **The current Rust does not behave this way**: since #295 that
 write answers `pending_replay` in session and `intent_durable` at close, never
-`failed` (`outage_holdsW`, `held_at_closeW`; the example "`outage_holdsW`
+`failed` (`outage_holds`, `held_at_close`; the example "`outage_holds`
 beside `outage_failed_then_applied`" below runs both on
 this scenario). Kept because it documents the receipt #295's hold replaced,
 the finding above. -/
@@ -383,8 +383,8 @@ replay applies `a`, then `b`. -/
 example :
     let a : Job := ⟨1, 0, 1000, false, 0⟩
     let b : Job := ⟨2, 0, 999, false, 0⟩
-    fixedLoad [⟨a, none⟩, ⟨b, none⟩] = [⟨a, none⟩, ⟨b, none⟩] ∧
-      (replayD stepFixed true okAll (fixedLoad [⟨a, none⟩, ⟨b, none⟩])).applied = [a, b] := by
+    replayOrder [⟨a, none⟩, ⟨b, none⟩] = [⟨a, none⟩, ⟨b, none⟩] ∧
+      (replayD stepFixed true okAll (replayOrder [⟨a, none⟩, ⟨b, none⟩])).applied = [a, b] := by
   decide
 
 /-- Across processes the order is the old one: two crashed processes whose
@@ -396,7 +396,7 @@ example :
     let b1 : Job := ⟨1, 1, 995, false, 9⟩
     let rows : List Intent := [⟨a1, none⟩, ⟨a2, none⟩, ⟨b1, none⟩]
     (loadOrder rows).map (·.job) = [a2, b1, a1] ∧
-      (fixedLoad rows).map (·.job) = [a1, b1, a2] := by
+      (replayOrder rows).map (·.job) = [a1, b1, a2] := by
   decide
 
 /-- `bad_id_never_settled` fixed: the row with the unparseable id is settled
@@ -503,7 +503,7 @@ example :
 
 /-! ### The close over the current worker -/
 
-/-- `held_at_closeW`, `shutdown_exactly_oneW` on #295's scenario. `j1`
+/-- `held_at_close`, `shutdown_exactly_one` on #295's scenario. `j1`
 meets an outage and is held; `j2` joins it, unrun; agent 1's `k1` applies.
 Both held writes answer `pending_replay` while held; the close never answers
 them `failed`, but `intent_durable` after a completed flush and `close_unflushed`
@@ -520,17 +520,17 @@ example :
         [some .intentRecorded, some .intentRecorded, some .applied] ∧
       [j1.key, j2.key, k1.key].map (ansOf (closeD .incomplete [] 1 st)) =
         [some .closeUnflushed, some .closeUnflushed, some .applied] ∧
-      (pendingOf (fixedLoad (intentsOf (admitLog [j1, j2, k1] ++ st.log).flatten))).map (·.job) =
+      (pendingOf (replayOrder (intentsOf (admitLog [j1, j2, k1] ++ st.log).flatten))).map (·.job) =
         [j1, j2] := by
   decide
 
-/-- `outage_holdsW` beside `outage_failed_then_applied`: the same write under
+/-- `outage_holds` beside `outage_failed_then_applied`: the same write under
 the current worker answers `intent_durable` at close (and the next serve
 applies it), where the worker before #295 answered it `failed`. -/
 example :
     let st := runW capsT one 0 (WS.init (admitStore [j1]))
       [.submit j1, .start 0, .finish 0 (.err .unavailable)]
-    let rows := fixedLoad (intentsOf (admitLog [j1] ++ st.log).flatten)
+    let rows := replayOrder (intentsOf (admitLog [j1] ++ st.log).flatten)
     ansOf (closeD .durable [] 1 st) j1.key = some .intentRecorded ∧
       (serveR true okAll okAll ⟨0, 0⟩ rows).applied = [j1] ∧
       (lookup (close [j1] (fun _ => false) (fun _ => .err .unavailable) 0 .durable
@@ -546,13 +546,13 @@ example :
       [.submit j1, .submit j2, .start 0, .fence, .finish 0 .ok, .start 0]
     [j1.key, j2.key].map (ansOf (closeD .incomplete [] 1 st)) = [some .applied, some .failed] ∧
       st.log = [[.write j1.key, .consume j1.key .applied]] ∧
-      (pendingOf (fixedLoad (intentsOf (admitLog [j1, j2] ++ st.log).flatten))).map (·.job) =
+      (pendingOf (replayOrder (intentsOf (admitLog [j1, j2] ++ st.log).flatten))).map (·.job) =
         [j2] := by
   decide
 
 /-- A write running when the close starts (aborted before its commit) and one
 still queued: both `close_unflushed` after an incomplete flush, and both
-`intent_durable` once a retried close's flush lands (`closeD_retryD`). -/
+`intent_durable` once a retried close's flush lands (`closeD_retry`). -/
 example :
     let st := runW capsT one 0 (WS.init (admitStore [j1, j2]))
       [.submit j1, .submit j2, .start 0]
@@ -570,7 +570,7 @@ example :
     let st := runW capsT one 0 (WS.init (admitStore [j1, j2]))
       [.submit j1, .submit j2, .start 0, .finish 0 .ok, .start 0, .finish 0 .ok]
     let log := admitLog [j1, j2] ++ st.log
-    (serveR true okAll okAll ⟨0, 0⟩ (fixedLoad (intentsOf (log.take 3).flatten))).applied =
+    (serveR true okAll okAll ⟨0, 0⟩ (replayOrder (intentsOf (log.take 3).flatten))).applied =
       [j2] := by
   decide
 

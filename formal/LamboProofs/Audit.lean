@@ -467,10 +467,10 @@ open Lambo
 #print axioms Lambo.Drain.regroupN_of_sorted
 #print axioms Lambo.Drain.insertK_perm
 #print axioms Lambo.Drain.loadOrder_perm
-#print axioms Lambo.Drain.fixedLoad_perm
-#print axioms Lambo.Drain.fixedLoad_sorted
-#print axioms Lambo.Drain.fixedLoad_epochs
-#print axioms Lambo.Drain.fixedLoad_agrees
+#print axioms Lambo.Drain.replayOrder_perm
+#print axioms Lambo.Drain.replayOrder_sorted
+#print axioms Lambo.Drain.replayOrder_epochs
+#print axioms Lambo.Drain.replayOrder_agrees
 #print axioms Lambo.Drain.orderInv_perm
 #print axioms Lambo.Drain.applyMut_jobs
 #print axioms Lambo.Drain.foldl_jobs
@@ -534,18 +534,18 @@ open Lambo
 #print axioms Lambo.Drain.ansOf_closeD_settled
 #print axioms Lambo.Drain.ansOf_closeD_unsettled
 #print axioms Lambo.Drain.owedW_of
-#print axioms Lambo.Drain.held_at_closeW
-#print axioms Lambo.Drain.outage_holdsW
+#print axioms Lambo.Drain.held_at_close
+#print axioms Lambo.Drain.outage_holds
 #print axioms Lambo.Drain.heldErrW_holds
-#print axioms Lambo.Drain.lookupTimeout_settlesW
-#print axioms Lambo.Drain.lookupTimeout_run_holdsW
+#print axioms Lambo.Drain.lookupTimeout_settles
+#print axioms Lambo.Drain.lookupTimeout_run_holds
 #print axioms Lambo.Drain.stepW_log
 #print axioms Lambo.Drain.runW_log_refines
 #print axioms Lambo.Drain.serveR_applied_pending
 #print axioms Lambo.Drain.crash_never_reappliesW
 #print axioms Lambo.Drain.FateW.holds_answer
 #print axioms Lambo.Drain.not_owed_of_consumed
-#print axioms Lambo.Drain.shutdown_exactly_oneW
+#print axioms Lambo.Drain.shutdown_exactly_one
 -- Dead-lettered batches at close (#345)
 #print axioms Lambo.Drain.keysLanded_disjoint
 #print axioms Lambo.Drain.sessLog_puts_nodup
@@ -555,7 +555,7 @@ open Lambo
 #print axioms Lambo.Drain.closeD_never_vouches_dropped
 #print axioms Lambo.Drain.closeD_vouches_only_committed
 #print axioms Lambo.Drain.closeD_durable_iff
-#print axioms Lambo.Drain.closeD_retryD
+#print axioms Lambo.Drain.closeD_retry
 #print axioms Lambo.Drain.keptAtConsume_vouches_after_panic
 #print axioms Lambo.Drain.runP_inv
 #print axioms Lambo.Drain.settlePrune_exact
@@ -565,7 +565,7 @@ open Lambo
 #print axioms Lambo.Drain.streakNew_eq_runSince
 #print axioms Lambo.Drain.heldNew_iff
 #print axioms Lambo.Drain.streakNew_after_commit
-#print axioms Lambo.Drain.timeout_after_commit_settlesW
+#print axioms Lambo.Drain.timeout_after_commit_settles
 #print axioms Lambo.Drain.streak_old_counts_across_commit
 #print axioms Lambo.Drain.streak_okArm_counts_across_commit
 #print axioms Lambo.Drain.streak_both_forgets_run

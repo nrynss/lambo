@@ -262,7 +262,7 @@ abbrev Spec.sessionW_then_serve_order : Prop :=
       i.job ∈ (runW c sz now (WS.init s) evs).queue) →
     ∀ (live : Bool) (rout rout' : Job → RR) (s' : Streaks),
     ((runW c sz now (WS.init s) evs).applied ++
-        (serveR live rout rout' s' (fixedLoad rows)).applied).Pairwise
+        (serveR live rout rout' s' (replayOrder rows)).applied).Pairwise
       (fun a b => a.agent = b.agent → a.epoch = b.epoch → a.rid ≤ b.rid)
 
 end Lambo.Drain

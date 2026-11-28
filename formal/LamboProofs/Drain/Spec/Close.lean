@@ -14,15 +14,15 @@ Rust: `quiesce`, `abort_workers`, `settle_deferred` (`src/writeq/drain.rs`); `Me
 (`src/writeq/admission.rs`); `settle_one` (`src/writeq/receipts.rs`).
 
 Results:
-* `shutdown_exactly_oneW`: after a close every admitted write is exactly one of applied,
+* `shutdown_exactly_one`: after a close every admitted write is exactly one of applied,
   failed, `intent_durable` and owed, or `close_unflushed`; none is left pending.
-* `held_at_closeW`, `outage_holdsW`: an outage holds a write, which the close never answers `failed`.
-* `heldErrW_holds`, `lookupTimeout_settlesW`, `lookupTimeout_run_holdsW`, `heldNew_iff`,
-  `timeout_after_commit_settlesW`: a lookup timeout settles `failed` unless it is a first
+* `held_at_close`, `outage_holds`: an outage holds a write, which the close never answers `failed`.
+* `heldErrW_holds`, `lookupTimeout_settles`, `lookupTimeout_run_holds`, `heldNew_iff`,
+  `timeout_after_commit_settles`: a lookup timeout settles `failed` unless it is a first
   attempt at least the limit-th since the last commit, which holds.
 * `serveR_applied_pending`, `crash_never_reappliesW`: the serve applies only unconsumed rows.
 * `closeD_durable_iff`, `closeD_vouches_only_committed`, `closeD_never_vouches_dropped`,
-  `closeD_retryD`: the close vouches exactly for committed puts.
+  `closeD_retry`: the close vouches exactly for committed puts.
 * `settlePrune_exact`, `settlePrune_unsettled_bounded`, `settlePrune_settled_forgotten`: the
   dead-lettered set holds exactly the dropped puts of the writes not settled.
 
@@ -62,7 +62,7 @@ def ansOf (s : RStore) (k : Key) : Option Answer := (lookup s k).map (·.answer)
 owed by the next serve once a flush takes its put. It reads the log, not
 what reached the store (`committedPuts`). -/
 def OwedW (all : List Job) (st : WS) (j : Job) : Prop :=
-  ⟨j, none⟩ ∈ pendingOf (fixedLoad (intentsOf (admitLog all ++ st.log).flatten))
+  ⟨j, none⟩ ∈ pendingOf (replayOrder (intentsOf (admitLog all ++ st.log).flatten))
 
 /-- The flush outcome receipt `k` is settled by: a write whose put a dead letter
 dropped is settled as after an incomplete flush. -/
@@ -84,7 +84,7 @@ def closeD (flush : CloseFlush) (dropped : List Key) (now : Int) (st : WS) : RSt
 /-- **A held write answers `pending_replay`, stays owed, and the close answers it
 `intent_durable`**, or `close_unflushed` when its flush did not complete or a dead letter dropped
 the write's put, never `failed`. -/
-abbrev Spec.held_at_closeW : Prop :=
+abbrev Spec.held_at_close : Prop :=
   ∀ {all : List Job} {st : WS},
     ReachW all st →
     ∀ (j : Job),
@@ -97,7 +97,7 @@ abbrev Spec.held_at_closeW : Prop :=
 /-- **An in-session outage holds the write**: it answers `pending_replay`,
 appends nothing and stays owed. Rust test
 `a_write_reached_during_an_in_session_embedder_outage_is_not_consumed`. -/
-abbrev Spec.outage_holdsW : Prop :=
+abbrev Spec.outage_holds : Prop :=
   ∀ {all : List Job} {st : WS},
     ReachW all st →
     ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
@@ -126,7 +126,7 @@ abbrev Spec.heldErrW_holds : Prop :=
 /-- **A single lookup timeout settles `failed` and consumes the intent** (below
 the run limit, or a held write's retry). Rust test
 `a_lookup_timeout_in_session_settles_failed_and_holds_nothing`. -/
-abbrev Spec.lookupTimeout_settlesW : Prop :=
+abbrev Spec.lookupTimeout_settles : Prop :=
   ∀ {all : List Job} {st : WS},
     ReachW all st →
     ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
@@ -140,7 +140,7 @@ abbrev Spec.lookupTimeout_settlesW : Prop :=
 /-- **A run of lookup timeouts holds the write**: a first attempt once the run
 has reached the limit is held, as an outage is. Rust test
 `a_lookup_timeout_run_holds_the_third_write_and_its_retry_settles_it`. -/
-abbrev Spec.lookupTimeout_run_holdsW : Prop :=
+abbrev Spec.lookupTimeout_run_holds : Prop :=
   ∀ {all : List Job} {st : WS},
     ReachW all st →
     ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
@@ -166,7 +166,7 @@ abbrev Spec.crash_never_reappliesW : Prop :=
   ∀ (c : Caps) (sz : Job → Nat) (now : Int) (s : RStore) (evs : List Ev) (all : List Job) (n : Nat)
     (r : Key) (live : Bool) (rout rout' : Job → RR) (s' : Streaks),
     Mut.write r ∈ ((admitLog all ++ (runW c sz now (WS.init s) evs).log).take n).flatten →
-    ∀ x ∈ (serveR live rout rout' s' (fixedLoad (intentsOf
+    ∀ x ∈ (serveR live rout rout' s' (replayOrder (intentsOf
       ((admitLog all ++ (runW c sz now (WS.init s) evs).log).take n).flatten))).applied,
       x.key ≠ r
 
@@ -202,7 +202,7 @@ def FateW.holds (all : List Job) (st : WS) (flush : CloseFlush) (dropped : List 
 failed with its intent consumed, failed after the fence and owed, `intent_durable` and owed (its
 put not dead-lettered), or `close_unflushed`. Rust test
 `a_close_that_cannot_drain_defers_acked_writes_as_durable_intents`. -/
-abbrev Spec.shutdown_exactly_oneW : Prop :=
+abbrev Spec.shutdown_exactly_one : Prop :=
   ∀ {all : List Job} {st : WS},
     ReachW all st →
     ∀ (flush : CloseFlush) (dropped : List Key) (now' : Int) (j : Job),
@@ -289,7 +289,7 @@ abbrev Spec.closeD_durable_iff : Prop :=
 /-- **A retried close whose flush completes upgrades `close_unflushed` only for a
 put not dead-lettered.** Rust test
 `a_retried_close_upgrades_only_the_intents_it_can_vouch_for`. -/
-abbrev Spec.closeD_retryD : Prop :=
+abbrev Spec.closeD_retry : Prop :=
   ∀ {all : List Job} {st : WS},
     ReachW all st →
     ∀ (dropped : List Key) {j : Job},
@@ -409,7 +409,7 @@ abbrev Spec.heldNew_iff : Prop :=
 `failed`** and consumes its intent. Rust tests
 `a_lookup_timeout_between_a_commit_and_its_settle_settles_failed`,
 `a_lookup_timeout_between_a_commit_and_its_ok_arm_settles_failed`. -/
-abbrev Spec.timeout_after_commit_settlesW : Prop :=
+abbrev Spec.timeout_after_commit_settles : Prop :=
   ∀ {all : List Job} {st : WS},
     ReachW all st →
     ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),

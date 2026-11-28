@@ -479,19 +479,19 @@ theorem loadOrder_perm : ∀ (l : List Intent), (loadOrder l).Perm l := by
   | nil => exact List.Perm.refl _
   | cons x xs ih => exact (insertK_perm x _).trans (ih.cons x)
 
-/-- `fixedLoad` holds the same rows. -/
-theorem fixedLoad_perm (l : List Intent) : (fixedLoad l).Perm l :=
+/-- `replayOrder` holds the same rows. -/
+theorem replayOrder_perm (l : List Intent) : (replayOrder l).Perm l :=
   (regroupN_perm _ _).trans (loadOrder_perm l)
 
-theorem fixedLoad_sorted : Spec.fixedLoad_sorted := by
+theorem replayOrder_sorted : Spec.replayOrder_sorted := by
   intro l
   exact regroupN_sorted _ _ (Nat.le_refl _)
 
-theorem fixedLoad_epochs : Spec.fixedLoad_epochs := by
+theorem replayOrder_epochs : Spec.replayOrder_epochs := by
   intro l
   exact regroupN_epochs _ _
 
-theorem fixedLoad_agrees : Spec.fixedLoad_agrees := by
+theorem replayOrder_agrees : Spec.replayOrder_agrees := by
   intro l hmono
   exact regroupN_of_sorted _ _ (load_epoch_seq_order l hmono)
 

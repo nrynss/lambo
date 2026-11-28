@@ -270,7 +270,7 @@ impl WritePipeline {
     ///   (ledger reason `intent_dead_lettered`), and a retried close does not
     ///   upgrade it. The rule is exact: every other put of this process was
     ///   committed once a close passes `Durable` (Lean:
-    ///   `Drain.closeD_durable_iff`, `Drain.closeD_retryD`).
+    ///   `Drain.closeD_durable_iff`, `Drain.closeD_retry`).
     /// * [`CloseFlush::Incomplete`] — the flush failed, the session is
     ///   degraded, or the lease was lost and the tail dropped. The write may or
     ///   may not have been saved (its intent is durable only if an earlier
