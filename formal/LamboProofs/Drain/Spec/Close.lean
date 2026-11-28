@@ -49,6 +49,12 @@ open Lambo.Receipts (Answer Entry settle Lane)
 (`pending` or `pending_replay`). -/
 def deferredW (st : WS) : List Key := pendingIds st.store
 
+/-- `st` is a state the workers reach in a session whose admission issues the receipts of
+`all`, every admitted write one of them under its own receipt id. -/
+def ReachW (all : List Job) (st : WS) : Prop :=
+  (∃ c sz now evs, st = runW c sz now (WS.init (admitStore all)) evs) ∧
+    (st.admitted.map (·.key)).Nodup ∧ ∀ j ∈ st.admitted, j ∈ all
+
 /-- The answer a receipt id holds in a store. -/
 def ansOf (s : RStore) (k : Key) : Option Answer := (lookup s k).map (·.answer)
 
@@ -79,10 +85,8 @@ def closeD (flush : CloseFlush) (dropped : List Key) (now : Int) (st : WS) : RSt
 `intent_durable`**, or `close_unflushed` when its flush did not complete or a dead letter dropped
 the write's put, never `failed`. -/
 abbrev Spec.held_at_closeW : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
     ∀ (j : Job),
     j ∈ st.held →
     ∀ (flush : CloseFlush) (dropped : List Key) (now' : Int),
@@ -94,16 +98,13 @@ abbrev Spec.held_at_closeW : Prop :=
 appends nothing and stays owed. Rust test
 `a_write_reached_during_an_in_session_embedder_outage_is_not_consumed`. -/
 abbrev Spec.outage_holdsW : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
-    ∀ (a : Nat) (j : Job) (t : List Job),
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
+    ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
     ofAgent a st.running = j :: t →
-    j ∈ (stepW c sz now st (.finish a (.err .unavailable))).held ∧
-      ansOf (stepW c sz now st (.finish a (.err .unavailable))).store j.key = some .pendingReplay ∧
-      (stepW c sz now st (.finish a (.err .unavailable))).log = st.log ∧
-      OwedW all (stepW c sz now st (.finish a (.err .unavailable))) j
+    let st' := finishW now a (.err .unavailable) st
+    j ∈ st'.held ∧ ansOf st'.store j.key = some .pendingReplay ∧ st'.log = st.log ∧
+      OwedW all st' j
 
 /-! ## Held writes and lookup timeouts -/
 
@@ -126,15 +127,13 @@ abbrev Spec.heldErrW_holds : Prop :=
 the run limit, or a held write's retry). Rust test
 `a_lookup_timeout_in_session_settles_failed_and_holds_nothing`. -/
 abbrev Spec.lookupTimeout_settlesW : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
-    ∀ (a : Nat) (j : Job) (t : List Job),
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
+    ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
     ofAgent a st.running = j :: t →
     ∀ (retried : Bool) (streak : Nat),
     retried = true ∨ streak + 1 < lookupTimeoutLimit →
-    let st' := stepW c sz now st (.finish a (.err (heldErrW retried streak .lookupTimeout)))
+    let st' := finishW now a (.err (heldErrW retried streak .lookupTimeout)) st
     ansOf st'.store j.key = some .failed ∧ (j, Answer.failed) ∈ st'.settled ∧
       st'.log = st.log ++ [[Mut.consume j.key .failed]]
 
@@ -142,15 +141,13 @@ abbrev Spec.lookupTimeout_settlesW : Prop :=
 has reached the limit is held, as an outage is. Rust test
 `a_lookup_timeout_run_holds_the_third_write_and_its_retry_settles_it`. -/
 abbrev Spec.lookupTimeout_run_holdsW : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
-    ∀ (a : Nat) (j : Job) (t : List Job),
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
+    ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
     ofAgent a st.running = j :: t →
     ∀ (streak : Nat),
     lookupTimeoutLimit ≤ streak + 1 →
-    let st' := stepW c sz now st (.finish a (.err (heldErrW false streak .lookupTimeout)))
+    let st' := finishW now a (.err (heldErrW false streak .lookupTimeout)) st
     j ∈ st'.held ∧ ansOf st'.store j.key = some .pendingReplay ∧ st'.log = st.log ∧
       OwedW all st' j
 
@@ -206,10 +203,8 @@ failed with its intent consumed, failed after the fence and owed, `intent_durabl
 put not dead-lettered), or `close_unflushed`. Rust test
 `a_close_that_cannot_drain_defers_acked_writes_as_durable_intents`. -/
 abbrev Spec.shutdown_exactly_oneW : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
     ∀ (flush : CloseFlush) (dropped : List Key) (now' : Int) (j : Job),
     j ∈ st.admitted →
     (∃ f : FateW, f.holds all st flush dropped now' j) ∧
@@ -255,10 +250,8 @@ def sessLog (all : List Job) (st : WS) : List Batch := admitLog all ++ st.log
 dropped**, whatever the flush outcome. Rust test
 `a_close_with_an_empty_tail_does_not_vouch_for_a_dead_lettered_intent`. -/
 abbrev Spec.closeD_never_vouches_dropped : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
     ∀ (flush : CloseFlush) (hist : List Landed) (now' : Int) (j : Job),
     j ∈ st.admitted →
     j.key ∈ droppedPuts (sessLog all st) hist →
@@ -268,10 +261,8 @@ abbrev Spec.closeD_never_vouches_dropped : Prop :=
 /-- **Once every batch has landed, a write the close answers `intent_durable`
 has its put committed.** -/
 abbrev Spec.closeD_vouches_only_committed : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
     ∀ (flush : CloseFlush) (hist : List Landed) (now' : Int) (j : Job),
     j ∈ st.admitted →
     hist.length = (sessLog all st).length →
@@ -282,10 +273,8 @@ abbrev Spec.closeD_vouches_only_committed : Prop :=
 /-- **At a close whose flush completed, a set-aside write answers
 `intent_durable` exactly when its put is committed**, else `close_unflushed`. -/
 abbrev Spec.closeD_durable_iff : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
     (all.map (·.key)).Nodup →
     ∀ (hist : List Landed) (now' : Int),
     hist.length = (sessLog all st).length →
@@ -301,10 +290,8 @@ abbrev Spec.closeD_durable_iff : Prop :=
 put not dead-lettered.** Rust test
 `a_retried_close_upgrades_only_the_intents_it_can_vouch_for`. -/
 abbrev Spec.closeD_retryD : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
     ∀ (dropped : List Key) {j : Job},
     j ∈ st.running ++ st.held ++ st.queue →
     ∀ (now1 now2 : Int),
@@ -423,16 +410,14 @@ abbrev Spec.heldNew_iff : Prop :=
 `a_lookup_timeout_between_a_commit_and_its_settle_settles_failed`,
 `a_lookup_timeout_between_a_commit_and_its_ok_arm_settles_failed`. -/
 abbrev Spec.timeout_after_commit_settlesW : Prop :=
-  ∀ {c : Caps} {sz : Job → Nat} {now : Int} {all : List Job} {evs : List Ev} {st : WS},
-    st = runW c sz now (WS.init (admitStore all)) evs →
-    (st.admitted.map (·.key)).Nodup →
-    (∀ j ∈ st.admitted, j ∈ all) →
-    ∀ (a : Nat) (j : Job) (t : List Job),
+  ∀ {all : List Job} {st : WS},
+    ReachW all st →
+    ∀ (now : Int) (a : Nat) (j : Job) (t : List Job),
     ofAgent a st.running = j :: t →
     ∀ (pre mid : List SEv),
     (∀ e ∈ mid, e ≠ .timeout) →
-    let st' := stepW c sz now st
-      (.finish a (.err (heldErrW false ((pre ++ SEv.commit :: mid).foldl streakNew 0) .lookupTimeout)))
+    let st' := finishW now a
+      (.err (heldErrW false ((pre ++ SEv.commit :: mid).foldl streakNew 0) .lookupTimeout)) st
     ansOf st'.store j.key = some .failed ∧ (j, Answer.failed) ∈ st'.settled ∧
       st'.log = st.log ++ [[Mut.consume j.key .failed]]
 

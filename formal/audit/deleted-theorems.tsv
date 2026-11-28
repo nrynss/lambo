@@ -199,3 +199,4 @@ Lambo.Drain.Spec.shutdown_no_silent_lossD	#350 Spec trim: the proposition of shu
 Lambo.Drain.shutdown_no_silent_lossW	#350 Spec trim: a lemma over closeW, the close before #345; shutdown_exactly_oneW states it over closeD	Lambo.Drain.shutdown_exactly_oneW
 Lambo.Drain.ansOf_closeW_settled	#350 Spec trim: a lemma over closeW, the close before #345; ansOf_closeD_settled states it over closeD	Lambo.Drain.ansOf_closeD_settled
 Lambo.Drain.closeW_retry_upgradesW	#350 Spec trim: a lemma over closeW, the close before #345; closeD_retryD states the retried close over closeD	Lambo.Drain.closeD_retryD
+Lambo.Drain.runW_noPut	#350 Spec trim: restated for a reachable state (ReachW), the hypothesis its users now carry	Lambo.Drain.ReachW.noPut

@@ -1082,8 +1082,9 @@ theorem closeW_vouches_dead_letteredW {c : Caps} {sz : Job → Nat} {now : Int} 
     (hd : j.key ∈ droppedPuts (sessLog all st) hist) :
     ansOf (closeW .durable now' st) j.key = some .intentRecorded ∧
       j.key ∉ committedPuts (sessLog all st) hist := by
-  obtain ⟨a, h1, h2⟩ := setAside_unsettled hst hnd hall hj
+  have h : ReachW all st := ⟨⟨c, sz, now, evs, hst⟩, hnd, hall⟩
+  obtain ⟨a, h1, h2⟩ := setAside_unsettled h hj
   exact ⟨(ansOf_closeW_unsettled h1 h2).2,
-    fun hc => keysLanded_disjoint _ hist (sessLog_puts_nodup hst hkeys) _ hc hd⟩
+    fun hc => keysLanded_disjoint _ hist (sessLog_puts_nodup h hkeys) _ hc hd⟩
 
 end Lambo.Drain
