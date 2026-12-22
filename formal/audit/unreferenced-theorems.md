@@ -122,18 +122,18 @@ Other references, theorems with at least one: named 1405, simp 37, example 6, an
 
 ## `Conflict/Contradiction.lean`
 
-- (a) `declaredAt_le_aboutTime` (line 164): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `declaredAt_mono` (line 187): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `cutoff_none_of_out_of_range` (line 258): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
-- (a) `unrepresentable_minAge` (line 283): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
-- (a) `not_written_not_admissible` (line 430): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
-- (a) `admissible_of_more_evidence` (line 505): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
-- (a) `same_instant_evidence_outweighs` (line 697): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
-- (a) `thirty_days_ahead_clamped` (line 710): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
-- (a) `backdated_citation_waits` (line 721): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
-- (a) `backdated_contradiction` (line 749): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
-- (a) `own_citation_does_not_silence` (line 767): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
-- (a) `written_after_now` (line 793): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
+- (a) `declaredAt_le_aboutTime` (line 166): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `declaredAt_mono` (line 189): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `cutoff_none_of_out_of_range` (line 260): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
+- (a) `unrepresentable_minAge` (line 285): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
+- (a) `not_written_not_admissible` (line 432): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
+- (a) `admissible_of_more_evidence` (line 507): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
+- (a) `same_instant_evidence_outweighs` (line 699): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
+- (a) `thirty_days_ahead_clamped` (line 712): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
+- (a) `backdated_citation_waits` (line 723): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
+- (a) `backdated_contradiction` (line 751): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
+- (a) `own_citation_does_not_silence` (line 769): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
+- (a) `written_after_now` (line 795): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
 
 ## `Conflict/Detect.lean`
 
