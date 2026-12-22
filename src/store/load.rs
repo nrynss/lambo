@@ -24,7 +24,7 @@
 //!
 //! ## Determinism
 //!
-//! No `Utc::now` anywhere in this module: every timestamp in the loaded session
+//! No `Timestamp::now` anywhere in this module: every timestamp in the loaded session
 //! comes from the snapshot. The async core is [`load_session_async`]; the
 //! synchronous (pinned API) [`load_session`] is a thin wrapper that bridges it
 //! to a private worker thread with its own current-thread runtime, so it is

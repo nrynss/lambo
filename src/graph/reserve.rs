@@ -41,7 +41,7 @@ use crate::types::{AgentId, LamboError, NodeId, Reservation, StoreError};
 /// [`crate::time::SignedDuration`] (`i64::MAX` seconds; a [`Duration`] beyond
 /// that, e.g. `u64::MAX` seconds, is rejected rather than silently clamped) or
 /// it fits but `now + ttl` is after the last
-/// [`Timestamp`](crate::time::Timestamp) (`9999-12-30T22:00:00.999999999Z`) —
+/// [`Timestamp`] (`9999-12-30T22:00:00.999999999Z`) —
 /// the add is checked, so this error is returned instead of a panic. Reachable
 /// through [`LamboError::Other`]; downcast with
 /// [`anyhow::Error::downcast_ref`](https://docs.rs/anyhow/latest/anyhow/struct.Error.html#method.downcast_ref).

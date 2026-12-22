@@ -713,7 +713,7 @@ pub trait GraphStore: Send + Sync {
     ///
     /// **Injected clock.** The age cutoff is `now - min_edge_age`, and
     /// `now` is the **caller's** instant — adapters must not reach for
-    /// [`Utc::now`]. One canonization eval cycle takes its clock once;
+    /// [`Timestamp::now`]. One canonization eval cycle takes its clock once;
     /// an adapter-internal wall clock made a single cycle read two clocks and
     /// made the 60s inflation guard un-simulatable under a mocked clock, so
     /// every eval-level test had to zero it.

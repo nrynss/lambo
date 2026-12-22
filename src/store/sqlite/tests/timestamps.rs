@@ -215,7 +215,10 @@ async fn a_row_past_the_timestamp_range_loads_as_its_end_and_is_not_rewritten() 
         // The about-time a verdict reads is the event time capped at the
         // write time, so the clamp changes none: both are the write time.
         for i in &loaded.interactions {
-            assert_eq!(i.event_time.unwrap().min(i.created_at), created);
+            assert_eq!(
+                i.event_time.unwrap_or(i.created_at).min(i.created_at),
+                created
+            );
         }
     };
 

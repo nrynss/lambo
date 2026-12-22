@@ -1096,7 +1096,7 @@ impl Memory {
     /// caller (P6 review F18: every concept and edge below this interaction
     /// inherits the timestamp, and backdating by 61s would neuter the
     /// `canonization_edge_min_age` inflation guard). `self.clock` *is* that
-    /// process clock: [`Utc::now`] everywhere except `lambo demo`, which pins
+    /// process clock: [`Timestamp::now`] everywhere except `lambo demo`, which pins
     /// it at construction (see [`MemoryBuilder::clock`](super::MemoryBuilder::clock)).
     ///
     /// Reading the chain tail and inserting happen under one write lock, so two

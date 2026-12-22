@@ -235,7 +235,7 @@ impl Phase1Gather<'_> {
 /// The daemon cycle's `now` source (the regression seam for an idle session
 /// aging into staleness).
 ///
-/// Production uses [`Utc::now`]; tests swap in a controllable clock
+/// Production uses [`Timestamp::now`]; tests swap in a controllable clock
 /// ([`Daemon::with_clock`]) so an idle session can be aged past a detector
 /// window (e.g. staleness) without waiting on the wall clock.
 pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;

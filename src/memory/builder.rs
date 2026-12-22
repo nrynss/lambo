@@ -313,7 +313,7 @@ impl MemoryBuilder {
     }
 
     /// The process clock every interaction this handle opens is stamped from.
-    /// Defaults to [`Utc::now`].
+    /// Defaults to [`Timestamp::now`].
     ///
     /// **`pub(crate)` on purpose, and it stays that way.** The invariant this
     /// crate enforces is that no *caller* supplies a timestamp (the MCP

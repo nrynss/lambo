@@ -97,7 +97,7 @@ fn shift_snapshot(snap: &mut GraphSnapshot, delta: SignedDuration) {
 
 /// Load a session graph rebased onto wall-clock time so the most recent concept write
 /// lands `last_write_age` before `anchor`. Makes the conflict / recency window
-/// runnable against `Utc::now` (fixture timestamps are in the past by default).
+/// runnable against `Timestamp::now` (fixture timestamps are in the past by default).
 pub fn load_store_relative(
     name: &str,
     anchor: Timestamp,

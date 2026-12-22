@@ -1024,7 +1024,7 @@ pub fn fresh_session_id() -> String {
 /// Three properties are deliberate:
 ///
 /// * **Anchored to real time, not to a fixed epoch.** `base` is a real
-///   `Utc::now` minus [`SCRIPT_LAST_EDIT_INDEX`] steps, so agent A's last
+///   `Timestamp::now` minus [`SCRIPT_LAST_EDIT_INDEX`] steps, so agent A's last
 ///   edit is that instant ([`ScriptClock::last_edit_at`]) and act I's first
 ///   write is 13 minutes earlier. Only the *interior spacing* is synthetic.
 ///   Pinning `base` to a constant epoch would have made the whole graph
