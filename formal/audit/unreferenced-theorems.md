@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2351 theorems in 55 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2358 theorems in 55 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -25,8 +25,8 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Canonical.lean` | 110 | 78 | 9 | 9 | 0 | 0 |
 | `Cite.lean` | 35 | 25 | 1 | 1 | 0 | 0 |
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
-| `Conflict/Contradiction.lean` | 41 | 17 | 12 | 12 | 0 | 0 |
-| `Conflict/Detect.lean` | 78 | 39 | 24 | 24 | 0 | 0 |
+| `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
+| `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
 | `Contract/Reembed.lean` | 90 | 35 | 33 | 33 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
@@ -73,9 +73,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 55 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2351 | 1416 | 245 | 245 | 0 | 0 |
+| **Total** | 2358 | 1419 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1379, simp 37, example 6, anchor 267, ledger 214, rust 234, audit 798.
+Other references, theorems with at least one: named 1382, simp 37, example 6, anchor 267, ledger 214, rust 238, audit 802.
 
 ## `BatchQueue/Pure.lean`
 
@@ -120,45 +120,45 @@ Other references, theorems with at least one: named 1379, simp 37, example 6, an
 
 ## `Conflict/Contradiction.lean`
 
-- (a) `declaredAt_le_aboutTime` (line 158): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `declaredAt_mono` (line 181): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `cutoff_none_of_out_of_range` (line 251): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
-- (a) `unrepresentable_minAge` (line 276): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
-- (a) `not_written_not_admissible` (line 369): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
-- (a) `admissible_of_more_evidence` (line 444): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
-- (a) `same_instant_evidence_outweighs` (line 636): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
-- (a) `thirty_days_ahead_clamped` (line 649): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
-- (a) `backdated_citation_waits` (line 660): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
-- (a) `backdated_contradiction` (line 688): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
-- (a) `own_citation_does_not_silence` (line 706): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
-- (a) `written_after_now` (line 732): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
+- (a) `declaredAt_le_aboutTime` (line 165): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `declaredAt_mono` (line 188): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `cutoff_none_of_out_of_range` (line 259): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
+- (a) `unrepresentable_minAge` (line 284): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
+- (a) `not_written_not_admissible` (line 430): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
+- (a) `admissible_of_more_evidence` (line 505): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
+- (a) `same_instant_evidence_outweighs` (line 697): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
+- (a) `thirty_days_ahead_clamped` (line 710): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
+- (a) `backdated_citation_waits` (line 721): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
+- (a) `backdated_contradiction` (line 749): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
+- (a) `own_citation_does_not_silence` (line 767): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
+- (a) `written_after_now` (line 793): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
 
 ## `Conflict/Detect.lean`
 
-- (a) `conflictAt_two_agents` (line 572): reviewed against the rule: the doc states what `conflict_at` does, no more broadly than the statement.
-- (a) `writer_mem_agents` (line 584): reviewed against the rule: the doc states what `ConflictHit::writer` does, no more broadly than the statement.
-- (a) `window_lower_inclusive` (line 611): reviewed against the rule: mirrors the Rust test `window_boundaries_are_inclusive`; the doc states the case the statement checks.
-- (a) `window_upper_inclusive` (line 619): reviewed against the rule: mirrors the Rust test `window_boundaries_are_inclusive`; the doc states the case the statement checks.
-- (a) `future_excluded` (line 636): reviewed against the rule: mirrors the Rust test `future_dated_edges_are_outside_the_window`; the doc states the case the statement checks.
-- (a) `unbounded_window_qualifies_iff` (line 644): reviewed against the rule: `conflict_at` with an unrepresentable window (`Duration::MAX`) covers all of time up to now.
-- (a) `secondsAgo_le_window` (line 650): reviewed against the rule: the doc states what `ConflictHit::seconds_ago` does, no more broadly than the statement.
-- (a) `conflictAt_perm_isSome` (line 674): reviewed against the rule: mirrors the Rust test `detect_is_deterministic_and_sorted`; the doc states the case the statement checks.
-- (a) `conflictAt_perm_agents` (line 683): reviewed against the rule: the doc states what `conflict_at` does, no more broadly than the statement.
-- (a) `writer_perm_of_unique` (line 703): reviewed against the rule: the doc states what `ConflictHit::writer` does, no more broadly than the statement.
-- (a) `lapse_of_old` (line 740): reviewed against the rule: mirrors the Rust test `revalidate_ages_a_conflict_out_when_only_the_clock_advances`; the doc states the case the statement checks.
-- (a) `secondsAgo_advances` (line 780): reviewed against the rule: the doc states what `HotList::revalidate` does, no more broadly than the statement.
-- (a) `same_instant_both_join` (line 861): reviewed against the rule: mirrors the Rust test `same_instant_cross_agent_write_still_conflicts`; the doc states the case the statement checks.
-- (a) `old_edge_agent_counts` (line 875): reviewed against the rule: `conflict_at` on the planted shape of `fixtures/session-rest-api.json`: an old edge's agent counts.
-- (a) `future_edge_agent_counts` (line 886): reviewed against the rule: `conflict_at` counts the agent of an edge written after `now`, a finding (unlike `written_by`).
-- (a) `writer_order_dependent` (line 925): reviewed against the rule: `conflict_at`'s named writer depends on `incident_edges` order under a tie, a finding.
-- (a) `agentsOf_sub_fixed` (line 1060): reviewed against the rule: mirrors the Rust test `a_resend_by_another_agent_keeps_the_original_writer`; the doc states the case the statement checks.
-- (a) `single_agent_never_conflicts_fixed` (line 1183): reviewed against the rule: mirrors the Rust test `single_agent_does_not_fire`; the doc states the case the statement checks.
-- (a) `secondsAgo_le_window_fixed` (line 1212): reviewed against the rule: the doc states what `ConflictHit::seconds_ago` does, no more broadly than the statement.
-- (a) `conflictAtFixed_perm_isSome` (line 1225): reviewed against the rule: the doc states what `conflict_at_with` does, no more broadly than the statement.
-- (a) `conflictAtFixed_perm_agents` (line 1234): reviewed against the rule: the doc states what `conflict_at_with` does, no more broadly than the statement.
-- (a) `writer_perm_of_unique_fixed` (line 1256): reviewed against the rule: the fixed `conflict_at_with`'s named writer ignores edge order without same-instant ties.
-- (a) `excluded_edge_irrelevant_fixed` (line 1279): reviewed against the rule: mirrors the Rust test `a_contradiction_writer_does_not_join_the_conflict_agent_set`; the doc states the case the statement checks.
-- (a) `resend_keeps_original_writer` (line 1380): reviewed against the rule: mirrors the Rust test `resend_drops_original_writer`; the doc states the case the statement checks.
+- (a) `conflictAt_two_agents` (line 634): reviewed against the rule: the doc states what `conflict_at` does, no more broadly than the statement.
+- (a) `writer_mem_agents` (line 646): reviewed against the rule: the doc states what `ConflictHit::writer` does, no more broadly than the statement.
+- (a) `window_lower_inclusive` (line 673): reviewed against the rule: mirrors the Rust test `window_boundaries_are_inclusive`; the doc states the case the statement checks.
+- (a) `window_upper_inclusive` (line 681): reviewed against the rule: mirrors the Rust test `window_boundaries_are_inclusive`; the doc states the case the statement checks.
+- (a) `future_excluded` (line 698): reviewed against the rule: mirrors the Rust test `future_dated_edges_are_outside_the_window`; the doc states the case the statement checks.
+- (a) `unbounded_window_qualifies_iff` (line 707): reviewed against the rule: `conflict_at` with an unrepresentable window (`Duration::MAX`) covers all of time up to now.
+- (a) `secondsAgo_le_window` (line 754): reviewed against the rule: the doc states what `ConflictHit::seconds_ago` does, no more broadly than the statement.
+- (a) `conflictAt_perm_isSome` (line 778): reviewed against the rule: mirrors the Rust test `detect_is_deterministic_and_sorted`; the doc states the case the statement checks.
+- (a) `conflictAt_perm_agents` (line 787): reviewed against the rule: the doc states what `conflict_at` does, no more broadly than the statement.
+- (a) `writer_perm_of_unique` (line 807): reviewed against the rule: the doc states what `ConflictHit::writer` does, no more broadly than the statement.
+- (a) `lapse_of_old` (line 844): reviewed against the rule: mirrors the Rust test `revalidate_ages_a_conflict_out_when_only_the_clock_advances`; the doc states the case the statement checks.
+- (a) `secondsAgo_advances` (line 884): reviewed against the rule: the doc states what `HotList::revalidate` does, no more broadly than the statement.
+- (a) `same_instant_both_join` (line 967): reviewed against the rule: mirrors the Rust test `same_instant_cross_agent_write_still_conflicts`; the doc states the case the statement checks.
+- (a) `old_edge_agent_counts` (line 981): reviewed against the rule: `conflict_at` on the planted shape of `fixtures/session-rest-api.json`: an old edge's agent counts.
+- (a) `future_edge_agent_counts` (line 992): reviewed against the rule: `conflict_at` counts the agent of an edge written after `now`, a finding (unlike `written_by`).
+- (a) `writer_order_dependent` (line 1031): reviewed against the rule: `conflict_at`'s named writer depends on `incident_edges` order under a tie, a finding.
+- (a) `agentsOf_sub_fixed` (line 1177): reviewed against the rule: mirrors the Rust test `a_resend_by_another_agent_keeps_the_original_writer`; the doc states the case the statement checks.
+- (a) `single_agent_never_conflicts_fixed` (line 1300): reviewed against the rule: mirrors the Rust test `single_agent_does_not_fire`; the doc states the case the statement checks.
+- (a) `secondsAgo_le_window_fixed` (line 1329): reviewed against the rule: the doc states what `ConflictHit::seconds_ago` does, no more broadly than the statement.
+- (a) `conflictAtFixed_perm_isSome` (line 1342): reviewed against the rule: the doc states what `conflict_at_with` does, no more broadly than the statement.
+- (a) `conflictAtFixed_perm_agents` (line 1351): reviewed against the rule: the doc states what `conflict_at_with` does, no more broadly than the statement.
+- (a) `writer_perm_of_unique_fixed` (line 1373): reviewed against the rule: the fixed `conflict_at_with`'s named writer ignores edge order without same-instant ties.
+- (a) `excluded_edge_irrelevant_fixed` (line 1396): reviewed against the rule: mirrors the Rust test `a_contradiction_writer_does_not_join_the_conflict_agent_set`; the doc states the case the statement checks.
+- (a) `resend_keeps_original_writer` (line 1497): reviewed against the rule: mirrors the Rust test `resend_drops_original_writer`; the doc states the case the statement checks.
 
 ## `Contract/Reembed.lean`
 
@@ -330,14 +330,14 @@ Other references, theorems with at least one: named 1379, simp 37, example 6, an
 
 ## `Policy/Sessions.lean`
 
-- (a) `sessionCount_dup` (line 366): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
-- (a) `sessionCount_append_self` (line 372): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
-- (a) `sessionCount_nil` (line 378): reviewed against the rule: mirrors the Rust test `separation_counts_clusters_once_and_stragglers_each`; the doc states the case the statement checks.
-- (a) `sessionCount_le_length` (line 399): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
-- (a) `sessionCount_le_cons` (line 438): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
-- (a) `sessionCount_cons_le` (line 460): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
-- (a) `sessionCount_antitone_gap` (line 478): reviewed against the rule: `separated_session_count` never counts more with a wider `SESSION_SEPARATION`.
-- (a) `separation_counts_clusters_once_and_stragglers_each` (line 515): reviewed against the rule: mirrors the Rust test `separation_counts_clusters_once_and_stragglers_each`; the doc states the case the statement checks.
+- (a) `sessionCount_dup` (line 377): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
+- (a) `sessionCount_append_self` (line 383): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
+- (a) `sessionCount_nil` (line 389): reviewed against the rule: mirrors the Rust test `separation_counts_clusters_once_and_stragglers_each`; the doc states the case the statement checks.
+- (a) `sessionCount_le_length` (line 410): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
+- (a) `sessionCount_le_cons` (line 449): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
+- (a) `sessionCount_cons_le` (line 471): reviewed against the rule: the doc states what `separated_session_count` does, no more broadly than the statement.
+- (a) `sessionCount_antitone_gap` (line 489): reviewed against the rule: `separated_session_count` never counts more with a wider `SESSION_SEPARATION`.
+- (a) `separation_counts_clusters_once_and_stragglers_each` (line 526): reviewed against the rule: mirrors the Rust test `separation_counts_clusters_once_and_stragglers_each`; the doc states the case the statement checks.
 
 ## `Policy/Support.lean`
 

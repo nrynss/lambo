@@ -30,9 +30,18 @@ the smallest edge id (`writer_order_dependent`), and a writer between an
 edge's first and latest write is not recoverable
 (`second_resend_drops_first_resender`).
 
-Boundary: time is whole seconds and chrono's range enters only as its lower
-end `lo`; a `Duration` chrono cannot represent saturates the window to all of
-time. The per-node check takes `incident_edges` (id-ascending) as input and
+The time library enters as three numbers, a `TimeLib`: the earliest and latest
+instant a timestamp holds and the longest signed duration, with `chrono` for
+the Rust as it is and `jiff` for the Rust #362 plans. Under either the window
+starts at `max lo (now - window)` for every `Duration`
+(`windowStart_durationOf`), and the lower end changes no verdict on writes it
+holds (`conflictAtFixed_lo_irrelevant`), so the narrower range of jiff's
+`Timestamp` is not visible here. `formal/time-library.md` lists the calls each
+library's Rust makes for each definition.
+
+Boundary: time is whole seconds and the timestamp type's range enters only as
+its lower end `lo`; a `Duration` the library's signed duration cannot hold
+makes the window all of time. The per-node check takes `incident_edges` (id-ascending) as input and
 assumes every edge's source is in the graph (`assert_invariants`). Not
 modelled: `detect`'s walk and sort, `insert_conflicts` (hot-list insertion is
 `Hotlist`), the daemon's emit-on-transition arming, `SharedTimeline` caching,
@@ -156,8 +165,61 @@ theorem attributeAt_named_mem (tl : List (Interaction A)) (src : Source A) (t : 
 
 /-! ## Conflict detection (`conflict_at_with`) -/
 
-/-- `window_start`: `now - window`, or `MIN_UTC = lo` when the window is not
-representable or the subtraction underflows. -/
+/-! ### The time library's limits -/
+
+/-- What these models read of the timestamp library, in whole seconds: the
+earliest instant `lo` and the latest `hi` a timestamp holds, the longest
+duration `dmax` its signed duration holds, and that such a duration reaches
+from one end of the range to the other. -/
+structure TimeLib where
+  lo : Int
+  hi : Int
+  dmax : Nat
+  reach : hi - lo ≤ dmax
+
+/-- chrono 0.4's `DateTime::<Utc>::MIN_UTC`, as seconds since the Unix epoch
+(`-262143-01-01T00:00:00Z`). Pinned by `formal_constants_tests::conflict`. -/
+def chronoLo : Int := -8334601228800
+
+/-- chrono 0.4's `DateTime::<Utc>::MAX_UTC`, whole seconds
+(`+262142-12-31T23:59:59Z`). Pinned by `formal_constants_tests::conflict`. -/
+def chronoHi : Int := 8210266876799
+
+/-- The whole seconds of chrono 0.4's `TimeDelta::MAX` (`i64::MAX`
+milliseconds): `TimeDelta::from_std` refuses a longer `Duration`. Pinned by
+`formal_constants_tests::conflict`. -/
+def chronoDurMax : Nat := 9223372036854775
+
+/-- jiff 1's `Timestamp::MIN`, as seconds since the Unix epoch
+(`-009999-01-02T01:59:59Z`). Read from jiff 1.1.1; the Rust does not depend on
+jiff until #362, so no Rust test pins it yet. -/
+def jiffLo : Int := -377705023201
+
+/-- jiff 1's `Timestamp::MAX`, whole seconds (`9999-12-30T22:00:00Z`). Read
+from jiff 1.1.1, like `jiffLo`. -/
+def jiffHi : Int := 253402207200
+
+/-- The whole seconds of jiff 1's `SignedDuration::MAX` (`i64::MAX` seconds):
+`SignedDuration::try_from` refuses a longer `Duration`. Pinned by
+`formal_constants_tests::conflict` against `i64::MAX`. -/
+def jiffDurMax : Nat := 9223372036854775807
+
+/-- The Rust as it is: chrono 0.4. -/
+def chrono : TimeLib := ⟨chronoLo, chronoHi, chronoDurMax, by decide⟩
+
+/-- The Rust #362 plans: jiff 1. -/
+def jiff : TimeLib := ⟨jiffLo, jiffHi, jiffDurMax, by decide⟩
+
+/-- A `std::time::Duration` of `d` whole seconds as the library's signed
+duration, `none` when it does not fit: chrono's
+`ChronoDuration::from_std(d).ok()`, jiff's `SignedDuration::try_from(d).ok()`.
+The `Option Nat` every window and age below takes is this value. -/
+def durationOf (dmax d : Nat) : Option Nat := if d ≤ dmax then some d else none
+
+/-- `window_start`: `now - window`, or the range's lower end `lo` when the
+window is not representable or the subtraction underflows. chrono:
+`now.checked_sub_signed(w).unwrap_or(MIN_UTC)`; jiff:
+`now.checked_sub(w).unwrap_or(Timestamp::MIN)`. -/
 def windowStart (lo : Int) (w : Option Nat) (now : Int) : Int :=
   match w with
   | none => lo
@@ -639,11 +701,53 @@ theorem future_excluded (lo : Int) (w : Option Nat) (now : Int) (e : Edge A)
   omega
 
 omit [DecidableEq A] [Ord A] in
-/-- An unrepresentable window (`Duration::MAX`) covers all of time up to
-`now` (`an_unrepresentable_window_saturates_instead_of_panicking`). -/
+/-- An unrepresentable window (`Duration::MAX`, which neither chrono's nor
+jiff's signed duration holds) covers all of time up to `now`
+(`an_unrepresentable_window_saturates_instead_of_panicking`). -/
 theorem unbounded_window_qualifies_iff (lo now : Int) (e : Edge A) (hlo : lo ≤ lastWrite e) :
     qualifies lo none now e = true ↔ e.ty.qualifying = true ∧ lastWrite e ≤ now := by
   simp [qualifies, windowStart, hlo]
+
+/-- `window_start(window, now)` is `max lo (now - window)` for every
+`Duration`, under chrono's limits and under jiff's: a window too long for the
+signed duration is also too long for the subtraction, so the two ways of
+reaching the lower end are one case. -/
+theorem windowStart_durationOf (L : TimeLib) (d : Nat) {now : Int} (h : now ≤ L.hi) :
+    windowStart L.lo (durationOf L.dmax d) now = max L.lo (now - d) := by
+  have := L.reach
+  unfold durationOf windowStart
+  by_cases hd : d ≤ L.dmax
+  · simp [hd]
+  · simp only [hd, ↓reduceIte]
+    omega
+
+omit [DecidableEq A] [Ord A] in
+theorem qualifies_lo_irrelevant (lo lo' : Int) (w : Option Nat) (now : Int) (e : Edge A)
+    (h : lo ≤ lastWrite e) (h' : lo' ≤ lastWrite e) :
+    qualifies lo w now e = qualifies lo' w now e := by
+  have key : decide (windowStart lo w now ≤ lastWrite e) =
+      decide (windowStart lo' w now ≤ lastWrite e) := by
+    rw [decide_eq_decide]
+    cases w <;> simp only [windowStart] <;> omega
+  unfold qualifies
+  rw [key]
+
+omit [DecidableEq A] [Ord A] in
+theorem newestOf_lo_irrelevant (lo lo' : Int) (w : Option Nat) (now : Int)
+    (tl : List (Interaction A)) (es : List (Edge A))
+    (h : ∀ e ∈ es, lo ≤ lastWrite e ∧ lo' ≤ lastWrite e) :
+    newestOf lo w now tl es = newestOf lo' w now tl es := by
+  unfold newestOf
+  generalize (none : Option (Int × A)) = acc
+  induction es generalizing acc with
+  | nil => rfl
+  | cons e es ih =>
+    have he := h e List.mem_cons_self
+    have step : newestStep lo w now tl acc e = newestStep lo' w now tl acc e := by
+      unfold newestStep
+      rw [qualifies_lo_irrelevant lo lo' w now e he.1 he.2]
+    simp only [List.foldl_cons, step]
+    exact ih (fun e' he' => h e' (List.mem_cons_of_mem _ he')) _
 
 /-- `ConflictHit::seconds_ago` (the newest qualifying write's age) is at most
 the recency window. -/
@@ -803,9 +907,11 @@ theorem secondsAgo_advances (lo : Int) (w : Nat) {now₁ now₂ : Int} (tl : Lis
 /-! ### Concrete cases (the Rust tests, in model form)
 
 Agents are `Nat`: agent-a is `1`, agent-b is `2`. Times are seconds relative
-to the tests' base instant; `lo` stands for `MIN_UTC`. -/
+to the tests' base instant; `lo₀` stands for the range's lower end. -/
 
-/-- chrono's `MIN_UTC` in these examples: far below every time used. -/
+/-- The range's lower end in these examples: below every time used, and below
+`chronoLo` and `jiffLo`. By `conflictAtFixed_lo_irrelevant` either library's
+own lower end gives the same verdicts on these edges. -/
 def lo₀ : Int := -10000000000000
 
 /-- A `Dependency` edge from a concept with `origin`, written once at `t`. -/
@@ -981,6 +1087,17 @@ def conflictAtFixed (lo : Int) (w : Option Nat) (now : Int) (tl : List (Interact
     match newestOf lo w now tl es with
     | none => none
     | some (t, wr) => some ⟨sortAgents agents, wr, (now - t).toNat⟩
+
+/-- `conflict_at_with`'s verdict, agents, writer and age do not depend on
+where the timestamp range starts, for edges both ranges hold: moving the Rust
+from chrono's `MIN_UTC` to jiff's later `Timestamp::MIN` changes no conflict
+on a graph jiff can load. -/
+theorem conflictAtFixed_lo_irrelevant (lo lo' : Int) (w : Option Nat) (now : Int)
+    (tl : List (Interaction A)) (es : List (Edge A))
+    (h : ∀ e ∈ es, lo ≤ lastWrite e ∧ lo' ≤ lastWrite e) :
+    conflictAtFixed lo w now tl es = conflictAtFixed lo' w now tl es := by
+  unfold conflictAtFixed
+  rw [newestOf_lo_irrelevant lo lo' w now tl es h]
 
 omit [Ord A] in
 /-- A re-send of `e` at `r`: on a duplicate natural key `Graph::record_edge`

@@ -217,6 +217,12 @@ fn contradiction_at_with(
     // Evidence written at or before this instant is old enough to count.
     // `None` when `now - min_age` is out of chrono's range (as Stage 1's
     // `age_cutoff`): then no evidence is eligible.
+    // A `min_age` too long for the signed duration is the same case
+    // (`Conflict.cutoff_durationOf` in
+    // `formal/LamboProofs/Conflict/Contradiction.lean`), and where the range
+    // starts changes no verdict on evidence it holds
+    // (`Conflict.contradictionAt_lo_irrelevant`); `formal/time-library.md`
+    // lists the calls that keep this so under jiff (#362).
     let cutoff = ChronoDuration::from_std(min_age)
         .ok()
         .and_then(|age| now.checked_sub_signed(age));
