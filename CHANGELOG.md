@@ -139,12 +139,13 @@
   and hf-hub 0.5 takes ureq's defaults, so the candle builds would have pulled
   it in; after a `cargo update`, both holds are restored with `cargo update -p
   <crate> --precise <version>`, and the `aws-lc-sys` ban in `deny.toml` names
-  the ureq hold. zune-jpeg, the JPEG decoder under the `image` crate, stays at
-  0.5.15 the same way: 0.5.17 decodes JPEG to different pixels (a CMYK JPEG by
-  up to two steps a sample, a plain one by one step in a few samples), which
-  changes the canonical image EmbeddingGemma 2 embeds and would need a new
-  prompt profile, so `the_canonical_form_matches_its_golden` fails on it; no
-  advisory names 0.5.15. rustls 0.23.48 deprecated the ring provider's
+  the ureq hold. zune-jpeg, the JPEG decoder under the `image` crate, is
+  now pinned to 0.5.15 in `Cargo.toml`, under `embed-eg2`: 0.5.17 decodes JPEG
+  to different pixels (a CMYK JPEG by up to two steps a sample, a plain one by
+  one step in a few samples), which changes the canonical image EmbeddingGemma
+  2 embeds and would need a new prompt profile. Before the pin, a build that
+  ignored `Cargo.lock`, such as `cargo install` without `--locked`, could pick
+  it up. No advisory names 0.5.15. rustls 0.23.48 deprecated the ring provider's
   constructor because ring has no post-quantum key exchange; Lambo's HTTP
   clients stay on ring and say so at the call. No major version changed:
   hf-hub 1.0, tokenizers 1.0, toml 1.2 and pem 4.0 are not taken here.
