@@ -3,7 +3,7 @@
 //!
 //! # Why the cap is here and not on the fields
 //!
-//! rmcp 3.11 reads a line-framed transport into a buffer up to its default
+//! rmcp 3.17 reads a line-framed transport into a buffer up to its default
 //! 16 MiB limit, then parses the whole line into a JSON-RPC message whose
 //! `tools/call` arguments are a `serde_json::Map<String, Value>`. Only
 //! after that does a tool's `Parameters<T>` deserialize Lambo's own types,

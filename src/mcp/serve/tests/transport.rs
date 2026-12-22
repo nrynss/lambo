@@ -550,3 +550,128 @@ async fn rmcp_still_mints_through_create_session_with_the_same_ceiling() {
         );
     }
 }
+
+/// The answers of rmcp's own that `formal/claims/mcp.md` ("Re-verify on an
+/// rmcp bump") lists as changed in 3.12 to 3.17, and the one
+/// `http_guards::usable_session_id` and `transport::serve_live` lean on: a
+/// request that carries `Mcp-Session-Id` twice is refused before any MCP
+/// session is minted, and a `DELETE` naming a session rmcp does not hold is
+/// a 404 like a `POST` or a `GET`.
+///
+/// If this fails after an rmcp upgrade, re-read that section and the two
+/// functions' docs against the new source before changing the assertions.
+#[tokio::test]
+async fn rmcp_still_answers_as_the_claims_ledger_says() {
+    use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
+    use rmcp::transport::streamable_http_server::{
+        StreamableHttpServerConfig, StreamableHttpService,
+    };
+
+    let probe = CancelProbe {
+        started: Arc::new(tokio::sync::Notify::new()),
+        cancelled: Arc::new(tokio::sync::Notify::new()),
+    };
+    let sessions = Arc::new(LocalSessionManager::default());
+    let openers = Arc::new(crate::mcp::serve::openers::Openers::default());
+    let http = StreamableHttpService::new(
+        move || Ok(probe.clone()),
+        Arc::new(crate::mcp::serve::openers::AttributingSessions::new(
+            Arc::clone(&sessions),
+            Arc::clone(&openers),
+        )),
+        StreamableHttpServerConfig::default(),
+    );
+    let post = |session_ids: &[&[u8]], body: &'static str| {
+        let mut req = axum::http::Request::builder()
+            .method("POST")
+            .uri("/mcp")
+            .header("Host", "localhost")
+            .header("Accept", "application/json, text/event-stream")
+            .header("Content-Type", "application/json");
+        for id in session_ids {
+            req = req.header(
+                "Mcp-Session-Id",
+                axum::http::HeaderValue::from_bytes(id).expect("a header value"),
+            );
+        }
+        req.body(axum::body::Body::from(body)).expect("request")
+    };
+    let text = |response: axum::response::Response| async move {
+        let body = tokio::time::timeout(
+            Duration::from_secs(10),
+            axum::body::to_bytes(response.into_body(), 1 << 20),
+        )
+        .await
+        .expect("the response body ends")
+        .expect("body");
+        String::from_utf8_lossy(&body).into_owned()
+    };
+
+    let opened =
+        crate::mcp::serve::transport::serve_attributed(&http, "scoped", post(&[], INITIALIZE))
+            .await;
+    assert_eq!(opened.status(), 200, "rmcp answers the initialize");
+    let id = opened
+        .headers()
+        .get("mcp-session-id")
+        .and_then(|v| v.to_str().ok())
+        .expect("rmcp minted an MCP session and named it")
+        .to_string();
+
+    // `Mcp-Session-Id` twice: refused, whichever value comes first, and an
+    // `initialize` carrying it mints nothing. The guard reads the first
+    // value only (`usable_session_id`), so the second must never count.
+    for ids in [
+        [b"\xff".as_slice(), id.as_bytes()],
+        [id.as_bytes(), b"another".as_slice()],
+    ] {
+        let refused =
+            crate::mcp::serve::transport::serve_attributed(&http, "scoped", post(&ids, INITIALIZE))
+                .await;
+        assert_eq!(refused.status(), 400, "a duplicated Mcp-Session-Id");
+    }
+    assert_eq!(
+        sessions.sessions.read().await.len(),
+        1,
+        "a request with a duplicated Mcp-Session-Id minted an MCP session"
+    );
+
+    // A body that is not JSON: 400 with a JSON-RPC parse error (415 with a
+    // text body up to rmcp 3.11).
+    let unparsable =
+        crate::mcp::serve::transport::serve_attributed(&http, "scoped", post(&[], "not json"))
+            .await;
+    assert_eq!(unparsable.status(), 400);
+    let unparsable = text(unparsable).await;
+    assert!(unparsable.contains("-32700"), "{unparsable}");
+
+    // `arguments: null`: a JSON-RPC error before the tool runs (the probe's
+    // tool would never answer), not a call with no arguments.
+    let null_arguments = crate::mcp::serve::transport::serve_attributed(
+        &http,
+        "scoped",
+        post(
+            &[id.as_bytes()],
+            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":null}}"#,
+        ),
+    )
+    .await;
+    assert_eq!(null_arguments.status(), 200);
+    let null_arguments = text(null_arguments).await;
+    assert!(
+        null_arguments.contains("-32602")
+            && null_arguments.contains("invalid parameters for tools/call"),
+        "{null_arguments}"
+    );
+
+    // A `DELETE` naming a session rmcp does not hold: 404 (202 up to 3.13).
+    let unknown = axum::http::Request::builder()
+        .method("DELETE")
+        .uri("/mcp")
+        .header("Host", "localhost")
+        .header("Mcp-Session-Id", "00000000-0000-4000-8000-000000000000")
+        .body(axum::body::Body::empty())
+        .expect("request");
+    let unknown = crate::mcp::serve::transport::serve_attributed(&http, "scoped", unknown).await;
+    assert_eq!(unknown.status(), 404, "a DELETE of an unknown MCP session");
+}
