@@ -4,6 +4,51 @@
 
 ### Changes
 
+- Formal models: a model of statement identity, written before the Rust
+  for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
+  states the rule the fix is to implement and changes no behaviour: today
+  every canonical-key hit is still a match. Under the rule a text and a
+  stored concept are the same concept when their keys are equal and, unless
+  both are labels (Entity, Resource), their order sequences are equal: the
+  stems in the order written, stopwords dropped, except that a word written
+  exactly `A` counts unless it is the first word, which separates
+  `migrate A to B` from `migrate B to A`. 25 propositions: a match with a
+  sentence on either side has its word order (`same_order`, `find_same`); a
+  restatement in the same order matches; labels behave as today unless a
+  sentence holds the same key. A durable name is asked first, with a
+  synonym's key too, and still answers a label in any order. A text declared
+  Logic, Constraint or Observation that reaches a name is refused unless its
+  order is the name's or the target's, or its synonym row leads to the
+  target (the owner's decision of 2026-12-22): the name's own words and a
+  same-order restatement of the target are never refused (`named_match`),
+  exactly the other sentences are (`refused_iff`), a refused text writes
+  nothing (`refused_writes_nothing`), the answer depends on the name's
+  target and no other concept, so the ack and the commit agree
+  (`named_answer_stable`), and so a sentence is never folded
+  into a concept in another word order unless a rule of a name says so
+  (`sentence_fold`). No created concept carries a key a name holds
+  (`create_names_ok`); the invariant that replaces key uniqueness (`Uniq`,
+  checkable at a load) is kept by the insert gate, match-or-create, removal
+  and a whole re-key plan (`rekey_plan_uniq`); a sentence has at most one
+  match and a label at most two (`sentence_match_unique`, `two_matches`); a
+  content reference finds a stored Logic or Constraint by its own order and,
+  by key, never by another (`resolveRef_iff`), and the Observation repeat
+  refusal (outside durable names, where it stays as today) and the
+  cross-layer key dedupe never join a statement to a reordered one.
+  `Statement/Examples.lean` holds the findings: the issue's pairs under the
+  rule, what the order rule still merges and newly splits, that two
+  `record_action` texts that differ only in direction still merge because
+  an action is a label, that a durable name refuses the reverse of its
+  statement where today it folds it in, what that refusal costs (a harmless
+  reordering of a name's words, a name's second spelling and two other
+  cases are refused too), the
+  gap it leaves (a name spelled in the reverse order of its own statement
+  still folds the reversed sentence), that a synonym no longer joins two
+  sentences or a label and a sentence, and that the match is not transitive
+  across kinds, so a label can match two stored concepts and a content
+  reference can be ambiguous. The models now have
+  2,424 theorems in 62 files. No oracle vectors yet: the Rust test requires
+  a replay per vector file, so they come with the Rust.
 - Formal models: the drain model is in Spec and Proofs form (#350). Each
   subsystem file under `formal/LamboProofs/Drain/` is now two:
   `Drain/Spec/<File>.lean` holds the definitions and each guarantee about the
