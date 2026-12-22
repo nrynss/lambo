@@ -44,14 +44,16 @@ impl<D: Dialect> PgStore<D> {
         .map_err(backend)?;
         let rows: Vec<KeyRow> = rows
             .into_iter()
-            .map(|(id, session_id, content, canonical_key, ty)| KeyRow {
-                id: id.to_string(),
-                session_id,
-                content,
-                canonical_key,
-                observation: ty == "Observation",
+            .map(|(id, session_id, content, canonical_key, ty)| {
+                Ok(KeyRow {
+                    id: id.to_string(),
+                    session_id,
+                    content,
+                    canonical_key,
+                    concept_type: super::codec::parse_concept_type(&ty)?,
+                })
             })
-            .collect();
+            .collect::<Result<_, StoreError>>()?;
         let synonyms: Vec<(String, String, String)> =
             sqlx::query_as("SELECT session_id, source_key, canonical_key FROM synonyms")
                 .fetch_all(&mut *tx)

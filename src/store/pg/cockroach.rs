@@ -29,11 +29,13 @@
 //! - **Concept upsert target is `ON CONFLICT (id)`** — not the canonical-key partial
 //!   index. Rationale: a re-upsert of an existing concept (id present) must replace the
 //!   whole row, and the id is the only *total* uniqueness constraint. The partial
-//!   `concepts_key_non_obs_idx` (`(session_id, canonical_key) WHERE concept_type <>
-//!   'Observation'`, spec §4 errata / muse-spark M1-M2) can only reject an INSERT whose
-//!   key collides with a **non-Observation** concept — exactly the case the RAM graph
-//!   already rejects as an invariant (`Graph::insert_concept`). A legal demote writes an
-//!   **Observation** sharing a key; the partial index excludes it, so the INSERT
+//!   `concepts_key_label_idx` (`(session_id, canonical_key) WHERE concept_type IN
+//!   ('Entity','Resource')`, #375) can only reject an INSERT whose key collides with
+//!   another **label** — a case the RAM graph already rejects as an invariant
+//!   (`Graph::insert_concept`, which also refuses two statements with one key and one
+//!   word order; the index cannot see word order). A legal demote writes an
+//!   **Observation** sharing a key, and a reordered statement writes a Logic or
+//!   Constraint sharing one; the partial index excludes both, so the INSERT
 //!   succeeds. No `ON CONFLICT (session_id, canonical_key) WHERE ...` spelling is
 //!   needed and none is used (that target would not cover id-based re-upserts).
 //! - **DeleteNode cleans incident edges explicitly.** `edges.source`/`target` carry no

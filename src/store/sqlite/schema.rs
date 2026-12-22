@@ -336,6 +336,37 @@ impl SqliteStore {
                 return Err(unprovisioned_column_err("sqlite", table, &missing));
             }
         }
+        // #375: the canonical-key index covers labels only. A store an
+        // older build provisioned still carries the index over every
+        // non-Observation, which would refuse a second statement under one
+        // key at flush time, after the write was acknowledged.
+        let indexes: Vec<(String, i64, i64)> =
+            sqlx::query_as("SELECT name, \"unique\", partial FROM pragma_index_list('concepts')")
+                .fetch_all(self.pool())
+                .await
+                .map_err(|e| db_err("preflight_schema: list concepts indexes", e))?;
+        let predicate: Option<String> =
+            sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
+                .bind(KEY_INDEX)
+                .fetch_optional(self.pool())
+                .await
+                .map_err(|e| db_err("preflight_schema: read the canonical-key index", e))?;
+        let current = indexes
+            .iter()
+            .any(|(name, unique, partial)| name == KEY_INDEX && *unique == 1 && *partial == 1)
+            && predicate.is_some_and(|sql| key_index_is_labels_only(&sql));
+        let replaced = indexes
+            .iter()
+            .any(|(name, _, _)| name == REPLACED_KEY_INDEX);
+        if !current || replaced {
+            return Err(StoreError::Capability(format!(
+                "sqlite store's canonical-key index predates this build: it must be \
+                 {KEY_INDEX}, unique over Entity and Resource concepts only, with \
+                 {REPLACED_KEY_INDEX} gone, so that two statements with the same words in \
+                 another order can both be stored (#375). Stop every holder on this store \
+                 and run `lambo provision` (idempotent) against it, then retry"
+            )));
+        }
         // #55: the table can exist (an interrupted provision) without the
         // marker; only the marker says the rows are packed.
         let codec = read_vector_codec(self.pool()).await?;
@@ -352,6 +383,27 @@ impl SqliteStore {
         }
         Ok(())
     }
+}
+
+/// The partial unique index on `(session_id, canonical_key)` for labels
+/// (#375), as `001_init.sql` names it.
+const KEY_INDEX: &str = "concepts_key_label_idx";
+
+/// The index [`KEY_INDEX`] replaced, over every non-Observation concept.
+const REPLACED_KEY_INDEX: &str = "concepts_key_non_obs_idx";
+
+/// Whether an index's stored `CREATE` text ends in the labels-only
+/// predicate, whatever its spacing or case. `sqlite_master.sql` holds the
+/// statement as it was written.
+fn key_index_is_labels_only(sql: &str) -> bool {
+    let squeezed: String = sql
+        .chars()
+        .filter(|c| !c.is_whitespace())
+        .flat_map(char::to_lowercase)
+        .collect();
+    squeezed
+        .trim_end_matches(';')
+        .ends_with("whereconcept_typein('entity','resource')")
 }
 
 const VECTOR_CODEC_SQL: &str = "SELECT value FROM store_meta WHERE key = 'vector_codec'";

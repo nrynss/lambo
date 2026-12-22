@@ -1354,8 +1354,38 @@ async fn long_canonical_keys_survive_postgres_provision_and_close() {
     };
     let store = Arc::new(store);
     let pool = store.pool().await.expect("pool");
+    // #375: the digest index over every non-Observation, beside the
+    // current one, refuses attach: it would refuse a second statement.
     sqlx::raw_sql(
-        "DROP INDEX IF EXISTS concepts_key_digest_non_obs_idx; \
+        "CREATE UNIQUE INDEX concepts_key_digest_non_obs_idx \
+         ON concepts (session_id, lambo_canonical_key_digest(canonical_key)) \
+         WHERE concept_type <> 'Observation'",
+    )
+    .execute(&pool)
+    .await
+    .expect("install the pre-#375 digest index");
+    let err = store
+        .verify_schema()
+        .await
+        .expect_err("the pre-#375 digest index must refuse attach");
+    assert!(err.to_string().contains("lambo provision"), "{err}");
+    store
+        .init_schema()
+        .await
+        .expect("provision drops the pre-#375 digest index");
+    let old_digest: Option<String> =
+        sqlx::query_scalar("SELECT to_regclass('concepts_key_digest_non_obs_idx')::text")
+            .fetch_one(&pool)
+            .await
+            .expect("old digest index lookup");
+    assert!(old_digest.is_none(), "provision must drop {old_digest:?}");
+    store
+        .verify_schema()
+        .await
+        .expect("the labels-only index alone must attach");
+
+    sqlx::raw_sql(
+        "DROP INDEX IF EXISTS concepts_key_digest_label_idx; \
          CREATE UNIQUE INDEX IF NOT EXISTS concepts_key_non_obs_idx \
          ON concepts (session_id, canonical_key) WHERE concept_type <> 'Observation'",
     )
@@ -1370,7 +1400,7 @@ async fn long_canonical_keys_survive_postgres_provision_and_close() {
 
     // A same-name relation makes CREATE INDEX IF NOT EXISTS skip creation.
     // Provision must roll back without removing the old unique index.
-    sqlx::query("CREATE TABLE concepts_key_digest_non_obs_idx (id integer)")
+    sqlx::query("CREATE TABLE concepts_key_digest_label_idx (id integer)")
         .execute(&pool)
         .await
         .expect("install decoy relation");
@@ -1379,7 +1409,7 @@ async fn long_canonical_keys_survive_postgres_provision_and_close() {
         .await
         .expect_err("decoy must refuse provision");
     assert!(
-        err.to_string().contains("concepts_key_digest_non_obs_idx"),
+        err.to_string().contains("concepts_key_digest_label_idx"),
         "{err}"
     );
     let old_index: Option<String> =
@@ -1391,7 +1421,7 @@ async fn long_canonical_keys_survive_postgres_provision_and_close() {
         old_index.is_some(),
         "failed provision must preserve old uniqueness"
     );
-    sqlx::query("DROP TABLE concepts_key_digest_non_obs_idx")
+    sqlx::query("DROP TABLE concepts_key_digest_label_idx")
         .execute(&pool)
         .await
         .expect("remove decoy");

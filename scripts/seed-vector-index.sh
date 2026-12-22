@@ -118,7 +118,7 @@ esac
 # ---- seed -------------------------------------------------------------------
 # One session + one origin interaction satisfy the FKs on concepts.
 # canonical_key is unique per row: the partial unique index
-# concepts_key_non_obs_idx covers concept_type <> 'Observation'.
+# concepts_key_label_idx covers concept_type IN ('Entity','Resource').
 echo "seeding $COUNT concepts with distinct VECTOR(1024) embeddings..."
 
 sql <<SQL || { echo "seed failed" >&2; exit 1; }

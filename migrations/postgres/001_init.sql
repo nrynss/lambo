@@ -120,9 +120,9 @@ ALTER TABLE concepts ADD COLUMN IF NOT EXISTS human_confirmed BIGINT NOT NULL DE
 -- installs get it from the CREATE TABLE above and this is a no-op.
 ALTER TABLE concepts ADD COLUMN IF NOT EXISTS embedding_source TEXT;
 
--- Spec §4 errata: canonical-key uniqueness is partial (non-Observation
--- only). Demoted Observations may share a key. The DROP covers a
--- table-level UNIQUE a pre-errata cluster might still carry.
+-- Spec §4 errata: canonical-key uniqueness is partial. Demoted Observations
+-- may share a key. The DROP CONSTRAINT covers a table-level UNIQUE a
+-- pre-errata cluster might still carry.
 -- #323: store the full key in the row and index a fixed-width digest.
 -- The database encoding is fixed and the conversion target is UTF-8. Pin the
 -- search path so the conversion uses the built-in PostgreSQL catalog.
@@ -132,9 +132,15 @@ LANGUAGE SQL IMMUTABLE STRICT PARALLEL SAFE
 SET search_path = pg_catalog
 AS 'SELECT pg_catalog.sha256(pg_catalog.convert_to($1, ''UTF8''))';
 
-CREATE UNIQUE INDEX IF NOT EXISTS concepts_key_digest_non_obs_idx
+-- #375: the index constrains labels only. Two Entity or Resource concepts
+-- never share a key; Logic and Constraint concepts may, when their word order
+-- differs, and that finer rule needs the content, so it is enforced in RAM
+-- (`Graph::insert_concept`, `Graph::assert_invariants`). Written with IN;
+-- PostgreSQL stores and prints the predicate as `= ANY (ARRAY[...])`, which is
+-- the text the guard below and canonical_index_preflight.sql compare.
+CREATE UNIQUE INDEX IF NOT EXISTS concepts_key_digest_label_idx
     ON concepts (session_id, lambo_canonical_key_digest(canonical_key))
-    WHERE concept_type <> 'Observation';
+    WHERE concept_type IN ('Entity', 'Resource');
 -- IF NOT EXISTS can skip an unrelated relation with this name. Refuse the
 -- entire atomic DDL batch before removing the old protection in that case.
 DO $$
@@ -145,25 +151,30 @@ BEGIN
         SELECT 1 FROM pg_index i
         JOIN pg_class idx ON idx.oid = i.indexrelid
         JOIN pg_am am ON am.oid = idx.relam
-        WHERE i.indexrelid = to_regclass('concepts_key_digest_non_obs_idx')
+        WHERE i.indexrelid = to_regclass('concepts_key_digest_label_idx')
           AND i.indrelid = 'concepts'::regclass
           AND i.indisunique AND i.indisvalid AND i.indisready AND i.indislive
           AND i.indnkeyatts = 2 AND i.indnatts = 2 AND am.amname = 'btree'
           AND pg_get_indexdef(i.indexrelid, 1, true) = 'session_id'
           AND pg_get_indexdef(i.indexrelid, 2, true) = 'lambo_canonical_key_digest(canonical_key)'
-          AND pg_get_expr(i.indpred, i.indrelid) = '(concept_type <> ''Observation''::text)'
+          AND pg_get_expr(i.indpred, i.indrelid) = '(concept_type = ANY (ARRAY[''Entity''::text, ''Resource''::text]))'
     ) THEN
-        RAISE EXCEPTION 'invalid concepts_key_digest_non_obs_idx; remove the conflicting relation and run lambo provision';
+        RAISE EXCEPTION 'invalid concepts_key_digest_label_idx; remove the conflicting relation and run lambo provision';
     END IF;
-    -- Never let search_path resolve the legacy name to another table's index.
-    SELECT i.indexrelid::regclass INTO legacy_index
-    FROM pg_index i
-    JOIN pg_class idx ON idx.oid = i.indexrelid
-    WHERE i.indrelid = 'concepts'::regclass
-      AND idx.relname = 'concepts_key_non_obs_idx';
-    IF legacy_index IS NOT NULL THEN
+    -- The indexes this one replaces, each of which would refuse a second
+    -- statement under one key: the raw-key index (before #323) and the digest
+    -- index over every non-Observation (before #375). Dropped in this same
+    -- batch, after the replacement is proven. Never let search_path resolve a
+    -- legacy name to another table's index.
+    FOR legacy_index IN
+        SELECT i.indexrelid::regclass
+        FROM pg_index i
+        JOIN pg_class idx ON idx.oid = i.indexrelid
+        WHERE i.indrelid = 'concepts'::regclass
+          AND idx.relname IN ('concepts_key_non_obs_idx', 'concepts_key_digest_non_obs_idx')
+    LOOP
         EXECUTE format('DROP INDEX %s', legacy_index);
-    END IF;
+    END LOOP;
 END $$;
 ALTER TABLE concepts DROP CONSTRAINT IF EXISTS concepts_session_id_canonical_key_key;
 

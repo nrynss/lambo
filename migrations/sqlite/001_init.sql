@@ -95,10 +95,21 @@ CREATE TABLE IF NOT EXISTS concepts (
     embedding_source    TEXT    -- #22: supplied-vector provenance (compact JSON), NULL = embedded from content
 );
 
--- Partial unique index on canonical keys (spec §4 errata): non-Observation only.
-CREATE UNIQUE INDEX IF NOT EXISTS concepts_key_non_obs_idx
+-- Partial unique index on canonical keys, labels only (#375): two Entity or
+-- Resource concepts never share a key. Logic and Constraint concepts may,
+-- when their word order differs (two statements with the same words in
+-- another order are two concepts); that finer rule needs the content, so it
+-- is enforced in RAM (`Graph::insert_concept`, `Graph::assert_invariants`).
+-- Observations were always exempt (spec §4 errata).
+CREATE UNIQUE INDEX IF NOT EXISTS concepts_key_label_idx
     ON concepts (session_id, canonical_key)
-    WHERE concept_type <> 'Observation';
+    WHERE concept_type IN ('Entity','Resource');
+-- The index this replaces covered every non-Observation, so it would refuse
+-- the second statement. Dropped only after its replacement exists, so the
+-- labels are never unguarded; the preflight refuses a store that still has
+-- it. A build before #375 refuses to provision a store that holds two
+-- statements under one key: rolling back is restoring a backup.
+DROP INDEX IF EXISTS concepts_key_non_obs_idx;
 
 CREATE TABLE IF NOT EXISTS edges (
     id              TEXT PRIMARY KEY,

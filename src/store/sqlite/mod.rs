@@ -142,11 +142,11 @@
 //!   doc note — twin-shaped with Cockroach).
 //! - **`ON CONFLICT` targets** follow T3.1: concepts conflict on the `id`
 //!   primary key; the *partial* unique index
-//!   `(session_id, canonical_key) WHERE concept_type <> 'Observation'` is a
-//!   separate constraint that must NOT be targeted — a bare
+//!   `(session_id, canonical_key) WHERE concept_type IN ('Entity','Resource')`
+//!   (#375) is a separate constraint that must NOT be targeted — a bare
 //!   `ON CONFLICT (session_id, canonical_key)` errors at runtime. Legal
-//!   duplicate Observation keys (demote) never conflict with the partial
-//!   index. Edges conflict on the natural key `(source, target, edge_type)`
+//!   duplicate Observation keys (demote), and statements that share a key in
+//!   different word orders, never conflict with the partial index. Edges conflict on the natural key `(source, target, edge_type)`
 //!   (table-level UNIQUE → autoindexed), matching MemoryStore's key
 //!   preference.
 //! - **FK enforcement** is the adapter's job: every connection opens with

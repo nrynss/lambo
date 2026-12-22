@@ -92,6 +92,22 @@ pub enum ReferenceRefusalKind {
     InvalidName { reason: String },
     /// Another identity already owns this normalized name or concept key.
     NameTaken { target: NodeId },
+    /// A concept text declared as a sentence (`Logic`, `Constraint` or
+    /// `Observation`) reaches a durable name in a word order that is neither
+    /// the name's nor its target's, and no synonym row of the text leads to
+    /// the target (#375). It is not folded into the target, and it cannot be
+    /// created while the name holds its key. The refusal's `reference` is
+    /// the refused text, not a name declaration.
+    NameOrder {
+        /// The name as first registered, shortened and escaped for display.
+        name: String,
+        /// The concept the name is bound to.
+        target: ReferenceCandidate,
+        /// A concept other than `target` that already is this text: it has
+        /// the text's canonical key and word order. `Some` only when a
+        /// legacy synonym row keys the text apart from the name.
+        stored_as: Option<NodeId>,
+    },
     /// No concept in this session answers to it.
     Missing,
     /// This identity was explicitly retired during an alias repair.
@@ -225,6 +241,29 @@ impl fmt::Display for ReferenceRefusal {
         match &self.kind {
             ReferenceRefusalKind::InvalidName { reason } => write!(f, "{field} {r}{on} is invalid: {reason}"),
             ReferenceRefusalKind::NameTaken { target } => write!(f, "{field} {r}{on} already belongs to concept {target}; names cannot be retargeted or shadow existing concepts; use a reviewed repair for historical aliases"),
+            // The text is a concept's content, not a name declaration, so
+            // this one does not open with the field.
+            ReferenceRefusalKind::NameOrder { name, target, stored_as } => {
+                write!(
+                    f,
+                    "concept text {r}{on} reaches the durable name {name}, which belongs to \
+                     concept {}, but its word order is neither the name's nor that concept's, \
+                     so it is not taken as the same statement; write it in the word order of \
+                     the name or of that concept, or reword it",
+                    candidate(target)
+                )?;
+                match stored_as {
+                    Some(id) => write!(
+                        f,
+                        "; this text is already stored as concept {}: cite it by that id",
+                        short(*id)
+                    ),
+                    None => write!(
+                        f,
+                        "; it cannot be stored as a separate concept while the name holds its key"
+                    ),
+                }
+            }
             ReferenceRefusalKind::Missing => write!(
                 f,
                 "{field} {r}{on} names no concept in this session; {verb} a concept that already \
@@ -424,6 +463,7 @@ mod tests {
             node,
             content: "\"lease stays\"".into(),
         };
+        let named = cand.clone();
         let kinds = [
             ReferenceRefusalKind::Missing,
             ReferenceRefusalKind::Ambiguous {
@@ -445,6 +485,16 @@ mod tests {
             },
             ReferenceRefusalKind::UnknownConcept,
             ReferenceRefusalKind::DependsOnAndAgainst,
+            ReferenceRefusalKind::NameOrder {
+                name: "\"writer-lease\"".into(),
+                target: named.clone(),
+                stored_as: None,
+            },
+            ReferenceRefusalKind::NameOrder {
+                name: "\"writer-lease\"".into(),
+                target: named,
+                stored_as: Some(node),
+            },
         ];
         for kind in kinds {
             let r = ReferenceRefusal::new(

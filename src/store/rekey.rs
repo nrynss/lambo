@@ -20,11 +20,15 @@
 //! alone, so a rerun finds nothing to do. Already-merged concepts stay merged:
 //! the surviving concept keeps the content its first write gave it.
 //!
-//! A new key that another concept in the session already holds (possible
-//! only when a current build wrote that concept before the re-key ran) would
-//! break `UNIQUE (session_id, canonical_key)`; that row keeps its old key and
-//! is reported, never merged. So does a row whose staging placeholder
-//! ([`placeholder_key`]) another concept already holds: keys are
+//! A row whose new key would make it the same concept as another concept in
+//! the session (possible only when a current build wrote that concept before
+//! the re-key ran) keeps its old key and is reported, never merged. Since
+//! #375 that means the other holds the key and either both are labels or the
+//! two have one word order ([`crate::graph::canonical::same_concept`]): such
+//! a pair would break the rule a load checks and, for two labels, the
+//! stores' unique index. Two statements in different word orders may take
+//! one new key. A row also keeps its old key when its staging placeholder
+//! ([`placeholder_key`]) is one another concept already holds: keys are
 //! caller-supplied, so the planner checks rather than assumes. So does a row
 //! whose new key is the key of a durable name bound to another concept
 //! ([`NameRow`]): the session would no longer load.
@@ -40,7 +44,10 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use crate::graph::canonical::{canonical_key, legacy_canonical_key, unfiltered_canonical_key};
+use crate::graph::canonical::{
+    canonical_key, is_label, legacy_canonical_key, ordered_stems, unfiltered_canonical_key,
+};
+use crate::types::ConceptType;
 
 /// One stored concept, as the re-key reads it. `id` is the adapter's id text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -49,7 +56,38 @@ pub struct KeyRow {
     pub session_id: String,
     pub content: String,
     pub canonical_key: String,
-    pub observation: bool,
+    /// The concept's type: an `Observation` is exempt from the
+    /// one-concept-per-key rule, and two labels (`Entity`, `Resource`)
+    /// collide on the key alone where two statements also need one word
+    /// order (#375).
+    pub concept_type: ConceptType,
+}
+
+impl KeyRow {
+    fn observation(&self) -> bool {
+        self.concept_type == ConceptType::Observation
+    }
+}
+
+/// What holds a key during the plan: whether it is a label, and its order
+/// sequence. Two of these under one key are the same concept when both are
+/// labels or their sequences are equal (`same_concept`, on rows).
+struct Held {
+    label: bool,
+    order: Vec<String>,
+}
+
+impl Held {
+    fn of(row: &KeyRow) -> Self {
+        Held {
+            label: is_label(row.concept_type),
+            order: ordered_stems(&row.content),
+        }
+    }
+
+    fn same(&self, other: &Held) -> bool {
+        (self.label && other.label) || self.order == other.order
+    }
 }
 
 /// One stored durable name, as the re-key reads it: a name's key must not be
@@ -75,8 +113,10 @@ pub struct KeyChange {
 pub struct RekeyPlan {
     /// Rows to re-key, sorted by id.
     pub changes: Vec<KeyChange>,
-    /// Rows that keep their old key because the new one (or the row's
-    /// staging placeholder) is taken, by id.
+    /// Rows that keep their old key because under the new one the row would
+    /// be the same concept as another (or the row's staging placeholder is
+    /// taken, or a durable name bound to another concept holds the new
+    /// key), by id.
     pub collisions: Vec<String>,
     /// Rows that keep their old key because the current rule gives them the
     /// empty key, by id.
@@ -159,14 +199,14 @@ pub fn plan_rekey(
     // front (it keeps its old key and is reported).
     let all_keys: HashSet<(&str, &str)> = rows
         .iter()
-        .filter(|r| !r.observation)
+        .filter(|r| !r.observation())
         .map(|r| (r.session_id.as_str(), r.canonical_key.as_str()))
         .collect();
     let mut refused: HashSet<String> = candidates
         .iter()
         .filter(|(id, (i, _))| {
             let r = &rows[*i];
-            !r.observation
+            !r.observation()
                 && all_keys.contains(&(r.session_id.as_str(), placeholder_key(id).as_str()))
         })
         .map(|(id, _)| id.clone())
@@ -185,24 +225,43 @@ pub fn plan_rekey(
             refused.insert(id.clone());
         }
     }
-    // Fixpoint: a candidate whose new key is held by a row that keeps its key
-    // is refused, and then its own old key stays held too.
+    // Fixpoint (Lean `Statement.rekeyRound`, `newlyRefused`): each round
+    // starts by holding every non-Observation that keeps its key, under that
+    // key, and takes the moving rows under their new keys in id order. A
+    // moving row that would be the same concept as something already held
+    // is refused, and then its own old key stays held too; any other is held
+    // from then on. So rows may trade keys, and two statements in different
+    // word orders may take one new key. The loop ends because the refused
+    // set only grows. At its exit the plan's result passes the load check
+    // (`Statement.rekey_plan_uniq`), given that the rows that keep their key
+    // pass it among themselves, which a store that loaded does.
+    let orders: HashMap<&str, Held> = rows
+        .iter()
+        .filter(|r| !r.observation())
+        .map(|r| (r.id.as_str(), Held::of(r)))
+        .collect();
     loop {
-        let mut held: HashSet<(&str, &str)> = HashSet::new();
-        for r in rows.iter().filter(|r| !r.observation) {
+        let mut held: HashMap<(&str, &str), Vec<&Held>> = HashMap::new();
+        for r in rows.iter().filter(|r| !r.observation()) {
             if !candidates.contains_key(&r.id) || refused.contains(&r.id) {
-                held.insert((&r.session_id, &r.canonical_key));
+                held.entry((&r.session_id, &r.canonical_key))
+                    .or_default()
+                    .push(&orders[r.id.as_str()]);
             }
         }
         let mut changed = false;
         for (id, (i, new_key)) in &candidates {
             let r = &rows[*i];
-            if r.observation || refused.contains(id) {
+            if r.observation() || refused.contains(id) {
                 continue;
             }
-            if !held.insert((&r.session_id, new_key)) {
+            let mine = &orders[r.id.as_str()];
+            let holders = held.entry((&r.session_id, new_key)).or_default();
+            if holders.iter().any(|other| mine.same(other)) {
                 refused.insert(id.clone());
                 changed = true;
+            } else {
+                holders.push(mine);
             }
         }
         if !changed {
@@ -268,9 +327,10 @@ pub fn report(plan: &RekeyPlan) -> String {
     );
     if !plan.collisions.is_empty() {
         out.push_str(&format!(
-            "; {} kept their old key because another concept already holds the new key \
-             (or its re-key placeholder), or a durable name bound to another concept does: \
-             {}",
+            "; {} kept their old key because under the new key they would be the same \
+             concept as another (two labels, or two texts with one word order), or another \
+             concept holds their re-key placeholder, or a durable name bound to another \
+             concept holds the new key: {}",
             plan.collisions.len(),
             plan.collisions.join(", ")
         ));
@@ -401,7 +461,7 @@ mod tests {
             session_id: "s".into(),
             content: content.into(),
             canonical_key: key.into(),
-            observation: false,
+            concept_type: ConceptType::Entity,
         }
     }
 
@@ -483,7 +543,7 @@ mod tests {
         assert_eq!(plan_rekey(&other, &none(), &[]).changes.len(), 1);
         // Observations are exempt from uniqueness, so they are re-keyed.
         let mut obs = rows.clone();
-        obs[0].observation = true;
+        obs[0].concept_type = ConceptType::Observation;
         assert_eq!(plan_rekey(&obs, &none(), &[]).changes.len(), 1);
     }
 
@@ -544,7 +604,7 @@ mod tests {
         assert!(!plan.is_clean());
         // An Observation is refused too: a load checks every concept.
         let mut obs = rows.clone();
-        obs[0].observation = true;
+        obs[0].concept_type = ConceptType::Observation;
         assert_eq!(
             plan_rekey(&obs, &none(), &[name("s", "b")]).collisions,
             vec!["a".to_string()]
@@ -607,6 +667,122 @@ mod tests {
         assert!(line.ends_with("a, b"), "{line}");
     }
 
+    /// Two rows written by two older builds, whose old keys differ and whose
+    /// new key is one: `a` before #148 (identifier stemmed), `b` from #148
+    /// up to #301 (empty stem kept).
+    fn two_rows_onto_one_key(b_content: &str) -> [KeyRow; 2] {
+        let a = "build 2122de39e47e";
+        let rows = [
+            row("a", a, &legacy_canonical_key(a, |_| None)),
+            row(
+                "b",
+                b_content,
+                &unfiltered_canonical_key(b_content, |_| None),
+            ),
+        ];
+        assert_ne!(rows[0].canonical_key, rows[1].canonical_key);
+        assert_eq!(
+            canonical_key(a, |_| None),
+            canonical_key(b_content, |_| None)
+        );
+        rows
+    }
+
+    fn typed(mut rows: [KeyRow; 2], a: ConceptType, b: ConceptType) -> [KeyRow; 2] {
+        rows[0].concept_type = a;
+        rows[1].concept_type = b;
+        rows
+    }
+
+    /// #375 (`Statement.rekey_plan_cases`): two statements in different word
+    /// orders take one new key; in the same order the second keeps its old
+    /// key and is reported; two labels collide in any order.
+    #[test]
+    fn two_statements_in_different_orders_take_one_new_key() {
+        use ConceptType::{Constraint, Entity, Logic, Observation, Resource};
+        let reordered = || two_rows_onto_one_key("2122de39e47e ''s build");
+        let same_order = || two_rows_onto_one_key("build ''s 2122de39e47e");
+        assert_ne!(
+            ordered_stems(&reordered()[0].content),
+            ordered_stems(&reordered()[1].content)
+        );
+        assert_eq!(
+            ordered_stems(&same_order()[0].content),
+            ordered_stems(&same_order()[1].content)
+        );
+
+        for (a, b) in [
+            (Logic, Logic),
+            (Logic, Constraint),
+            (Entity, Logic),
+            (Logic, Resource),
+        ] {
+            let plan = plan_rekey(&typed(reordered(), a, b), &none(), &[]);
+            assert_eq!(plan.changes.len(), 2, "{a:?} {b:?}: {plan:?}");
+            assert!(plan.is_clean());
+            assert_eq!(plan.changes[0].new_key, plan.changes[1].new_key);
+            // One word order is one concept, whatever the types.
+            let plan = plan_rekey(&typed(same_order(), a, b), &none(), &[]);
+            assert_eq!(plan.changes.len(), 1, "{a:?} {b:?}: {plan:?}");
+            assert_eq!(plan.collisions, vec!["b".to_string()]);
+        }
+        // Two labels are one concept on the key alone.
+        for (a, b) in [(Entity, Entity), (Entity, Resource), (Resource, Resource)] {
+            for rows in [reordered(), same_order()] {
+                let plan = plan_rekey(&typed(rows, a, b), &none(), &[]);
+                assert_eq!(plan.changes.len(), 1, "{a:?} {b:?}: {plan:?}");
+                assert_eq!(plan.collisions, vec!["b".to_string()]);
+                assert!(!plan.is_clean());
+            }
+        }
+        // An Observation neither holds a key nor is refused one.
+        for (a, b) in [
+            (Observation, Logic),
+            (Logic, Observation),
+            (Observation, Entity),
+        ] {
+            let plan = plan_rekey(&typed(same_order(), a, b), &none(), &[]);
+            assert_eq!(plan.changes.len(), 2, "{a:?} {b:?}: {plan:?}");
+        }
+    }
+
+    /// #375: a row that keeps its key holds it by word order too. A
+    /// statement may take a key a current build's statement already holds
+    /// in another order, and not in its own.
+    #[test]
+    fn a_held_key_refuses_only_the_same_concept() {
+        let a = "build 2122de39e47e";
+        let legacy = legacy_canonical_key(a, |_| None);
+        let held = |content: &str, ty: ConceptType| {
+            let mut z = row("z", content, "2122de39e47e build");
+            z.concept_type = ty;
+            let mut moving = row("a", a, &legacy);
+            moving.concept_type = ConceptType::Logic;
+            plan_rekey(&[moving, z], &none(), &[])
+        };
+        // Written by a current build in the other order: both hold the key.
+        let plan = held("2122de39e47e build", ConceptType::Logic);
+        assert_eq!(plan.changes.len(), 1, "{plan:?}");
+        assert!(plan.is_clean());
+        // In the same order, or as a statement against a label in its own
+        // order: a collision.
+        for (content, ty) in [
+            ("the build 2122de39e47e", ConceptType::Constraint),
+            ("build 2122de39e47e", ConceptType::Entity),
+        ] {
+            let plan = held(content, ty);
+            assert!(plan.changes.is_empty(), "{content:?}: {plan:?}");
+            assert_eq!(plan.collisions, vec!["a".to_string()]);
+        }
+        // A label in another order does not hold the key against a statement.
+        assert_eq!(
+            held("2122de39e47e build", ConceptType::Entity)
+                .changes
+                .len(),
+            1
+        );
+    }
+
     #[test]
     fn an_occupied_placeholder_is_refused_before_any_update() {
         let legacy = legacy_canonical_key("build 2122de39e47e", |_| None);
@@ -624,7 +800,7 @@ mod tests {
         assert_eq!(plan_rekey(&other, &none(), &[]).changes.len(), 1);
         // An Observation holding it is exempt from the index.
         let mut obs = rows.clone();
-        obs[1].observation = true;
+        obs[1].concept_type = ConceptType::Observation;
         assert_eq!(plan_rekey(&obs, &none(), &[]).changes.len(), 1);
     }
 }

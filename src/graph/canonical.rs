@@ -40,7 +40,7 @@ use rust_stemmers::{Algorithm, Stemmer};
 use unicode_normalization::UnicodeNormalization;
 
 use crate::graph::Graph;
-use crate::types::{LamboError, NodeId};
+use crate::types::{Concept, ConceptType, LamboError, NodeId};
 
 /// Stopwords stripped during normalization — pinned to the fixture convention
 /// (`scripts/gen-fixtures.py` `STOPWORDS`).
@@ -344,14 +344,26 @@ pub fn same_identifiers(a: &str, b: &str) -> bool {
     digit_runs(&a) == digit_runs(&b) && identifier_tokens(&a) == identifier_tokens(&b)
 }
 
-fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
+/// The head of the tokenizer, shared by [`tokens`] and [`ordered_stems`]:
+/// invisible codepoints stripped, NFC, and a space at every camelCase
+/// boundary. The words are this text split on `-`, `_` and whitespace
+/// ([`is_separator`]), empty pieces dropped.
+fn written(content: &str) -> String {
     let nfc: String = content
         .chars()
         .filter(|c| !is_invisible(*c))
         .nfc()
         .collect();
     split_camel_case(&nfc)
-        .split(|c: char| c == '-' || c == '_' || c.is_whitespace())
+}
+
+fn is_separator(c: char) -> bool {
+    c == '-' || c == '_' || c.is_whitespace()
+}
+
+fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
+    written(content)
+        .split(is_separator)
         .filter(|t| !t.is_empty())
         .map(str::to_lowercase)
         .filter(|t| !STOPWORDS.contains(&t.as_str()))
@@ -363,6 +375,75 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
             }
         })
         .collect()
+}
+
+/// A text's order sequence (#375): its stems in the order written, which
+/// decides whether two statements with one canonical key are one concept
+/// ([`same_concept`]).
+///
+/// The same pipeline as [`normalize_tokens`] (invisible codepoints stripped,
+/// NFC, camelCase split, split on `-`, `_` and whitespace, lowercase,
+/// stopwords dropped, Snowball English stems except for identifier tokens,
+/// empty stems dropped) with one change: a word written exactly `A` that is
+/// not the text's first word is kept, as the stem `a`. The case is read
+/// before the lowercasing, and "first" counts the words after the split,
+/// stopwords included. So `migrate A to B` (`migrat a b`) and
+/// `migrate B to A` (`migrat b a`) differ, where [`normalize_tokens`] gives
+/// `migrat b` for both; a lowercase article (`store holds a lease`) and a
+/// first-word `A` (`A lease expires`) are still dropped.
+///
+/// Never sorted, and it takes no synonym callback: it reads the content
+/// only. A synonym is session state that can change after a concept is
+/// written, so a sequence read through one could make two stored statements
+/// the same concept with no write to either. Lean: `Statement.orderF`
+/// (`formal/LamboProofs/Statement/Spec.lean`); `Statement.orderF_eq_tokensF`
+/// says it is [`normalize_tokens`] for text with no `A` after its first
+/// word.
+pub fn ordered_stems(content: &str) -> Vec<String> {
+    written(content)
+        .split(is_separator)
+        .filter(|t| !t.is_empty())
+        .enumerate()
+        .filter_map(|(i, word)| {
+            let lower = word.to_lowercase();
+            if STOPWORDS.contains(&lower.as_str()) && !(i > 0 && word == "A") {
+                return None;
+            }
+            let stem = if is_identifier_token(&lower) {
+                lower
+            } else {
+                STEMMER.stem(&lower).into_owned()
+            };
+            (!stem.is_empty()).then_some(stem)
+        })
+        .collect()
+}
+
+/// Whether a concept type is a label (#375): `Entity` and `Resource` name a
+/// thing, and two labels are one concept on the canonical key alone. `Logic`,
+/// `Constraint` and `Observation` are sentences, which also need equal word
+/// order ([`same_concept`]). Lean: `Statement.Kind.isLabel`.
+pub fn is_label(t: ConceptType) -> bool {
+    match t {
+        ConceptType::Entity | ConceptType::Resource => true,
+        ConceptType::Logic | ConceptType::Constraint | ConceptType::Observation => false,
+    }
+}
+
+/// Whether a text of type `kind`, with canonical key `key` and order
+/// sequence `order` ([`ordered_stems`] of the text), is the same concept as
+/// `stored` (#375): the keys are equal and, unless both are labels
+/// ([`is_label`]), the order sequences are equal too. The stored concept's
+/// sequence is computed from its content here and is never stored.
+///
+/// Not an equivalence relation across types: a label is the same concept as
+/// a label in another order and as a sentence in its own order, and those
+/// two are not the same concept as each other. Lean: `Statement.same`,
+/// `Statement.same_order`, `Statement.label_same_iff`.
+pub fn same_concept(kind: ConceptType, key: &str, order: &[String], stored: &Concept) -> bool {
+    key == stored.canonical_key
+        && ((is_label(kind) && is_label(stored.concept_type))
+            || order == ordered_stems(&stored.content).as_slice())
 }
 
 /// The canonical key as builds before #148 derived it, stemming every token
@@ -461,6 +542,9 @@ pub fn canonicalize(content: &str, graph: &Graph) -> Result<CanonicalizeResult, 
 }
 #[cfg(test)]
 mod proptests;
+
+#[cfg(test)]
+mod statement_tests;
 
 #[cfg(test)]
 mod tests {

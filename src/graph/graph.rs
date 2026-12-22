@@ -388,23 +388,25 @@ impl Graph {
                 )));
             }
         }
-        // Schema §4 `UNIQUE (session_id, canonical_key)`, partial for
-        // Observations (spec errata 2026-08-11 / muse-spark M1-M2): two
-        // non-Observation concepts must never share a canonical key — a
-        // collision fragments the graph and would fail the store's upsert at
-        // flush time (P3). Demoted Observations skip the match step by design
-        // (spec §7) and may legitimately share keys, so they are exempt;
-        // Observation keys may shadow entity keys (grok G7 — P5 recall must
-        // disambiguate by concept_type, not key uniqueness).
-        // Answered by the canonical-key index (#102; grok G4's O(N) scan
-        // per insert is gone), which holds exactly the non-Observation
-        // concepts this gate compares against.
+        // One concept per canonical key and word order (#375): a
+        // non-Observation may not enter while another non-Observation is the
+        // same concept (`same_concept`: equal keys and, unless both are
+        // labels, equal word order). Two statements in different word orders
+        // may share a key; two labels, or two concepts in one order, may
+        // not: the second would fragment the graph, and two labels would
+        // also fail the stores' unique index at flush time. Demoted
+        // Observations skip the match step by design (spec §7) and may share
+        // a key and an order, so they are exempt (spec errata 2026-08-11);
+        // an Observation's key may also shadow another concept's (grok G7).
+        // A re-upsert that changes content is asked the same question.
+        // Answered from the canonical-key index (#102), which holds exactly
+        // the non-Observation concepts this gate compares against. Lean:
+        // `Statement.insert_uniq`.
         if c.concept_type != ConceptType::Observation
-            && let Some(other) = self.key_holder_other_than(&c.canonical_key, c.id)
+            && let Some(other) = self.same_concept_other_than(&c)
         {
             return Err(invariant(format!(
-                "concept {} canonical_key {:?} collides with concept {other} \
-                 (UNIQUE (session_id, canonical_key), spec §4; Observations exempt)",
+                "concept {} canonical_key {:?} collides with concept {other}: two labels, or                  two concepts with one word order, cannot share a canonical key (#375;                  Observations exempt)",
                 c.id, c.canonical_key
             )));
         }

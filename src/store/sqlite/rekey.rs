@@ -5,7 +5,7 @@ use std::collections::HashMap;
 
 use sqlx::SqliteConnection;
 
-use super::codec::db_err;
+use super::codec::{db_err, text_to_enum};
 use super::SqliteStore;
 use crate::store::rekey::{
     placeholder_key, plan_rekey, KeyRow, NameRow, RekeyPlan, REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
@@ -87,14 +87,16 @@ async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreE
     .map_err(|e| db_err("rekey: read concepts", e))?;
     let rows: Vec<KeyRow> = rows
         .into_iter()
-        .map(|(id, session_id, content, canonical_key, ty)| KeyRow {
-            id,
-            session_id,
-            content,
-            canonical_key,
-            observation: ty == "Observation",
+        .map(|(id, session_id, content, canonical_key, ty)| {
+            Ok(KeyRow {
+                id,
+                session_id,
+                content,
+                canonical_key,
+                concept_type: text_to_enum(&ty, "concept_type")?,
+            })
         })
-        .collect();
+        .collect::<Result<_, StoreError>>()?;
     let synonyms: Vec<(String, String, String)> =
         sqlx::query_as("SELECT session_id, source_key, canonical_key FROM synonyms")
             .fetch_all(&mut *conn)

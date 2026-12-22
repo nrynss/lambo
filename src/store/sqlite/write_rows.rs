@@ -498,10 +498,11 @@ pub(super) async fn upsert_concepts(
             .push_bind(enc.embedding_source.clone());
     });
     // Conflict target is the `id` PRIMARY KEY. The partial unique index
-    // (session_id, canonical_key) WHERE concept_type <> 'Observation' is NOT a
-    // valid target (bare ON CONFLICT errors); legal duplicate Observation keys
-    // (demote) never conflict with it, and a genuine duplicate non-Observation
-    // key surfaces as an error (the graph tier already forbids it in RAM).
+    // (session_id, canonical_key) WHERE concept_type IN ('Entity','Resource')
+    // (#375) is NOT a valid target (bare ON CONFLICT errors); legal duplicate
+    // Observation keys (demote) and reordered statements never conflict with
+    // it, and a second label with a key surfaces as an error (the graph tier
+    // already forbids it in RAM).
     //
     // R2-1: `canonization_status` / `blast_radius` / `last_demotion_time` are
     // in the INSERT column list (a brand-new row must carry them) but

@@ -97,21 +97,30 @@ ALTER TABLE concepts ADD COLUMN IF NOT EXISTS human_confirmed INT NOT NULL DEFAU
 -- #22. Fresh installs get it from the CREATE TABLE above and this is a no-op.
 ALTER TABLE concepts ADD COLUMN IF NOT EXISTS embedding_source STRING;
 
--- Errata (2026-08-11, P2 integration / muse-spark M1-M2): the schema's
--- table-level UNIQUE (session_id, canonical_key) is **partial** — it
--- constrains non-Observation concepts only (spec §4 errata):
-CREATE UNIQUE INDEX IF NOT EXISTS concepts_key_non_obs_idx
+-- Canonical-key uniqueness is **partial**, and since #375 it constrains
+-- labels only: two Entity or Resource concepts never share a key. Logic and
+-- Constraint concepts may, when their word order differs (two statements with
+-- the same words in another order are two concepts); that finer rule needs the
+-- content, so it is enforced in RAM (`Graph::insert_concept`,
+-- `Graph::assert_invariants`).
+CREATE UNIQUE INDEX IF NOT EXISTS concepts_key_label_idx
     ON concepts (session_id, canonical_key)
-    WHERE concept_type <> 'Observation';
+    WHERE concept_type IN ('Entity','Resource');
+-- The index this replaces covered every non-Observation (errata 2026-08-11,
+-- P2 integration / muse-spark M1-M2), so it would refuse the second statement.
+-- Dropped after its replacement exists, in the same batch; a no-op once it is
+-- gone. CASCADE because CockroachDB treats a unique index as a constraint. A
+-- build before #375 refuses to provision a store that holds two statements
+-- under one key: rolling back is restoring a backup.
+DROP INDEX IF EXISTS concepts@concepts_key_non_obs_idx CASCADE;
 -- Demoted Observations (spec §7) skip the match step and may legitimately
 -- share a canonical key (identical sentences from different chunks are distinct
--- context-overflow records). `Graph::insert_concept` and
--- `Graph::assert_invariants` enforce the same rule in RAM.
+-- context-overflow records), so they were always exempt.
 -- Clusters provisioned before the errata still carry the auto-named table-level
 -- UNIQUE from the original DDL (P3 review R2 proved it live: legal demotes were
 -- rejected with `concepts_session_id_canonical_key_key`). Drop it — idempotent;
 -- fresh installs (no legacy constraint) no-op. The partial index above is the
--- only uniqueness authority on (session_id, canonical_key).
+-- only uniqueness authority the store holds on (session_id, canonical_key).
 ALTER TABLE concepts DROP CONSTRAINT IF EXISTS concepts_session_id_canonical_key_key;
 
 -- Vector index (spec §12.1 — CockroachDB Distributed Vector Indexing).

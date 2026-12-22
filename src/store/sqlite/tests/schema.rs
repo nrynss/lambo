@@ -494,8 +494,8 @@ async fn partial_unique_demote_duplicates_pass_but_entity_duplicates_fail() {
     let ts = Timestamp::now();
 
     // Two Observations sharing a canonical key + one Entity sharing that
-    // same key: all legal (the partial index only constrains
-    // concept_type <> 'Observation').
+    // same key: all legal (the partial index only constrains labels,
+    // `concept_type IN ('Entity','Resource')`, #375).
     store
         .flush(
             &MutationBatch {
@@ -558,6 +558,250 @@ async fn partial_unique_demote_duplicates_pass_but_entity_duplicates_fail() {
     );
     let snap = store.load_session(&sid).await.unwrap();
     assert_eq!(snap.concepts.len(), 3, "failed flush must not persist rows");
+}
+
+/// `plant_concept` with a chosen canonical key.
+fn plant_keyed(
+    sid: &SessionId,
+    origin: NodeId,
+    content: &str,
+    key: &str,
+    concept_type: ConceptType,
+    ts: Timestamp,
+) -> Mutation {
+    let mut m = plant_concept(sid, NodeId::new(), origin, content, concept_type, ts);
+    if let Mutation::UpsertNode {
+        node: NodeKind::Concept(c),
+    } = &mut m
+    {
+        c.canonical_key = key.to_string();
+    }
+    m
+}
+
+/// #375: the unique index covers labels only. Two statements with one key
+/// flush (the graph tells them apart by word order); two labels do not,
+/// Entity or Resource.
+#[tokio::test]
+async fn two_statements_with_one_key_flush_but_two_labels_do_not() {
+    let store = test_store();
+    store.init_schema().await.unwrap();
+    let sid = SessionId::from("statements");
+    let i1 = NodeId::new();
+    let ts = Timestamp::now();
+    let key = "depend embedd store";
+    let batch = |mutations| MutationBatch {
+        mutation_epoch: 0,
+        gc_mark: Default::default(),
+        mutations,
+    };
+    store
+        .flush(
+            &batch(vec![
+                plant_interaction(&sid, i1, None, ts),
+                plant_keyed(
+                    &sid,
+                    i1,
+                    "store depends on embedder",
+                    key,
+                    ConceptType::Logic,
+                    ts,
+                ),
+                plant_keyed(
+                    &sid,
+                    i1,
+                    "embedder depends on store",
+                    key,
+                    ConceptType::Logic,
+                    ts,
+                ),
+                plant_keyed(
+                    &sid,
+                    i1,
+                    "depends embedder on store",
+                    key,
+                    ConceptType::Constraint,
+                    ts,
+                ),
+                plant_keyed(
+                    &sid,
+                    i1,
+                    "depends store embedder",
+                    key,
+                    ConceptType::Entity,
+                    ts,
+                ),
+            ]),
+            None,
+        )
+        .await
+        .expect("statements and one label share a key");
+    for second in [ConceptType::Entity, ConceptType::Resource] {
+        let err = store
+            .flush(
+                &batch(vec![plant_keyed(
+                    &sid,
+                    i1,
+                    "embedder store depends",
+                    key,
+                    second,
+                    ts,
+                )]),
+                None,
+            )
+            .await
+            .expect_err("a second label with the key");
+        assert!(
+            matches!(err, StoreError::Constraint(_)),
+            "{second:?}: expected Constraint, got {err:?}"
+        );
+    }
+    // Another session's labels are independent.
+    let other = SessionId::from("statements-other");
+    store
+        .flush(
+            &batch(vec![
+                plant_interaction(&other, NodeId::new(), None, ts),
+                plant_keyed(
+                    &other,
+                    i1,
+                    "depends store embedder",
+                    key,
+                    ConceptType::Resource,
+                    ts,
+                ),
+            ]),
+            None,
+        )
+        .await
+        .expect("the index is per session");
+    let snap = store.load_session(&sid).await.unwrap();
+    assert_eq!(snap.concepts.len(), 4, "the refused labels left no row");
+    assert!(snap.concepts.iter().all(|c| c.canonical_key == key));
+}
+
+/// #375 upgrade path: a store an older build provisioned carries the index
+/// over every non-Observation. The preflight refuses it by name, with or
+/// without the new index beside it, and `init_schema` (what
+/// `lambo provision` runs) replaces it, rows in place; a second init is a
+/// no-op, and two statements with one key then flush.
+#[tokio::test]
+async fn init_schema_replaces_the_pre_375_canonical_key_index() {
+    let store = test_store();
+    store.init_schema().await.unwrap();
+    store
+        .preflight_schema()
+        .await
+        .expect("a fresh store attaches");
+    let sid = SessionId::from("pre-375");
+    let i1 = NodeId::new();
+    let ts = Timestamp::now();
+    let key = "depend embedd store";
+    store
+        .flush(
+            &MutationBatch {
+                mutations: vec![
+                    plant_interaction(&sid, i1, None, ts),
+                    plant_keyed(
+                        &sid,
+                        i1,
+                        "store depends on embedder",
+                        key,
+                        ConceptType::Logic,
+                        ts,
+                    ),
+                    plant_keyed(
+                        &sid,
+                        i1,
+                        "store depends on embedder",
+                        key,
+                        ConceptType::Observation,
+                        ts,
+                    ),
+                ],
+                ..Default::default()
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let old = "CREATE UNIQUE INDEX concepts_key_non_obs_idx \
+               ON concepts (session_id, canonical_key) WHERE concept_type <> 'Observation'";
+    async fn refused(store: &SqliteStore) {
+        let err = store
+            .preflight_schema()
+            .await
+            .expect_err("a pre-#375 index must not attach")
+            .to_string();
+        assert!(
+            err.contains("concepts_key_label_idx"),
+            "names the index: {err}"
+        );
+        assert!(err.contains("lambo provision"), "actionable: {err}");
+    }
+    let reversed = || MutationBatch {
+        mutations: vec![plant_keyed(
+            &sid,
+            i1,
+            "embedder depends on store",
+            key,
+            ConceptType::Logic,
+            ts,
+        )],
+        ..Default::default()
+    };
+
+    // Both indexes present: an interrupted or half-applied upgrade.
+    sqlx::query(old).execute(store.pool()).await.unwrap();
+    refused(&store).await;
+    // Only the old one: the store as an older build left it. It refuses
+    // the second statement at flush time, which is why attach must refuse.
+    sqlx::query("DROP INDEX concepts_key_label_idx")
+        .execute(store.pool())
+        .await
+        .unwrap();
+    refused(&store).await;
+    let err = store.flush(&reversed(), None).await.unwrap_err();
+    assert!(matches!(err, StoreError::Constraint(_)), "{err:?}");
+
+    store.init_schema().await.unwrap();
+    store.init_schema().await.unwrap();
+    store
+        .preflight_schema()
+        .await
+        .expect("a converged store passes the preflight");
+    let indexes: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM pragma_index_list('concepts') ORDER BY name")
+            .fetch_all(store.pool())
+            .await
+            .unwrap();
+    assert!(
+        indexes.iter().any(|n| n == "concepts_key_label_idx"),
+        "{indexes:?}"
+    );
+    assert!(
+        !indexes.iter().any(|n| n == "concepts_key_non_obs_idx"),
+        "{indexes:?}"
+    );
+    store
+        .flush(&reversed(), None)
+        .await
+        .expect("two statements with one key flush after the upgrade");
+    assert_eq!(store.load_session(&sid).await.unwrap().concepts.len(), 3);
+
+    // The right name over the old predicate is not the index either.
+    sqlx::query("DROP INDEX concepts_key_label_idx")
+        .execute(store.pool())
+        .await
+        .unwrap();
+    sqlx::query(
+        "CREATE UNIQUE INDEX concepts_key_label_idx \
+         ON concepts (session_id, canonical_key) WHERE concept_type = 'Entity'",
+    )
+    .execute(store.pool())
+    .await
+    .unwrap();
+    refused(&store).await;
 }
 
 /// #22 PR 2 upgrade path: a store provisioned before `embedding_source`

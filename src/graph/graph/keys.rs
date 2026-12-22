@@ -2,20 +2,26 @@
 //! canonical key, smallest id first.
 //!
 //! Before it, [`crate::graph::canonical::canonicalize`] and
-//! [`Graph::insert_concept`]'s `UNIQUE (session_id, canonical_key)` gate each
-//! scanned every node, so a hybrid commit (which canonicalizes each item again
+//! [`Graph::insert_concept`]'s canonical-key gate each scanned every node, so a hybrid commit (which canonicalizes each item again
 //! under the write lock) paid `O(session size)` per item while holding the
 //! lock. The index answers both in `O(1)`.
 //!
 //! It holds exactly the concepts those two scans considered: `Observation`s
-//! are left out because canonicalization never matches one (GRAPH-1) and the
-//! UNIQUE gate exempts them (spec errata 2026-08-11). The ids under one key
-//! are kept sorted by their UUID, so the first is the scan's
-//! `min_by_key(|c| c.id.0)` pick. A key holds one id: `insert_concept`'s
-//! UNIQUE gate refuses a second, and so does a load, since
-//! [`Graph::from_snapshot`] runs `assert_invariants` (which checks the same
-//! UNIQUE rule) before it returns. The list form and the lowest-id pick are
-//! defence in depth, not a reachable state.
+//! are left out because canonicalization never matches a stored one (GRAPH-1)
+//! and the insert gate exempts them (spec errata 2026-08-11). The ids under
+//! one key are kept sorted by their UUID.
+//!
+//! A key can hold several ids (#375). Two concepts are one concept only when
+//! [`same_concept`] holds: equal keys and, unless both are labels (`Entity`,
+//! `Resource`), equal word order. So one key may carry several statements in
+//! different word orders, and beside them at most one label, or one label
+//! whose word order no statement under the key has. What it never carries is
+//! two labels, or two concepts with one word order: `insert_concept`'s gate
+//! refuses the second, and so does a load, since [`Graph::from_snapshot`]
+//! runs `assert_invariants` (which checks the same rule) before it returns.
+//! [`Graph::match_concept`] is the lookup that applies the rule;
+//! [`Graph::concept_by_key`] reads the key alone and is right only where the
+//! key can hold one concept (a repository-scoped Resource key).
 //!
 //! Maintained wherever a concept enters or leaves `nodes`: `insert_concept`,
 //! `remove_node`, `from_snapshot` and a transaction rollback. Every other
@@ -23,12 +29,17 @@
 //! alone. RAM-only and derived, so it is never snapshotted; it is checked by
 //! [`Graph::assert_invariants`].
 
+use std::collections::HashSet;
+
 use super::Graph;
-use crate::types::{Concept, ConceptType, NodeId};
+use crate::graph::canonical::{is_label, ordered_stems, same_concept};
+use crate::types::{Concept, ConceptType, Node, NodeId};
 
 impl Graph {
-    /// The concept canonicalization matches for `key`: the non-`Observation`
-    /// concept carrying it (the lowest id, were two ever to hold it).
+    /// The first non-`Observation` concept carrying `key`, by id, whatever
+    /// its type or word order. Exact for a key only one concept can hold (a
+    /// repository-scoped Resource key); for a text, [`Graph::match_concept`]
+    /// applies the word-order rule (#375).
     pub fn concept_by_key(&self, key: &str) -> Option<NodeId> {
         self.concept_keys
             .get(key)
@@ -36,20 +47,93 @@ impl Graph {
             .copied()
     }
 
-    /// Every non-`Observation` concept carrying `key`, lowest id first: one,
-    /// by the UNIQUE invariant. The strict reference resolver
-    /// (`crate::surface::resolve`) would refuse a key held twice instead of
-    /// picking the lowest id.
+    /// Every non-`Observation` concept carrying `key`, lowest id first.
+    /// Several statements in different word orders may share a key (#375),
+    /// so a caller that needs one concept filters these with
+    /// [`same_concept`].
     pub(crate) fn concepts_by_key(&self, key: &str) -> &[NodeId] {
         self.concept_keys.get(key).map_or(&[], Vec::as_slice)
     }
 
-    /// A non-`Observation` concept other than `id` that carries `key`.
-    pub(super) fn key_holder_other_than(&self, key: &str, id: NodeId) -> Option<NodeId> {
-        self.concept_keys
-            .get(key)
-            .and_then(|ids| ids.iter().find(|other| **other != id))
-            .copied()
+    /// The concept a text of type `kind`, canonical key `key` and order
+    /// sequence `order` ([`ordered_stems`]) is (#375), among the
+    /// non-`Observation` concepts and the concepts this call created
+    /// (`created_this_call`): the one with this key and this word order;
+    /// otherwise, for a label, the label with this key. `None` when the text
+    /// is a new concept.
+    ///
+    /// A label therefore prefers a statement written in its own words to a
+    /// label in another order, and a sentence never matches a concept in
+    /// another order. `kind` decides only the fallback: the first leg
+    /// matches a concept of any type.
+    ///
+    /// `created_this_call` is how an `Observation` the call created is found:
+    /// the index leaves Observations out, so they are looked up there. It
+    /// must hold only nodes the call **created**, never ones it matched. A
+    /// stored Observation reached through its durable name would otherwise
+    /// become matchable by its own text, and the one-concept-per-key-and-order
+    /// invariant over the call would no longer follow from the load check
+    /// (Lean `Statement.call_holds_created_only`).
+    ///
+    /// On a graph that passes [`Graph::assert_invariants`] each leg has at
+    /// most one candidate, so the answer does not depend on ids or on
+    /// iteration order (Lean `Statement.find`, `Statement.find_iff`). The
+    /// lowest id is taken only so a graph that broke the invariant still
+    /// answers the same way twice.
+    pub fn match_concept(
+        &self,
+        kind: ConceptType,
+        key: &str,
+        order: &[String],
+        created_this_call: &HashSet<NodeId>,
+    ) -> Option<NodeId> {
+        let indexed = self.concepts_by_key(key);
+        let concept = |id: &NodeId| match self.nodes.get(id) {
+            Some(Node::Concept(c)) => Some(c),
+            _ => None,
+        };
+        let exact = |c: &&Concept| ordered_stems(&c.content).as_slice() == order;
+        if let Some(c) = indexed.iter().filter_map(concept).find(exact) {
+            return Some(c.id);
+        }
+        // Observations the call created: not in the index, so read from the
+        // set. A non-Observation it created is in the index already.
+        if let Some(c) = created_this_call
+            .iter()
+            .filter_map(concept)
+            .filter(|c| c.concept_type == ConceptType::Observation && c.canonical_key == key)
+            .filter(exact)
+            .min_by_key(|c| c.id.0)
+        {
+            return Some(c.id);
+        }
+        if !is_label(kind) {
+            return None;
+        }
+        indexed
+            .iter()
+            .filter_map(concept)
+            .find(|c| is_label(c.concept_type))
+            .map(|c| c.id)
+    }
+
+    /// A non-`Observation` concept other than `c` that is the same concept
+    /// as `c` ([`same_concept`]): the insert gate's question (#375).
+    pub(super) fn same_concept_other_than(&self, c: &Concept) -> Option<NodeId> {
+        let others = self.concept_keys.get(&c.canonical_key)?;
+        if others.iter().all(|id| *id == c.id) {
+            return None;
+        }
+        let order = ordered_stems(&c.content);
+        others
+            .iter()
+            .filter(|id| **id != c.id)
+            .filter_map(|id| match self.nodes.get(id) {
+                Some(Node::Concept(other)) => Some(other),
+                _ => None,
+            })
+            .find(|other| same_concept(c.concept_type, &c.canonical_key, &order, other))
+            .map(|other| other.id)
     }
 
     /// Add `c` to the index (a no-op for an `Observation`).
