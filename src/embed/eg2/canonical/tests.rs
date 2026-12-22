@@ -523,6 +523,23 @@ const CMYK_JPEG: &[u8] = include_bytes!(concat!(
     "/fixtures/images/cmyk-24x16.jpg"
 ));
 
+/// A tiny lossy (VP8) WebP without alpha, 63x47, made with cwebp 1.6.0
+/// (`-q 60 -f 40 -nostrong`: the simple loop filter). The `image` crate
+/// encodes only lossless WebP. The odd sides cover the edge of the chroma
+/// upsampling.
+const LOSSY_WEBP: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/fixtures/images/webp-lossy-63x47.webp"
+));
+
+/// The same picture as [`LOSSY_WEBP`] with a compressed alpha plane (an
+/// `ALPH` chunk), made with cwebp 1.6.0
+/// (`-q 60 -f 40 -strong -alpha_q 60 -exact`: the normal loop filter).
+const LOSSY_ALPHA_WEBP: &[u8] = include_bytes!(concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/fixtures/images/webp-lossy-alpha-63x47.webp"
+));
+
 /// A zlib stream of `raw` in stored (uncompressed) deflate blocks.
 fn zlib_stored(raw: &[u8]) -> Vec<u8> {
     let mut out = vec![0x78, 0x01];
@@ -744,7 +761,8 @@ fn grid(img: &DynamicImage) -> DynamicImage {
 enum Pin {
     /// Bit-exact on every platform: the canonical PNG bytes and pixels.
     /// For cases whose arithmetic uses no platform `libm` and no run-time
-    /// SIMD choice: a PNG or lossless WebP decode (integer) and a
+    /// SIMD choice: a PNG or WebP decode, lossy WebP included
+    /// (`image-webp` decodes VP8 in integers with no SIMD dispatch), and a
     /// Catmull-Rom upscale (a polynomial kernel; IEEE `f32` add and
     /// multiply give the same bits everywhere).
     Exact {
@@ -904,7 +922,7 @@ fn the_canonical_form_matches_its_golden() {
         PngFilter::Adaptive,
     ))
     .unwrap();
-    let inputs: [(&str, Vec<u8>, &str); 8] = [
+    let inputs: [(&str, Vec<u8>, &str); 10] = [
         ("png rgb 1536x1024", png_rgb(1536, 1024), "image/png"),
         ("jpeg 1000x3000", jpeg(1000, 3000), "image/jpeg"),
         ("webp rgba 64x48", webp(64, 48).0, "image/webp"),
@@ -913,6 +931,12 @@ fn the_canonical_form_matches_its_golden() {
         ("png grey 100x60", grey_png(100, 60), "image/png"),
         ("png palette+tRNS 48x24", palette_png(48, 24), "image/png"),
         ("jpeg cmyk 24x16", CMYK_JPEG.to_vec(), "image/jpeg"),
+        ("webp lossy rgb 63x47", LOSSY_WEBP.to_vec(), "image/webp"),
+        (
+            "webp lossy rgba 63x47",
+            LOSSY_ALPHA_WEBP.to_vec(),
+            "image/webp",
+        ),
     ];
     let mut report = String::new();
     let mut ok = true;
@@ -954,8 +978,9 @@ fn the_canonical_form_matches_its_golden() {
 }
 
 /// Pinned on image 0.25.10 (png 0.18.1, zune-jpeg 0.5.15, image-webp
-/// 0.2.4; image-webp 0.2.5 gives the same pixels). Per case, in the order of
-/// the test's inputs: the input's SHA-256 and how the output is pinned.
+/// 0.2.4; image-webp 0.2.5 gives the same pixels, lossless and lossy). Per
+/// case, in the order of the test's inputs: the input's SHA-256 and how the
+/// output is pinned.
 ///
 /// `Cargo.lock` holds zune-jpeg at 0.5.15. zune-jpeg 0.5.17 decodes JPEG to
 /// different pixels: on aarch64 macOS the CMYK case moves by up to two steps
@@ -963,7 +988,7 @@ fn the_canonical_form_matches_its_golden() {
 /// 36,864). That is a changed canonical image, so taking it means a profile
 /// bump as the test's comment says. Until then, after a `cargo update`, run
 /// `cargo update -p zune-jpeg --precise 0.5.15`.
-const GOLDEN: [(&str, Pin); 8] = [
+const GOLDEN: [(&str, Pin); 10] = [
     (
         "6765154854a0b748f4426fc72d0027d2652634318ce3098c629f568a0993e9ef",
         Pin::Near {
@@ -1030,4 +1055,18 @@ const GOLDEN: [(&str, Pin); 8] = [
             full_pixels: "e260aaa9d556f9ab225bdde53fb52db3fd1e5a354c686651f3789c6a3e59d4b3",
         },
     ), // jpeg cmyk 24x16
+    (
+        "f9a70897ba4745dc7254bc7d9df720ddc2048c1ca381e7a8678821169e1f70c6",
+        Pin::Exact {
+            png: "ce138c75a9b71f26d3807be5170c4843b16a2eb38a9119e6a94685a6ef60f38c",
+            pixels: "5d66b78141b5151a8c9dea40ac95f2bd3cb05842e327f260003521113484a7e3",
+        },
+    ), // webp lossy rgb 63x47
+    (
+        "5f9ebb8db8782dcb9b4deddae73792fbb65d7db26afde59b9745e0d67ee3ab3c",
+        Pin::Exact {
+            png: "f3d5e77ce9a7a48a3b0e4b4c4283f72e830ad31b2982e35fda9140300ce02206",
+            pixels: "933a0fba6d6c41ee93ec98e13b0479d497acd2d258de63b75d6b3c3667ab974d",
+        },
+    ), // webp lossy rgba 63x47
 ];
