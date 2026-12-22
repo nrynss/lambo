@@ -814,18 +814,17 @@ rust = [
 # The rule #375's Rust will implement, written before the Rust: the refs are
 # the functions that make today's key-only decision and are to change, so the
 # Rust step shows as drift here and the model is re-read against it then.
-# `ordered_stems` and `same_concept` do not exist yet; add them, and the
+# `ordered_stems`, `same_concept`, `match_concept`, `name_for_text`,
+# `name_accepts` and `row_leads_to` do not exist yet; add them, and the
 # stores' index DDL, when they do. `upgrade` is here for the lookup the
 # third acceptance rule of a durable name shares with the legacy synonym
 # import (`rowCands`), and `declare_name` because a second spelling of a name
-# stores nothing.
-# Statement/Proofs.lean proves this file's
-# propositions and Statement/Examples.lean is concrete cases over it; neither
-# has an entry.
+# stores nothing. Statement/Proofs.lean proves this file's propositions and
+# Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "8cca6ced"
-read_digest = "v2:sha256:3e002372b8b4c72563bb74381cd3bca265ebd3e99e7364fc8537e76014851d92"
+read_digest = "v2:sha256:1f86433fb6216aa8cb631d72247ae7913ce2514acc0f30496e42a952502c5ac2"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#normalize_tokens",
@@ -849,6 +848,7 @@ rust = [
   "src/graph/derive/cycles.rs#end",
   "src/graph/derive/cycles.rs#reject_parent_of_cycles",
   "src/graph/cite.rs#validate_scoped",
+  "src/graph/hybrid.rs#validate_graph_inputs_scoped",
   "src/graph/hybrid.rs#validate_pairs",
   "src/graph/hybrid.rs#plan_inputs",
   "src/graph/hybrid.rs#merge_guard",

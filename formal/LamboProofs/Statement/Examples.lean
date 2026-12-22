@@ -296,7 +296,8 @@ theorem name_in_reverse_order_folds :
         .logic "Y replaces X" "the store depends on the embedder" = .matched 2 := by
   decide
 
-/-- **A named Observation never takes a reordered Observation.** The Observation
+/-- **A named Observation does not take a reordered Observation**, unless a rule of the name
+accepts that order and hybrid runs (`name_in_reverse_order_folds`). The Observation
 `retry before failover` is named `retry-before-failover`. Its reverse, declared as an Observation,
 is refused by the name under both strategies, where hybrid folds it today, and the `Canonical`
 pre-pass also refuses it as a repeat, as today; with no name it is neither. The name's own words,
