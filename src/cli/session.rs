@@ -1722,6 +1722,32 @@ mod tests {
                 std::fs::remove_dir_all(&i.dir).unwrap();
             }
 
+            /// #362: split and verify take a source whose `event_time` is past
+            /// the timestamp range. Read as the end of the range, it was no
+            /// whole millisecond and both refused it.
+            #[tokio::test(flavor = "multi_thread")]
+            async fn an_event_time_past_the_timestamp_range_splits_and_verifies() {
+                let i = inputs();
+                let event =
+                    serde_json::from_value(serde_json::json!("9999-12-31T12:00:00Z")).unwrap();
+                let mut late = source();
+                late.interactions[0].event_time = event;
+                late.edges[0].event_time = event;
+                std::fs::write(&i.snapshot, serde_json::to_vec(&late).unwrap()).unwrap();
+                std::fs::write(&i.args.plan, serde_json::to_vec(&plan_for(&late)).unwrap())
+                    .unwrap();
+                let (output, queries) = split_output(&i).await;
+                verify(
+                    &i,
+                    &i.snapshot,
+                    &output,
+                    verify_args(&i, &queries, "late.json"),
+                )
+                .await
+                .unwrap();
+                std::fs::remove_dir_all(&i.dir).unwrap();
+            }
+
             /// A split refusal re-raised by verify's rebuild names counts by
             /// session, never the ids `session split` itself lists.
             #[tokio::test(flavor = "multi_thread")]
