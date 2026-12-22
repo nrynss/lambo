@@ -10,7 +10,8 @@
 //! (`mcp::server::tests::timestamps`), the heartbeat's `refused_takeover` line
 //! (`mcp::serve`), the ledger's `ts` (`ledger`), `session verify`'s summary
 //! (`cli::session`), `stats --store` (`cli::stats`), the web feed
-//! (`cli::serve_web`) and inspect's `last demotion` line (`canon::explain`).
+//! (`cli::serve_web`), inspect's `last demotion` line (`canon::explain`) and the
+//! `session split` digests over a snapshot's JSON (`session::tests`).
 
 use std::time::Duration;
 
@@ -18,36 +19,10 @@ use serde_json::{json, Value};
 
 use crate::test_util::props;
 use crate::test_util::timestamps::{
-    epoch_parts, instant, read_of, Read, BASE_SECS, READ_PINS, TEXT_PINS, YEAR_9999_END_SECS,
+    epoch_parts, full_snapshot, instant, read_of, Read, BASE_SECS, READ_PINS, TEXT_PINS,
+    YEAR_9999_END_SECS,
 };
-use crate::types::{AgentId, Edge, EdgeType, Interaction, LamboError, Reservation};
-
-fn interaction(secs: i64, nanos: u32) -> Interaction {
-    Interaction {
-        id: props::cid(900),
-        session_id: props::sid(),
-        agent_id: AgentId::from("agent-a"),
-        prompt_text: None,
-        previous_id: None,
-        created_at: instant(secs, nanos),
-        event_time: Some(instant(secs, nanos)),
-    }
-}
-
-fn edge(secs: i64, nanos: u32) -> Edge {
-    Edge {
-        id: props::cid(901),
-        session_id: props::sid(),
-        source: props::cid(900),
-        target: props::cid(902),
-        edge_type: EdgeType::Dependency,
-        weight: 1.0,
-        reinforcements: 0,
-        created_at: instant(secs, nanos),
-        last_reinforced: instant(secs, nanos),
-        event_time: Some(instant(secs, nanos)),
-    }
-}
+use crate::types::{AgentId, LamboError, Reservation};
 
 fn reservation(secs: i64, nanos: u32) -> Reservation {
     Reservation {
@@ -58,90 +33,305 @@ fn reservation(secs: i64, nanos: u32) -> Reservation {
     }
 }
 
-/// Serde JSON of a stored type writes `Z` and a fraction of 0, 3, 6 or 9
-/// digits, on every timestamp field.
-#[test]
-fn stored_types_serialize_a_timestamp_with_z_and_a_padded_fraction() {
-    for pin in TEXT_PINS {
-        let want = json!(pin.auto_z);
-        let i = serde_json::to_value(interaction(pin.secs, pin.nanos)).unwrap();
-        assert_eq!(i["created_at"], want);
-        assert_eq!(i["event_time"], want);
-        let e = serde_json::to_value(edge(pin.secs, pin.nanos)).unwrap();
-        assert_eq!(e["created_at"], want);
-        assert_eq!(e["last_reinforced"], want);
-        assert_eq!(e["event_time"], want);
-        let r = serde_json::to_value(reservation(pin.secs, pin.nanos)).unwrap();
-        assert_eq!(r["expires_at"], want);
-        // As a string, the way a store's JSON column and a snapshot file hold it.
-        assert!(
-            serde_json::to_string(&reservation(pin.secs, pin.nanos))
-                .unwrap()
-                .contains(&format!("\"expires_at\":\"{}\"", pin.auto_z)),
-            "{}",
-            pin.auto_z
-        );
+/// Deserializes one type from JSON and gives the instant at each of its
+/// timestamp fields; `None` when serde refuses the JSON.
+type ReadInstants = fn(Value) -> Option<Vec<(i64, u32)>>;
+
+/// One serde type and the timestamp fields its JSON holds.
+struct SerdeRow {
+    name: &'static str,
+    /// The JSON of a value whose every timestamp field is `(secs, nanos)`.
+    write: fn(i64, u32) -> Value,
+    /// Each timestamp field, as a JSON pointer.
+    fields: &'static [&'static str],
+    /// The instants in the order of `fields`. `None` for a type that is only
+    /// serialized.
+    read: Option<ReadInstants>,
+}
+
+fn json_of(value: impl serde::Serialize) -> Value {
+    serde_json::to_value(value).unwrap()
+}
+
+/// Every type with a timestamp field that Lambo writes as JSON or reads from
+/// it, except four whose tests sit where a value is at hand: the canon
+/// reports' `at` (below), `ActiveSessionLease` and `SessionHealth`
+/// (`cli::stats`) and the MCP parameters' `event_time`
+/// (`mcp::server::tests::timestamps`).
+///
+/// The timestamp type may not write its own published spelling after the
+/// switch, so each field may carry its own serde attribute, and a field missed
+/// there fails its own pointer here.
+fn serde_rows() -> Vec<SerdeRow> {
+    use crate::embed::canary::{Fingerprint, PairQuantiles, PairsRetry};
+    use crate::types::{Concept, Edge, GraphSnapshot, Mutation};
+    fn of_concept(c: &Concept) -> [(i64, u32); 3] {
+        [
+            epoch_parts(c.created_at),
+            epoch_parts(c.last_accessed.unwrap()),
+            epoch_parts(c.last_demotion_time.unwrap()),
+        ]
     }
+    fn of_edge(e: &Edge) -> [(i64, u32); 3] {
+        [
+            epoch_parts(e.created_at),
+            epoch_parts(e.last_reinforced),
+            epoch_parts(e.event_time.unwrap()),
+        ]
+    }
+    vec![
+        SerdeRow {
+            name: "GraphSnapshot",
+            write: |secs, nanos| json_of(full_snapshot(instant(secs, nanos))),
+            fields: &[
+                "/created_at",
+                "/closed_at",
+                "/interactions/0/created_at",
+                "/interactions/0/event_time",
+                "/concepts/0/created_at",
+                "/concepts/0/last_accessed",
+                "/concepts/0/last_demotion_time",
+                "/edges/0/created_at",
+                "/edges/0/last_reinforced",
+                "/edges/0/event_time",
+                "/reservations/0/expires_at",
+                "/canonization_events/0/last_demotion_time",
+                "/canonization_events/0/occurred_at",
+                "/write_intents/0/created_at",
+                "/write_intents/0/outcome/consumed_at",
+                "/gc_mark/last_gc_at",
+                "/retired_aliases/0/retired_at",
+                "/retired_aliases/0/concept/created_at",
+                "/retired_aliases/0/concept/last_accessed",
+                "/retired_aliases/0/concept/last_demotion_time",
+                "/retired_aliases/0/edges/0/created_at",
+                "/retired_aliases/0/edges/0/last_reinforced",
+                "/retired_aliases/0/edges/0/event_time",
+            ],
+            read: Some(|v| {
+                let s: GraphSnapshot = serde_json::from_value(v).ok()?;
+                let (i, event) = (&s.interactions[0], &s.canonization_events[0]);
+                let (intent, retired) = (&s.write_intents[0], &s.retired_aliases[0]);
+                let mut at = vec![
+                    epoch_parts(s.created_at.unwrap()),
+                    epoch_parts(s.closed_at.unwrap()),
+                    epoch_parts(i.created_at),
+                    epoch_parts(i.event_time.unwrap()),
+                ];
+                at.extend(of_concept(&s.concepts[0]));
+                at.extend(of_edge(&s.edges[0]));
+                at.extend([
+                    epoch_parts(s.reservations[0].expires_at),
+                    epoch_parts(event.last_demotion_time.unwrap()),
+                    epoch_parts(event.occurred_at),
+                    epoch_parts(intent.created_at),
+                    epoch_parts(intent.outcome.as_ref().unwrap().consumed_at),
+                    epoch_parts(s.gc_mark.last_gc_at.unwrap()),
+                    epoch_parts(retired.retired_at),
+                ]);
+                at.extend(of_concept(&retired.concept));
+                at.extend(of_edge(&retired.edges[0]));
+                Some(at)
+            }),
+        },
+        SerdeRow {
+            name: "Mutation::RecordAccess",
+            write: |secs, nanos| {
+                json_of(Mutation::RecordAccess {
+                    session_id: props::sid(),
+                    id: props::cid(901),
+                    access_count: 1,
+                    last_accessed: instant(secs, nanos),
+                })
+            },
+            fields: &["/last_accessed"],
+            read: Some(|v| match serde_json::from_value(v).ok()? {
+                Mutation::RecordAccess { last_accessed, .. } => {
+                    Some(vec![epoch_parts(last_accessed)])
+                }
+                other => panic!("read back as {other:?}"),
+            }),
+        },
+        // What `store_meta` keeps as JSON text for one embedding contract.
+        SerdeRow {
+            name: "Fingerprint",
+            write: |secs, nanos| {
+                json_of(Fingerprint {
+                    version: 1,
+                    kind: "fixture".into(),
+                    model: None,
+                    dim: 2,
+                    pinned_at: instant(secs, nanos),
+                    vectors: Vec::new(),
+                    random_pair: PairQuantiles {
+                        pairs: 1,
+                        p50: 0.0,
+                        p90: 0.0,
+                        p99: 0.0,
+                        max: 0.0,
+                    },
+                    merge_threshold: None,
+                    verified_at: Some(instant(secs, nanos)),
+                    related_pairs_retry: Some(PairsRetry {
+                        source_sha256: "00".into(),
+                        failures: 1,
+                        next_attempt_at: instant(secs, nanos),
+                        last_error: "down".into(),
+                    }),
+                })
+            },
+            fields: &[
+                "/pinned_at",
+                "/verified_at",
+                "/related_pairs_retry/next_attempt_at",
+            ],
+            read: Some(|v| {
+                let f: Fingerprint = serde_json::from_value(v).ok()?;
+                Some(vec![
+                    epoch_parts(f.pinned_at),
+                    epoch_parts(f.verified_at.unwrap()),
+                    epoch_parts(f.related_pairs_retry.unwrap().next_attempt_at),
+                ])
+            }),
+        },
+        SerdeRow {
+            name: "GateProgress",
+            write: |secs, nanos| {
+                json_of(crate::canon::GateProgress {
+                    policy: crate::canon::PromotionPolicy::Solo,
+                    gates: None,
+                    in_cooldown: true,
+                    cooldown_until: Some(instant(secs, nanos)),
+                })
+            },
+            fields: &["/cooldown_until"],
+            read: None,
+        },
+        SerdeRow {
+            name: "VerifyParams",
+            write: |secs, nanos| {
+                json_of(crate::session::VerifyParams {
+                    top_k: 1,
+                    max_tokens: 1,
+                    traversal_depth: 1,
+                    at: instant(secs, nanos),
+                })
+            },
+            fields: &["/at"],
+            read: Some(|v| {
+                let p: crate::session::VerifyParams = serde_json::from_value(v).ok()?;
+                Some(vec![epoch_parts(p.at)])
+            }),
+        },
+        #[cfg(feature = "recall-elastic")]
+        SerdeRow {
+            name: "IndexDoc",
+            write: |secs, nanos| {
+                json_of(crate::store::tiered::index::IndexDoc {
+                    session_id: "s".into(),
+                    node_id: "n".into(),
+                    canonical_key: "k".into(),
+                    content: "c".into(),
+                    concept_type: "Logic".into(),
+                    created_at: instant(secs, nanos),
+                    embedding: Vec::new(),
+                    v: 1,
+                })
+            },
+            fields: &["/created_at"],
+            read: Some(|v| {
+                let d: crate::store::tiered::index::IndexDoc = serde_json::from_value(v).ok()?;
+                Some(vec![epoch_parts(d.created_at)])
+            }),
+        },
+    ]
+}
+
+/// How many strings in `v`, at any depth, are exactly `text`.
+fn strings_equal_to(v: &Value, text: &str) -> usize {
+    match v {
+        Value::String(s) => usize::from(s == text),
+        Value::Array(items) => items.iter().map(|i| strings_equal_to(i, text)).sum(),
+        Value::Object(map) => map.values().map(|i| strings_equal_to(i, text)).sum(),
+        _ => 0,
+    }
+}
+
+/// Serde JSON writes `Z` and a fraction of 0, 3, 6 or 9 digits, on every
+/// timestamp field of every type, and the fields listed are all there are.
+#[test]
+fn every_serde_timestamp_field_writes_z_and_a_padded_fraction() {
+    for row in serde_rows() {
+        for pin in TEXT_PINS {
+            let v = (row.write)(pin.secs, pin.nanos);
+            for field in row.fields {
+                assert_eq!(
+                    v.pointer(field),
+                    Some(&json!(pin.auto_z)),
+                    "{} {field}",
+                    row.name
+                );
+            }
+            assert_eq!(
+                strings_equal_to(&v, pin.auto_z),
+                row.fields.len(),
+                "{} has a timestamp field this table does not list: {v}",
+                row.name
+            );
+        }
+    }
+    // As a string, the way a store's JSON column and a snapshot file hold it.
+    let pin = TEXT_PINS[1];
+    assert!(serde_json::to_string(&reservation(pin.secs, pin.nanos))
+        .unwrap()
+        .contains("\"expires_at\":\"2026-12-22T10:00:00.500Z\""),);
 }
 
 /// Every published spelling reads back as the instant it was written from, cut
-/// where the spelling cuts it, through a stored type's serde field.
+/// where the spelling cuts it, and every field accepts and refuses what the
+/// lenient reader does. The other fields of the value are left as they were.
 #[test]
-fn stored_types_read_back_every_spelling_lambo_writes() {
-    let read = |text: &str| {
-        let mut v = serde_json::to_value(interaction(0, 0)).unwrap();
-        v["created_at"] = json!(text);
-        read_of(serde_json::from_value::<Interaction>(v).map(|i| i.created_at))
-    };
+fn every_serde_timestamp_field_reads_like_the_lenient_reader() {
+    let mut inputs: Vec<(&str, Read)> = READ_PINS.iter().map(|p| (p.input, p.lenient)).collect();
     for pin in TEXT_PINS {
         let millis = pin.nanos / 1_000_000 * 1_000_000;
-        assert_eq!(read(pin.offset), Read::At(pin.secs, pin.nanos), "{pin:?}");
-        assert_eq!(read(pin.auto_z), Read::At(pin.secs, pin.nanos), "{pin:?}");
-        assert_eq!(read(pin.secs_z), Read::At(pin.secs, 0), "{pin:?}");
-        assert_eq!(read(pin.millis_z), Read::At(pin.secs, millis), "{pin:?}");
-        assert_eq!(read(pin.display), Read::At(pin.secs, pin.nanos), "{pin:?}");
+        inputs.extend([
+            (pin.offset, Read::At(pin.secs, pin.nanos)),
+            (pin.auto_z, Read::At(pin.secs, pin.nanos)),
+            (pin.secs_z, Read::At(pin.secs, 0)),
+            (pin.millis_z, Read::At(pin.secs, millis)),
+            (pin.display, Read::At(pin.secs, pin.nanos)),
+        ]);
     }
-}
-
-/// What a serde timestamp field accepts and refuses, on a required field and
-/// on an optional one, through two stored types.
-#[test]
-fn stored_types_accept_and_refuse_timestamp_text_like_the_lenient_reader() {
-    for pin in READ_PINS {
-        let mut i = serde_json::to_value(interaction(0, 0)).unwrap();
-        i["created_at"] = json!(pin.input);
-        i["event_time"] = json!(pin.input);
-        let got = serde_json::from_value::<Interaction>(i);
-        assert_eq!(
-            read_of(got.as_ref().map(|i| i.created_at).map_err(|_| ())),
-            pin.lenient,
-            "Interaction.created_at {:?}",
-            pin.input
-        );
-        if let Ok(i) = got {
-            assert_eq!(
-                read_of(i.event_time.ok_or(())),
-                pin.lenient,
-                "Interaction.event_time {:?}",
-                pin.input
-            );
+    for row in serde_rows() {
+        let Some(read) = row.read else { continue };
+        let base = (row.write)(BASE_SECS, 0);
+        for (n, field) in row.fields.iter().enumerate() {
+            let with = |value: Value| {
+                let mut v = base.clone();
+                *v.pointer_mut(field).unwrap() = value;
+                read(v)
+            };
+            for (input, want) in &inputs {
+                let got = with(json!(input));
+                let mut all = vec![(BASE_SECS, 0); row.fields.len()];
+                let want = match *want {
+                    Read::At(secs, nanos) => {
+                        all[n] = (secs, nanos);
+                        Some(all)
+                    }
+                    Read::Refused => None,
+                };
+                assert_eq!(got, want, "{} {field} {input:?}", row.name);
+            }
+            // A timestamp is text: a number of seconds is refused.
+            assert_eq!(with(json!(BASE_SECS)), None, "{} {field}", row.name);
         }
-        let mut e = serde_json::to_value(edge(0, 0)).unwrap();
-        e["last_reinforced"] = json!(pin.input);
-        assert_eq!(
-            read_of(serde_json::from_value::<Edge>(e).map(|e| e.last_reinforced)),
-            pin.lenient,
-            "Edge.last_reinforced {:?}",
-            pin.input
-        );
     }
-    // A timestamp is text: a number of seconds is refused, and a missing
-    // required field is not read as any instant.
-    let mut i = serde_json::to_value(interaction(0, 0)).unwrap();
-    i["created_at"] = json!(BASE_SECS);
-    assert!(serde_json::from_value::<Interaction>(i.clone()).is_err());
-    i["created_at"] = Value::Null;
-    assert!(serde_json::from_value::<Interaction>(i).is_err());
+    // A null in a required field is not read as any instant.
+    let mut v = json_of(full_snapshot(instant(0, 0)));
+    v["interactions"][0]["created_at"] = Value::Null;
+    assert!(serde_json::from_value::<crate::types::GraphSnapshot>(v).is_err());
 }
 
 /// `canon --at` and `session verify --at`: the strict reader, after trimming
@@ -195,8 +385,7 @@ fn recall_warning_lines_write_whole_seconds_and_z() {
     }
 }
 
-/// The soft-lock refusal names the expiry in the display form, the one place a
-/// model is shown it.
+/// The soft-lock refusal names the expiry in the display form.
 #[test]
 fn the_soft_lock_refusal_names_the_expiry_in_the_display_form() {
     for pin in TEXT_PINS {
@@ -323,14 +512,20 @@ async fn the_canon_reports_write_their_clock_as_pinned() {
             render_alias_preview(&preview, false).contains(&at),
             "{pin:?}"
         );
-        assert_eq!(
-            serde_json::to_value(&report).unwrap()["at"],
-            json!(pin.auto_z)
-        );
-        assert_eq!(
-            serde_json::to_value(&preview).unwrap()["at"],
-            json!(pin.auto_z)
-        );
+        assert_eq!(json_of(&report)["at"], json!(pin.auto_z));
+        assert_eq!(json_of(&preview)["at"], json!(pin.auto_z));
+    }
+    // Both reports are read back from JSON too, like every serde field.
+    let (report_json, preview_json) = (json_of(&report), json_of(&preview));
+    for pin in READ_PINS {
+        let mut v = report_json.clone();
+        v["at"] = json!(pin.input);
+        let read = serde_json::from_value::<crate::canon::dry_run::DryRunReport>(v);
+        assert_eq!(read_of(read.map(|r| r.at)), pin.lenient, "{:?}", pin.input);
+        let mut v = preview_json.clone();
+        v["at"] = json!(pin.input);
+        let read = serde_json::from_value::<crate::canon::alias_preview::AliasPreviewReport>(v);
+        assert_eq!(read_of(read.map(|r| r.at)), pin.lenient, "{:?}", pin.input);
     }
     // A clock before the data is named in the refusal, with an offset. The
     // row before 1970 is before any fixture.

@@ -3,10 +3,30 @@
 //!
 //! Every test that reads these tables states what it expects as a string
 //! literal, or as whole seconds and nanoseconds since the Unix epoch, so the
-//! same assertions must hold byte for byte once the timestamp type changes.
-//! The only code here that names the timestamp library is [`instant`] and
-//! [`epoch_parts`]: they are the two functions the switch rewrites, and nothing
-//! else in a test that uses this module should need to change.
+//! same assertions can be run after the timestamp type changes. The switch
+//! rewrites the bodies of [`instant`] and [`epoch_parts`] and the type name in
+//! the signatures here; nothing else in a test that uses this module should
+//! need to change, apart from the rows below.
+//!
+//! Every row of [`TEXT_PINS`] must hold byte for byte after the switch. So must
+//! every row of [`READ_PINS`] outside the groups below: jiff's own parser
+//! answers some of those differently too (the rows marked `jiff 1:`), but a
+//! reader written for Lambo can keep today's answer, and keeping it is the
+//! default. The rows in these groups name instants no `jiff::Timestamp` holds,
+//! so no reader that returns one can keep them. What happens to them is an open
+//! owner decision of #362 (`formal/time-library.md`, "What the narrower range
+//! does change"), and their expected values stay or change with it:
+//!
+//! - **Leap second**: the `:60` rows expect a second's worth of nanoseconds or
+//!   more on second 59. jiff reads `:60` as `:59`.
+//! - **Range ends**: the rows after `9999-12-30T22:00:00.999999999Z`
+//!   (`9999-12-30T22:00:01Z`, both `9999-12-31` rows and `+010000-01-01`) and
+//!   the one before `-009999-01-02T01:59:59Z` (`-9999-01-01`). jiff cannot
+//!   hold those instants.
+//! - **The erasure tombstone**: its expiry, `9999-12-31T23:59:59Z`
+//!   ([`YEAR_9999_END_SECS`]), is past the same end. The tests are the
+//!   tombstone test in `crate::timestamp_text_tests` and the two year-9999
+//!   reads in the SQLite column test.
 //!
 //! Lambo writes a timestamp as text in five spellings. A row of [`TEXT_PINS`]
 //! gives all five for one instant:
@@ -17,7 +37,12 @@
 //! | `auto_z` | `Z`, fraction of 0, 3, 6 or 9 digits | serde JSON of every stored type, `lambo stats --store` |
 //! | `secs_z` | `Z`, fraction cut off | recall's warning lines, `last demotion` |
 //! | `millis_z` | `Z`, exactly 3 digits, the rest cut off | the SQLite store's TEXT columns, `session verify` |
-//! | `display` | `YYYY-MM-DD HH:MM:SS[.fff] UTC` | the soft-lock refusal, `retired at:` |
+//! | `display` | `YYYY-MM-DD HH:MM:SS[.fff] UTC` | the soft-lock refusal, `retired at:` in `lambo_inspect` and `lambo inspect`; unpinned diagnostics below |
+//!
+//! Five diagnostics also write the display form, and no test pins them: the
+//! demo's script-clock error (`cli::demo`), the warning that re-anchors the GC
+//! clock (`daemon`) and three log lines about the related pairs' retry
+//! (`embed::canary`). Their text may change with the type.
 //!
 //! The fraction is never the shortest one: half a second is `.500`, never
 //! `.5`, and 120 ms is `.120`. A cut fraction is cut, never rounded, and a cut
@@ -428,5 +453,120 @@ pub fn planted(session: &str, at: DateTime<Utc>) -> Planted {
         snapshot,
         saint,
         alias,
+    }
+}
+
+/// A snapshot with one row of every kind that holds a timestamp, and `at` in
+/// every timestamp field. Every id is fixed, so its JSON is the same on every
+/// run. No struct here is filled with `..`: a timestamp field added to any of
+/// these types must be given a value here before the tests compile.
+pub fn full_snapshot(at: DateTime<Utc>) -> crate::types::GraphSnapshot {
+    use crate::test_util::props::{cid, sid};
+    use crate::types::{
+        AgentId, CanonizationEvent, CanonizationStatus, Concept, ConceptType, Edge, EdgeType,
+        GcMark, GraphSnapshot, Interaction, NodeId, Reservation, RetiredAlias, WriteIntent,
+        WriteIntentOutcome, WriteIntentPayload,
+    };
+    let agent = || AgentId::from("agent-a");
+    let concept = |id: NodeId, content: &str| Concept {
+        id,
+        session_id: sid(),
+        content: content.into(),
+        canonical_key: content.into(),
+        concept_type: ConceptType::Logic,
+        origin_interaction: cid(900),
+        origin_agent: agent(),
+        created_at: at,
+        access_count: 1,
+        last_accessed: Some(at),
+        gc_survived: 0,
+        human_confirmed: 0,
+        canonization_status: CanonizationStatus::None,
+        blast_radius: None,
+        last_demotion_time: Some(at),
+        embedding: None,
+        chunk_group_id: None,
+        embedding_source: None,
+    };
+    let edge = |id: NodeId, target: NodeId| Edge {
+        id,
+        session_id: sid(),
+        source: cid(900),
+        target,
+        edge_type: EdgeType::Derives,
+        weight: 1.0,
+        reinforcements: 0,
+        created_at: at,
+        last_reinforced: at,
+        event_time: Some(at),
+    };
+    GraphSnapshot {
+        names: Vec::new(),
+        retired_aliases: vec![RetiredAlias {
+            session_id: sid(),
+            concept: concept(cid(902), "older wording"),
+            target: cid(901),
+            edges: vec![edge(cid(911), cid(902))],
+            retired_at: at,
+        }],
+        session_id: sid(),
+        root_goal: None,
+        created_at: Some(at),
+        closed_at: Some(at),
+        interactions: vec![Interaction {
+            id: cid(900),
+            session_id: sid(),
+            agent_id: agent(),
+            prompt_text: None,
+            previous_id: None,
+            created_at: at,
+            event_time: Some(at),
+        }],
+        concepts: vec![concept(cid(901), "pinned ruling")],
+        edges: vec![edge(cid(910), cid(901))],
+        synonyms: Vec::new(),
+        reservations: vec![Reservation {
+            session_id: sid(),
+            node_id: cid(901),
+            agent_id: agent(),
+            expires_at: at,
+        }],
+        canonization_events: vec![CanonizationEvent {
+            id: cid(920),
+            session_id: sid(),
+            node_id: cid(901),
+            from_status: CanonizationStatus::Canonical,
+            to_status: CanonizationStatus::None,
+            blast_radius: Some(0),
+            last_demotion_time: Some(at),
+            occurred_at: at,
+            reason: None,
+        }],
+        embedding: None,
+        write_intents: vec![WriteIntent {
+            session_id: sid(),
+            receipt: "receipt-1".into(),
+            agent: agent(),
+            interaction: cid(900),
+            lane_seq: 1,
+            issued_ms: 1,
+            payload: WriteIntentPayload::Derive {
+                concepts: Vec::new(),
+                pairs: Vec::new(),
+                receipt_destination: None,
+            },
+            created_at: at,
+            outcome: Some(WriteIntentOutcome {
+                tag: "applied".into(),
+                summary: "applied".into(),
+                consumed_at: at,
+            }),
+        }],
+        mutation_epoch: 1,
+        gc_mark: GcMark {
+            last_gc_epoch: 1,
+            last_gc_at: Some(at),
+            last_gc_at_reset: false,
+        },
     }
 }

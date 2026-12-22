@@ -53,13 +53,15 @@ Three store adapters compute the same `now - age` for Stage 2 and Stage 3, also 
 
 ## What the narrower range does change
 
-None of it is in the three models, and each item is a decision for #362, not something this page settles.
+None of it is in the three models. The first two items below are instants a `Timestamp` cannot hold, so what Lambo does with them is an open owner decision of #362, which this page does not settle.
 
 The erasure tombstone's expiry is `9999-12-31T23:59:59Z` (`tombstone_expires_at` in `src/store/erase.rs`), which is after `Timestamp::MAX` (`9999-12-30T22:00:00.999999999Z`). A `Timestamp` cannot hold it, and jiff's parser refuses its text, which every store that has erased a session already contains.
 
-An `event_time` and a `--at` argument are read by chrono today and accept years 0000 to 9999 in full, and through serde also signed years outside that. jiff refuses anything after `9999-12-30T22:00:00.999999999Z` or before `-009999-01-02T01:59:59Z`. Its parser also differs on other inputs: it accepts a time without seconds, the basic format, a bracketed zone and a comma for the fraction, and refuses more than nine fraction digits, whitespace before or after the text and the ` UTC` display form. It reads second `60` as second `59`, where chrono keeps the leap second. `src/test_util/timestamps.rs` lists each case with what is accepted and refused today, and the tests that read it pin today's answers.
+An `event_time` and a `--at` argument are read by chrono today and accept years 0000 to 9999 in full, and through serde also signed years outside that. jiff refuses anything after `9999-12-30T22:00:00.999999999Z` or before `-009999-01-02T01:59:59Z`. It also has no leap second: it reads second `60` as second `59`, where chrono keeps the extra second.
 
-A reservation's expiry is `now + ttl` and is refused when that is not representable (`reserve` in `src/graph/reserve.rs`). Under jiff that bound falls from year 262142 to year 9999.
+jiff's own parser differs on other inputs too. It accepts a time without seconds, the basic format, a bracketed zone and a comma for the fraction, and refuses more than nine fraction digits, whitespace before or after the text and the ` UTC` display form. A `Timestamp` can hold all of those instants, so a reader written for Lambo can keep today's answers, and it must unless #362 decides otherwise. `src/test_util/timestamps.rs` lists each case with what is accepted and refused today, says which rows wait on the open decisions, and the tests that read it pin today's answers.
+
+A reservation's expiry is `now + ttl` and is refused when that is not representable (`reserve` in `src/graph/reserve.rs`). Under jiff that bound falls from year 262142 to year 9999. The canonization dry run advances its clock with `at += step` (`src/canon/dry_run.rs`), which panics past the same end; a `--at` near the end of year 9999 is far from chrono's limit and at jiff's, so that addition must become a checked one.
 
 ## When the Rust moves
 
