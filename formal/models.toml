@@ -6,9 +6,9 @@
 # with the Rust".
 #
 # One [[model]] per .lean file under formal/LamboProofs/ (subdirectories
-# included) other than the top-level Audit.lean, Drain/History.lean and
-# Drain/Examples.lean (the drain model's history layer and concrete cases,
-# which read no Rust of their own), the proofs layer of a model in Spec and
+# included) other than the top-level Audit.lean, Drain/History.lean,
+# Drain/Examples.lean and Statement/Examples.lean (the drain model's history
+# layer and the concrete cases, which read no Rust of their own), the proofs layer of a model in Spec and
 # Proofs form (<Model>/Proofs.lean beside <Model>/Spec.lean or <Model>/Spec/,
 # or <Model>/Proofs/<X>.lean beside <Model>/Spec/<X>.lean, which prove what
 # the Spec files state: the Spec file has the entry) and the
@@ -809,4 +809,58 @@ rust = [
   "src/cli/serve_web/discovery.rs#Last",
   "src/cli/serve_web/discovery.rs#Discovery::new",
   "src/cli/serve_web/discovery.rs#Discovery::sessions",
+]
+
+# The rule #375's Rust will implement, written before the Rust: the refs are
+# the functions that make today's key-only decision and are to change, so the
+# Rust step shows as drift here and the model is re-read against it then.
+# `ordered_stems`, `same_concept`, `match_concept`, `name_for_text`,
+# `name_accepts` and `row_leads_to` do not exist yet; add them, and the
+# stores' index DDL, when they do. `upgrade` is here for the lookup the
+# third acceptance rule of a durable name shares with the legacy synonym
+# import (`rowCands`), and `declare_name` because a second spelling of a name
+# stores nothing. Statement/Proofs.lean proves this file's propositions and
+# Statement/Examples.lean is concrete cases over it; neither has an entry.
+[[model]]
+lean = "formal/LamboProofs/Statement/Spec.lean"
+read_against = "8cca6ced"
+read_digest = "v2:sha256:1f86433fb6216aa8cb631d72247ae7913ce2514acc0f30496e42a952502c5ac2"
+rust = [
+  "src/graph/canonical.rs#canonicalize",
+  "src/graph/canonical.rs#normalize_tokens",
+  "src/graph/canonical.rs#tokens",
+  "src/graph/canonical.rs#STOPWORDS",
+  "src/graph/graph/keys.rs",
+  "src/graph/graph/names.rs#Graph::name_target",
+  "src/graph/graph/names.rs#Graph::declare_name",
+  "src/graph/graph/names.rs#upgrade",
+  "src/graph/graph.rs#Graph::insert_concept",
+  "src/graph/graph/invariants.rs#Graph::assert_invariants",
+  "src/graph/graph/txn.rs#plan_relevant_change",
+  "src/graph/resource.rs#legacy_non_resource",
+  "src/graph/resource.rs#infer_identity",
+  "src/graph/resource.rs#canonicalize_keyed",
+  "src/graph/derive.rs#validate",
+  "src/graph/derive.rs#resolve_concept",
+  "src/graph/derive.rs#reject_repeated_observation",
+  "src/graph/derive.rs#reject_second_hierarchical_parent",
+  "src/graph/derive/cycles.rs#End",
+  "src/graph/derive/cycles.rs#end",
+  "src/graph/derive/cycles.rs#reject_parent_of_cycles",
+  "src/graph/cite.rs#validate_scoped",
+  "src/graph/hybrid.rs#validate_graph_inputs_scoped",
+  "src/graph/hybrid.rs#validate_pairs",
+  "src/graph/hybrid.rs#plan_inputs",
+  "src/graph/hybrid.rs#merge_guard",
+  "src/graph/hybrid.rs#derive_planned",
+  "src/graph/hybrid.rs#resolve_concept",
+  "src/graph/action.rs#resolve",
+  "src/graph/action.rs#resolve_dependency",
+  "src/graph/action.rs#unresolved_ids",
+  "src/surface/resolve.rs#resolve_reference_scoped",
+  "src/memory/writes.rs#resolve_concept",
+  "src/recall/layered.rs#HitIdentity",
+  "src/recall/layered.rs#merge",
+  "src/canon/similar.rs#detect_similar",
+  "src/store/rekey.rs#plan_rekey",
 ]
