@@ -31,11 +31,15 @@ pub use server::LamboServer;
 /// the client drops the connection. Honouring `RUST_LOG` keeps the default
 /// quiet enough for a client to launch this as a subprocess.
 ///
-/// The default keeps `rmcp` at `warn`. At `debug` rmcp logs every request it
-/// receives whole, so an operator who sets `RUST_LOG=rmcp=debug` gets each
-/// `lambo_derive_image` image (up to 2.8 MB of base64), vector and caption in
-/// the log, as every concept's text already was. Documented rather than
-/// overridden: an explicit `RUST_LOG` is the operator's choice.
+/// The default keeps `rmcp` at `warn`. At `trace` rmcp logs every request it
+/// receives whole (3.13 and later; up to 3.12 it did so at `debug`), so an
+/// operator who sets `RUST_LOG=rmcp=trace` gets each `lambo_derive_image`
+/// image (up to 2.8 MB of base64), vector and caption in the log, as every
+/// concept's text already was. At `debug` it logs a request's id and method
+/// only, with one exception: a line of a line-framed transport (stdio, the
+/// session endpoint) that it cannot read as a JSON-RPC message is logged
+/// whole. Documented rather than overridden: an explicit `RUST_LOG` is the
+/// operator's choice.
 pub fn init_tracing() {
     use tracing_subscriber::EnvFilter;
 

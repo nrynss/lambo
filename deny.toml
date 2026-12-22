@@ -4,7 +4,7 @@ unmaintained = "all"
 unsound = "all"
 yanked = "deny"
 ignore = [
-    { id = "RUSTSEC-2026-0543", reason = "Chrono migration is tracked in https://github.com/nrynss/lambo/issues/362 and awaits the rmcp release for https://github.com/modelcontextprotocol/rust-sdk/pull/1474." },
+    { id = "RUSTSEC-2026-0543", reason = "Lambo's own timestamps still use chrono; the migration is tracked in https://github.com/nrynss/lambo/issues/362. rmcp stopped needing chrono in 3.12 (https://github.com/modelcontextprotocol/rust-sdk/pull/1474), so chrono is now held only by Lambo's own choices: its direct use and the chrono features it asks of sqlx and schemars." },
     { id = "RUSTSEC-2024-0436", reason = "Candle's gemm and tokenizers still require paste for build-time macros. Track https://github.com/huggingface/candle and https://github.com/huggingface/tokenizers for releases that remove it." },
 ]
 

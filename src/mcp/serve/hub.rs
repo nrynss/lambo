@@ -47,12 +47,13 @@ pub(super) fn derive_endpoint(session: &str, store: &StoreConfig) -> Option<Sess
 ///
 /// A stopped session cancels its rmcp service, which drains the responses of
 /// calls already in flight for up to 2 s (rmcp's own bound on a cancelled
-/// service) and then closes the connection. By stage 6 `Memory` is closed, so
-/// those calls are refused rather than run; the drain is short in practice.
-/// This is the ceiling above rmcp's 2 s; a session still running at it is
-/// aborted. It sits after the lease release and the final flush, so it
-/// delays process exit, never the tail's durability, and like the ledger's
-/// own drain it is outside `SHUTDOWN_BUDGET`.
+/// service) and then closes the connection, which from rmcp 3.13 can take up
+/// to another 0.5 s while it flushes a frame a peer has not read. By stage 6
+/// `Memory` is closed, so those calls are refused rather than run; the drain
+/// is short in practice. This is the ceiling above rmcp's 2.5 s; a session
+/// still running at it is aborted. It sits after the lease release and the
+/// final flush, so it delays process exit, never the tail's durability, and
+/// like the ledger's own drain it is outside `SHUTDOWN_BUDGET`.
 pub(super) const ENDPOINT_RELEASE_GRACE: Duration = Duration::from_secs(3);
 
 /// The endpoint's live sessions: one task per accepted connection, shared

@@ -489,12 +489,12 @@ async fn an_mcp_session_answers_only_the_credential_that_opened_it() {
         let foreign = naming_mcp_session(addr, method, path, &ops, &mine, body).await;
         let expired = naming_mcp_session(addr, method, path, &ops, unknown, body).await;
         assert_eq!(foreign, expired, "{method}: a foreign MCP session id");
-        if method != "DELETE" {
-            assert!(
-                foreign.starts_with("HTTP/1.1 404 Not Found\r\n"),
-                "{method}: {foreign}"
-            );
-        }
+        // `DELETE` too: rmcp answers 404 for a session it does not hold
+        // (3.14 and later; it was 202 before).
+        assert!(
+            foreign.starts_with("HTTP/1.1 404 Not Found\r\n"),
+            "{method}: {foreign}"
+        );
     }
     // The opener still holds its MCP session: the foreign DELETE closed
     // nothing.

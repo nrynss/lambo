@@ -46,8 +46,9 @@ async fn through(input: &[u8], cap: usize) -> Vec<u8> {
 }
 
 /// Frames within the cap reach rmcp byte for byte: `\r\n`, an empty line,
-/// a frame exactly at the cap, and an unterminated last frame (rmcp's
-/// `read_until` parses one at end of stream, so it must still arrive).
+/// a frame exactly at the cap, and an unterminated last frame (what becomes
+/// of that one is rmcp's to decide, see
+/// `tool_path::an_unterminated_last_line_is_not_answered`).
 #[tokio::test]
 async fn frames_within_the_cap_pass_byte_for_byte() {
     let at_cap = "x".repeat(16);
@@ -859,6 +860,77 @@ mod tool_path {
         }
     }
 
+    /// Two answers of rmcp's own over stdio that `formal/claims/mcp.md`
+    /// ("Re-verify on an rmcp bump") lists: a notification that arrives
+    /// before `initialize` is dropped and the handshake still completes
+    /// (rmcp up to 3.12.0 closed the connection), and a `tools/list` with a
+    /// `cursor` is refused, since the list is one page and issues none (rmcp
+    /// up to 3.12 ignored it).
+    ///
+    /// If this fails after an rmcp upgrade, re-read that section against the
+    /// new source before changing the assertions.
+    #[tokio::test]
+    async fn an_early_notification_is_dropped_and_a_list_cursor_is_refused() {
+        let mut client = Client::connect_after(&[
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}"#,
+        ])
+        .await;
+        assert_eq!(
+            client.seen.len(),
+            1,
+            "only the handshake: {:?}",
+            client.seen
+        );
+        client
+            .send(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"cursor":"1"}}"#)
+            .await;
+        let reply: serde_json::Value = serde_json::from_str(&client.response(2).await).unwrap();
+        assert_eq!(reply["error"]["code"], -32602, "{reply}");
+        client
+            .send(r#"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}"#)
+            .await;
+        let reply: serde_json::Value = serde_json::from_str(&client.response(3).await).unwrap();
+        assert!(reply["result"]["tools"].is_array(), "{reply}");
+    }
+
+    /// A last line within the cap that end of input cuts off before its
+    /// newline is not answered: `CappedFrames` hands it on and rmcp drops it
+    /// (3.1.2 parsed it), as the proxy does itself. The same line with its
+    /// newline is answered before the server closes, so the missing answer is
+    /// not the closing connection's doing.
+    ///
+    /// If this fails after an rmcp upgrade, correct the module docs of
+    /// `serve::frames`, the doc of `proxy::framing::Framed::Torn` and
+    /// `formal/claims/mcp.md` ("Re-verify on an rmcp bump").
+    #[tokio::test]
+    async fn an_unterminated_last_line_is_not_answered() {
+        const PING: &str = r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#;
+        for (newline, answered) in [("\n", true), ("", false)] {
+            let mut client = Client::connect().await;
+            client
+                .to_server
+                .write_all(format!("{PING}{newline}").as_bytes())
+                .await
+                .expect("send");
+            client.to_server.shutdown().await.expect("end of input");
+            let mut rest = Vec::new();
+            while let Some(line) =
+                tokio::time::timeout(Duration::from_secs(60), client.from_server.next_line())
+                    .await
+                    .expect("the server closes at end of input")
+                    .expect("read")
+            {
+                rest.push(line);
+            }
+            assert_eq!(
+                rest.iter().any(|line| line.contains("\"id\":2")),
+                answered,
+                "newline {newline:?}: {rest:?}"
+            );
+        }
+    }
+
     struct Client {
         to_server: Writer,
         from_server: tokio::io::Lines<BufReader<Reader>>,
@@ -872,7 +944,12 @@ mod tool_path {
         /// Serve a fresh server over capped in-memory stdio and complete the
         /// MCP handshake.
         async fn connect() -> Self {
-            let (to_server, server_in) = tokio::io::duplex(64 * 1024);
+            Self::connect_after(&[]).await
+        }
+
+        /// [`Self::connect`], sending `early` before the `initialize`.
+        async fn connect_after(early: &[&str]) -> Self {
+            let (mut to_server, server_in) = tokio::io::duplex(64 * 1024);
             let (server_out, from_server) = tokio::io::duplex(64 * 1024);
             let (capped, out) = capped_transport(server_in, server_out, "stdio");
             let peak = capped.peak();
@@ -882,6 +959,12 @@ mod tool_path {
                     let _ = running.waiting().await;
                 }
             });
+            for frame in early {
+                to_server
+                    .write_all(format!("{frame}\n").as_bytes())
+                    .await
+                    .expect("send");
+            }
             Self::handshake(Box::new(to_server), Box::new(from_server), Some(peak)).await
         }
 

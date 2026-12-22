@@ -252,7 +252,7 @@ list.
 | T-38 | 88 | `lambo_derive_image` also accepts `event_time`. | Doc fixed. |
 | T-47 | 95 | `image.data` may be 2,796,204 characters; the text cap is 16 KiB (16,384 bytes). | Doc fixed. |
 | T-53 | 103 | Homoglyphs look identical but are two concepts; only the listed characters are folded. | Doc fixed. |
-| T-62 | 125 | Unknown tools, oversized requests, forwarding failures and HTTP refusals are protocol or HTTP errors, not tool results. | Doc fixed. |
+| T-62 | 125 | Unknown tools, a `tools/call` whose `arguments` is `null` or not an object, oversized requests, forwarding failures and HTTP refusals are protocol or HTTP errors, not tool results. | Doc fixed. |
 | T-64b | 129 | A value of the wrong type gets serde's type error, which does not name the field. | Doc fixed; issue drafted (intent unclear), to fold into #332. |
 | T-69 | 134 | `check_size` runs before the one-line check, so `\r`, NUL and other controls get the generic message, which says tab and newline are allowed. | Doc kept; issue drafted (code bug, or intent unclear). |
 | T-71 | 136 | A release refusal names the holder but no expiry. | Doc fixed. The first fix also dropped "and that nothing was reserved or released", which both refusals say (`src/mcp/server/tools/reserve.rs:71`, `:84`); restored after review. |
@@ -376,21 +376,91 @@ By model. Each is a claim the page makes that today rests on a test or the code.
 
 ## Re-verify on an rmcp bump (#352)
 
-The reference relies on these rmcp behaviors. Rechecked against the 3.11.0
-source for #352. Check each again when rmcp is upgraded.
+The reference relies on these rmcp behaviors. Rechecked against the 3.17.0
+source when the pin moved from 3.11.0 (the first three are unchanged, the
+fourth changed and the page was corrected; the last is relied on by code
+comments, not by the reference). Check each again when rmcp is upgraded.
 
 - Errors table, first row: "a value of the wrong type is described by its
   type, not by its field" (T-64b). rmcp passes the arguments to a plain
   `serde_json::from_value` (`src/handler/server/tool.rs`, the `Parameters` extractor).
+  3.17.0 has no hook on that error; the `serde_path_to_error` it gained in
+  3.14 decodes a client's responses only.
 - `lambo_derive_image`, *Lambo's refusals never repeat your payload*: "that
   error quotes the value back to the caller" (D-143). Same serde path.
 - Errors intro: "Parameter errors are tool results too." rmcp turns an
   argument deserialization failure into an `isError` result
   (`into_tool_argument_error` in `src/handler/server/router/tool.rs`). An
-  unknown tool stays a JSON-RPC error ("tool not found", T-62).
+  unknown tool stays a JSON-RPC error ("tool not found", T-62), and so does
+  an `arguments` that is `null` or not an object, which never reaches that
+  extractor (the first bullet of the next list).
 - `lambo_derive_image` intro: "the MCP library logs every request it receives at
-  debug level" (D-131b). The dispatcher in `src/service.rs` still logs
-  `?request` on receipt of a tool request.
+  trace level" and "At debug level it logs a request's id and method only,
+  except that over stdio, and on the session endpoint, a line it cannot read
+  as an MCP message is logged whole" (D-131b). The dispatcher in
+  `src/service.rs` logs the id and method at debug ("received request") and
+  `?request` at trace ("received request payload"); up to 3.12 it logged
+  `?request` at debug. The whole line is `try_parse_with_compatibility` in
+  `src/transport/async_rw.rs` ("Failed to parse message").
+- Not in the reference, but in the docs of `src/mcp/serve/frames.rs` and
+  `src/mcp/proxy/framing.rs`: over stdio and the session endpoint, a last line
+  that end of input cuts off before its newline is dropped unanswered
+  (`read_line` in `src/transport/async_rw.rs`; 3.1.2 used `read_until` and
+  parsed it, 3.11.0 already dropped it). Test:
+  `an_unterminated_last_line_is_not_answered` in
+  `src/mcp/serve/tests/frames.rs`.
+
+rmcp answers of its own that changed between 3.11.0 and 3.17.0, as found by
+reading the source diff. A client can see each one, and a page that describes
+one must match. The reference covers two of them: the Errors intro lists the
+failures that are not tool results, and was extended for the first bullet, and
+`docs/reference/config.mdx` now says when an idle MCP session is closed. The
+behavior since 3.17.0 is pinned by
+`rmcp_still_answers_as_the_claims_ledger_says` in
+`src/mcp/serve/tests/transport.rs` unless a bullet names another test; what
+3.11.0 did was read, not run.
+
+- A `tools/call` whose `params` rmcp cannot read is a JSON-RPC error, `-32602`
+  "invalid parameters for tools/call" (`validate_peer_request` in
+  `src/service/server.rs`): a missing `params` or `name`, an `arguments` that
+  is not an object, or a `null` `arguments`, `inputResponses` or
+  `requestState`. A `null` used to count as absent, so the tool ran (with a
+  `null` `arguments`, to its own missing-field result). The other shapes
+  reached the default `on_custom_request`, which answered `-32601` with the
+  method as the message.
+- A `tools/list` that carries a `cursor` is a JSON-RPC error, `-32602` (the
+  list is one page, `reject_cursor`). The cursor used to be ignored. Test:
+  `an_early_notification_is_dropped_and_a_list_cursor_is_refused` in
+  `src/mcp/serve/tests/frames.rs`.
+- Over HTTP, a body that is not a JSON-RPC message is `400` with a JSON-RPC
+  error body (`-32700` when it is not JSON, `-32600` otherwise); it was `415`
+  with a text body. A `DELETE` naming a session rmcp does not hold is `404`;
+  it was `202`. A request that carries `Mcp-Session-Id` or
+  `MCP-Protocol-Version` twice is `400` from rmcp
+  (`reject_duplicate_singleton_headers`). `lambo serve` answers `404` instead
+  when the first `Mcp-Session-Id` is readable but is not an MCP session the
+  caller opened: `serve_owned` in `src/mcp/serve/transport.rs` replaces the
+  whole header with one unknown id before rmcp sees it.
+- Over HTTP, a `GET` with `Last-Event-ID` replays the events after the one
+  named (`EventId::next_index` in
+  `src/transport/streamable_http_server/session/local.rs`); the named event
+  used to be replayed too. The stream of an answered request can be resumed
+  until `SessionConfig::completed_cache_ttl` (60 seconds) after the answer;
+  it used to be forgotten with the answer, and resuming it gave an empty
+  stream.
+- Over HTTP, the five-minute idle close of an MCP session no longer applies
+  while a client is connected to the session's `GET` stream or to the stream
+  of an unanswered request (`SessionConfig::keep_alive` in
+  `src/transport/streamable_http_server/session/local.rs`). Such a session
+  holds its place under `--max-sessions` until the client disconnects or
+  sends `DELETE`. `docs/reference/config.mdx`, "Concurrent sessions", states
+  this. Test:
+  `an_mcp_session_outlives_the_idle_close_only_while_a_client_listens` in
+  `src/mcp/serve/tests/transport.rs` (the `GET` stream; the unanswered
+  request is read from source).
+- On stdio and the session endpoint, a notification that arrives before
+  `initialize` is dropped and the server keeps waiting; it used to end the
+  connection (`ExpectedInitializeRequest`). Test: the `frames.rs` one above.
 
 ## Claims table
 
@@ -507,7 +577,7 @@ already in order.
 | T-62 | 125 | Errors | "Errors come back as normal tool results with `isError` set to `true` and a short reason." | CONTRADICTED | rmcp-3.1.2 `src/handler/server/router/tool.rs:566` ("tool not found"); `src/mcp/proxy/disconnect.rs` (codes -32001 to -32003); `src/mcp/serve/http_guards.rs` (401, 408, 413, 429, 503, 400) | Unknown tools, forwarding failures and HTTP guard refusals are protocol or HTTP errors, not tool results. |
 | T-63 | 125 | Errors | "Lambo never puts internal detail such as endpoints, connection strings, or driver messages into an error, and logs the full detail server-side instead." | TESTED | `urls_and_raw_error_detail_are_kept_out_of_model_facing_text`, `a_lease_lost_reserve_does_not_disclose_the_operator_override` in `src/mcp/server/tests/errors.rs`; tests in `src/surface/error.rs` | Model-facing results only; operator stderr refusals name paths and hosts. |
 | T-64a | 129 | Errors | "The parameter error naming the field, before the tool runs." | TESTED | `mcp_stdio_publishes_the_spec_tools_and_the_image_tool_and_refuses_a_client_timestamp` in `tests/binary_parity.rs` (unknown field named) | Row: missing or unknown argument. A missing field ("missing field `x`") is code-only. Could pin: assert a missing `agent_id` message. |
-| T-64b | 129 | Errors | "The parameter error naming the field, before the tool runs." | CONTRADICTED | rmcp-3.1.2 `src/handler/server/tool.rs:241` (plain `serde_json::from_value`) | Row: malformed argument. A wrongly typed value or bad RFC3339 gives serde's type error with no field name, as an `isError` tool result (rmcp `into_tool_argument_error`); read from source, not run. Re-verify on the rmcp bump (#332). |
+| T-64b | 129 | Errors | "The parameter error naming the field, before the tool runs." | CONTRADICTED | rmcp-3.1.2 `src/handler/server/tool.rs:241` (plain `serde_json::from_value`) | Row: malformed argument. A wrongly typed value or bad RFC3339 gives serde's type error with no field name, as an `isError` tool result (rmcp `into_tool_argument_error`); read from source, not run. Unchanged in rmcp 3.17.0; re-verify on the next rmcp bump. |
 | T-65 | 130 | Errors | "The bound, such as `top_k must be in 1..=100`." | TESTED | test in `src/surface/validate.rs` (asserts `"top_k must be in 1..=100"`); `bad_parameters_are_refused_as_readable_tool_errors` in `src/mcp/server/tests/errors.rs` |  |
 | T-66 | 131 | Errors | "The field, the cap, and the size given." | TESTED | `oversized_string_is_refused` in `src/surface/validate.rs`; `oversized_client_strings_are_refused_by_every_tool` in `src/mcp/server/tests/errors.rs` | Tests assert "exceeds" and the cap, not the size. Could pin: assert "(N given)". |
 | T-67 | 132 | Errors | "The field, the offending codepoint, and which class of character was refused." | TESTED | `invisible_format_characters_are_refused_by_codepoint`, `control_char_is_refused_by_codepoint` in `src/surface/validate.rs` |  |
@@ -1055,7 +1125,7 @@ already in order.
 | id | line | section | claim | class | backing | notes |
 |---|---|---|---|---|---|---|
 | D-131a | 524 | lambo_derive_image | "The image bytes are never stored" | TESTED | `the_ledger_carries_no_image_payload` in `src/mcp/server/tests/derive_image.rs`; `a_server_embedded_image_is_one_concept_with_its_vector_and_source` in `src/memory/tests/image.rs` |  |
-| D-131b | 524 | lambo_derive_image | "the MCP library logs every request it receives at debug level" | NOT CHECKABLE | none | External crate (rmcp) behaviour. |
+| D-131b | 524 | lambo_derive_image | "the MCP library logs every request it receives at trace level" | NOT CHECKABLE | none | External crate (rmcp) behaviour. Read from the 3.17.0 source: the page said debug level, which was true up to rmcp 3.12. |
 | D-132 | 526 | lambo_derive_image / When it is listed | "A server lists this tool when its embedder embeds images, or when the operator set `[embedder] accept_client_vectors = true`" | TESTED | `the_image_tool_is_listed_only_where_it_can_work` in `src/mcp/server/tests/schemas.rs`; `image_tool_listed` in `src/mcp/server.rs:248-253` | Elastic is text-only too. |
 | D-133 | 526 | lambo_derive_image / When it is listed | "lists the eight core tools above" | CODE-ONLY | tool router in `src/mcp/server.rs` | Count of 8 is correct. Could pin: a tools/list count test. |
 | D-134 | 526 | lambo_derive_image / When it is listed | "without either, every call is refused with a `configuration error` that names what is missing" | TESTED | `the_canonical_strategy_refuses_by_name`, `a_store_without_vector_search_refuses_by_name` in `src/mcp/server/tests/derive_image.rs` | Imprecise: parameter checks run first (`derive_image_impl`), so a bad parameter gets `bad_param`. |

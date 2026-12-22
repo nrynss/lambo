@@ -651,12 +651,18 @@ async fn read_body(body: axum::body::Body) -> Result<axum::body::Bytes, BodyRead
 /// The MCP-session id header of streamable HTTP.
 pub(super) const MCP_SESSION_ID: &str = "mcp-session-id";
 
-/// The MCP-session id `headers` name, read **exactly** as rmcp 3.11.0 reads
+/// The MCP-session id `headers` name, read **exactly** as rmcp 3.17.0 reads
 /// it (`StreamableHttpService::handle_post`, `handle_get`, `handle_delete`:
 /// `headers.get(HEADER_SESSION_ID).and_then(|v| v.to_str().ok())`): the
 /// first such header, and only when it is visible ASCII. A header that is
 /// present but not readable that way names no session to rmcp, so it names
-/// none here either.
+/// none here either. A request that carries the header twice is one rmcp
+/// refuses with `400` before it mints or looks up anything (3.16 and later,
+/// `reject_duplicate_singleton_headers`), so the first value is still the
+/// only one that can ever name a session. rmcp sees both values only when
+/// the first is the caller's own MCP session or is not readable: for any
+/// other first value `transport::serve_owned` has replaced the whole header
+/// with one unknown id, and the answer is the `404` of an unknown session.
 ///
 /// The one reading of the header (#32 PR 5 review). The session cap
 /// ([`opens_a_new_session`]) and the MCP-session binding
@@ -699,7 +705,7 @@ pub(super) const ADMIN_PATH_PREFIX: &str = "/admin/";
 /// ([`opens_a_new_session`]) whose whole body is `body`? (#32 PR 5 third
 /// review.)
 ///
-/// rmcp 3.11.0 (`StreamableHttpService::handle_post`) mints a session for a
+/// rmcp 3.17.0 (`StreamableHttpService::handle_post`) mints a session for a
 /// POST with no usable session id only when the body is a JSON-RPC
 /// *request* whose method is `initialize`: a sessionless `server/discover`
 /// or per-request-protocol call (`tools/call` carrying its protocol

@@ -863,7 +863,7 @@ The HTTP transport enforces a sustained request rate for each credential, `50` r
 
 ### Concurrent sessions
 
-The HTTP transport mints one MCP session per `initialize` and refuses to exceed a ceiling of `32` concurrently live MCP sessions by default, counted across every Lambo session the process holds. With several credentials, each may hold at most its share: the ceiling divided by the number of credentials, rounded down, at least 1. At the cap, or at a credential's share, a new `initialize` is refused with `503`, `Retry-After: 5` and a message that tells you to close an idle session or raise `--max-sessions`. An MCP session answers only the credential that opened it.
+The HTTP transport mints one MCP session per `initialize` and refuses to exceed a ceiling of `32` concurrently live MCP sessions by default, counted across every Lambo session the process holds. With several credentials, each may hold at most its share: the ceiling divided by the number of credentials, rounded down, at least 1. At the cap, or at a credential's share, a new `initialize` is refused with `503`, `Retry-After: 5` and a message that tells you to close an idle session or raise `--max-sessions`. An MCP session answers only the credential that opened it. An MCP session that no client is connected to gives its place back after five idle minutes. One whose client keeps a stream open (the `GET` stream, or one still waiting for an answer) keeps its place for as long as that client stays connected, however idle it is, unless the client sends `DELETE` or the serve detaches the Lambo session. {/* test: src/mcp/serve/tests/transport.rs an_mcp_session_outlives_the_idle_close_only_while_a_client_listens */}
 
 ### Request body limit
 

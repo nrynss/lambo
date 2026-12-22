@@ -541,9 +541,9 @@ const NO_SUCH_MCP_SESSION: &str = "lambo-no-such-mcp-session";
 /// an id another credential opened has the id replaced by
 /// [`NO_SUCH_MCP_SESSION`] before rmcp sees it. The answer is therefore
 /// rmcp's own answer to an unknown id, byte for byte and by construction
-/// (404 `Session not found` for `POST` and `GET`, rmcp's 202 for a
-/// `DELETE` of a session it does not hold), so the caller cannot tell a
-/// foreign MCP session from an expired one.
+/// (404 `Session not found` for `POST`, `GET` and `DELETE`; up to rmcp 3.13
+/// a `DELETE` of a session it did not hold was answered 202), so the caller
+/// cannot tell a foreign MCP session from an expired one.
 pub(super) async fn serve_live(
     session: &Arc<AttachedSession>,
     grant: &SessionGrant,

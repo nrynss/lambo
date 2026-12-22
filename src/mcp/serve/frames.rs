@@ -3,7 +3,7 @@
 //!
 //! # Why the cap is here and not on the fields
 //!
-//! rmcp 3.11 reads a line-framed transport into a buffer up to its default
+//! rmcp 3.17 reads a line-framed transport into a buffer up to its default
 //! 16 MiB limit, then parses the whole line into a JSON-RPC message whose
 //! `tools/call` arguments are a `serde_json::Map<String, Value>`. Only
 //! after that does a tool's `Parameters<T>` deserialize Lambo's own types,
@@ -69,13 +69,16 @@
 //! writer because rmcp serialises a missing id by omitting it, and JSON-RPC
 //! 2.0 asks for `"id": null`.
 //!
-//! # Unterminated last lines differ from the proxy, on purpose
+//! # Unterminated last lines
 //!
-//! An unterminated last frame within the cap is handed on here, because
-//! rmcp's `read_until` parses one at end of input and this reader must not
-//! change what rmcp sees. The proxy's reader (`crate::mcp::proxy`'s
-//! `read_frame`) drops it as torn, because a byte pipe must not manufacture a
-//! frame boundary. Both are deliberate; do not align one with the other.
+//! An unterminated last frame within the cap is handed on as it is, so that
+//! under the cap this reader changes nothing rmcp sees. rmcp 3.17 then drops
+//! it: its `read_line` reports a line only at a newline, and at end of input
+//! discards what is left (3.11 did too; 3.1.2 read with `read_until`, which
+//! parsed one). The proxy's reader (`crate::mcp::proxy`'s `read_frame`) drops
+//! it as torn, because a byte pipe must not manufacture a frame boundary. So
+//! a client gets no answer to such a frame from a direct serve or through the
+//! proxy, but only the proxy decides that itself.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -332,8 +335,8 @@ impl<R: AsyncRead + Unpin> AsyncRead for CappedFrames<R> {
             let available = ready!(Pin::new(&mut this.inner).poll_fill_buf(cx))?;
             if available.is_empty() {
                 // End of stream. An unterminated last frame within the cap is
-                // handed on as it is: rmcp's `read_until` parses one, so
-                // dropping it here would change what a client gets.
+                // handed on as it is, for rmcp to treat as it would without
+                // this reader (3.17 drops it; see the module docs).
                 if this.over > 0 {
                     this.discarded(false);
                 } else if !this.frame.is_empty() {
@@ -405,11 +408,18 @@ impl<R: AsyncRead + Unpin> AsyncRead for CappedFrames<R> {
 ///
 /// If rmcp drops a send mid-frame and never writes to this writer again,
 /// the lock stays held until the `FrameWriter` itself is dropped, which
-/// releases it. rmcp abandons a send only when its service is already
-/// ending (its send tasks are aborted at shutdown) or wedged, and it drops
-/// the transport, and this writer with it, when the service ends. Until
-/// then a reply waits, and end of input waits for it at most
+/// releases it. rmcp abandons a send when its service is already ending
+/// (its send tasks are aborted at shutdown) or wedged, and it drops the
+/// transport, and this writer with it, when the service ends. Until then a
+/// reply waits, and end of input waits for it at most
 /// [`REPLY_DRAIN_LIMIT`].
+///
+/// Since 3.13 rmcp also abandons one send while the session goes on: the
+/// write of a progress notification whose request the peer cancels
+/// meanwhile. Lambo's server sends no progress, so this does not arise
+/// today. If it did, the rest of the frame would stay in rmcp's own buffer,
+/// which its next write or its close writes out first; the lock would be
+/// held, and a reply would wait, until then.
 ///
 /// A writer dropped mid-frame leaves that frame's bytes unterminated on the
 /// output. It marks the output torn (a flag shared with the reply task)

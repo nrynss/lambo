@@ -144,6 +144,60 @@
   models. `formal_constants_tests::conflict` pins chrono's three limits; the
   two jiff range ends were read from jiff 1.1.1 and get their pins with the
   move. The models have 2,358 theorems, from 2,351.
+- Dependencies: rmcp and rmcp-macros go from 3.11.0 to 3.17.0. rmcp stays
+  pinned exactly, and from 3.15 it requires its macros at exactly its own
+  version, so a `cargo update` can no longer move one without the other.
+  The published tool schemas are unchanged (the golden passes as it was),
+  and so are the session cap, the request and frame limits, cancellation,
+  the shape of a parameter error and the protocol versions offered. rmcp no
+  longer uses chrono (it is optional from 3.12 and Lambo leaves it off), so
+  Lambo now names the `chrono04` feature of schemars itself, which gives
+  `event_time` its `date-time` schema; rmcp brings in jiff 1.1.1 in its
+  place, and Lambo's own timestamps stay on chrono until #362. Answers that
+  rmcp gives on its own changed, and a client can see these:
+  - A `tools/call` whose `params` rmcp cannot read is a JSON-RPC error,
+    `-32602` "invalid parameters for tools/call". That is a missing `params`
+    or `name`, an `arguments` that is not an object, and a `null`
+    `arguments`, `inputResponses` or `requestState`. A `null` used to count
+    as absent and the tool ran (a `null` `arguments` gave the tool's
+    missing-field result); the other shapes were `-32601`, method not found.
+    Omit `arguments` or send an object.
+  - A `tools/list` that carries a `cursor` is a JSON-RPC error, `-32602`.
+    Lambo's list is one page and issues no cursor; one sent anyway used to
+    be ignored.
+  - Over HTTP, a body that is not a JSON-RPC message is answered `400` with
+    a JSON-RPC error body (`-32700` when it is not JSON, `-32600`
+    otherwise), where it was `415` with a text body.
+  - Over HTTP, a `DELETE` naming an MCP session the server does not hold is
+    `404`, as a `POST` or a `GET` naming one already was; it was `202`. A
+    session another credential opened is still answered exactly as an
+    unknown one.
+  - Over HTTP, a request that carries `Mcp-Session-Id` or
+    `MCP-Protocol-Version` more than once is refused with `400`. When the
+    first `Mcp-Session-Id` is readable but is not an MCP session the caller
+    opened, the answer is the `404` that naming such a session always gets.
+  - Over HTTP, a `GET` with `Last-Event-ID` replays only the events after the
+    one it names; that event itself used to be sent again. The stream of a
+    request that has been answered can now be resumed too, for 60 seconds
+    after the answer; it used to come back empty.
+  - On stdio and the session endpoint, a notification sent before
+    `initialize` is dropped and the server goes on waiting for the
+    `initialize`; it used to end the connection.
+
+  Two more changes are not answers. Over HTTP, an MCP session is no longer
+  closed after five idle minutes while a client is connected to its `GET`
+  stream or to the stream of an unanswered request, so such a session holds
+  its place under `--max-sessions` until the client disconnects or sends
+  `DELETE`; a session with no connected client still closes after five
+  minutes. And rmcp logs a request's content at trace level, not debug: a
+  server run with `RUST_LOG=rmcp=debug` now logs each request's id and
+  method only (and, over stdio and the session endpoint, a line it cannot
+  read as an MCP message, whole), and `RUST_LOG=rmcp=trace` is what writes
+  each image and vector of `lambo_derive_image` to stderr. The MCP reference
+  said debug and is corrected. `formal/claims/mcp.md`, "Re-verify on an rmcp
+  bump", lists what was rechecked and names the test that pins each of these
+  answers and the idle close. The configuration reference now says under
+  "Concurrent sessions" when an MCP session gives its place back.
 
 ### Fixed
 
@@ -177,14 +231,12 @@
   with `bool` keys from JSON text (RUSTSEC-2026-0659). serde, serde_core and
   serde_derive leave the yanked 1.0.229 for 1.0.230, and pin-project-lite the
   yanked 0.2.17 for 0.2.19. The bundled SQLite goes from 3.54.0 to 3.54.1
-  (libsqlite3-sys 0.40.0). Held back: rmcp and rmcp-macros stay at 3.11.0
-  (rmcp is pinned exactly; a plain `cargo update` moves the macros alone to
-  3.17.0), and ureq stays at 3.5.2, because ureq 3.6.0 changed its default TLS
-  provider from ring to aws-lc-rs, a C and CMake build that `deny.toml` bans,
-  and hf-hub 0.5 takes ureq's defaults, so the candle builds would have pulled
-  it in; after a `cargo update`, both holds are restored with `cargo update -p
-  <crate> --precise <version>`, and the `aws-lc-sys` ban in `deny.toml` names
-  the ureq hold. zune-jpeg, the JPEG decoder under the `image` crate, is
+  (libsqlite3-sys 0.40.0). Held back: ureq stays at 3.5.2, because ureq 3.6.0
+  changed its default TLS provider from ring to aws-lc-rs, a C and CMake build
+  that `deny.toml` bans, and hf-hub 0.5 takes ureq's defaults, so the candle
+  builds would have pulled it in; after a `cargo update`, the hold is restored
+  with `cargo update -p ureq --precise 3.5.2`, and the `aws-lc-sys` ban in
+  `deny.toml` names it. zune-jpeg, the JPEG decoder under the `image` crate, is
   now pinned to 0.5.15 in `Cargo.toml`, under `embed-eg2`: 0.5.17 decodes JPEG
   to different pixels (a CMYK JPEG by up to two steps a sample, a plain one by
   one step in a few samples), which changes the canonical image EmbeddingGemma
