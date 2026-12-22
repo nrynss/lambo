@@ -49,6 +49,8 @@ The difference of two instants must be `Timestamp::duration_since`, which is exa
 
 Two more functions follow the `cutoff` pattern and are outside these models: `cutoff` in `src/store/evidence.rs` and `age_cutoff` in `src/canon/stage1.rs` (`formal/models.toml` says the Solo terms' model leaves that one out). The same two jiff calls keep them as they are.
 
+Three store adapters compute the same `now - age` for Stage 2 and Stage 3, also outside these models, and answer an age they cannot subtract with a `StoreError` ("age duration out of range") where the model says `none`: `cutoff_text` in `src/store/sqlite/codec.rs`, `MemoryStore::cutoff` in `src/store/memory.rs` and `cutoff` in `src/store/pg/codec.rs`. Today each calls `ChronoDuration::from_std(age)` and then `now.checked_sub_signed(d)`. After the move each must call `SignedDuration::try_from(age)` and then `now.checked_sub(d)`, and turn an error of either into that `StoreError`. The `-` operator would panic instead, and under jiff at an age of about 12,000 years, where chrono allows about 264,000.
+
 ## What the narrower range does change
 
 None of it is in the three models, and each item is a decision for #362, not something this page settles.

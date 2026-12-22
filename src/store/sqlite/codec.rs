@@ -62,11 +62,17 @@ pub(super) fn text_to_ts(s: &str) -> Result<DateTime<Utc>, StoreError> {
 }
 
 /// Cutoff timestamp for age filters, computed in Rust (SQLite has no INTERVAL)
-/// and bound as the fixed TEXT so lex comparison in SQL is valid.
+/// and bound as the fixed TEXT so lex comparison in SQL is valid. An age too
+/// long for the duration type, or one that reaches before the earliest
+/// timestamp, is an error and never a panic.
 pub(super) fn cutoff_text(now: DateTime<Utc>, age: Duration) -> Result<String, StoreError> {
     let d = chrono::Duration::from_std(age)
         .map_err(|e| StoreError::Backend(format!("age duration out of range: {e}")))?;
-    Ok(ts_to_text(now - d))
+    now.checked_sub_signed(d).map(ts_to_text).ok_or_else(|| {
+        StoreError::Backend(format!(
+            "age duration out of range: {age:?} reaches before the earliest timestamp"
+        ))
+    })
 }
 
 pub(super) fn node_id(s: &str, what: &str) -> Result<NodeId, StoreError> {

@@ -15,8 +15,15 @@ fn age_cutoff_computation() {
         cutoff(now, Duration::from_secs(90)).unwrap(),
         now - chrono::Duration::seconds(90)
     );
-    // Out-of-range (chrono i64 seconds) -> typed error, not panic.
-    assert!(cutoff(now, Duration::from_secs(u64::MAX)).is_err());
+    // Out of range -> typed error, not panic: an age too long for the duration
+    // type, and one that fits it but reaches before the earliest timestamp.
+    for secs in [u64::MAX, 10_000_000_000_000] {
+        let err = cutoff(now, Duration::from_secs(secs)).unwrap_err();
+        assert!(
+            err.to_string().contains("age duration out of range"),
+            "{secs}: {err}"
+        );
+    }
 }
 
 #[test]

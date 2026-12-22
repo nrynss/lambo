@@ -32,6 +32,19 @@ fn a_timestamp_column_holds_z_and_exactly_three_fraction_digits() {
     }
 }
 
+/// An age too long for the duration type, and one that fits it but reaches
+/// before the earliest timestamp, are both refused with an error.
+#[test]
+fn an_age_cutoff_out_of_range_is_an_error_not_a_panic() {
+    for secs in [10_000_000_000_000, u64::MAX] {
+        let err = cutoff_text(TEXT_PINS[0].at(), Duration::from_secs(secs)).unwrap_err();
+        assert!(
+            err.to_string().contains("age duration out of range"),
+            "{secs}: {err}"
+        );
+    }
+}
+
 #[test]
 fn a_timestamp_column_reads_back_every_spelling_lambo_writes() {
     let read = |text: &str| read_of(text_to_ts(text));

@@ -102,6 +102,12 @@
 
 ### Fixed
 
+- An extreme `canonization_edge_min_age` no longer panics the canonization
+  stages' store queries. The in-memory, SQLite and Postgres-family adapters
+  subtracted the age from the clock unchecked, so an age that fits the
+  duration type but reaches before the earliest timestamp (over about 264,000
+  years) panicked. It is now the "age duration out of range" store error that
+  longer ages already got.
 - Dependencies: `Cargo.lock` is at the newest semver-compatible version of
   every crate that the holds below and the crates' own requirements allow (165
   crates moved), and the `cargo deny` checks of the weekly `dependencies` job,
