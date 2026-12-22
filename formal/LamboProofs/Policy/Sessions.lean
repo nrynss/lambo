@@ -22,11 +22,11 @@ apart counts three (`chain_counts_more_than_one`); and the Rust test
 
 Boundary: a `gap` too long for the time library's signed duration is replaced
 by that type's maximum (`SignedDuration::MAX`), which is not modelled: no two
-instants a `Timestamp` holds are that far apart (`Conflict.TimeLib.reach`, for
-`Conflict.jiff`), so every start after the first falls inside such a gap
-either way. The difference of two instants is exact here, as
-`t.duration_since(a)` is over the whole range. `formal/time-library.md` lists
-the calls. The count's callers are `Support.lean`.
+starts are that far apart (an `EventTime` spans about 1.7e13 seconds), so every
+start after the first falls inside such a gap either way. The difference of two
+instants is exact here, as `t.duration_since(a)` is over the whole range.
+`formal/time-library.md` lists the calls. The count's callers are
+`Support.lean`.
 -/
 
 namespace Lambo.Policy

@@ -146,8 +146,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:e9f82be9bdd87e37eb5e13f798c1d6a9e3decfbf33bea55a5ad2baed291c04dd"
+read_against = "50674088"
+read_digest = "v2:sha256:f08f0b1c75b0ec3c9859789d86605db7c620cde3f267e55207fd83eb3b9ab6c0"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -242,8 +242,8 @@ rust = [
 # The store applying a re-embed's batch (#322).
 [[model]]
 lean = "formal/LamboProofs/Contract/Store.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:da18ba8cb2d311e8e9359199a182439a1d64431421396d1503602df8e7eb0195"
+read_against = "50674088"
+read_digest = "v2:sha256:87d89f923c97573d3d73a6581ab7dda15bf106c70a525f1daab238987a4fbff2"
 rust = [
   "src/store/memory.rs#MemoryStore::flush",
   "src/store/batch.rs#plan_flush",
@@ -322,8 +322,8 @@ rust = [
 # The #198 trigger and the replacement candidates.
 [[model]]
 lean = "formal/LamboProofs/Supersession/Suspected.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:25a9ffe6d628e7b771371025f9dae66390dca068921cddd1fd03767d917b799e"
+read_against = "50674088"
+read_digest = "v2:sha256:446cea6e1447a760a4eb524bc69383deb19d6aeacf7150a2b87cc3170afff877"
 rust = [
   "src/graph/suspected.rs",
   "src/graph/suspected/slot.rs",
@@ -334,8 +334,8 @@ rust = [
 # The #20 canon pass and the evidence it reads.
 [[model]]
 lean = "formal/LamboProofs/Supersession/Pass.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:4d85c5360aff0ef56bcab57b633f02df42519992f2ab25dbc2d3ff3830217fad"
+read_against = "50674088"
+read_digest = "v2:sha256:4dc76158f2c246979d64d05e8dcbf724ec6fb26ac71db926cfcc7abfc3449d9c"
 rust = [
   "src/canon/supersession.rs",
   "src/store/evidence.rs",
@@ -359,8 +359,8 @@ rust = [
 # The greedy session counter.
 [[model]]
 lean = "formal/LamboProofs/Policy/Sessions.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:385de2b43a8795ed4f92e42f48128f16ecbe6705f556a2369dda5dee33a166fd"
+read_against = "50674088"
+read_digest = "v2:sha256:807ab7a1835bb3bd585da47c05c37fa633312207308a0f1d29a3525216e6aac3"
 rust = [
   "src/canon/event_time.rs#separated_session_count",
   "src/canon/policy.rs#SESSION_SEPARATION",
@@ -373,8 +373,8 @@ rust = [
 # enough.
 [[model]]
 lean = "formal/LamboProofs/Policy/Support.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:763395bb540daa66edef235324e5538f260ffa7fbc7707b393f4539980a87cb5"
+read_against = "50674088"
+read_digest = "v2:sha256:810f2e4feac8f5bf2f1cadd94fc135dcce2c824a0451e875b7abbe9b46f3e10e"
 rust = [
   "src/canon/policy.rs#supporting_interaction_times",
   "src/canon/policy.rs#recurrence_sessions",
@@ -398,8 +398,8 @@ rust = [
 # consults the policy.
 [[model]]
 lean = "formal/LamboProofs/Policy/Score.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:085d9d6ad3204d729f7e6715617dce266df3ec87833811b8cda1b0c7493752b5"
+read_against = "50674088"
+read_digest = "v2:sha256:f3f2eb2192304894b195f9331dae6b719ea8e14ac6196a048427321d2bbbb715"
 rust = [
   "src/canon/policy.rs",
   "src/types/mod.rs#ConceptType",
@@ -424,8 +424,8 @@ rust = [
 # Contradiction dating, over conflict.rs's write-time attribution.
 [[model]]
 lean = "formal/LamboProofs/Conflict/Contradiction.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:46ab4dd7e64470d54d50929181cabda6e4eba53b2d4f93b00df42fd264d86d36"
+read_against = "50674088"
+read_digest = "v2:sha256:5cc744a71f2eec0a9bc6aa2c1eab70a4f830d7e815d9ec035037f74d20bf7663"
 rust = [
   "src/daemon/contradiction.rs",
   "src/daemon/conflict.rs#WriterTimeline",
@@ -490,8 +490,8 @@ rust = [
 # nothing.
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Base.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:61e07858bde7a7a51b9fd2e6bcf6630c089e5da14f9dfe752f3a755986323d9f"
+read_against = "50674088"
+read_digest = "v2:sha256:2699825ef3e47a70abac46e72e7e27e11da92852bdbddb0d375e11475a477efa"
 rust = [
   "src/writeq/execution.rs#WriteCtx::run",
   "src/writeq/execution.rs#ConsumeStamp",
@@ -523,8 +523,8 @@ rust = [
 # another receipt format, block reason and load order (#294, #295).
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Replay.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:a3085cb30c5b945edf2b06bfa02aeefc1f9a0ccb661e9ad2c74a4b1e4e412c32"
+read_against = "50674088"
+read_digest = "v2:sha256:1941212b6c317c11bdf4761c849d142f6083cc028d242253a4bc0297c9ec9397"
 rust = [
   "src/writeq/replay.rs",
   "src/store/replay_flush.rs",

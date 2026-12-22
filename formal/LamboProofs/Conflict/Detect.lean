@@ -895,8 +895,8 @@ Agents are `Nat`: agent-a is `1`, agent-b is `2`. Times are seconds relative
 to the tests' base instant; `lo₀` stands for the range's lower end. -/
 
 /-- The range's lower end in these examples: below every time used, and below
-`chronoLo` and `jiffLo`. By `conflictAtFixed_lo_irrelevant` either library's
-own lower end gives the same verdicts on these edges. -/
+`jiffLo`. By `conflictAtFixed_lo_irrelevant` the Rust's own lower end gives the
+same verdicts on these edges. -/
 def lo₀ : Int := -10000000000000
 
 /-- A `Dependency` edge from a concept with `origin`, written once at `t`. -/

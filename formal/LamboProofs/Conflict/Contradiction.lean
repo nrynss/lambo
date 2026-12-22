@@ -46,7 +46,9 @@ variable {A : Type} [DecidableEq A]
 /-- `Edge::about_time`: the event time, else the write time. -/
 def aboutTime (e : Edge A) : Int := e.eventTime.getD e.createdAt
 
-/-- `declared_at`: the about-time clamped to the write time. -/
+/-- `declared_at`: the about-time clamped to the write time
+(`EventTime::capped_at`). An event time before `Timestamp::MIN` counts as
+`Timestamp::MIN` in the Rust, which is not modelled. -/
 def declaredAt (e : Edge A) : Int := min (aboutTime e) e.createdAt
 
 /-- `written_by`: the edge exists at `now` iff it was written by then. -/
