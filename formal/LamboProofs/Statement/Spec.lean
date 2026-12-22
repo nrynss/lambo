@@ -408,9 +408,10 @@ abbrev Spec.restatement_matches : Prop :=
 
 /-- Within a call, a later text is the concept the call just created exactly when no durable name
 holds its synonym-free key, the keys are equal, and either the orders are, or both are labels and
-no matchable concept has the later text's key and order (an Observation the call created included, `call_by_key`). So the checks that run
-before anything is written (reflexive pairs, cycles, a second parent, one name for two concepts)
-must identify a planned concept this way, not by its key. -/
+no matchable concept has the later text's key and order (an Observation the call created
+included, `call_by_key`). So the checks that run before anything is written (reflexive pairs,
+cycles, a second parent, one name for two concepts) must identify a planned concept this way, not
+by its key. -/
 abbrev Spec.created_match_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option ι) (s : St ι κ τ) (rawA rawB : κ) (a b : Item κ τ) (fresh : ι),
