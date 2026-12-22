@@ -821,13 +821,14 @@ rust = [
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "8cca6ced"
-read_digest = "v2:sha256:bb3e500c3d49d5cf1929e4ad5f25d90deba660e6ad46d5b7ef875dd2250a33c3"
+read_digest = "v2:sha256:ee9a69d810a56cd316a72572adf081a64f39bb3d0a5c11018a803382019e61e8"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#normalize_tokens",
   "src/graph/canonical.rs#tokens",
   "src/graph/canonical.rs#STOPWORDS",
   "src/graph/graph/keys.rs",
+  "src/graph/graph/names.rs#Graph::name_target",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",

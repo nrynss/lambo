@@ -932,6 +932,7 @@ open Lambo
 #print axioms Lambo.Statement.label_find_by_key
 #print axioms Lambo.Statement.insert_uniq
 #print axioms Lambo.Statement.create_uniq
+#print axioms Lambo.Statement.create_names_ok
 #print axioms Lambo.Statement.uniq_mono
 #print axioms Lambo.Statement.rekey_plan_uniq
 #print axioms Lambo.Statement.named_match
@@ -953,7 +954,9 @@ open Lambo
 #print axioms Lambo.Statement.order_rule_splits
 #print axioms Lambo.Statement.label_text_merges_reversed
 #print axioms Lambo.Statement.name_folds_reversed
+#print axioms Lambo.Statement.named_observation_repeats
 #print axioms Lambo.Statement.synonym_joins_labels_only
+#print axioms Lambo.Statement.synonym_onto_name
 #print axioms Lambo.Statement.synonym_order_breaks_uniq
 #print axioms Lambo.Statement.same_not_transitive
 #print axioms Lambo.Statement.label_has_two_matches

@@ -190,21 +190,30 @@ theorem uniq_mono : Spec.uniq_mono := by
     exact hz.imp id (hc _)
   exact hu x (hg x hx) y (hg y hy) (up x hex) (up y hey) hs
 
+omit [DecidableEq ι] [DecidableEq κ] in
+/-- A text reaches no name exactly when no name holds either of its keys. -/
+theorem nameOf_none {named : κ → Option ι} {raw : κ} {a : Item κ τ} :
+    nameOf named raw a = none ↔ named raw = none ∧ named a.key = none := by
+  simp [nameOf]
+
+/-- When `lookup` answers nothing, the text reaches no name and `find` matches nothing. -/
+theorem lookup_none {ord : τ → ω} {named : κ → Option ι} {s : St ι κ τ} {raw : κ}
+    {a : Item κ τ} (h : lookup ord named s raw a = none) :
+    nameOf named raw a = none ∧ find ord s.call s.g a = none := by
+  unfold lookup at h
+  cases hn : nameOf named raw a with
+  | some t => rw [hn] at h; cases h
+  | none =>
+    rw [hn] at h
+    exact ⟨rfl, Option.map_eq_none_iff.mp h⟩
+
 theorem create_uniq : Spec.create_uniq := by
-  intro ι κ τ ω _ _ _ ord named s a fresh hu hfresh
+  intro ι κ τ ω _ _ _ ord named s raw a fresh hu hfresh
   unfold matchOrCreate
-  cases hl : lookup ord named s a with
+  cases hl : lookup ord named s raw a with
   | some i => exact hu
   | none =>
-    have hfind : find ord s.call s.g a = none := by
-      unfold lookup at hl
-      cases hn : named a.key with
-      | some t => rw [hn] at hl; cases hl
-      | none =>
-        rw [hn] at hl
-        cases hf : find ord s.call s.g a with
-        | none => rfl
-        | some c => rw [hf] at hl; cases hl
+    have hfind := (lookup_none hl).2
     have down : ∀ z ∈ s.g, eligible (fresh :: s.call) z = true → eligible s.call z = true := by
       intro z hz he
       rw [eligible_iff] at he ⊢
@@ -220,6 +229,19 @@ theorem create_uniq : Spec.create_uniq := by
     have := find_none hfind d hd (down d hd he)
     rw [this] at hs
     cases hs
+
+theorem create_names_ok : Spec.create_names_ok := by
+  intro ι κ τ ω _ _ _ ord named s raw a fresh hok
+  unfold matchOrCreate
+  cases hl : lookup ord named s raw a with
+  | some i => exact hok
+  | none =>
+    intro c hc t ht
+    rcases List.mem_append.mp hc with hc | hc
+    · exact hok c hc t ht
+    · rw [List.mem_singleton.mp hc] at ht
+      rw [(nameOf_none.mp (lookup_none hl).1).2] at ht
+      cases ht
 
 omit [DecidableEq ι] in
 /-- A round that refuses nothing found no moving concept the same as a held one, nor two
@@ -295,31 +317,28 @@ theorem rekey_plan_uniq : Spec.rekey_plan_uniq := by
 /-! ## Match or create -/
 
 theorem named_match : Spec.named_match := by
-  intro ι κ τ ω _ _ _ ord named s a fresh t h
+  intro ι κ τ ω _ _ _ ord named s raw a fresh t h
   simp [matchOrCreate, lookup, h]
 
 /-- Under `Uniq`, a matchable concept with the text's key and order is what `lookup` answers
-when no name holds the key. -/
-theorem lookup_exact {ord : τ → ω} {named : κ → Option ι} {s : St ι κ τ} {a : Item κ τ}
-    {c : Concept ι κ τ} (hu : Uniq ord s.call s.g) (hn : named a.key = none) (hm : c ∈ s.g)
+when the text reaches no name. -/
+theorem lookup_exact {ord : τ → ω} {named : κ → Option ι} {s : St ι κ τ} {raw : κ}
+    {a : Item κ τ} {c : Concept ι κ τ} (hu : Uniq ord s.call s.g)
+    (hn : nameOf named raw a = none) (hm : c ∈ s.g)
     (he : eligible s.call c = true) (hk : c.key = a.key)
-    (ho : ord c.content = ord a.content) : lookup ord named s a = some c.id := by
+    (ho : ord c.content = ord a.content) : lookup ord named s raw a = some c.id := by
   have hf := (find_iff ord s.call s.g a c hu).mpr ⟨hm, he, hk, .inl ho⟩
   simp [lookup, hn, hf]
 
 theorem restatement_matches : Spec.restatement_matches := by
-  intro ι κ τ ω _ _ _ ord named s a fresh c hu hn hm he hk ho
+  intro ι κ τ ω _ _ _ ord named s raw a fresh c hu hn hm he hk ho
   simp [matchOrCreate, lookup_exact hu hn hm he hk ho]
 
 theorem created_match_iff : Spec.created_match_iff := by
-  intro ι κ τ ω _ _ _ ord named s a b fresh hu hfresh hnamed hl
-  have hu' := create_uniq ord named s a fresh hu hfresh
-  have hna : named a.key = none := by
-    unfold lookup at hl
-    cases hn : named a.key with
-    | none => rfl
-    | some t => rw [hn] at hl; cases hl
-  have hstate : (matchOrCreate ord named s a fresh).1 =
+  intro ι κ τ ω _ _ _ ord named s rawA rawB a b fresh hu hfresh hnamed hl
+  have hu' := create_uniq ord named s rawA a fresh hu hfresh
+  have hna : named a.key = none := (nameOf_none.mp (lookup_none hl).1).2
+  have hstate : (matchOrCreate ord named s rawA a fresh).1 =
       { g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call } := by
     simp [matchOrCreate, hl]
   rw [hstate] at hu' ⊢
@@ -331,8 +350,13 @@ theorem created_match_iff : Spec.created_match_iff := by
   constructor
   · intro h
     unfold lookup at h
-    cases hn : named b.key with
-    | some t => rw [hn] at h; cases h; exact absurd hn (hnamed _)
+    cases hn : nameOf named rawB b with
+    | some t =>
+      rw [hn] at h
+      cases h
+      rcases Option.or_eq_some_iff.mp hn with hn | hn
+      · exact absurd hn (hnamed _)
+      · exact absurd hn.2 (hnamed _)
     | none =>
       rw [hn] at h
       obtain ⟨c, hc, hid⟩ := Option.map_eq_some_iff.mp h
@@ -342,13 +366,13 @@ theorem created_match_iff : Spec.created_match_iff := by
         · exact absurd (List.mem_map.mpr ⟨c, hm, hid⟩) hfresh
         · exact List.mem_singleton.mp hm
       subst hcx
-      refine ⟨hk, ho.imp id (fun x => ⟨x.2.1, x.1, ?_⟩)⟩
+      refine ⟨(nameOf_none.mp hn).1, hk, ho.imp id (fun x => ⟨x.2.1, x.1, ?_⟩)⟩
       intro d hd he hdk
       refine x.2.2 d (List.mem_append.mpr (.inl hd)) ?_ hdk
       rw [eligible_iff] at he ⊢
       exact he.imp id (List.mem_cons_of_mem _)
-  · rintro ⟨hk, ho⟩
-    have hn : named b.key = none := hk ▸ hna
+  · rintro ⟨hr, hk, ho⟩
+    have hn : nameOf named rawB b = none := nameOf_none.mpr ⟨hr, hk ▸ hna⟩
     by_cases hab : ord a.content = ord b.content
     · exact lookup_exact (c := { toItem := a, id := fresh }) hu' hn hnew henew hk hab
     · obtain ⟨hla, hlb, hno⟩ := ho.resolve_left hab
@@ -408,15 +432,26 @@ theorem two_matches : Spec.two_matches := by
 /-! ## Observations, references, the cross-layer dedupe -/
 
 theorem repeatsObservation_iff : Spec.repeatsObservation_iff := by
-  intro ι κ τ ω _ _ _ ord g a
-  simp only [repeatsObservation, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true]
-  constructor
-  · rintro ⟨ha, c, hc, hco, hs⟩
-    have hk := ((same_iff ord a c.toItem).mp hs).1
-    have ho := same_order ord a c.toItem hs (.inl (by rw [ha]; rfl))
-    exact ⟨ha, c, hc, hco, hk.symm, ho.symm⟩
-  · rintro ⟨ha, c, hc, hco, hk, ho⟩
-    exact ⟨ha, c, hc, hco, (same_iff ord a c.toItem).mpr ⟨hk.symm, .inr ho.symm⟩⟩
+  intro ι κ τ ω _ _ _ ord named g raw a
+  cases hn : nameOf named raw a with
+  | some t =>
+    simp only [repeatsObservation, hn, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true]
+    constructor
+    · rintro ⟨ha, c, hc, hco, d, hd, hdt, hk⟩
+      exact ⟨ha, c, hc, hco, .inr ⟨d, hd, by rw [hdt], hk⟩⟩
+    · rintro ⟨ha, c, hc, hco, ⟨h, _⟩ | ⟨d, hd, hdt, hk⟩⟩
+      · cases h
+      · exact ⟨ha, c, hc, hco, d, hd, (Option.some.inj hdt).symm, hk⟩
+  | none =>
+    simp only [repeatsObservation, hn, Bool.and_eq_true, decide_eq_true_eq, List.any_eq_true]
+    constructor
+    · rintro ⟨ha, c, hc, hco, hs⟩
+      have hk := ((same_iff ord a c.toItem).mp hs).1
+      have ho := same_order ord a c.toItem hs (.inl (by rw [ha]; rfl))
+      exact ⟨ha, c, hc, hco, .inl ⟨trivial, hk.symm, ho.symm⟩⟩
+    · rintro ⟨ha, c, hc, hco, ⟨_, hk, ho⟩ | ⟨_, _, h, _⟩⟩
+      · exact ⟨ha, c, hc, hco, (same_iff ord a c.toItem).mpr ⟨hk.symm, .inr ho.symm⟩⟩
+      · cases h
 
 /-- What it is to be a candidate of a content reference. -/
 theorem mem_refCands {ord : τ → ω} {g : List (Concept ι κ τ)} {key : κ} {text : τ}

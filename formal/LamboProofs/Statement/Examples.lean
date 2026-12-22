@@ -26,9 +26,10 @@ cases depend only on which words share a stem, never on the stem's spelling.
   `record_action` action texts among them, and a content reference reaches a reversed sentence
   stored as a label.
 * `name_folds_reversed`: a statement whose key is a durable name's is still folded into the name's
-  target, in any order.
+  target, in any order; `named_observation_repeats`: a declared Observation is refused instead.
 * `synonym_joins_labels_only`, `synonym_order_breaks_uniq`: a synonym no longer joins two
-  sentences, and why the order sequence must not read the synonym table.
+  sentences, nor a label and a sentence, and why the order sequence must not read the synonym
+  table; `synonym_onto_name`: why the name registry must be asked with the synonym's key too.
 * `same_not_transitive`, `label_has_two_matches`, `label_fallback_not_stable`,
   `reference_ambiguous`: `same` is not transitive across kinds, so a label can match two stored
   concepts, its match can change when a statement is created, and a content reference can be
@@ -156,9 +157,15 @@ theorem order_rule_splits :
       same1 (item .logic "It fails. A retry follows")
         (item .logic "It fails. The retry follows") = false) ∧
     ref1 [stored 1 .logic "It fails. A retry follows"] "It fails. The retry follows" = .missing ∧
-    repeatsObservation ord1 [stored 1 .observation "It fails. A retry follows"]
+    repeatsObservation ord1 (fun _ => none) [stored 1 .observation "It fails. A retry follows"]
+      (item .observation "It fails. The retry follows").key
       (item .observation "It fails. The retry follows") = false := by
   decide
+
+/-- What the write path makes of a text that has no synonym, so both its keys are one. -/
+def look1 (named : Text → Option Nat) (g : List (Concept Nat Text String))
+    (a : Item Text String) : Option Nat :=
+  lookup ord1 named ⟨g, []⟩ a.key a
 
 /-- **Reversed sentences that both arrive as labels still merge.** The commonest case is the
 action text of `record_action`, always a sentence and always stored as a Resource: a second action
@@ -168,7 +175,7 @@ action, and the call reports success, as today. `produces` and `modifies` texts 
 only there are also one concept. And a content reference to the reverse of a sentence stored as a
 label resolves to it, as it does not when the sentence is a Logic. -/
 theorem label_text_merges_reversed :
-    lookup ord1 (fun _ => none) ⟨[stored 1 .resource "moved lease from store to graph"], []⟩
+    look1 (fun _ => none) [stored 1 .resource "moved lease from store to graph"]
         (item .resource "moved lease from graph to store") = some 1 ∧
       same1 (item .entity "the store depends on the embedder")
         (item .entity "the embedder depends on the store") = true ∧
@@ -191,13 +198,30 @@ all then (`insert_concept` refuses a key a name holds for another concept), a re
 reference reaches the target through the name leg, and deriving the reverse `against` the named
 Logic is refused as a self reference. -/
 theorem name_folds_reversed :
-    lookup ord1 (fun _ => none) ⟨[stored 1 .logic "the store depends on the embedder"], []⟩
+    look1 (fun _ => none) [stored 1 .logic "the store depends on the embedder"]
         (item .logic "the embedder depends on the store") = none ∧
-      lookup ord1 (named1 "store-depends-embedder")
-        ⟨[stored 1 .logic "the store depends on the embedder"], []⟩
+      look1 (named1 "store-depends-embedder")
+        [stored 1 .logic "the store depends on the embedder"]
         (item .logic "the embedder depends on the store") = some 1 ∧
-      lookup ord1 (named1 "store-depends-embedder") ⟨[stored 1 .logic "embedder ruling"], []⟩
+      look1 (named1 "store-depends-embedder") [stored 1 .logic "embedder ruling"]
         (item .logic "the embedder depends on the store") = some 1 := by
+  decide
+
+/-- **A named Observation is still refused as a repeat, in any order.** The Observation
+`retry before failover` is named `retry-before-failover`; its reverse, declared as an Observation,
+is not the same concept, but the name would fold it into the stored one, so the repeat check
+refuses it, as today. A check by key and order alone lets it through, and the call then reports
+success with the text lost. The same holds for the name's own words when the target says something
+else. Only the `Canonical` strategy runs the check: hybrid folds both, today and under the rule. -/
+theorem named_observation_repeats :
+    let g := [stored 1 .observation "retry before failover"]
+    let rev := item .observation "failover before retry"
+    let words := item .observation "embedder ruling"
+    repeatsObservation ord1 (named1 "retry-before-failover") g rev.key rev = true ∧
+      repeatsObservation ord1 (fun _ => none) g rev.key rev = false ∧
+      look1 (named1 "retry-before-failover") g rev = some 1 ∧
+      repeatsObservation ord1 (named1 "embedder-ruling") g words.key words = true ∧
+      look1 (named1 "embedder-ruling") g words = some 1 := by
   decide
 
 /-! ## Synonyms -/
@@ -210,13 +234,33 @@ def syn1 (t : Text) : Option Text :=
 def itemSyn (k : Kind) (s : String) : Item Text String :=
   { kind := k, key := canonicalKeyF stop0 stem1 syn1 s.toList, content := s }
 
-/-- **A synonym still joins two labels and no longer joins two sentences.** It gives both texts
-one key, as today, and leaves their order sequences different. The text still matches itself. -/
+/-- **A synonym still joins two labels, and no longer joins two sentences or a label and a
+sentence.** It gives both texts one key, as today, and leaves their order sequences different. So
+an action or `depends_on` text that is a synonym of a stored Logic no longer reaches it, nor a
+Logic that is a synonym of a stored Entity. The text still matches itself. -/
 theorem synonym_joins_labels_only :
     same1 (itemSyn .entity "register_user") (itemSyn .entity "create_user") = true ∧
       (itemSyn .logic "register_user").key = (itemSyn .logic "create_user").key ∧
       same1 (itemSyn .logic "register_user") (itemSyn .logic "create_user") = false ∧
+      same1 (itemSyn .entity "register_user") (itemSyn .logic "create_user") = false ∧
+      same1 (itemSyn .resource "register_user") (itemSyn .logic "create_user") = false ∧
+      same1 (itemSyn .logic "register_user") (itemSyn .entity "create_user") = false ∧
       same1 (itemSyn .logic "register_user") (itemSyn .logic "register_user") = true := by
+  decide
+
+/-- **A synonym of a named statement must reach the name.** The Logic `create_user` is named
+`create-user`. Asked with the synonym-free key of `register_user`, as `Graph::name_target` asks
+today, the registry has no answer, and `find` has none either; the concept then created would carry
+the key the name holds, which `insert_concept` refuses with an error that stops a replay. Asked
+with the synonym's key as well, the text is the named Logic, as it is today. -/
+theorem synonym_onto_name :
+    let g := [stored 1 .logic "create_user"]
+    let a := itemSyn .logic "register_user"
+    let raw := (item .logic "register_user").key
+    named1 "create-user" raw = none ∧
+      find ord1 [] g a = none ∧
+      named1 "create-user" a.key = some 1 ∧
+      lookup ord1 (named1 "create-user") ⟨g, []⟩ raw a = some 1 := by
   decide
 
 /-- The rejected order sequence, read through the synonym `Y replaces X` for
