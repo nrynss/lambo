@@ -16,17 +16,24 @@ cases depend only on which words share a stem, never on the stem's spelling.
   `migrate A to B` / `migrate B to A` included, which the plain stopword-free sequence merges
   (`plain_order_merges_migrate`).
 * `restatements_match`: the same statement in another case, spacing, article or word ending is
-  the same concept, `the lease` / `lease` and a first-word `A` included.
+  the same concept, `the lease` / `lease`, a first-word `A` and `holds a lease` /
+  `holds the lease` included.
 * `labels_ignore_order`: two labels match on the key, in any order, as today.
 * `order_rule_merges`: what the order rule still merges.
-* `order_rule_splits`: what it newly splits, where today's key merges.
+* `order_rule_splits`: what it newly splits, where today's key merges, and what that does to a
+  reference and to a repeated Observation.
+* `entity_text_merges_reversed`: reversed sentences that both arrive as labels still merge, and a
+  content reference reaches a reversed sentence stored as a label.
+* `synonym_joins_labels_only`, `synonym_order_breaks_uniq`: a synonym no longer joins two
+  sentences, and why the order sequence must not read the synonym table.
 * `same_not_transitive`, `label_has_two_matches`, `label_fallback_not_stable`,
   `reference_ambiguous`: `same` is not transitive across kinds, so a label can match two stored
   concepts, its match can change when a statement is created, and a content reference can be
   ambiguous.
-* `entity_text_merges_reversed`: reversed sentences that both arrive as labels still merge.
+* `rekey_plan_cases`: rows may trade keys, and two statements in different orders may take one
+  new key.
 * `order_rule_change_breaks_uniq`: `Uniq` depends on the order function, so a tokenizer change
-  can break it without any key changing.
+  can break it without any key changing, and no re-key round notices.
 
 Boundary: each case is one concrete input; the general statements are in the specification.
 -/
@@ -35,7 +42,7 @@ import LamboProofs.Statement.Proofs
 
 namespace Lambo.Statement
 
-open Lambo.Canonical (Text Token stop0 stem0 keyF tokensF)
+open Lambo.Canonical (Text Token stop0 stem0 keyF tokensF canonicalKeyF)
 
 /-! ## The order rule on concrete text -/
 
@@ -77,14 +84,14 @@ theorem issue375_pairs :
 
 /-- The issue's own proposal, the stems `normalize_tokens` gives in order, does not separate
 `migrate A to B` from `migrate B to A`: `a` is a stopword, so both are `migrat b`. Counting a
-later `a` as a word does. -/
+later `A` as a word does. -/
 theorem plain_order_merges_migrate :
     tokensF stop0 stem1 "migrate A to B".toList = tokensF stop0 stem1 "migrate B to A".toList ∧
       ord1 "migrate A to B" ≠ ord1 "migrate B to A" := by
   decide
 
-/-- A restatement in the same order is the same concept: case, separators, stopwords other
-than a later `a`, word endings, `the lease` / `lease`, and a first-word `A`. -/
+/-- A restatement in the same order is the same concept: case, separators, stopwords, word
+endings, `the lease` / `lease`, a first-word `A`, and a lowercase article `a` anywhere. -/
 theorem restatements_match :
     same1 (item .logic "the store depends on the embedder")
         (item .logic "Store depending on embedders") = true ∧
@@ -92,7 +99,9 @@ theorem restatements_match :
       same1 (item .logic "A lease expires") (item .logic "the lease expires") = true ∧
       same1 (item .logic "A lease expires") (item .observation "lease-expires") = true ∧
       same1 (item .logic "store_depends on embedder") (item .entity "store depends embedder")
-        = true := by
+        = true ∧
+      same1 (item .logic "store holds a lease") (item .logic "store holds the lease") = true ∧
+      same1 (item .logic "store holds a lease") (item .logic "store holds lease") = true := by
   decide
 
 /-- Two labels match on the key in any order, as today; a label and a sentence in different
@@ -106,42 +115,98 @@ theorem labels_ignore_order :
 
 /-- **What the order rule still merges.** A stopword other than `a` used as a term
 (`on` / `off`); statements that differ only in stopwords (`and` / `or`, `to` / `for`); a
-first-word `A` that is a name, not an article. Each pair is one Logic concept. -/
+first-word `A` that is a name, not an article; and `a` used as a name in lower case. Each pair is
+one Logic concept. -/
 theorem order_rule_merges :
     same1 (item .logic "switch on to off") (item .logic "switch off to on") = true ∧
       same1 (item .logic "retry and fail") (item .logic "retry or fail") = true ∧
       same1 (item .logic "copy X to Y") (item .logic "copy X for Y") = true ∧
-      same1 (item .logic "A replaces B") (item .logic "replaces B") = true := by
+      same1 (item .logic "A replaces B") (item .logic "replaces B") = true ∧
+      same1 (item .logic "migrate a to b") (item .logic "migrate b to a") = true := by
   decide
-
-/-- **What the order rule newly splits.** An article `a` after the first word counts as a word,
-so `store holds a lease` is neither `store holds the lease` nor `store holds lease`, though all
-three share a key and are one concept today. No statement is lost; there are two concepts. -/
-theorem order_rule_splits :
-    (item .logic "store holds a lease").key = (item .logic "store holds the lease").key ∧
-      same1 (item .logic "store holds a lease") (item .logic "store holds the lease") = false ∧
-      same1 (item .logic "store holds a lease") (item .logic "store holds lease") = false ∧
-      same1 (item .logic "store holds the lease") (item .logic "store holds lease") = true := by
-  decide
-
-/-- **Reversed sentences that both arrive as labels still merge.** `record_action` creates its
-`depends_on` text as an Entity, and derive an undeclared `parent_of` end, so two reversed
-sentences given only there are one concept, as today. -/
-theorem entity_text_merges_reversed :
-    same1 (item .entity "the store depends on the embedder")
-      (item .entity "the embedder depends on the store") = true := by
-  decide
-
-/-! ## Across kinds
-
-Small graphs over numbers: a key is a number, a content is its list of words, and the order
-sequence is the content itself. -/
 
 /-- `Uniq` over a concrete graph is decidable, for the cases below. -/
 instance {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq τ] [DecidableEq ω]
     (ord : τ → ω) (call : List ι) (g : List (Concept ι κ τ)) : Decidable (Uniq ord call g) := by
   unfold Uniq
   infer_instance
+
+/-- A stored concept with id `i`. -/
+def stored (i : Nat) (k : Kind) (s : String) : Concept Nat Text String :=
+  { toItem := item k s, id := i }
+
+/-- What a content reference resolves to. -/
+def ref1 (g : List (Concept Nat Text String)) (s : String) : Resolved Nat :=
+  resolveRef ord1 g (keyF stop0 stem1 s.toList) s
+
+/-- **What the order rule newly splits.** An article written `A` after the first word counts as a
+word: in a text all in capitals, and at the start of a later sentence. Each pair shares a key and
+is one concept today; under the rule it is two Logic concepts, so nothing is lost. But a content
+reference that spells the article the other way finds nothing, which refuses its call, and a
+second Observation that does so is not refused as a repeat. -/
+theorem order_rule_splits :
+    ((item .logic "STORE HOLDS A LEASE").key = (item .logic "store holds a lease").key ∧
+      same1 (item .logic "STORE HOLDS A LEASE") (item .logic "store holds a lease") = false) ∧
+    ((item .logic "It fails. A retry follows").key =
+        (item .logic "It fails. The retry follows").key ∧
+      same1 (item .logic "It fails. A retry follows")
+        (item .logic "It fails. The retry follows") = false) ∧
+    ref1 [stored 1 .logic "It fails. A retry follows"] "It fails. The retry follows" = .missing ∧
+    repeatsObservation ord1 [stored 1 .observation "It fails. A retry follows"]
+      (item .observation "It fails. The retry follows") = false := by
+  decide
+
+/-- **Reversed sentences that both arrive as labels still merge.** `record_action` creates its
+`depends_on` text as an Entity, and derive an undeclared `parent_of` end, so two reversed
+sentences given only there are one concept, as today; and a content reference to the reverse of a
+sentence stored as an Entity resolves to it, as it does not when the sentence is a Logic. -/
+theorem entity_text_merges_reversed :
+    same1 (item .entity "the store depends on the embedder")
+        (item .entity "the embedder depends on the store") = true ∧
+      ref1 [stored 1 .entity "the embedder depends on the store"]
+        "the store depends on the embedder" = .concept 1 ∧
+      ref1 [stored 1 .logic "the embedder depends on the store"]
+        "the store depends on the embedder" = .missing := by
+  decide
+
+/-! ## Synonyms -/
+
+/-- The synonym `register_user` for `create_user`. -/
+def syn1 (t : Text) : Option Text :=
+  if t = "register_user".toList then some "create_user".toList else none
+
+/-- A text of a given type, keyed through `syn1`. -/
+def itemSyn (k : Kind) (s : String) : Item Text String :=
+  { kind := k, key := canonicalKeyF stop0 stem1 syn1 s.toList, content := s }
+
+/-- **A synonym still joins two labels and no longer joins two sentences.** It gives both texts
+one key, as today, and leaves their order sequences different. The text still matches itself. -/
+theorem synonym_joins_labels_only :
+    same1 (itemSyn .entity "register_user") (itemSyn .entity "create_user") = true ∧
+      (itemSyn .logic "register_user").key = (itemSyn .logic "create_user").key ∧
+      same1 (itemSyn .logic "register_user") (itemSyn .logic "create_user") = false ∧
+      same1 (itemSyn .logic "register_user") (itemSyn .logic "register_user") = true := by
+  decide
+
+/-- The rejected order sequence, read through the synonym `Y replaces X` for
+`X replaces Y`. -/
+def ordSyn (s : String) : List Token :=
+  ord1 (if s = "Y replaces X" then "X replaces Y" else s)
+
+/-- **Why the order sequence does not follow synonyms.** Two stored statements pass the load
+check; were the sequence read through the synonym table, declaring one as a synonym of the other
+would make them fail it, with no key and no concept changed. -/
+theorem synonym_order_breaks_uniq :
+    LoadOk ord1
+        [stored 1 .logic "X replaces Y", stored 2 .logic "Y replaces X"] ∧
+      ¬ LoadOk ordSyn
+        [stored 1 .logic "X replaces Y", stored 2 .logic "Y replaces X"] := by
+  decide +kernel
+
+/-! ## Across kinds
+
+Small graphs over numbers: a key is a number, a content is its list of words, and the order
+sequence is the content itself. -/
 
 /-- A concept with id `i`, type `k`, key `key` and words `ws`. -/
 def mk (i : Nat) (k : Kind) (key : Nat) (ws : List Nat) : Concept Nat Nat (List Nat) :=
@@ -191,12 +256,27 @@ theorem reference_ambiguous :
       (refCands id [labelBA, stmtAB] 7 [2, 1]).map (·.id) = [1] := by
   decide
 
+/-- **What a re-key round accepts.** Two labels may trade keys, which a check of each new key
+against the others' present keys would refuse. Two Logic concepts in different orders may take one
+new key; in the same order the second is refused, and with it refused the round ends. -/
+theorem rekey_plan_cases :
+    newlyRefused id (fun i => if i = 1 then some 2 else if i = 2 then some 1 else none) []
+        [mk 1 .entity 1 [1], mk 2 .entity 2 [2]] = [] ∧
+      newlyRefused id (fun _ => some 3) [] [mk 1 .logic 1 [1, 2], mk 2 .logic 2 [2, 1]] = [] ∧
+      newlyRefused id (fun _ => some 3) [] [mk 1 .logic 1 [1, 2], mk 2 .logic 2 [1, 2]] = [2] ∧
+      newlyRefused id (fun _ => some 3) [2] [mk 1 .logic 1 [1, 2], mk 2 .logic 2 [1, 2]] = [] := by
+  decide
+
 /-- **`Uniq` depends on the order function.** Two Logic concepts with one key and different
 order sequences pass the load check; under an order function that gives them the same sequence
-they fail it, though no key changed. A tokenizer change (#374) is such a change. -/
+they fail it, though no key changed. A tokenizer change (#374) is such a change. A re-key round
+under the new function refuses neither, because neither moves: the planner has to check the rows
+that keep their key as well (the hypothesis of `rekey_plan_uniq`). -/
 theorem order_rule_change_breaks_uniq :
     LoadOk id [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] ∧
-      ¬ LoadOk (fun _ : List Nat => ()) [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] := by
+      ¬ LoadOk (fun _ : List Nat => ()) [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] ∧
+      newlyRefused (fun _ : List Nat => ()) (fun _ => none) []
+        [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] = [] := by
   decide
 
 end Lambo.Statement

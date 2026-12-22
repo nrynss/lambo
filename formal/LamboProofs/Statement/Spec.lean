@@ -9,75 +9,92 @@ canonical key itself (`Canonical.lean`) does not change.
 The rule. Entity and Resource are labels; Logic, Constraint and Observation are sentences. A new
 text and a stored concept are the same concept (`same`) when their keys are equal and, if either
 is a sentence, their order sequences are equal too. The order sequence (`orderF`) is the stems in
-the order written, stopwords dropped, except that the stopword `a` counts as a word unless it is
+the order written, stopwords dropped, except that a word written exactly `A` counts unless it is
 the text's first word. Two labels match on the key alone, as today.
 
-Rust this is to become: `ordered_stems` and `same_concept` beside `canonical_key` and
-`canonicalize` (`src/graph/canonical.rs`); `Graph::insert_concept`'s key gate, `concept_by_key`
-and the load check (`src/graph/graph.rs`, `graph/keys.rs`, `graph/invariants.rs`);
-`resolve_concept` and `reject_repeated_observation` (`src/graph/derive.rs`), the plan and the
-commit of `src/graph/hybrid.rs`, `resolve` and `resolve_dependency` (`src/graph/action.rs`);
-`resolve_reference_scoped` (`src/surface/resolve.rs`) and the retract target
-(`src/memory/writes.rs`); the key leg of the cross-layer dedupe (`src/recall/layered.rs`);
-`plan_rekey` (`src/store/rekey.rs`).
+Rust this is to become, every place that decides identity by key:
+* `ordered_stems` and `same_concept`, new beside `canonical_key`, and `canonicalize`
+  (`src/graph/canonical.rs`); its callers `canonicalize_keyed`, `legacy_non_resource` and
+  `infer_identity` (`src/graph/resource.rs`);
+* `Graph::insert_concept`'s key gate, `concept_by_key`, the load check and what a hybrid plan
+  treats as changed (`src/graph/graph.rs`, `graph/keys.rs`, `graph/invariants.rs`,
+  `graph/txn.rs`);
+* derive: `resolve_concept`, `validate`'s reflexive pair, `reject_repeated_observation`,
+  `reject_second_hierarchical_parent` (`src/graph/derive.rs`) and the planned ends of
+  `reject_parent_of_cycles` (`src/graph/derive/cycles.rs`);
+* hybrid: `validate_pairs`, the plan, `merge_guard` and the commit (`src/graph/hybrid.rs`);
+* `resolve`, `resolve_dependency` and `unresolved_ids` (`src/graph/action.rs`); one name for two
+  concepts of a derive (`validate_scoped`, `src/graph/cite.rs`);
+* `resolve_reference_scoped` (`src/surface/resolve.rs`) and the retract target
+  (`src/memory/writes.rs`);
+* the cross-layer dedupe (`src/recall/layered.rs`), the type guard of `canon alias-preview
+  --similar` (`src/canon/similar.rs`) and `plan_rekey` (`src/store/rekey.rs`).
 
 Results:
 * `same_order`, `find_same`: a match with a sentence on either side has that sentence's word
   order, so a reordered statement is never merged; `label_same_iff`, `label_find_by_key`: labels
-  behave as today.
+  match by key alone, as today, unless a sentence holds the same key.
 * `find_iff`: under the invariant the match is decided by which concepts exist, not by their
-  order or ids; `restatement_matches`, `created_then_matched`: a restatement in the same order
-  matches, also one the same call created.
-* `insert_uniq`, `create_uniq`, `uniq_mono`, `rekey_uniq`: the invariant `Uniq` (the load check,
-  `LoadOk`) is kept by the insert gate, by match-or-create, by removal and by a guarded re-key.
+  order or ids; `restatement_matches`: a restatement in the same order matches;
+  `created_match_iff`: exactly which later text of a call is a concept the call has created.
+* `insert_uniq`, `create_uniq`, `uniq_mono`, `rekey_plan_uniq`: the invariant `Uniq` (the load
+  check, `LoadOk`) is kept by the insert gate, by match-or-create, by removal and by a whole
+  re-key plan.
 * `sentence_match_unique`, `two_matches`: a sentence has at most one match; a label can have
   two, a label in another order and a concept in its own order, and `find` takes the second.
 * `named_match`: a durable name's key still captures every order and kind.
-* `repeatsObservation_iff`, `resolveRef_sound`, `ref_two_candidates`, `dedupe_same`: the repeat
-  refusal, a content reference and the cross-layer key dedupe never join a statement to a
-  reordered one.
-* `orderF_eq_tokensF`: without an `a` after the first word the order sequence is
+* `repeatsObservation_iff`: the repeat refusal; `resolveRef_iff`, `ref_two_candidates`: what a
+  content reference resolves to, and its one ambiguity; `dedupe_same`, `dedupe_joins`: the
+  cross-layer key dedupe groups same concepts and only those.
+* `orderF_eq_tokensF`: without an `A` after the first word the order sequence is
   `normalize_tokens`.
 
 `same` is not an equivalence relation across kinds; `Examples.lean` has the counterexample, what
-follows from it, and the pairs the order rule still merges.
+follows from it, and the pairs the order rule still merges or newly splits.
+
+Synonyms change the key and never the order sequence, which is a function of the content alone:
+`declare_synonym` is session state that can change after a concept is written, and a sequence
+read through it could make two stored statements the same concept with no write to either
+(`synonym_order_breaks_uniq`). So a synonym still joins labels and no longer joins two sentences.
 
 Boundary: the order sequence is computed from content at compare time and is a parameter
 (`ord`) of the graph results, so a change of tokenizer (#374) changes it for every stored
-concept at once; nothing here says `Uniq` survives that. Not modelled: synonyms changing between
-a concept's write and a later compare, repository-scoped Resource keys (labels, matched on the
-key), the id and name legs of reference resolution and retired names (`Names.lean`), the
-exact-content leg of retract, the vector leg of the cross-layer dedupe and its one copy per
-tier, the hybrid similarity merge and its guards, the stores' indexes, and concurrency.
+concept at once; nothing here says `Uniq` survives that, and `rekey_plan_uniq` asks for the new
+sequence to be checked on the rows that keep their key. Not modelled: repository-scoped Resource
+keys (labels, matched on the key), the id and name legs of reference resolution and retired names
+(`Names.lean`), the exact-content leg of retract, the vector leg of the cross-layer dedupe and
+its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes, that the
+re-key's loop ends (its refused set only grows), and concurrency.
 -/
 
 import LamboProofs.Canonical
 
 namespace Lambo.Statement
 
-open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty trim)
+open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty)
 
 /-! ## The order sequence -/
 
-/-- A text's words before the stopword filter: `tokens`' split and lowercasing. -/
-def lowered (s : Text) : List Token := (words (camel false s)).map (List.map lowerA)
+/-- A text's words as written: `tokens`' camelCase split and separator split, before the
+lowercasing. -/
+def written (s : Text) : List Token := words (camel false s)
 
-/-- The words that count for order: stopwords are dropped, except an `a` that is not the first
-word. -/
+/-- A word lowercased. -/
+def lower (w : Token) : Token := w.map lowerA
+
+/-- The words that count for order, lowercased: stopwords are dropped, except a word written
+exactly `A` that is not the first word. The case is read before the lowercasing. -/
 def keepOrder (stop : Token → Bool) : List Token → List Token
   | [] => []
-  | w :: ws => (if stop w then [] else [w]) ++ ws.filter (fun t => !stop t || t == ['a'])
+  | w :: ws =>
+    ([w].filter (fun t => !stop (lower t)) ++
+      ws.filter (fun t => !stop (lower t) || t == ['A'])).map lower
 
 /-- `ordered_stems` (to be added to `src/graph/canonical.rs`): the kept words in the order
-written, stemmed as `normalize_tokens` stems them, empty stems dropped. Never sorted. -/
+written, stemmed as `normalize_tokens` stems them, empty stems dropped. Never sorted, and no
+synonym lookup. -/
 def orderF (stop : Token → Bool) (stem : Token → Token) (s : Text) : List Token :=
-  dropEmpty ((keepOrder stop (lowered s)).map (stemOrKeep stem))
-
-/-- The order sequence of content, through the synonym lookup `canonical_key` makes. -/
-def statementOrder (stop : Token → Bool) (stem : Token → Token) (syn : Text → Option Text)
-    (s : Text) : List Token :=
-  let raw := trim s
-  orderF stop stem ((syn raw).getD raw)
+  dropEmpty ((keepOrder stop (written s)).map (stemOrKeep stem))
 
 /-! ## Concepts and the match -/
 
@@ -178,6 +195,7 @@ inductive Resolved (ι : Type) where
   | missing
   | concept (id : ι)
   | ambiguous (ids : List ι)
+  deriving DecidableEq
 
 /-- The candidates of a content reference. A reference has no type: it is matched as a label
 is, so a stored label answers on the key and a stored sentence only in the reference's order. -/
@@ -205,6 +223,33 @@ def place (ord : τ → ω) : List (List (Item κ τ)) → Item κ τ → List (
 /-- The groups of a merged walk (`merge_lists`, rule 3, by key only). -/
 def dedupe (ord : τ → ω) (hits : List (Item κ τ)) : List (List (Item κ τ)) :=
   hits.foldl (place ord) []
+
+/-! ## The re-key plan -/
+
+/-- Whether a concept moves: the plan has a new key for it and has not refused it. -/
+def moves (new : ι → Option κ) (refused : List ι) (c : Concept ι κ τ) : Bool :=
+  (new c.id).isSome && !decide (c.id ∈ refused)
+
+/-- A concept under the plan: its new key if it moves, else unchanged. -/
+def rekeyed (new : ι → Option κ) (refused : List ι) (c : Concept ι κ τ) : Concept ι κ τ :=
+  if moves new refused c then { c with key := (new c.id).getD c.key } else c
+
+/-- One round over the moving concepts: each that is the same concept as one already held is
+refused, any other is held from then on. -/
+def rekeyRound (ord : τ → ω) : List (Item κ τ) → List (Concept ι κ τ) → List ι
+  | _, [] => []
+  | held, c :: cs =>
+    if held.any (same ord c.toItem) then c.id :: rekeyRound ord held cs
+    else rekeyRound ord (c.toItem :: held) cs
+
+/-- The concepts one round of `plan_rekey` newly refuses, given those already refused: it starts
+by holding every non-Observation that does not move, under its old key, and takes the moving ones
+under their new keys. `plan_rekey` repeats the round until it refuses nothing. -/
+def newlyRefused (ord : τ → ω) (new : ι → Option κ) (refused : List ι)
+    (rows : List (Concept ι κ τ)) : List ι :=
+  let live := rows.filter (eligible ([] : List ι))
+  rekeyRound ord ((live.filter (fun c => !moves new refused c)).map (·.toItem))
+    ((live.filter (moves new refused)).map (rekeyed new refused))
 
 /-! ## Results -/
 
@@ -245,13 +290,13 @@ abbrev Spec.find_iff : Prop :=
             ∀ d ∈ g, eligible call d = true → d.key = a.key →
               ord d.content ≠ ord a.content)))
 
-/-- Where every matchable concept is a label, a label is matched by its key alone, as
-`concept_by_key` does today. -/
+/-- A label is matched by its key alone, as `concept_by_key` does today, whenever no matchable
+sentence holds that key; what the rest of the graph holds does not matter. -/
 abbrev Spec.label_find_by_key : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (call : List ι) (g : List (Concept ι κ τ)) (a : Item κ τ),
     Uniq ord call g →
-    (∀ c ∈ g, eligible call c = true → c.kind.isLabel = true) →
+    (∀ c ∈ g, eligible call c = true → c.key = a.key → c.kind.isLabel = true) →
     a.kind.isLabel = true →
     find ord call g a = g.find? (fun c => eligible call c && decide (c.key = a.key))
 
@@ -283,16 +328,18 @@ abbrev Spec.uniq_mono : Prop :=
     (∀ i ∈ call', i ∈ call) →
     Uniq ord call' g'
 
-/-- A re-key of one concept keeps the load check when the concept is an Observation or no
-other non-Observation is the same concept under the new key (`plan_rekey`'s collision rule). -/
-abbrev Spec.rekey_uniq : Prop :=
+/-- A whole re-key plan keeps the load check. When a round refuses nothing more (`plan_rekey`'s
+loop exit), the plan's result passes it, rows that trade or share new keys included, provided the
+rows that keep their key pass it among themselves. `ord` is the order sequence after the change:
+if only keys change, the rows passed the check before, so those that stay do too (`uniq_mono`);
+if the tokenizer changes (#374), the planner has to check the rows that stay. Whatever else
+refuses a row first (its placeholder, a durable name) only adds to `refused`. -/
+abbrev Spec.rekey_plan_uniq : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (pre post : List (Concept ι κ τ)) (c : Concept ι κ τ) (k : κ),
-    LoadOk ord (pre ++ c :: post) →
-    (c.kind = .observation ∨
-      ∀ d ∈ pre ++ post, eligible ([] : List ι) d = true →
-        same ord { c.toItem with key := k } d.toItem = false) →
-    LoadOk ord (pre ++ { c with key := k } :: post)
+    (new : ι → Option κ) (refused : List ι) (rows : List (Concept ι κ τ)),
+    LoadOk ord (rows.filter (fun c => !moves new refused c)) →
+    newlyRefused ord new refused rows = [] →
+    LoadOk ord (rows.map (rekeyed new refused))
 
 /-- A text whose key is a durable name's is that name's target, whatever its type or word
 order, and nothing is created: names keep today's key-only rule. -/
@@ -315,17 +362,24 @@ abbrev Spec.restatement_matches : Prop :=
     ord c.content = ord a.content →
     matchOrCreate ord named s a fresh = (s, c.id)
 
-/-- Within a call, a later text with the key and order of one the call just created is that
-concept, an Observation included (`call_by_key`). -/
-abbrev Spec.created_then_matched : Prop :=
+/-- Within a call, a later text is the concept the call just created exactly when the keys are
+equal and either the orders are, or both are labels and no matchable concept has the later text's
+key and order (an Observation the call created included, `call_by_key`). So the checks that run
+before anything is written (reflexive pairs, cycles, a second parent, one name for two concepts)
+must identify a planned concept this way, not by its key. -/
+abbrev Spec.created_match_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option ι) (s : St ι κ τ) (a b : Item κ τ) (fresh : ι),
     Uniq ord s.call s.g →
     fresh ∉ s.g.map (·.id) →
+    (∀ k, named k ≠ some fresh) →
     lookup ord named s a = none →
-    b.key = a.key →
-    ord b.content = ord a.content →
-    lookup ord named (matchOrCreate ord named s a fresh).1 b = some fresh
+    (lookup ord named (matchOrCreate ord named s a fresh).1 b = some fresh ↔
+      a.key = b.key ∧
+        (ord a.content = ord b.content ∨
+          (a.kind.isLabel = true ∧ b.kind.isLabel = true ∧
+            ∀ d ∈ s.g, eligible s.call d = true → d.key = b.key →
+              ord d.content ≠ ord b.content)))
 
 /-- Under `Uniq` a sentence is the same concept as at most one matchable concept. -/
 abbrev Spec.sentence_match_unique : Prop :=
@@ -363,14 +417,22 @@ abbrev Spec.repeatsObservation_iff : Prop :=
       a.kind = .observation ∧
         ∃ c ∈ g, c.kind = .observation ∧ c.key = a.key ∧ ord c.content = ord a.content
 
-/-- A content reference resolves only to a non-Observation with its key that is a label or has
-the reference's order sequence: never to a reordered statement. -/
-abbrev Spec.resolveRef_sound : Prop :=
+/-- On a graph that passes the load check, a content reference resolves to a concept exactly
+when that concept is a non-Observation with its key and either has its order and no other label
+holds the key, or is a label and no other concept has its order. So a stored Logic or Constraint
+is found by its own order unless a label holds its key too, and is never found by a reordered
+reference; a label is found by any order of its words. -/
+abbrev Spec.resolveRef_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (g : List (Concept ι κ τ)) (key : κ) (text : τ) (i : ι),
-    resolveRef ord g key text = .concept i →
-    ∃ c ∈ g, c.id = i ∧ c.kind ≠ .observation ∧ c.key = key ∧
-      (c.kind.isLabel = true ∨ ord c.content = ord text)
+    LoadOk ord g →
+    (g.map (·.id)).Nodup →
+    (resolveRef ord g key text = .concept i ↔
+      ∃ c ∈ g, c.id = i ∧ c.kind ≠ .observation ∧ c.key = key ∧
+        ((ord c.content = ord text ∧
+            ∀ d ∈ g, d.key = key → d.kind.isLabel = true → d = c) ∨
+          (c.kind.isLabel = true ∧
+            ∀ d ∈ g, d.kind ≠ .observation → d.key = key → ord d.content = ord text → d = c)))
 
 /-- On a graph that passes the load check, two candidates of one content reference are a label
 in another order and a sentence in the reference's order: the only ambiguity the rule adds. -/
@@ -392,11 +454,19 @@ abbrev Spec.dedupe_same : Prop :=
   ∀ {κ τ ω : Type} [DecidableEq κ] [DecidableEq ω] (ord : τ → ω) (hits : List (Item κ τ)),
     ∀ grp ∈ dedupe ord hits, ∀ a ∈ grp, ∀ b ∈ grp, same ord a b = true
 
-/-- For text with no `a` after its first word, the order sequence is `normalize_tokens`
+/-- A hit that is the same concept as every member of a group already there joins one: the key
+dedupe starts no second group for it. -/
+abbrev Spec.dedupe_joins : Prop :=
+  ∀ {κ τ ω : Type} [DecidableEq κ] [DecidableEq ω] (ord : τ → ω) (hits : List (Item κ τ))
+    (c : Item κ τ),
+    (∃ grp ∈ dedupe ord hits, ∀ m ∈ grp, same ord c m = true) →
+    (dedupe ord (hits ++ [c])).length = (dedupe ord hits).length
+
+/-- For text with no `A` after its first word, the order sequence is `normalize_tokens`
 (`Canonical.tokensF`): the stems the key sorts, before the sort. -/
 abbrev Spec.orderF_eq_tokensF : Prop :=
   ∀ (stop : Token → Bool) (stem : Token → Token) (s : Text),
-    (∀ t ∈ (lowered s).tail, t ≠ ['a']) →
+    (∀ t ∈ (written s).tail, t ≠ ['A']) →
     orderF stop stem s = Lambo.Canonical.tokensF stop stem s
 
 end Lambo.Statement

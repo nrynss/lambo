@@ -158,11 +158,11 @@ theorem label_find_by_key : Spec.label_find_by_key := by
     refine (find_iff ord call g a c0 hu).mpr ⟨hm, hp.1, hp.2, ?_⟩
     by_cases ho : ord c0.content = ord a.content
     · exact .inl ho
-    · refine .inr ⟨ha, hall c0 hm hp.1, ?_⟩
+    · refine .inr ⟨ha, hall c0 hm hp.1 hp.2, ?_⟩
       intro d hd he hk hod
       have hdc : d = c0 := hu d hd c0 hm he hp.1
         ((same_iff ord d.toItem c0.toItem).mpr
-          ⟨hk.trans hp.2.symm, .inl ⟨hall d hd he, hall c0 hm hp.1⟩⟩)
+          ⟨hk.trans hp.2.symm, .inl ⟨hall d hd he hk, hall c0 hm hp.1 hp.2⟩⟩)
       exact ho (hdc ▸ hod)
 
 /-! ## The invariant -/
@@ -221,40 +221,76 @@ theorem create_uniq : Spec.create_uniq := by
     rw [this] at hs
     cases hs
 
-theorem rekey_uniq : Spec.rekey_uniq := by
-  intro ι κ τ ω _ _ _ ord pre post c k hu hfree x hx y hy hex hey hs
-  have old : ∀ z, z ∈ pre ++ post → z ∈ pre ++ c :: post := by
-    intro z hz
-    rcases List.mem_append.mp hz with hz | hz
-    · exact List.mem_append.mpr (.inl hz)
-    · exact List.mem_append.mpr (.inr (List.mem_cons.mpr (.inr hz)))
-  have split : ∀ z, z ∈ pre ++ { c with key := k } :: post →
-      z = { c with key := k } ∨ z ∈ pre ++ post := by
-    intro z hz
-    rcases List.mem_append.mp hz with hz | hz
-    · exact .inr (List.mem_append.mpr (.inl hz))
-    · rcases List.mem_cons.mp hz with hz | hz
-      · exact .inl hz
-      · exact .inr (List.mem_append.mpr (.inr hz))
-  have clash : ∀ z, z ∈ pre ++ post → eligible ([] : List ι) z = true →
-      eligible ([] : List ι) ({ c with key := k } : Concept ι κ τ) = true →
-      same ord ({ c with key := k } : Concept ι κ τ).toItem z.toItem = true → False := by
-    intro z hz hez hec hsame
-    rcases hfree with hobs | hfree
-    · rw [eligible_iff] at hec
-      rcases hec with hec | hec
-      · exact hec hobs
-      · cases hec
-    · have := hfree z hz hez
-      rw [this] at hsame
-      cases hsame
-  rcases split x hx with hx | hx <;> rcases split y hy with hy | hy
-  · rw [hx, hy]
-  · subst hx
-    exact (clash y hy hey hex hs).elim
-  · subst hy
-    exact (clash x hx hex hey (same_symm hs)).elim
-  · exact hu x (old x hx) y (old y hy) hex hey hs
+omit [DecidableEq ι] in
+/-- A round that refuses nothing found no moving concept the same as a held one, nor two
+different moving concepts that are the same. -/
+theorem rekeyRound_nil {ord : τ → ω} :
+    ∀ (cs : List (Concept ι κ τ)) (held : List (Item κ τ)), rekeyRound ord held cs = [] →
+      (∀ c ∈ cs, ∀ h ∈ held, same ord c.toItem h = false) ∧
+        (∀ c ∈ cs, ∀ d ∈ cs, same ord c.toItem d.toItem = true → c = d)
+  | [], _, _ => ⟨fun _ h => by (cases h), fun _ h => by (cases h)⟩
+  | c :: cs, held, h => by
+    unfold rekeyRound at h
+    split at h
+    · cases h
+    · rename_i hany
+      have hc : ∀ x ∈ held, same ord c.toItem x = false := by
+        intro x hx
+        cases hs : same ord c.toItem x with
+        | false => rfl
+        | true => exact absurd (List.any_eq_true.mpr ⟨x, hx, hs⟩) hany
+      obtain ⟨ih1, ih2⟩ := rekeyRound_nil cs (c.toItem :: held) h
+      constructor
+      · intro d hd x hx
+        rcases List.mem_cons.mp hd with hd | hd
+        · rw [hd]; exact hc x hx
+        · exact ih1 d hd x (List.mem_cons_of_mem _ hx)
+      · intro x hx y hy hs
+        rcases List.mem_cons.mp hx with hx | hx <;> rcases List.mem_cons.mp hy with hy | hy
+        · rw [hx, hy]
+        · rw [hx] at hs
+          exact absurd (same_symm hs) (by rw [ih1 y hy c.toItem (List.mem_cons_self ..)]; decide)
+        · rw [hy] at hs
+          exact absurd hs (by rw [ih1 x hx c.toItem (List.mem_cons_self ..)]; decide)
+        · exact ih2 x hx y hy hs
+
+theorem rekey_plan_uniq : Spec.rekey_plan_uniq := by
+  intro ι κ τ ω _ _ _ ord new refused rows hstay hround x' hx' y' hy' hex hey hs
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hx'
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hy'
+  have old : ∀ c : Concept ι κ τ, eligible ([] : List ι) (rekeyed new refused c) = true →
+      eligible ([] : List ι) c = true := by
+    intro c hc
+    unfold rekeyed at hc
+    split at hc <;> exact hc
+  have fixed : ∀ c : Concept ι κ τ, moves new refused c = false → rekeyed new refused c = c := by
+    intro c hc
+    simp [rekeyed, hc]
+  obtain ⟨hheld, hmov⟩ := rekeyRound_nil _ _ hround
+  have held : ∀ c ∈ rows, eligible ([] : List ι) c = true → moves new refused c = false →
+      c.toItem ∈ ((rows.filter (eligible ([] : List ι))).filter
+        (fun c => !moves new refused c)).map (·.toItem) := by
+    intro c hc he hm
+    exact List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hc, he⟩, by simp [hm]⟩, rfl⟩
+  have moved : ∀ c ∈ rows, eligible ([] : List ι) c = true → moves new refused c = true →
+      rekeyed new refused c ∈ ((rows.filter (eligible ([] : List ι))).filter
+        (moves new refused)).map (rekeyed new refused) := by
+    intro c hc he hm
+    exact List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hc, he⟩, hm⟩, rfl⟩
+  cases hmx : moves new refused x <;> cases hmy : moves new refused y
+  · rw [fixed x hmx] at hex hs ⊢
+    rw [fixed y hmy] at hey hs ⊢
+    exact hstay x (List.mem_filter.mpr ⟨hx, by simp [hmx]⟩) y
+      (List.mem_filter.mpr ⟨hy, by simp [hmy]⟩) hex hey hs
+  · rw [fixed x hmx] at hex hs
+    have := hheld _ (moved y hy (old y hey) hmy) _ (held x hx hex hmx)
+    rw [same_symm hs] at this
+    cases this
+  · rw [fixed y hmy] at hey hs
+    have := hheld _ (moved x hx (old x hex) hmx) _ (held y hy hey hmy)
+    rw [hs] at this
+    cases this
+  · exact hmov _ (moved x hx (old x hex) hmx) _ (moved y hy (old y hey) hmy) hs
 
 /-! ## Match or create -/
 
@@ -275,22 +311,61 @@ theorem restatement_matches : Spec.restatement_matches := by
   intro ι κ τ ω _ _ _ ord named s a fresh c hu hn hm he hk ho
   simp [matchOrCreate, lookup_exact hu hn hm he hk ho]
 
-theorem created_then_matched : Spec.created_then_matched := by
-  intro ι κ τ ω _ _ _ ord named s a b fresh hu hfresh hl hk ho
+theorem created_match_iff : Spec.created_match_iff := by
+  intro ι κ τ ω _ _ _ ord named s a b fresh hu hfresh hnamed hl
   have hu' := create_uniq ord named s a fresh hu hfresh
-  have hn : named b.key = none := by
-    rw [hk]
+  have hna : named a.key = none := by
     unfold lookup at hl
-    cases hna : named a.key with
+    cases hn : named a.key with
     | none => rfl
-    | some t => rw [hna] at hl; cases hl
+    | some t => rw [hn] at hl; cases hl
   have hstate : (matchOrCreate ord named s a fresh).1 =
       { g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call } := by
     simp [matchOrCreate, hl]
   rw [hstate] at hu' ⊢
-  exact lookup_exact (c := { toItem := a, id := fresh }) hu' hn
-    (List.mem_append.mpr (.inr (List.mem_singleton.mpr rfl)))
-    ((eligible_iff _ _).mpr (.inr (List.mem_cons.mpr (.inl rfl)))) hk.symm ho.symm
+  have hnew : ({ toItem := a, id := fresh } : Concept ι κ τ) ∈
+      s.g ++ [{ toItem := a, id := fresh }] :=
+    List.mem_append.mpr (.inr (List.mem_singleton.mpr rfl))
+  have henew : eligible (fresh :: s.call) ({ toItem := a, id := fresh } : Concept ι κ τ) = true :=
+    (eligible_iff _ _).mpr (.inr (List.mem_cons_self ..))
+  constructor
+  · intro h
+    unfold lookup at h
+    cases hn : named b.key with
+    | some t => rw [hn] at h; cases h; exact absurd hn (hnamed _)
+    | none =>
+      rw [hn] at h
+      obtain ⟨c, hc, hid⟩ := Option.map_eq_some_iff.mp h
+      obtain ⟨hm, _, hk, ho⟩ := (find_iff ord _ _ b c hu').mp hc
+      have hcx : c = { toItem := a, id := fresh } := by
+        rcases List.mem_append.mp hm with hm | hm
+        · exact absurd (List.mem_map.mpr ⟨c, hm, hid⟩) hfresh
+        · exact List.mem_singleton.mp hm
+      subst hcx
+      refine ⟨hk, ho.imp id (fun x => ⟨x.2.1, x.1, ?_⟩)⟩
+      intro d hd he hdk
+      refine x.2.2 d (List.mem_append.mpr (.inl hd)) ?_ hdk
+      rw [eligible_iff] at he ⊢
+      exact he.imp id (List.mem_cons_of_mem _)
+  · rintro ⟨hk, ho⟩
+    have hn : named b.key = none := hk ▸ hna
+    by_cases hab : ord a.content = ord b.content
+    · exact lookup_exact (c := { toItem := a, id := fresh }) hu' hn hnew henew hk hab
+    · obtain ⟨hla, hlb, hno⟩ := ho.resolve_left hab
+      have hf := (find_iff ord _ _ b { toItem := a, id := fresh } hu').mpr
+        ⟨hnew, henew, hk, .inr ⟨hlb, hla, by
+          intro d hd he hdk
+          rcases List.mem_append.mp hd with hd | hd
+          · refine hno d hd ?_ hdk
+            rw [eligible_iff] at he ⊢
+            rcases he with he | he
+            · exact .inl he
+            · rcases List.mem_cons.mp he with he | he
+              · exact absurd (List.mem_map.mpr ⟨d, hd, he⟩) hfresh
+              · exact .inr he
+          · rw [List.mem_singleton.mp hd]
+            exact hab⟩⟩
+      simp [lookup, hn, hf]
 
 /-! ## How many matches -/
 
@@ -345,38 +420,89 @@ theorem repeatsObservation_iff : Spec.repeatsObservation_iff := by
 
 /-- What it is to be a candidate of a content reference. -/
 theorem mem_refCands {ord : τ → ω} {g : List (Concept ι κ τ)} {key : κ} {text : τ}
-    {c : Concept ι κ τ} (h : c ∈ refCands ord g key text) :
-    c ∈ g ∧ eligible ([] : List ι) c = true ∧
+    {c : Concept ι κ τ} :
+    c ∈ refCands ord g key text ↔ c ∈ g ∧ eligible ([] : List ι) c = true ∧
       same ord { kind := .entity, key := key, content := text } c.toItem = true := by
-  have h' := List.mem_filter.mp h
-  rw [Bool.and_eq_true] at h'
-  exact ⟨h'.1, h'.2.1, h'.2.2⟩
-
-theorem resolveRef_sound : Spec.resolveRef_sound := by
-  intro ι κ τ ω _ _ _ ord g key text i h
-  unfold resolveRef at h
-  cases hc : refCands ord g key text with
-  | nil => rw [hc] at h; cases h
-  | cons c cs =>
-    cases cs with
-    | cons d ds => rw [hc] at h; cases h
-    | nil =>
-      rw [hc] at h
-      cases h
-      have hm := mem_refCands (hc ▸ List.mem_singleton.mpr rfl : c ∈ refCands ord g key text)
-      have hs := (same_iff ord _ c.toItem).mp hm.2.2
-      have hobs : c.kind ≠ .observation := by
-        rcases (eligible_iff _ c).mp hm.2.1 with h | h
-        · exact h
-        · cases h
-      exact ⟨c, hm.1, rfl, hobs, hs.1.symm, hs.2.imp (fun x => x.2) (fun x => x.symm)⟩
+  simp [refCands]
 
 theorem ref_two_candidates : Spec.ref_two_candidates := by
   intro ι κ τ ω _ _ _ ord g key text c d hu hc hd hne
-  have mc := mem_refCands hc
-  have md := mem_refCands hd
+  have mc := mem_refCands.mp hc
+  have md := mem_refCands.mp hd
   exact (two_matches ord [] g { kind := .entity, key := key, content := text } c d hu
     mc.1 md.1 mc.2.1 md.2.1 mc.2.2 md.2.2 hne).2
+
+/-- A label is not an Observation. -/
+theorem label_not_obs {k : Kind} (h : k.isLabel = true) : k ≠ .observation := by
+  rintro rfl
+  cases h
+
+theorem resolveRef_iff : Spec.resolveRef_iff := by
+  intro ι κ τ ω _ _ _ ord g key text i hu hnd
+  have el : ∀ d : Concept ι κ τ, eligible ([] : List ι) d = true ↔ d.kind ≠ .observation := by
+    intro d
+    simp [eligible_iff]
+  constructor
+  · intro h
+    unfold resolveRef at h
+    cases hc : refCands ord g key text with
+    | nil => rw [hc] at h; cases h
+    | cons c cs =>
+      cases cs with
+      | cons d ds => rw [hc] at h; cases h
+      | nil =>
+        rw [hc] at h
+        cases h
+        have only : ∀ d, d ∈ g → d.kind ≠ .observation → d.key = key →
+            (d.kind.isLabel = true ∨ ord d.content = ord text) → d = c := by
+          intro d hd hobs hk hs
+          have : d ∈ refCands ord g key text := mem_refCands.mpr
+            ⟨hd, (el d).mpr hobs, (same_iff ord _ _).mpr
+              ⟨hk.symm, hs.imp (fun x => ⟨rfl, x⟩) (fun x => x.symm)⟩⟩
+          rw [hc] at this
+          exact List.mem_singleton.mp this
+        have hm := mem_refCands.mp (hc ▸ List.mem_singleton.mpr rfl : c ∈ refCands ord g key text)
+        have hs := (same_iff ord _ c.toItem).mp hm.2.2
+        refine ⟨c, hm.1, rfl, (el c).mp hm.2.1, hs.1.symm, ?_⟩
+        rcases hs.2 with hl | ho
+        · exact .inr ⟨hl.2, fun d hd hobs hk ho => only d hd hobs hk (.inr ho)⟩
+        · exact .inl ⟨ho.symm, fun d hd hk hl => only d hd (label_not_obs hl) hk (.inl hl)⟩
+  · rintro ⟨c, hcg, rfl, hobs, hk, hor⟩
+    have hcm : c ∈ refCands ord g key text := mem_refCands.mpr
+      ⟨hcg, (el c).mpr hobs, (same_iff ord _ _).mpr
+        ⟨hk.symm, hor.elim (fun x => .inr x.1.symm) (fun x => .inl ⟨rfl, x.1⟩)⟩⟩
+    have only : ∀ d ∈ refCands ord g key text, d = c := by
+      intro d hd
+      by_cases hdc : d = c
+      · exact hdc
+      · have md := mem_refCands.mp hd
+        have hdk := ((same_iff ord _ d.toItem).mp md.2.2).1.symm
+        rcases ref_two_candidates ord g key text c d hu hcm hd (Ne.symm hdc) with h | h
+        · rcases hor with ho | hl
+          · exact absurd ho.1 h.2.1
+          · exact hl.2 d md.1 ((el d).mp md.2.1) hdk h.2.2.1
+        · rcases hor with ho | hl
+          · exact ho.2 d md.1 hdk h.1
+          · rw [hl.1] at h
+            cases h.2.2.2
+    have hnd' : (refCands ord g key text).Nodup :=
+      (List.Pairwise.of_map (R := (· ≠ ·)) (S := (· ≠ ·)) (fun c : Concept ι κ τ => c.id)
+        (fun _ _ h e => h (congrArg _ e)) hnd).sublist
+        List.filter_sublist
+    have hone : refCands ord g key text = [c] := by
+      cases hl : refCands ord g key text with
+      | nil => rw [hl] at hcm; cases hcm
+      | cons d ds =>
+        rw [hl] at only hnd'
+        have hd := only d (List.mem_cons_self ..)
+        cases ds with
+        | nil => rw [hd]
+        | cons e es =>
+          have he := only e (List.mem_cons_of_mem _ (List.mem_cons_self ..))
+          have := (List.nodup_cons.mp hnd').1
+          rw [hd, he] at this
+          exact absurd (List.mem_cons_self ..) this
+    simp [resolveRef, hone]
 
 /-- One placement keeps every group a set of pairwise same concepts. -/
 theorem place_same {ord : τ → ω} (c : Item κ τ) :
@@ -429,24 +555,51 @@ theorem dedupe_same : Spec.dedupe_same := by
   intro κ τ ω _ _ ord hits
   exact foldl_place_same hits [] (fun grp hg => by cases hg)
 
+/-- A hit some group takes adds no group. -/
+theorem place_length {ord : τ → ω} (c : Item κ τ) :
+    ∀ gs : List (List (Item κ τ)), (∃ grp ∈ gs, ∀ m ∈ grp, same ord c m = true) →
+      (place ord gs c).length = gs.length
+  | [], h => by
+    obtain ⟨_, hg, _⟩ := h
+    cases hg
+  | g0 :: rest, h => by
+    unfold place
+    split
+    · rfl
+    · rename_i hall
+      obtain ⟨grp, hg, hm⟩ := h
+      rcases List.mem_cons.mp hg with hg | hg
+      · subst hg
+        exact absurd (List.all_eq_true.mpr hm) hall
+      · simp [place_length c rest ⟨grp, hg, hm⟩]
+
+theorem dedupe_joins : Spec.dedupe_joins := by
+  intro κ τ ω _ _ ord hits c h
+  unfold dedupe at h ⊢
+  rw [List.foldl_append]
+  exact place_length c _ h
+
 /-! ## The order sequence -/
 
-/-- Without an `a` after the first word, the words kept for order are the non-stopwords. -/
+/-- Without an `A` after the first word, the words kept for order are the non-stopwords. -/
 theorem keepOrder_eq_filter (stop : Token → Bool) :
-    ∀ l : List Token, (∀ t ∈ l.tail, t ≠ ['a']) → keepOrder stop l = l.filter (fun t => !stop t)
+    ∀ l : List Token, (∀ t ∈ l.tail, t ≠ ['A']) →
+      keepOrder stop l = (l.map lower).filter (fun t => !stop t)
   | [], _ => rfl
   | w :: ws, h => by
-    have hws : ws.filter (fun t => !stop t || t == ['a']) = ws.filter (fun t => !stop t) := by
+    have hws : ws.filter (fun t => !stop (lower t) || t == ['A']) =
+        ws.filter (fun t => !stop (lower t)) := by
       apply List.filter_congr
       intro t ht
-      have : (t == ['a']) = false := by simpa using h t ht
+      have : (t == ['A']) = false := by simpa using h t ht
       rw [this, Bool.or_false]
-    cases hw : stop w <;> simp [keepOrder, hw, hws]
+    simp only [keepOrder, hws, ← List.filter_append, List.filter_map]
+    rfl
 
 theorem orderF_eq_tokensF : Spec.orderF_eq_tokensF := by
   intro stop stem s h
   unfold orderF
-  rw [keepOrder_eq_filter stop (lowered s) h]
+  rw [keepOrder_eq_filter stop (written s) h]
   rfl
 
 end Lambo.Statement

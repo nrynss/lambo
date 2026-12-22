@@ -821,7 +821,7 @@ rust = [
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "8cca6ced"
-read_digest = "v2:sha256:e550b4fc91782139480dd4bd8067129212b72416b45eda05bc446d2afd04fb3e"
+read_digest = "v2:sha256:bb3e500c3d49d5cf1929e4ad5f25d90deba660e6ad46d5b7ef875dd2250a33c3"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#normalize_tokens",
@@ -830,17 +830,30 @@ rust = [
   "src/graph/graph/keys.rs",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
+  "src/graph/graph/txn.rs#plan_relevant_change",
+  "src/graph/resource.rs#legacy_non_resource",
+  "src/graph/resource.rs#infer_identity",
   "src/graph/resource.rs#canonicalize_keyed",
   "src/graph/derive.rs#validate",
   "src/graph/derive.rs#resolve_concept",
   "src/graph/derive.rs#reject_repeated_observation",
   "src/graph/derive.rs#reject_second_hierarchical_parent",
+  "src/graph/derive/cycles.rs#End",
+  "src/graph/derive/cycles.rs#end",
+  "src/graph/derive/cycles.rs#reject_parent_of_cycles",
+  "src/graph/cite.rs#validate_scoped",
+  "src/graph/hybrid.rs#validate_pairs",
   "src/graph/hybrid.rs#plan_inputs",
+  "src/graph/hybrid.rs#merge_guard",
+  "src/graph/hybrid.rs#derive_planned",
   "src/graph/hybrid.rs#resolve_concept",
   "src/graph/action.rs#resolve",
   "src/graph/action.rs#resolve_dependency",
+  "src/graph/action.rs#unresolved_ids",
   "src/surface/resolve.rs#resolve_reference_scoped",
   "src/memory/writes.rs#resolve_concept",
+  "src/recall/layered.rs#HitIdentity",
   "src/recall/layered.rs#merge",
+  "src/canon/similar.rs#detect_similar",
   "src/store/rekey.rs#plan_rekey",
 ]
