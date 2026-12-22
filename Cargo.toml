@@ -44,14 +44,21 @@ parking_lot = "0.13"
 # attribution (#32 PR 5) read `LocalSessionManager::sessions` directly
 # (`src/mcp/serve/http_guards.rs`) and wrap rmcp's session manager. Those are
 # public but implementation-shaped, so a semver-compatible rmcp release could
-# change them under us. Bump deliberately, rerunning the serve tests.
-rmcp = { version = "=3.11.0", default-features = false, features = [
+# change them under us. Bump deliberately, rerunning the serve tests and the
+# checks in `formal/claims/mcp.md`, "Re-verify on an rmcp bump". rmcp-macros
+# needs no pin of its own: rmcp requires it at exactly its own version (3.15
+# and later), so the two move together.
+rmcp = { version = "=3.17.0", default-features = false, features = [
     "server",
     "macros",
     "transport-io",
     "transport-streamable-http-server",
 ] }
-schemars = "1"
+# `chrono04` gives `DateTime<Utc>` its JSON Schema (`"format": "date-time"`),
+# which the published tool schemas carry. rmcp turned it on for every build up
+# to 3.11; from 3.12 it does so only under its own `chrono` feature, which
+# Lambo leaves off, so Lambo names it until the time types change (#362).
+schemars = { version = "1", features = ["chrono04"] }
 rust-stemmers = "1"
 serde = { version = "1", features = ["derive"] }
 # Floor at 1.0.157: RUSTSEC-2026-0649, -0650 and -0659 are fixed there.
