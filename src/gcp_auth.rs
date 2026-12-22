@@ -817,7 +817,9 @@ mod tests {
             armored("PRIVATE KEY", &body.replacen('\n', "\n\n", 1)),
             armored("PRIVATE KEY", &body.replacen('\n', "\r\n\r\n", 1)),
             armored("PRIVATE KEY", &format!("{body}\n")),
-            armored("PRIVATE KEY", &format!("{body}\r\n\r\n")),
+            // Spelled out, since `armored` ends the body with a `\n` of its own,
+            // which would make a plain blank line of the CRLF one.
+            format!("{BEGIN}\n{body}\r\n\r\n{END}\n"),
             // The first block decides: a key after another block is not used.
             format!("{certificate}{pkcs8}"),
             format!("{}{pkcs8}", armored("PRIVATE KEY", "AQID")),
@@ -852,11 +854,13 @@ mod tests {
 
         // A blank CRLF line after a stray CR. In or after the body, accepted
         // by pem 3 and refused now, as a plain blank line there always was.
-        for text in [
-            body.replacen('\n', "\r\r\n\r\n", 1),
-            format!("{body}\r\r\n\r\n"),
+        // The second is spelled out, since `armored` ends the body with a
+        // `\n` of its own, and pem 3 refused the plain blank line that makes.
+        for pem in [
+            armored("PRIVATE KEY", &body.replacen('\n', "\r\r\n\r\n", 1)),
+            format!("{BEGIN}\n{body}\r\r\n\r\n{END}\n"),
         ] {
-            assert!(!signer_accepts(&armored("PRIVATE KEY", &text)));
+            assert!(!signer_accepts(&pem), "{pem:?}");
         }
         // After header lines, refused by pem 3 and accepted now.
         let headed = format!("Name: value\r\r\n\r\n{body}");
