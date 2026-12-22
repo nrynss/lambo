@@ -401,30 +401,55 @@ upgraded.
   `?request` at debug. The whole line is `try_parse_with_compatibility` in
   `src/transport/async_rw.rs` ("Failed to parse message").
 
-rmcp answers of its own that changed between 3.11.0 and 3.17.0. The reference
-states none of them, so no sentence moved, but a client can see each one, and
-a later page that describes one must match:
+rmcp answers of its own that changed between 3.11.0 and 3.17.0, as found by
+reading the source diff. The reference stated none of them, so no sentence
+became false, but a client can see each one, and a later page that describes
+one must match. The behavior since 3.17.0 is pinned by
+`rmcp_still_answers_as_the_claims_ledger_says` in
+`src/mcp/serve/tests/transport.rs` unless a bullet names another test; what
+3.11.0 did was read, not run.
 
-- A `tools/call` whose `arguments` is `null` is a JSON-RPC error, `-32602`
+- A `tools/call` whose `params` rmcp cannot read is a JSON-RPC error, `-32602`
   "invalid parameters for tools/call" (`validate_peer_request` in
-  `src/service/server.rs`). It used to run the tool with no arguments, which
-  gave the tool's own missing-field result.
+  `src/service/server.rs`): a missing `params` or `name`, an `arguments` that
+  is not an object, or a `null` `arguments`, `inputResponses` or
+  `requestState`. A `null` used to count as absent, so the tool ran (with a
+  `null` `arguments`, to its own missing-field result). The other shapes
+  reached the default `on_custom_request`, which answered `-32601` with the
+  method as the message.
 - A `tools/list` that carries a `cursor` is a JSON-RPC error, `-32602` (the
-  list is one page, `reject_cursor`). The cursor used to be ignored.
+  list is one page, `reject_cursor`). The cursor used to be ignored. Test:
+  `an_early_notification_is_dropped_and_a_list_cursor_is_refused` in
+  `src/mcp/serve/tests/frames.rs`.
 - Over HTTP, a body that is not a JSON-RPC message is `400` with a JSON-RPC
   error body (`-32700` when it is not JSON, `-32600` otherwise); it was `415`
   with a text body. A `DELETE` naming a session rmcp does not hold is `404`;
   it was `202`. A request that carries `Mcp-Session-Id` or
-  `MCP-Protocol-Version` twice is `400`.
+  `MCP-Protocol-Version` twice is `400` from rmcp
+  (`reject_duplicate_singleton_headers`). `lambo serve` answers `404` instead
+  when the first `Mcp-Session-Id` is readable but is not an MCP session the
+  caller opened: `serve_owned` in `src/mcp/serve/transport.rs` replaces the
+  whole header with one unknown id before rmcp sees it.
+- Over HTTP, a `GET` with `Last-Event-ID` replays the events after the one
+  named (`EventId::next_index` in
+  `src/transport/streamable_http_server/session/local.rs`); the named event
+  used to be replayed too. The stream of an answered request can be resumed
+  until `SessionConfig::completed_cache_ttl` (60 seconds) after the answer;
+  it used to be forgotten with the answer, and resuming it gave an empty
+  stream.
 - Over HTTP, the five-minute idle close of an MCP session no longer applies
   while a client is connected to the session's `GET` stream or to the stream
   of an unanswered request (`SessionConfig::keep_alive` in
   `src/transport/streamable_http_server/session/local.rs`). Such a session
   holds its place under `--max-sessions` until the client disconnects or
-  sends `DELETE`.
+  sends `DELETE`. `docs/reference/config.mdx`, "Concurrent sessions", states
+  this. Test:
+  `an_mcp_session_outlives_the_idle_close_only_while_a_client_listens` in
+  `src/mcp/serve/tests/transport.rs` (the `GET` stream; the unanswered
+  request is read from source).
 - On stdio and the session endpoint, a notification that arrives before
   `initialize` is dropped and the server keeps waiting; it used to end the
-  connection (`ExpectedInitializeRequest`).
+  connection (`ExpectedInitializeRequest`). Test: the `frames.rs` one above.
 
 ## Claims table
 

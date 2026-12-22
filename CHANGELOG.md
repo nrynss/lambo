@@ -108,12 +108,15 @@
   longer uses chrono (it is optional from 3.12 and Lambo leaves it off), so
   Lambo now names the `chrono04` feature of schemars itself, which gives
   `event_time` its `date-time` schema; rmcp brings in jiff 1.1.1 in its
-  place, and Lambo's own timestamps stay on chrono until #362. Six answers
-  that rmcp gives on its own changed, and a client can see each:
-  - A `tools/call` whose `arguments` is `null` is a JSON-RPC error, `-32602`
-    "invalid parameters for tools/call". It used to run the tool with no
-    arguments, which answered with the tool's missing-field result. Omit
-    `arguments` or send an object.
+  place, and Lambo's own timestamps stay on chrono until #362. Answers that
+  rmcp gives on its own changed, and a client can see these:
+  - A `tools/call` whose `params` rmcp cannot read is a JSON-RPC error,
+    `-32602` "invalid parameters for tools/call". That is a missing `params`
+    or `name`, an `arguments` that is not an object, and a `null`
+    `arguments`, `inputResponses` or `requestState`. A `null` used to count
+    as absent and the tool ran (a `null` `arguments` gave the tool's
+    missing-field result); the other shapes were `-32601`, method not found.
+    Omit `arguments` or send an object.
   - A `tools/list` that carries a `cursor` is a JSON-RPC error, `-32602`.
     Lambo's list is one page and issues no cursor; one sent anyway used to
     be ignored.
@@ -125,7 +128,13 @@
     session another credential opened is still answered exactly as an
     unknown one.
   - Over HTTP, a request that carries `Mcp-Session-Id` or
-    `MCP-Protocol-Version` more than once is refused with `400`.
+    `MCP-Protocol-Version` more than once is refused with `400`. When the
+    first `Mcp-Session-Id` is readable but is not an MCP session the caller
+    opened, the answer is the `404` that naming such a session always gets.
+  - Over HTTP, a `GET` with `Last-Event-ID` replays only the events after the
+    one it names; that event itself used to be sent again. The stream of a
+    request that has been answered can now be resumed too, for 60 seconds
+    after the answer; it used to come back empty.
   - On stdio and the session endpoint, a notification sent before
     `initialize` is dropped and the server goes on waiting for the
     `initialize`; it used to end the connection.
@@ -141,9 +150,9 @@
   read as an MCP message, whole), and `RUST_LOG=rmcp=trace` is what writes
   each image and vector of `lambo_derive_image` to stderr. The MCP reference
   said debug and is corrected. `formal/claims/mcp.md`, "Re-verify on an rmcp
-  bump", lists what was rechecked, and
-  `rmcp_still_answers_as_the_claims_ledger_says` pins the answers above that
-  a test can reach without a full server.
+  bump", lists what was rechecked and names the test that pins each of these
+  answers and the idle close. The configuration reference now says under
+  "Concurrent sessions" when an MCP session gives its place back.
 
 ### Fixed
 

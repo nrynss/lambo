@@ -659,7 +659,10 @@ pub(super) const MCP_SESSION_ID: &str = "mcp-session-id";
 /// none here either. A request that carries the header twice is one rmcp
 /// refuses with `400` before it mints or looks up anything (3.16 and later,
 /// `reject_duplicate_singleton_headers`), so the first value is still the
-/// only one that can ever name a session.
+/// only one that can ever name a session. rmcp sees both values only when
+/// the first is the caller's own MCP session or is not readable: for any
+/// other first value `transport::serve_owned` has replaced the whole header
+/// with one unknown id, and the answer is the `404` of an unknown session.
 ///
 /// The one reading of the header (#32 PR 5 review). The session cap
 /// ([`opens_a_new_session`]) and the MCP-session binding

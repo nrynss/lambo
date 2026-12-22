@@ -405,11 +405,18 @@ impl<R: AsyncRead + Unpin> AsyncRead for CappedFrames<R> {
 ///
 /// If rmcp drops a send mid-frame and never writes to this writer again,
 /// the lock stays held until the `FrameWriter` itself is dropped, which
-/// releases it. rmcp abandons a send only when its service is already
-/// ending (its send tasks are aborted at shutdown) or wedged, and it drops
-/// the transport, and this writer with it, when the service ends. Until
-/// then a reply waits, and end of input waits for it at most
+/// releases it. rmcp abandons a send when its service is already ending
+/// (its send tasks are aborted at shutdown) or wedged, and it drops the
+/// transport, and this writer with it, when the service ends. Until then a
+/// reply waits, and end of input waits for it at most
 /// [`REPLY_DRAIN_LIMIT`].
+///
+/// Since 3.13 rmcp also abandons one send while the session goes on: the
+/// write of a progress notification whose request the peer cancels
+/// meanwhile. Lambo's server sends no progress, so this does not arise
+/// today. If it did, the rest of the frame would stay in rmcp's own buffer,
+/// which its next write or its close writes out first; the lock would be
+/// held, and a reply would wait, until then.
 ///
 /// A writer dropped mid-frame leaves that frame's bytes unterminated on the
 /// output. It marks the output torn (a flag shared with the reply task)
