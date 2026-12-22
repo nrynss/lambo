@@ -64,6 +64,12 @@ const id = `mermaid-${Math.random().toString(36).slice(2, 8)}`;
     height: auto;
     font-family: var(--sl-font) !important;
   }
+
+  /* Mermaid sizes each box before the page's paragraph line height applies.
+     Keep the line height it measured, or the last line of a label is cut off. */
+  .mermaid-shell :global(foreignObject p) {
+    line-height: inherit;
+  }
 </style>
 
 <script>
@@ -130,6 +136,10 @@ const id = `mermaid-${Math.random().toString(36).slice(2, 8)}`;
     mermaid.initialize({
       startOnLoad: false,
       theme: 'base',
+      // Mermaid 12 changed both defaults (to ELK and 'neo'). The diagrams were
+      // drawn for these two, and their text is larger with them.
+      layout: 'dagre',
+      look: 'classic',
       securityLevel: 'strict',
       themeVariables: themeVars(isLight),
       flowchart: {
