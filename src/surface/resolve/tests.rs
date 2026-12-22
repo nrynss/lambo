@@ -64,8 +64,10 @@ fn deleted_named_targets_remain_reserved_and_fail_closed() {
 }
 
 /// The design's first PR 4 test: an id, a short id and the content
-/// (in another case, word order and Unicode composition) all reach the same
-/// node.
+/// (in another case, with other articles and word endings, and in another
+/// Unicode composition) all reach the same node. Another word order does
+/// not, for a statement (#375): see
+/// `a_content_reference_reaches_a_statement_in_its_own_word_order_only`.
 #[test]
 fn every_leg_reaches_the_same_concept() {
     let (mut g, i) = graph("resolve-legs");
@@ -83,7 +85,7 @@ fn every_leg_reaches_the_same_concept() {
         &upper_short,
         RULING,
         "  THE Writer Lease stays with its holder until the holder releases it ",
-        "lease writer the stays with its holder until the holder releases it",
+        "Writer leases stay with its holders until a holder releases it",
     ] {
         assert_eq!(
             resolve_reference(&g, reference),
@@ -120,6 +122,121 @@ fn every_leg_reaches_the_same_concept() {
         Resolved::Concept {
             node: cafe,
             leg: Leg::Key
+        }
+    );
+}
+
+/// #375 (Lean `Statement.resolveRef_iff`, `ref_two_candidates`): a content
+/// reference is asked as a label. It reaches a stored `Logic` or
+/// `Constraint` only in that statement's word order, and a stored `Entity`
+/// or `Resource` in any. A label in another order beside a statement in the
+/// reference's order is the one ambiguity this adds.
+#[test]
+fn a_content_reference_reaches_a_statement_in_its_own_word_order_only() {
+    let (mut g, i) = graph("resolve-word-order");
+    let forward = concept(
+        &mut g,
+        i,
+        "the store depends on the embedder",
+        ConceptType::Logic,
+    );
+    fn key(g: &Graph, id: NodeId) -> String {
+        match g.node(id) {
+            Some(Node::Concept(c)) => c.canonical_key.clone(),
+            _ => unreachable!(),
+        }
+    }
+    // Its own order, whatever the case, articles and word endings.
+    assert_eq!(
+        resolve_reference(&g, "Stores depending on an embedder"),
+        Resolved::Concept {
+            node: forward,
+            leg: Leg::Key
+        }
+    );
+    // The same words the other way round are another claim, not stored.
+    assert_eq!(
+        resolve_reference(&g, "the embedder depends on the store"),
+        Resolved::Missing
+    );
+    let backward = concept(
+        &mut g,
+        i,
+        "the embedder depends on the store",
+        ConceptType::Constraint,
+    );
+    assert_ne!(forward, backward);
+    assert_eq!(key(&g, forward), key(&g, backward));
+    for (reference, node) in [
+        ("the store depends on the embedder", forward),
+        ("the embedder depends on the store", backward),
+    ] {
+        assert_eq!(
+            resolve_reference(&g, reference),
+            Resolved::Concept {
+                node,
+                leg: Leg::Key
+            },
+            "{reference:?}"
+        );
+    }
+    // A third order of the same words is neither.
+    assert_eq!(
+        resolve_reference(&g, "depends the store on the embedder"),
+        Resolved::Missing
+    );
+
+    // A label answers on the key, in any order of its words.
+    let entity = concept(&mut g, i, "schema user", ConceptType::Entity);
+    for reference in ["schema user", "user schema", "USER schemas"] {
+        assert_eq!(
+            resolve_reference(&g, reference),
+            Resolved::Concept {
+                node: entity,
+                leg: Leg::Key
+            },
+            "{reference:?}"
+        );
+    }
+    // A statement in the other order of the label's words is its own
+    // concept. A reference in the statement's order then reaches both; one
+    // in the label's order reaches the label alone.
+    let logic = concept(&mut g, i, "user schema", ConceptType::Logic);
+    assert_ne!(entity, logic);
+    assert_eq!(key(&g, entity), key(&g, logic));
+    let Resolved::Ambiguous(ids) = resolve_reference(&g, "user schema") else {
+        panic!("a label and a statement in the reference's order are two candidates")
+    };
+    assert_eq!(ids.len(), 2);
+    assert!(ids.contains(&entity) && ids.contains(&logic));
+    assert_eq!(
+        resolve_reference(&g, "schema user"),
+        Resolved::Concept {
+            node: entity,
+            leg: Leg::Key
+        }
+    );
+    g.assert_invariants().unwrap();
+}
+
+/// #375: the name leg still answers first and in any word order, because a
+/// reference is asked as a label. A reversed content reference to a named
+/// ruling therefore reaches the ruling: the documented gap.
+#[test]
+fn a_reversed_reference_reaches_a_named_statement_through_its_name() {
+    let (mut g, i) = graph("resolve-word-order-name");
+    let ruling = concept(
+        &mut g,
+        i,
+        "the store depends on the embedder",
+        ConceptType::Logic,
+    );
+    g.declare_name("store depends embedder", ruling).unwrap();
+    assert_eq!(
+        resolve_reference(&g, "the embedder depends on the store"),
+        Resolved::Concept {
+            node: ruling,
+            leg: Leg::Name
         }
     );
 }

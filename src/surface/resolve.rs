@@ -22,18 +22,23 @@
 //!    `inspect`'s read-only focus keeps its wider prefix leg (8 to 32, its
 //!    own check in `surface::focus`);
 //! 3. its **canonical key**: the reference's key as derive computes it, so
-//!    composed and decomposed spellings, case and word order reach the same
-//!    concept. Normalization is `crate::graph::canonical`'s (NFC,
+//!    composed and decomposed spellings, case and word endings reach the
+//!    same concept. Normalization is `crate::graph::canonical`'s (NFC,
 //!    invisible-character stripping, lowercasing, stemming); this module adds
-//!    none of its own. Durable names use that same normalization and bind to
-//!    immutable node ids. Legacy RAM-local synonyms are never consulted.
+//!    none of its own. Word order counts for a statement (#375): a reference
+//!    has no type, so it is asked as a label is, and of the concepts holding
+//!    its key it reaches an `Entity` or `Resource` in any word order and a
+//!    `Logic` or `Constraint` only in the statement's own order
+//!    ([`same_concept`]; Lean `Statement.resolveRef_iff`). Durable names use
+//!    the same normalization, bind to immutable node ids, and answer first
+//!    in any word order. Legacy RAM-local synonyms are never consulted.
 //!
 //! Legs 2 and 3 are both asked, and the distinct concepts they find decide:
 //! none is [`Resolved::Missing`], one is [`Resolved::Concept`], more is
-//! [`Resolved::Ambiguous`]. A key two concepts hold would be ambiguous too,
-//! where canonicalization picks the lowest id; the graph's own invariants
-//! refuse such a pair (`Graph::from_snapshot` included), so that arm is
-//! defence in depth. Nothing here creates a concept, and nothing is fuzzy.
+//! [`Resolved::Ambiguous`]. One key leg can itself find two: a label
+//! written in another word order beside a statement in the reference's order
+//! (Lean `Statement.ref_two_candidates`; the graph's invariants allow no
+//! other pair). Nothing here creates a concept, and nothing is fuzzy.
 //!
 //! The resolver reads one graph: the **target** session's. A reference that
 //! resolves only in another session the server reads (a layer such as
@@ -43,11 +48,11 @@
 //! layers as the foreign scopes; nothing else changes.
 
 use super::limits::MAX_INSPECT_CANDIDATES;
-use crate::graph::canonical::canonical_key;
+use crate::graph::canonical::{canonical_key, ordered_stems, same_concept};
 use crate::graph::Graph;
 use crate::types::{
-    shown, tie_break_by_key, LamboError, Node, NodeId, ReferenceCandidate, ReferenceField,
-    ReferenceRefusal, ReferenceRefusalKind,
+    shown, tie_break_by_key, ConceptType, LamboError, Node, NodeId, ReferenceCandidate,
+    ReferenceField, ReferenceRefusal, ReferenceRefusalKind,
 };
 
 pub(crate) use crate::recall::format::SHORT_ID_CHARS;
@@ -234,6 +239,10 @@ pub(crate) fn resolve_reference_scoped(
     }
     // The key without the synonym lookup (see the module docs).
     let legacy = canonical_key(reference, |_| None);
+    // #375: a reference has no type, so it is asked as a label is. A stored
+    // label answers on the key; a stored statement only when the reference
+    // has its word order.
+    let order = ordered_stems(reference);
     match crate::graph::resource::scoped_resource_key(reference, repo_scope) {
         // #129 (review M1): under a repo scope, path text names the scoped
         // path, and also an existing non-Resource concept under its legacy
@@ -247,7 +256,8 @@ pub(crate) fn resolve_reference_scoped(
             if !legacy.is_empty() {
                 for &node in g.concepts_by_key(&legacy) {
                     if matches!(g.node(node), Some(Node::Concept(c))
-                        if c.concept_type != crate::types::ConceptType::Resource)
+                        if c.concept_type != ConceptType::Resource
+                            && same_concept(ConceptType::Entity, &legacy, &order, c))
                     {
                         push(node, Leg::Key);
                     }
@@ -257,7 +267,11 @@ pub(crate) fn resolve_reference_scoped(
         None => {
             if !legacy.is_empty() {
                 for &node in g.concepts_by_key(&legacy) {
-                    push(node, Leg::Key);
+                    if matches!(g.node(node), Some(Node::Concept(c))
+                        if same_concept(ConceptType::Entity, &legacy, &order, c))
+                    {
+                        push(node, Leg::Key);
+                    }
                 }
             }
         }

@@ -450,7 +450,7 @@ fn render_similar(out: &mut String, sim: &SimilarReport) {
     let g = &sim.guarded;
     let _ = writeln!(
         out,
-        "similar: {} suggested from {} lexical and {} vector candidates (suggestions only); guarded: too_short={} below_jaccard={} digits={} identifiers={} type={} contradicts={} canonical={} rejected={} accepted={} overlap={} capped={}",
+        "similar: {} suggested from {} lexical and {} vector candidates (suggestions only); guarded: too_short={} below_jaccard={} digits={} identifiers={} type={} word_order={} contradicts={} canonical={} rejected={} accepted={} overlap={} capped={}",
         sim.pairs.len(),
         sim.lexical_candidates,
         sim.vector_candidates,
@@ -459,6 +459,7 @@ fn render_similar(out: &mut String, sim: &SimilarReport) {
         g.digits_differ,
         g.identifiers_differ,
         g.type_differs,
+        g.word_order,
         g.contradicts,
         g.canonical,
         g.rejected,

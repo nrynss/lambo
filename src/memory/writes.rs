@@ -22,7 +22,7 @@ use crate::time::Timestamp;
 
 use super::{DryRun, ImpactReport, Memory};
 use crate::graph::action::{record_action as graph_record_action, Action, ActionOutcome};
-use crate::graph::canonical::{canonicalize, CanonicalizeResult};
+use crate::graph::canonical::CanonicalizeResult;
 use crate::graph::cite;
 use crate::graph::demote::demote as graph_demote;
 use crate::graph::derive::{derive_cited, DeriveOutcome, ParentOf};
@@ -54,20 +54,36 @@ pub(super) const RETRACT_IO_TIMEOUT: Duration = hybrid::HYBRID_IO_TIMEOUT;
 
 /// Resolve a caller-supplied string to a concept id.
 ///
-/// Canonicalization first (so synonyms and casing work), then an exact
-/// `content` match — the fallback is what makes demoted `Observation`s
-/// reachable, since canonicalization's match step skips them by design.
-/// The fallback picks the lowest id among equal matches so the choice is
-/// deterministic rather than `HashMap`-iteration dependent.
+/// The text is asked as a label (`Entity`), so the durable-name rule never
+/// refuses a retract target (#375). In order:
 ///
-/// #129: a full node id names exactly that concept. Text that reaches a
-/// repository-scoped path and any other concept (the unscoped one through
-/// its key, or another repository's same file by content) is refused as
+/// 1. a full node id names exactly that concept (#129);
+/// 2. a durable name the text reaches, in any word order, names its target;
+/// 3. otherwise the concepts holding the text's canonical key that the text
+///    is ([`crate::graph::canonical::same_concept`]): a label (`Entity`,
+///    `Resource`) in any order of its words, a statement only in its own
+///    word order. The key is read through the
+///    legacy synonym table, so a synonym still reaches a label; it no
+///    longer reaches a statement, whose word order the table cannot give;
+/// 4. then an exact `content` match, which is what makes an `Observation`
+///    reachable: the key index leaves Observations out by design. Among
+///    equal matches the lowest id is taken.
+///
+/// Retract is destructive, so it never picks between two concepts the text
+/// could mean. Each of these is refused as
 /// [`ReferenceRefusalKind::Ambiguous`](crate::types::ReferenceRefusalKind),
-/// listing the candidates with their ids and repositories, rather than
-/// resolved to whichever the legacy order reaches first. Without scoped
-/// concepts nothing changes.
+/// listing the candidates:
+///
+/// * step 3 finds two (a label written in another order beside a statement
+///   in the text's order), unless exactly one has the text as its exact
+///   content;
+/// * step 2 answers while another concept has the text as its exact content
+///   (a name in other words holds the key of a text stored on its own);
+/// * #129: the text reaches a repository-scoped path and any other concept
+///   (the unscoped one through its key, or another repository's same file
+///   by content).
 pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, LamboError> {
+    use crate::graph::canonical::{name_leg, ordered_stems, same_concept, text_key};
     use crate::graph::resource::RESOURCE_KEY_PREFIX;
     use crate::surface::resolve::{is_hyphenated_id, parse_full_id};
     if let Some(id) = is_hyphenated_id(target.trim())
@@ -77,16 +93,67 @@ pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, Lam
     {
         return Ok(id);
     }
-    // A retract target is asked as a label (`Entity`), so the durable-name
-    // rule never refuses it (#375): a name takes it in any word order, and
-    // by text it is the concept written in its own words, else the label
-    // with its key.
-    let keyed = match canonicalize(target, ConceptType::Entity, graph)? {
-        CanonicalizeResult::Matched { node, .. } => Some(node),
-        CanonicalizeResult::Unmatched { .. } => None,
+    let ambiguous = |mut candidates: Vec<NodeId>| {
+        let key_of = |id: NodeId| match graph.node(id) {
+            Some(Node::Concept(c)) => Some(c.canonical_key.clone()),
+            _ => None,
+        };
+        candidates.sort_by(|a, b| {
+            crate::types::tie_break_by_key(key_of(*a).as_deref(), a, key_of(*b).as_deref(), b)
+        });
+        crate::surface::resolve::refusal(
+            crate::types::ReferenceField::RetractTarget,
+            None,
+            target,
+            crate::types::ReferenceRefusalKind::Ambiguous {
+                candidates: crate::surface::resolve::candidates(graph, &candidates),
+            },
+        )
     };
     let mut exact: Vec<&Concept> = graph.concepts().filter(|c| c.content == target).collect();
     exact.sort_by_key(|c| c.id.0);
+    let is_exact = |id: &NodeId| exact.iter().any(|c| c.id == *id);
+
+    let named = match name_leg(target, ConceptType::Entity, graph)? {
+        Some(CanonicalizeResult::Matched { node, .. }) => Some(node),
+        _ => None,
+    };
+    let keyed = match named {
+        Some(node) => {
+            // The name answers in any word order. If the text is also some
+            // other concept's own content, the caller may mean either.
+            if exact.iter().any(|c| c.id != node) {
+                let mut all = vec![node];
+                all.extend(exact.iter().map(|c| c.id).filter(|id| *id != node));
+                return Err(ambiguous(all));
+            }
+            Some(node)
+        }
+        None => {
+            let key = text_key(target, graph);
+            let order = ordered_stems(target);
+            let found: Vec<NodeId> = graph
+                .concepts_by_key(&key)
+                .iter()
+                .copied()
+                .filter(|id| {
+                    matches!(graph.node(*id), Some(Node::Concept(c))
+                        if same_concept(ConceptType::Entity, &key, &order, c))
+                })
+                .collect();
+            match found.as_slice() {
+                [] => None,
+                [one] => Some(*one),
+                several => {
+                    let mut own = several.iter().copied().filter(is_exact);
+                    match (own.next(), own.next()) {
+                        (Some(one), None) => Some(one),
+                        _ => return Err(ambiguous(found)),
+                    }
+                }
+            }
+        }
+    };
     let mut candidates: Vec<NodeId> = keyed.into_iter().collect();
     for c in &exact {
         if !candidates.contains(&c.id) {
@@ -98,21 +165,7 @@ pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, Lam
             if c.canonical_key.starts_with(RESOURCE_KEY_PREFIX))
     };
     if candidates.len() > 1 && candidates.iter().any(scoped) {
-        let key_of = |id: NodeId| match graph.node(id) {
-            Some(Node::Concept(c)) => Some(c.canonical_key.clone()),
-            _ => None,
-        };
-        candidates.sort_by(|a, b| {
-            crate::types::tie_break_by_key(key_of(*a).as_deref(), a, key_of(*b).as_deref(), b)
-        });
-        return Err(crate::surface::resolve::refusal(
-            crate::types::ReferenceField::RetractTarget,
-            None,
-            target,
-            crate::types::ReferenceRefusalKind::Ambiguous {
-                candidates: crate::surface::resolve::candidates(graph, &candidates),
-            },
-        ));
+        return Err(ambiguous(candidates));
     }
     match keyed.or_else(|| exact.first().map(|c| c.id)) {
         Some(id) => Ok(id),
@@ -906,10 +959,15 @@ impl Memory {
     /// Blast-radius report for `target`, optionally removing it (spec §6.1,
     /// §13) — **async** because the durable radius is a store query.
     ///
-    /// `target` is resolved through the canonicalization pipeline (so a synonym
-    /// or a differently-cased phrase finds the same concept), falling back to
-    /// an exact `content` match — which is how a demoted `Observation`, skipped
-    /// by canonicalization's match step, is reachable.
+    /// `target` is a node id, a durable name in any word order, or text. As
+    /// text it is asked as a label is (#375): a differently-cased phrase
+    /// finds the same concept, an `Entity` or `Resource` in any order of its
+    /// words and a `Logic` or `Constraint` only in its own word order. An
+    /// exact `content` match is the fallback, which is how a demoted
+    /// `Observation`, skipped by canonicalization's match step, is
+    /// reachable. A text that could mean two concepts is refused as
+    /// ambiguous instead of picking one, because the removal cannot be
+    /// undone.
     ///
     /// [`DryRun::Yes`] mutates **nothing**. [`DryRun::No`] removes the node and
     /// every incident edge from the graph and drops it from the inverted index

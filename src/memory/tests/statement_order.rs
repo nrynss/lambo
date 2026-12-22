@@ -691,6 +691,359 @@ async fn references_and_retract_reach_the_named_ruling_and_the_reverse_against_i
     }
 }
 
+/// The kind of a reference refusal on `field`.
+fn refusal_kind(err: &LamboError, field: ReferenceField) -> &ReferenceRefusalKind {
+    match err {
+        LamboError::Reference(r) => {
+            assert_eq!(r.field, field, "{err}");
+            &r.kind
+        }
+        other => panic!("expected a reference refusal, got {other:?}"),
+    }
+}
+
+/// The candidate ids of an `Ambiguous` refusal on `field`, sorted.
+fn ambiguous(err: &LamboError, field: ReferenceField) -> Vec<NodeId> {
+    match refusal_kind(err, field) {
+        ReferenceRefusalKind::Ambiguous { candidates } => {
+            let mut ids: Vec<NodeId> = candidates.iter().map(|c| c.node).collect();
+            ids.sort_by_key(|n| n.0);
+            ids
+        }
+        other => panic!("expected Ambiguous, got {other:?}"),
+    }
+}
+
+fn sorted(mut ids: Vec<NodeId>) -> Vec<NodeId> {
+    ids.sort_by_key(|n| n.0);
+    ids
+}
+
+/// A content reference and a retract target are asked as labels (Lean
+/// `Statement.resolveRef_iff`, `ref_two_candidates`). With no name in play:
+/// a reversed reference to a `Logic` is missing and a restatement in its
+/// order reaches it; an `Entity` is reached in any order; a label beside a
+/// statement in the reference's order is ambiguous. Retract takes the same
+/// candidates and never picks between two, unless one has the text as its
+/// exact content.
+#[tokio::test]
+async fn references_and_retract_read_a_statements_word_order() {
+    for r in RIGS {
+        let mem = rig(r, "order-references").await;
+        let ruling = stored(&mem, STORE, Logic).await;
+        let citing = |text: &'static str, reference: &'static str| {
+            let mem = &mem;
+            async move {
+                mem.derive_cited_as(
+                    &agent(),
+                    &[(text, Logic)],
+                    &ParentOf::none(),
+                    &[cite(text, &[reference])],
+                )
+                .await
+            }
+        };
+
+        // A statement: its own order only.
+        let err = citing("a decision resting on the reverse", REVERSED)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(
+                refusal_kind(&err, ReferenceField::DependsOn),
+                ReferenceRefusalKind::Missing
+            ),
+            "{r:?}: {err}"
+        );
+        assert!(
+            with_content(&mem, "a decision resting on the reverse").is_empty(),
+            "{r:?}: a refused call writes nothing"
+        );
+        let out = citing("a decision resting on it", RESTATED).await.unwrap();
+        assert!(
+            edge(&mem, out.created[0], ruling, EdgeType::Dependency),
+            "{r:?}"
+        );
+        let report = mem.retract(RESTATED, DryRun::Yes).await.unwrap();
+        assert_eq!(report.target, ruling, "{r:?}");
+        let err = mem.retract(REVERSED, DryRun::Yes).await.unwrap_err();
+        assert!(
+            matches!(err, LamboError::Store(StoreError::NotFound(_))),
+            "{r:?}: {err}"
+        );
+
+        // Both directions stored: each text reaches its own.
+        let reverse = stored(&mem, REVERSED, Constraint).await;
+        for (text, node) in [(STORE, ruling), (REVERSED, reverse)] {
+            let report = mem.retract(text, DryRun::Yes).await.unwrap();
+            assert_eq!(report.target, node, "{r:?}: {text}");
+        }
+        let out = citing("a decision resting on the other", REVERSED)
+            .await
+            .unwrap();
+        assert!(
+            edge(&mem, out.created[0], reverse, EdgeType::Dependency)
+                && !edge(&mem, out.created[0], ruling, EdgeType::Dependency),
+            "{r:?}"
+        );
+
+        // A label: any order of its words.
+        let entity = stored(&mem, "schema user", Entity).await;
+        let out = citing("a decision about the schema", "user schema")
+            .await
+            .unwrap();
+        assert!(
+            edge(&mem, out.created[0], entity, EdgeType::Dependency),
+            "{r:?}"
+        );
+        let report = mem.retract("USER schemas", DryRun::Yes).await.unwrap();
+        assert_eq!(report.target, entity, "{r:?}");
+
+        // A label beside a statement in the reference's order: two
+        // candidates. In the label's order only the label answers.
+        let logic = stored(&mem, "user schema", Logic).await;
+        assert_ne!(logic, entity, "{r:?}");
+        let err = citing("a second decision about the schema", "user schema")
+            .await
+            .unwrap_err();
+        assert_eq!(
+            ambiguous(&err, ReferenceField::DependsOn),
+            sorted(vec![entity, logic]),
+            "{r:?}"
+        );
+        let out = citing("a third decision about the schema", "schema user")
+            .await
+            .unwrap();
+        assert!(
+            edge(&mem, out.created[0], entity, EdgeType::Dependency),
+            "{r:?}"
+        );
+        // Retract: exact content decides between the two; any other
+        // spelling in the statement's order is refused, with no scoped path
+        // in sight.
+        for (text, node) in [("user schema", logic), ("schema user", entity)] {
+            let report = mem.retract(text, DryRun::Yes).await.unwrap();
+            assert_eq!(report.target, node, "{r:?}: {text}");
+        }
+        let err = mem.retract("User Schemas", DryRun::Yes).await.unwrap_err();
+        assert_eq!(
+            ambiguous(&err, ReferenceField::RetractTarget),
+            sorted(vec![entity, logic]),
+            "{r:?}"
+        );
+        let before = mem.graph.read().concepts().count();
+        let err = mem.retract("User Schemas", DryRun::No).await.unwrap_err();
+        assert!(matches!(err, LamboError::Reference(_)), "{r:?}: {err}");
+        assert_eq!(mem.graph.read().concepts().count(), before, "{r:?}");
+        mem.close().await.unwrap();
+    }
+}
+
+/// Retract never picks when a durable name answers for a text that is also
+/// another concept's exact content. That state needs a legacy synonym row:
+/// the Logic `register_user` was written under its row's key, and the name
+/// `user-register` was then bound to another ruling.
+#[tokio::test]
+async fn retract_refuses_a_named_text_that_is_another_concepts_content() {
+    for r in RIGS {
+        let mem = rig(r, "order-retract-named").await;
+        mem.graph
+            .write()
+            .declare_synonym("register_user", "create_user");
+        let first = stored(&mem, "register_user", Logic).await;
+        let other = named(
+            &mem,
+            "users sign up before they post",
+            Logic,
+            "user-register",
+        )
+        .await;
+        let err = mem.retract("register_user", DryRun::No).await.unwrap_err();
+        assert_eq!(
+            ambiguous(&err, ReferenceField::RetractTarget),
+            sorted(vec![first, other]),
+            "{r:?}"
+        );
+        assert!(mem.graph.read().node(first).is_some(), "{r:?}");
+        assert!(mem.graph.read().node(other).is_some(), "{r:?}");
+        // The name in another spelling, which is no concept's content,
+        // still reaches its target; so does each id.
+        let report = mem.retract("Register users", DryRun::Yes).await.unwrap();
+        assert_eq!(report.target, other, "{r:?}");
+        let report = mem
+            .retract(&first.0.to_string(), DryRun::Yes)
+            .await
+            .unwrap();
+        assert_eq!(report.target, first, "{r:?}");
+        mem.close().await.unwrap();
+    }
+}
+
+/// The acceptance rules on the `Memory` surface, where the ack and the
+/// background commit are two reads of the graph. Rows `lease rule` and
+/// `RULE LEASE` lead onto one ruling and are imported, so the name is one
+/// spelling and the other is accepted by its row (rule 3). One call that
+/// declares the reversed statement and then `RULE LEASE`, and the same two
+/// swapped, is accepted at the ack and applies, sync and async, in every
+/// rig: one new concept and one match. Requiring the row's only candidate
+/// would have split the two orders.
+#[tokio::test]
+async fn a_row_spelling_and_the_reverse_in_one_call_agree_at_the_ack_and_the_commit() {
+    for r in RIGS {
+        for swapped in [false, true] {
+            for asynchronous in [false, true] {
+                let what = format!("{r:?}/swapped={swapped}/async={asynchronous}");
+                let mem = rig(r, &format!("order-rows-{swapped}-{asynchronous}")).await;
+                let ruling = stored(&mem, STORE, Logic).await;
+                {
+                    let mut g = mem.graph.write();
+                    g.declare_synonym("lease rule", STORE);
+                    g.declare_synonym("RULE LEASE", STORE);
+                    let report = crate::graph::names::upgrade(&mut g, &[]).unwrap();
+                    assert_eq!(report.names_migrated, 1, "{what}");
+                }
+                let concepts = if swapped {
+                    [("RULE LEASE", Logic), (REVERSED, Logic)]
+                } else {
+                    [(REVERSED, Logic), ("RULE LEASE", Logic)]
+                };
+                if asynchronous {
+                    let answer = derive_async(&mem, &concepts, &[]).await.unwrap();
+                    assert_eq!(answer.tag(), "applied", "{what}: {}", answer.describe());
+                } else {
+                    let out = derive(&mem, &concepts, &[]).await.unwrap();
+                    assert_eq!(out.created.len(), 1, "{what}");
+                    assert_eq!(out.matched, vec![ruling], "{what}");
+                }
+                let reverse = with_content(&mem, REVERSED);
+                assert_eq!(reverse.len(), 1, "{what}");
+                assert_eq!(
+                    sorted(with_key_of(&mem, STORE)),
+                    sorted(vec![ruling, reverse[0]]),
+                    "{what}"
+                );
+                assert!(with_content(&mem, "RULE LEASE").is_empty(), "{what}");
+                // Still accepted afterwards, with the reverse stored.
+                let out = derive(&mem, &[("RULE LEASE", Logic)], &[]).await.unwrap();
+                assert!(out.created.is_empty(), "{what}");
+                assert_eq!(out.matched, vec![ruling], "{what}");
+                mem.graph.read().assert_invariants().unwrap();
+                mem.close().await.unwrap();
+            }
+        }
+    }
+}
+
+/// Only the first spelling of a name counts for a sentence's word order.
+/// `declare_name` with a second spelling reports no change and
+/// `declare_synonym` accepts it without saying so; neither stores it and
+/// there is no synonym row, so the Logic `RULE LEASE` is refused, at the
+/// synchronous call and at the ack. The first spelling as a Logic, and the
+/// second as a label, still reach the target.
+#[tokio::test]
+async fn a_second_spelling_of_a_name_does_not_count_for_word_order() {
+    for r in RIGS {
+        let mem = rig(r, "order-second-spelling").await;
+        let ruling = named(&mem, STORE, Logic, "lease rule").await;
+        assert!(!mem.declare_name("RULE LEASE", ruling).unwrap(), "{r:?}");
+        mem.declare_synonym("RULE LEASE", STORE).unwrap();
+        assert_eq!(
+            mem.graph.read().display_names(ruling),
+            vec!["lease rule".to_string()],
+            "{r:?}: the first spelling is the one kept"
+        );
+        let before = mem.graph.read().snapshot();
+        let sync = derive(&mem, &[("RULE LEASE", Logic)], &[])
+            .await
+            .unwrap_err();
+        let ack = mem
+            .derive_async_as(&agent(), &[("RULE LEASE", Logic)], &ParentOf::none(), None)
+            .await
+            .unwrap_err();
+        for err in [sync, ack] {
+            let (name, target, stored_as) = name_order(&err);
+            assert_eq!(
+                (name.as_str(), target, stored_as),
+                ("\"lease rule\"", ruling, None),
+                "{r:?}"
+            );
+        }
+        assert_eq!(mem.graph.read().snapshot(), before, "{r:?}");
+        for (text, kind) in [
+            ("lease rule", Logic),
+            ("Lease rules", Constraint),
+            ("RULE LEASE", Entity),
+            ("RULE LEASE", Resource),
+        ] {
+            let out = derive(&mem, &[(text, kind)], &[]).await.unwrap();
+            assert!(out.created.is_empty(), "{r:?}: {text} {kind:?}");
+            assert_eq!(out.matched, vec![ruling], "{r:?}: {text} {kind:?}");
+        }
+        mem.close().await.unwrap();
+    }
+}
+
+/// A legacy synonym row onto a named statement, through the asynchronous
+/// ack and its commit: the row's text reaches the name by the row's key and
+/// is accepted by rule 3, as a derive and as `record_action`'s action and
+/// `depends_on` text. Nothing is created for that text. The same when the
+/// name's target has other text, which used to end in an invariant error.
+#[tokio::test]
+async fn a_synonym_onto_a_named_statement_is_accepted_at_the_ack_and_applies() {
+    for r in RIGS {
+        for target_text in ["create_user", "signup ruling"] {
+            let what = format!("{r:?}/{target_text}");
+            let mem = rig(r, &format!("order-synonym-named-{}", target_text.len())).await;
+            let target = named(&mem, target_text, Logic, "create-user").await;
+            mem.graph
+                .write()
+                .declare_synonym("register_user", "create_user");
+            for kind in [Logic, Observation] {
+                let answer = derive_async(&mem, &[("register_user", kind)], &[])
+                    .await
+                    .unwrap();
+                assert_eq!(answer.tag(), "applied", "{what}: {}", answer.describe());
+            }
+            let out = derive(&mem, &[("register_user", Constraint)], &[])
+                .await
+                .unwrap();
+            assert_eq!(
+                (out.created.len(), &out.matched),
+                (0, &vec![target]),
+                "{what}"
+            );
+            assert!(with_content(&mem, "register_user").is_empty(), "{what}");
+
+            let action = Action {
+                repo_scope: None,
+                event_time: None,
+                action: "shipped the signup form",
+                produces: &[],
+                modifies: &[],
+                depends_on: &["register_user"],
+            };
+            let out = mem.record_action_as(&agent(), &action).unwrap();
+            assert!(
+                edge(&mem, out.action_node, target, EdgeType::Dependency),
+                "{what}"
+            );
+            let action = Action {
+                repo_scope: None,
+                event_time: None,
+                action: "register_user",
+                produces: &["a signup form"],
+                modifies: &[],
+                depends_on: &[],
+            };
+            let out = mem.record_action_as(&agent(), &action).unwrap();
+            assert_eq!(out.action_node, target, "{what}: action text is a label");
+            assert!(with_content(&mem, "register_user").is_empty(), "{what}");
+            mem.graph.read().assert_invariants().unwrap();
+            mem.close().await.unwrap();
+        }
+    }
+}
+
 /// The concepts and the `parent_of` pairs of one call.
 type Declared<'a> = (&'a [(&'a str, ConceptType)], &'a [(&'a str, &'a str)]);
 

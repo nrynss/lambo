@@ -31,10 +31,15 @@
 //!    then tier ascending (ties go to the nearer tier), then position
 //!    ascending: a total order, so the merge is deterministic. A candidate
 //!    that is the same memory as an already emitted hit joins that hit's
-//!    group instead of being emitted: same memory means an equal canonical
-//!    key, or holder vectors at cosine `>=` the dedupe threshold, compared
-//!    against **every** member of the group (so dedupe is transitive), and
-//!    a group takes at most one copy per tier. The group is shown as its
+//!    group instead of being emitted: same memory means the same concept
+//!    by canonical key, or holder vectors at cosine `>=` the dedupe
+//!    threshold, compared against **every** member of the group (so dedupe
+//!    is transitive), and a group takes at most one copy per tier. By key,
+//!    two labels (`Entity`, `Resource`) are the same concept, and any other
+//!    pair only in one word order (#375, `same_concept`): a statement and
+//!    the same words in another order are two claims. A group never takes a
+//!    candidate while a member holds its key as another concept, by key or
+//!    by vector, so a reordered statement stays its own hit at any cosine. The group is shown as its
 //!    nearest tier's copy, at the position of its best-ranked copy, so a
 //!    memory is never lost because its nearer copy ranked low; the other
 //!    copies are named in its meta (`also <id> in <session>`), leave the
@@ -47,7 +52,7 @@
 //!    for it along ([`LayerCopy::skipped_redundant`], named `also <id> in
 //!    <session>` after the copy), so a dedupe never drops those.
 //!    A copy cut by `top_k` before its group was emitted still joins it
-//!    when their canonical keys are equal (by key only: vectors are compared
+//!    when it is the same concept by key (by key only: vectors are compared
 //!    against emitted groups alone, which bounds the work).
 //!    Otherwise the candidate is emitted while fewer than `top_k`
 //!    non-forced hits are, or when it is **forced** (a Conflict, Hot or
@@ -100,11 +105,12 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
+use crate::graph::canonical::{is_label, ordered_stems};
 use crate::recall::candidates::LegScores;
 use crate::recall::detail::{Annotation, AnnotationKind, DetailedHit, DetailedRecall};
 use crate::recall::format::{self, ContextBlock};
 use crate::types::{
-    CanonizationStatus, NodeId, ProvisionalConfidence, RecallHit, SessionId, TopLegs,
+    CanonizationStatus, ConceptType, NodeId, ProvisionalConfidence, RecallHit, SessionId, TopLegs,
 };
 
 /// The default merge weight of a layer: its hit at position `r` ranks as
@@ -126,6 +132,51 @@ pub(crate) const PRIMARY_WEIGHT: f64 = 1.0;
 pub(crate) struct HitIdentity {
     pub(crate) canonical_key: Option<String>,
     pub(crate) embedding: Option<Vec<f32>>,
+    /// #375: the concept's type. Two labels (`Entity`, `Resource`) with one
+    /// key are one memory; any other pair also needs one word order.
+    pub(crate) concept_type: Option<ConceptType>,
+    /// #375: the content's [`ordered_stems`], computed when the identity is
+    /// read (it is not stored on the concept).
+    pub(crate) order: Option<Vec<String>>,
+}
+
+impl HitIdentity {
+    /// The identity of a concept as its session's graph holds it.
+    pub(crate) fn of(c: &crate::types::Concept) -> Self {
+        Self {
+            canonical_key: Some(c.canonical_key.clone()),
+            embedding: c.embedding.clone(),
+            concept_type: Some(c.concept_type),
+            order: Some(ordered_stems(&c.content)),
+        }
+    }
+
+    /// Whether two hits with one canonical key are the same concept, as
+    /// [`same_concept`](crate::graph::canonical::same_concept) decides
+    /// within a session (#375; Lean `Statement.same`): the keys are equal,
+    /// and both are labels or both have one word order. An unknown key,
+    /// type or order never matches.
+    fn same(&self, other: &Self) -> bool {
+        let (Some(a), Some(b)) = (&self.canonical_key, &other.canonical_key) else {
+            return false;
+        };
+        if a != b {
+            return false;
+        }
+        let label = |i: &Self| i.concept_type.is_some_and(is_label);
+        (label(self) && label(other))
+            || matches!((&self.order, &other.order), (Some(x), Some(y)) if x == y)
+    }
+
+    /// Whether `other` holds this hit's canonical key and is another
+    /// concept: a statement in another word order, or a statement beside a
+    /// label written in another order. Such a pair is never one memory,
+    /// whatever their vectors say.
+    fn opposes(&self, other: &Self) -> bool {
+        self.canonical_key.is_some()
+            && self.canonical_key == other.canonical_key
+            && !self.same(other)
+    }
 }
 
 /// One session's recall, ready to merge.
@@ -497,19 +548,35 @@ where
         i.and_then(|i| i.canonical_key.as_deref())
             .is_some_and(crate::graph::resource::is_scoped_key)
     };
+    // #375: a group takes a candidate only when no member holds the
+    // candidate's key as another concept (Lean `Statement.dedupe_same`,
+    // `dedupe_joins`). This guards the key leg, the vector leg and the cut
+    // copies alike: a statement and the same words in another order embed
+    // alike, so cosine alone would fold one into the other.
+    let opposed = |m: (usize, usize), group: &Group| {
+        identity(m).is_some_and(|mi| {
+            group
+                .members()
+                .any(|x| identity(x).is_some_and(|xi| mi.opposes(xi)))
+        })
+    };
     for (order, c) in candidates.into_iter().enumerate() {
         let member = (c.tier, c.pos);
         let ci = identity(member);
         let mut found = ci
             .and_then(|ci| ci.canonical_key.as_deref())
             .and_then(|k| by_key.get(k))
-            .and_then(|gs| gs.iter().copied().find(|&g| !groups[g].has_tier(c.tier)));
+            .and_then(|gs| {
+                gs.iter()
+                    .copied()
+                    .find(|&g| !groups[g].has_tier(c.tier) && !opposed(member, &groups[g]))
+            });
         if found.is_none()
             && !scoped(ci)
             && let Some(cv) = ci.and_then(|ci| ci.embedding.as_deref())
         {
             'groups: for (g, group) in groups.iter().enumerate() {
-                if group.has_tier(c.tier) {
+                if group.has_tier(c.tier) || opposed(member, group) {
                     continue;
                 }
                 for m in group.members() {
@@ -580,7 +647,7 @@ where
             if let Some(cut) = cut_by_key.get_mut(k) {
                 let group = &mut groups[g];
                 cut.retain(|&m| {
-                    if group.has_tier(m.0) {
+                    if group.has_tier(m.0) || opposed(m, group) {
                         return true;
                     }
                     group.join(m);
@@ -621,13 +688,17 @@ where
             let mut found = ci
                 .and_then(|ci| ci.canonical_key.as_deref())
                 .and_then(|k| by_key.get(k))
-                .and_then(|gs| gs.iter().copied().find(|&g| !groups[g].has_tier(tier)));
+                .and_then(|gs| {
+                    gs.iter()
+                        .copied()
+                        .find(|&g| !groups[g].has_tier(tier) && !opposed(member, &groups[g]))
+                });
             if found.is_none()
                 && !scoped(ci)
                 && let Some(cv) = ci.and_then(|ci| ci.embedding.as_deref())
             {
                 'near: for (g, group) in groups.iter().enumerate() {
-                    if group.has_tier(tier) {
+                    if group.has_tier(tier) || opposed(member, group) {
                         continue;
                     }
                     for m in group.members() {
@@ -666,7 +737,7 @@ where
                 .and_then(|k| cut_by_key.get_mut(k))
             {
                 cut.retain(|&m| {
-                    if m == member || group.has_tier(m.0) {
+                    if m == member || group.has_tier(m.0) || opposed(m, &group) {
                         return true;
                     }
                     group.join(m);

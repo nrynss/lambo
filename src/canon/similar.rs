@@ -40,10 +40,15 @@
 //!   [`crate::graph::canonical::is_identifier_token`] calls identifiers (a
 //!   digit, `/` or `.`) must be the same list. `src/main.rs` and
 //!   `src/mein.rs` are different files.
-//! * **Same concept type**, unless the folded texts or the canonical keys
-//!   are identical: the same
+//! * **Same concept type**, unless the folded texts are identical or the
+//!   two are the same concept by canonical key: the same
 //!   text stored once as an `Entity` and once as an `Observation` is the
-//!   duplicate this exists to find.
+//!   duplicate this exists to find. By key, two labels (`Entity`,
+//!   `Resource`) are the same concept, and any other pair only in one word
+//!   order (#375, `crate::graph::canonical::same_concept`).
+//! * **Word order** (#375): two statements of one type (`Logic`,
+//!   `Constraint` or `Observation`) with one canonical key and different
+//!   word orders are two claims, and are never suggested.
 //! * **No `Contradicts` edge** either way between the two (#19, #181): a
 //!   contradiction is two different claims, however alike they read.
 //! * **Canonical concepts** are left out unless
@@ -67,7 +72,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 pub use crate::graph::canonical::fold;
-use crate::graph::canonical::{canonical_key, digit_runs, identifier_tokens};
+use crate::graph::canonical::{
+    canonical_key, digit_runs, identifier_tokens, is_label, ordered_stems,
+};
 use crate::graph::Graph;
 use crate::types::{CanonizationStatus, ConceptType, EdgeType, Node, NodeId};
 
@@ -172,8 +179,12 @@ pub struct SimilarGuarded {
     pub digits_differ: usize,
     /// Identifier tokens differ.
     pub identifiers_differ: usize,
-    /// Types differ and the texts are not identical.
+    /// Types differ and the two are not the same concept by text or key.
     pub type_differs: usize,
+    /// #375: two statements of one type with one canonical key and
+    /// different word orders: two claims, not a duplicate.
+    #[serde(default)]
+    pub word_order: usize,
     /// A `Contradicts` edge joins them.
     pub contradicts: usize,
     /// A Canonical concept, without the operator flag.
@@ -485,8 +496,25 @@ pub fn detect_similar(g: &Graph, params: &SimilarParams) -> SimilarReport {
             guarded.identifiers_differ += 1;
             continue;
         }
-        if ea.concept_type != eb.concept_type && ea.folded != eb.folded && ea.key != eb.key {
+        // #375: by key, two labels are one concept and any other pair only
+        // in one word order (`same_concept`; the key here is the one
+        // without synonyms).
+        let same = ea.key == eb.key
+            && ((is_label(ea.concept_type) && is_label(eb.concept_type))
+                || ordered_stems(ea.content) == ordered_stems(eb.content));
+        if ea.concept_type != eb.concept_type && ea.folded != eb.folded && !same {
             guarded.type_differs += 1;
+            continue;
+        }
+        // The same words in another order, both statements of one type:
+        // `the store depends on the embedder` and its reverse are two
+        // claims, however alike they read and embed.
+        if ea.concept_type == eb.concept_type
+            && !is_label(ea.concept_type)
+            && ea.key == eb.key
+            && !same
+        {
+            guarded.word_order += 1;
             continue;
         }
         if crate::daemon::contradiction::contradicts_either_way(g, ea.id, eb.id) {

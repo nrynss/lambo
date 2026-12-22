@@ -512,6 +512,35 @@ async fn a_statement_in_another_word_order_never_merges() {
         1
     );
 
+    // Citing the stored statement: the edge is written, from the new
+    // concept to the one it cites. Merged, the citation would have been a
+    // reinforcement of the concept onto itself and dropped.
+    let (cited_graph, cited_interaction, cited_ids) = seeded(&[FORWARD]).await;
+    let cites = PinnedCitations {
+        names: Vec::new(),
+        references: vec![PinnedReference {
+            content: REVERSE.to_string(),
+            reference: cited_ids[0].0.to_string(),
+            target: cited_ids[0],
+        }],
+        against: Vec::new(),
+    };
+    let out = derive_one(
+        &cited_graph,
+        cited_interaction,
+        REVERSE,
+        vec![hit(cited_ids[0], 0.99)],
+        &cites,
+    )
+    .await;
+    assert_eq!(out.created.len(), 1);
+    assert!(cited_graph
+        .read()
+        .edge_between(out.created[0], cited_ids[0], EdgeType::Dependency)
+        .is_some());
+    assert!(!semantic(&cited_graph, cited_ids[0], out.created[0]));
+    assert_eq!(out.merge_guarded.word_order, 1);
+
     // The same statement in its order is the stored concept, with no guard.
     let out = derive_one(
         &graph,

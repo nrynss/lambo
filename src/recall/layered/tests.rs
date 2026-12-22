@@ -24,6 +24,9 @@ struct H {
     /// #198: the position, in the same list, of the hit suspected of
     /// replacing it.
     superseded_by: Option<usize>,
+    /// The identity's type. A label (`Entity`) unless [`H::statement`] says
+    /// otherwise, so a test's made-up key dedupes whatever the content.
+    kind: ConceptType,
 }
 
 /// A hit found by keyword and vector legs, with its content as canonical key.
@@ -38,6 +41,7 @@ fn kw(content: &str) -> H {
         status: None,
         contradicts: Vec::new(),
         superseded_by: None,
+        kind: ConceptType::Entity,
     }
 }
 
@@ -70,6 +74,12 @@ impl H {
     }
     fn embedding(mut self, v: Vec<f32>) -> Self {
         self.embedding = Some(v);
+        self
+    }
+    /// #375: the hit is a statement (`Logic`), so its key dedupes only
+    /// against a copy whose content has the same word order.
+    fn statement(mut self) -> Self {
+        self.kind = ConceptType::Logic;
         self
     }
     fn status(mut self, s: CanonizationStatus) -> Self {
@@ -139,6 +149,8 @@ fn recall(tier: usize, hits: &[H], extra: &[&str]) -> TierRecall {
         identities.push(HitIdentity {
             canonical_key: h.key.clone(),
             embedding: h.embedding.clone(),
+            concept_type: Some(h.kind),
+            order: Some(crate::graph::canonical::ordered_stems(&h.content)),
         });
         out_hits.push(hit);
         detailed.push(d);
@@ -865,6 +877,160 @@ fn dedupe_is_transitive_and_takes_one_copy_per_tier() {
     let r = run(&lists, params(10));
     assert_eq!(order(&r), ["lambo/p1", "general/g2"]);
     assert_eq!(r.hits[0].also.len(), 1);
+}
+
+/// #375 (Lean `Statement.dedupe_same`, `dedupe_joins`): a statement and the
+/// same words in another order are two claims. A layer's reversed copy
+/// stays its own hit although it has the shown hit's canonical key and
+/// vector, and a copy in the same word order still joins.
+#[test]
+fn a_reordered_statement_in_another_layer_stays_its_own_hit() {
+    const FORWARD: &str = "the store depends on the embedder";
+    const BACKWARD: &str = "the embedder depends on the store";
+    const RESTATED: &str = "Stores depend on embedders";
+    let key = crate::graph::canonical::canonical_key(FORWARD, |_| None);
+    assert_eq!(
+        key,
+        crate::graph::canonical::canonical_key(BACKWARD, |_| None)
+    );
+    assert_eq!(
+        key,
+        crate::graph::canonical::canonical_key(RESTATED, |_| None)
+    );
+    let stmt = |content: &str| kw(content).key(&key).statement();
+    let v = vec![1.0f32, 0.0];
+
+    // By key alone (no vectors), and with one vector on all three.
+    for vectors in [false, true] {
+        let hit = |content: &str| match vectors {
+            true => stmt(content).embedding(v.clone()),
+            false => stmt(content),
+        };
+        let lists = [
+            primary(&[hit(FORWARD)]),
+            layer(1, "general", 0.5, &[hit(BACKWARD), hit(RESTATED)]),
+        ];
+        let r = run(&lists, params(10));
+        assert_eq!(
+            order(&r),
+            [format!("lambo/{FORWARD}"), format!("general/{BACKWARD}")],
+            "vectors: {vectors}"
+        );
+        assert_eq!(
+            r.hits[0].also,
+            [LayerCopy {
+                session: SessionId::new("general"),
+                node_id: nid(1, 1),
+                skipped_redundant: Vec::new(),
+            }],
+            "the copy in the same word order joins; vectors: {vectors}"
+        );
+        assert!(r.hits[1].also.is_empty(), "vectors: {vectors}");
+    }
+
+    // The reversed copy is no copy of a third layer's hit either, when it
+    // reaches that hit's group through a vector-joined member.
+    let lists = [
+        primary(&[stmt(FORWARD).embedding(v.clone())]),
+        layer(
+            1,
+            "team",
+            0.5,
+            &[kw("another wording").key("other").embedding(v.clone())],
+        ),
+        layer(2, "general", 0.5, &[stmt(BACKWARD).embedding(v.clone())]),
+    ];
+    let r = run(&lists, params(10));
+    assert_eq!(
+        order(&r),
+        [format!("lambo/{FORWARD}"), format!("general/{BACKWARD}")]
+    );
+    assert_eq!(r.hits[0].also.len(), 1, "the team copy, by vector");
+
+    // A label is one concept in any order of its words, as before; and a
+    // statement beside a label joins it only in the label's written order.
+    let label = |content: &str| kw(content).key("schema user");
+    let lists = [
+        primary(&[label("schema user")]),
+        layer(1, "team", 0.5, &[label("user schema")]),
+        layer(
+            2,
+            "general",
+            0.5,
+            &[kw("user schema").key("schema user").statement()],
+        ),
+    ];
+    let r = run(&lists, params(10));
+    assert_eq!(order(&r), ["lambo/schema user", "general/user schema"]);
+    assert_eq!(r.hits[0].also.len(), 1, "the team label");
+}
+
+/// #375: the copies `top_k` cut are matched by key too, in the walk and
+/// after it. A cut statement never joins a group that holds the same words
+/// in another order.
+#[test]
+fn a_cut_reordered_statement_joins_no_group() {
+    const FORWARD: &str = "the store depends on the embedder";
+    const BACKWARD: &str = "the embedder depends on the store";
+    let key = crate::graph::canonical::canonical_key(FORWARD, |_| None);
+    let stmt = |content: &str| kw(content).key(&key).statement();
+    // In the walk: the primary copy is cut by `top_k`, then a forced layer
+    // hit with its key is emitted. In the same word order it is shown as
+    // the cut nearer copy; reversed, it is shown as itself.
+    for (layer_text, shown) in [
+        (FORWARD, format!("lambo/{FORWARD}")),
+        (BACKWARD, format!("general/{BACKWARD}")),
+    ] {
+        let lists = [
+            primary(&[kw("p1"), stmt(FORWARD)]),
+            layer(
+                1,
+                "general",
+                0.5,
+                &[stmt(layer_text).with(AnnotationKind::Conflict, "Agent B wrote it")],
+            ),
+        ];
+        let r = run(&lists, params(1));
+        assert_eq!(order(&r), ["lambo/p1".to_string(), shown], "{layer_text}");
+        assert_eq!(
+            r.hits[1].also.len(),
+            usize::from(layer_text == FORWARD),
+            "{layer_text}"
+        );
+    }
+
+    // After the walk: a pending companion takes in a cut copy in its own
+    // word order, and leaves a reversed one cut.
+    for (layer_text, copies) in [(FORWARD, 1), (BACKWARD, 0)] {
+        let lists = [
+            primary(&[
+                kw("p1"),
+                kw("p-contradicted").with(
+                    AnnotationKind::Contradiction,
+                    "⚠ Contradicted at t by agent-c: \"the companion\" (id aaaaaaaa)",
+                ),
+                H {
+                    keyword: None,
+                    vector: None,
+                    ..stmt(FORWARD)
+                }
+                .contradicts(1, "⚠ Contradicts \"p-contradicted\""),
+            ]),
+            layer(1, "general", 0.5, &[kw("g1"), kw("g2"), stmt(layer_text)]),
+        ];
+        let r = run(&lists, params(3));
+        assert_eq!(
+            order(&r),
+            [
+                "lambo/p1".to_string(),
+                "lambo/p-contradicted".to_string(),
+                "general/g1".to_string(),
+                format!("lambo/{FORWARD}"),
+            ],
+            "{layer_text}"
+        );
+        assert_eq!(r.hits[3].also.len(), copies, "{layer_text}");
+    }
 }
 
 #[test]

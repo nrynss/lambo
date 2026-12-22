@@ -380,6 +380,78 @@ fn vector_pairs_are_a_second_source_with_the_same_guards() {
     assert!(detect_similar(&g, &text_only()).pairs.is_empty());
 }
 
+/// #375: a statement and the same words in another order are two claims,
+/// never a suggested duplicate, though they share a canonical key and a
+/// vector. A copy in the same word order still is one.
+#[test]
+fn a_reordered_statement_is_never_a_suggested_duplicate() {
+    const FORWARD: &str = "the store depends on the embedder";
+    const BACKWARD: &str = "the embedder depends on the store";
+    let v = vec![1.0, 0.0, 0.0, 0.0];
+    let with = |name: &'static str, t, content: &'static str| {
+        let mut s = spec(name, t, content);
+        s.embedding = Some(v.clone());
+        s
+    };
+    assert_eq!(
+        canonical_key(FORWARD, |_| None),
+        canonical_key(BACKWARD, |_| None)
+    );
+    // One type: a Logic pair, a Constraint pair and an Observation pair.
+    for t in [
+        ConceptType::Logic,
+        ConceptType::Constraint,
+        ConceptType::Observation,
+    ] {
+        let g = graph(&[with("fwd", t, FORWARD), with("back", t, BACKWARD)], &[]);
+        let r = detect_similar(&g, &SimilarParams::default());
+        assert!(r.pairs.is_empty(), "{t:?}: {r:#?}");
+        assert_eq!(r.guarded.word_order, 1, "{t:?}");
+        assert_eq!(r.vector_candidates, 1, "{t:?}");
+    }
+    // Two types: the reversed pair is guarded as two concepts of different
+    // types, as a pair with different keys is.
+    let g = graph(
+        &[
+            with("fwd", ConceptType::Logic, FORWARD),
+            with("back", ConceptType::Constraint, BACKWARD),
+        ],
+        &[],
+    );
+    let r = detect_similar(&g, &SimilarParams::default());
+    assert!(r.pairs.is_empty(), "{r:#?}");
+    assert_eq!((r.guarded.type_differs, r.guarded.word_order), (1, 0));
+
+    // The same word order is still a duplicate: two Observations of one
+    // type, and a statement beside an Observation of it.
+    let restated = "Stores depend on embedders";
+    for t in [ConceptType::Observation, ConceptType::Logic] {
+        let g = graph(
+            &[
+                with("fwd", t, FORWARD),
+                with("again", ConceptType::Observation, restated),
+            ],
+            &[],
+        );
+        let r = detect_similar(&g, &SimilarParams::default());
+        assert_eq!(unordered(&r), [both("fwd", "again")].into(), "{t:?}");
+        assert_eq!((r.guarded.type_differs, r.guarded.word_order), (0, 0));
+    }
+    // A label is told apart from a statement by the statement's order.
+    for (label, suggested) in [("user schemas", true), ("schema users", false)] {
+        let g = graph(
+            &[
+                with("label", E, label),
+                with("obs", ConceptType::Observation, "user schema"),
+            ],
+            &[],
+        );
+        let r = detect_similar(&g, &SimilarParams::default());
+        assert_eq!(r.pairs.len(), usize::from(suggested), "{label}: {r:#?}");
+        assert_eq!(r.guarded.type_differs, usize::from(!suggested), "{label}");
+    }
+}
+
 #[test]
 fn detection_is_deterministic() {
     let specs: Vec<Spec<'_>> = [

@@ -20,8 +20,9 @@
 //! refuses the second, and so does a load, since [`Graph::from_snapshot`]
 //! runs `assert_invariants` (which checks the same rule) before it returns.
 //! [`Graph::match_concept`] is the lookup that applies the rule;
-//! [`Graph::concept_by_key`] reads the key alone and is right only where the
-//! key can hold one concept (a repository-scoped Resource key).
+//! `Graph::concept_by_key` reads the key alone and is right only where the
+//! key can hold one concept (a repository-scoped Resource key); it is
+//! crate-private.
 //!
 //! Maintained wherever a concept enters or leaves `nodes`: `insert_concept`,
 //! `remove_node`, `from_snapshot` and a transaction rollback. Every other
@@ -38,9 +39,12 @@ use crate::types::{Concept, ConceptType, Node, NodeId};
 impl Graph {
     /// The first non-`Observation` concept carrying `key`, by id, whatever
     /// its type or word order. Exact for a key only one concept can hold (a
-    /// repository-scoped Resource key); for a text, [`Graph::match_concept`]
-    /// applies the word-order rule (#375).
-    pub fn concept_by_key(&self, key: &str) -> Option<NodeId> {
+    /// repository-scoped Resource key), which is all the crate asks it
+    /// outside tests; for a text, [`Graph::match_concept`] applies the
+    /// word-order rule (#375). Crate-private since #375 for that reason: a
+    /// text key may hold several statements, and the first by id is not
+    /// "the concept with this key".
+    pub(crate) fn concept_by_key(&self, key: &str) -> Option<NodeId> {
         self.concept_keys
             .get(key)
             .and_then(|ids| ids.first())

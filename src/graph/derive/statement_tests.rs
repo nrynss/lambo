@@ -296,6 +296,79 @@ fn an_imported_row_keeps_answering_after_the_reverse_is_stored() {
     }
 }
 
+/// A legacy import that runs after a row's text was written as its own
+/// concept (design section 2). Rows `register_user` and `signup_user` lead
+/// onto the unnamed Logic `create_user`; the Logic `register_user` is then
+/// derived and becomes a second concept with `create_user`'s key. Every
+/// row onto that key is now ambiguous: the import refuses and changes
+/// nothing until each has a name, one `declare_name` per row.
+#[test]
+fn an_import_after_a_rows_text_was_written_needs_a_name_per_row() {
+    let (mut g, i) = graph("rows-import-late");
+    let first = concept(&mut g, i, "create_user", Logic);
+    g.declare_synonym("register_user", "create_user");
+    g.declare_synonym("signup_user", "create_user");
+    // The row gives the text the Logic's key and not its word order.
+    assert_eq!(asked(&g, i, Logic, "register_user"), Is::New);
+    let second = concept(&mut g, i, "register_user", Logic);
+    assert_ne!(second, first);
+    let key_of = |g: &Graph, id| match g.node(id) {
+        Some(Node::Concept(c)) => c.canonical_key.clone(),
+        _ => unreachable!(),
+    };
+    assert_eq!(key_of(&g, second), key_of(&g, first));
+    g.assert_invariants().unwrap();
+
+    let refused_unchanged = |g: &mut Graph| {
+        let before = g.snapshot();
+        let err = upgrade(g, &[]).unwrap_err().to_string();
+        assert!(err.contains("ambiguous"), "{err}");
+        assert_eq!(g.snapshot(), before, "a refused import changes nothing");
+        err
+    };
+    refused_unchanged(&mut g);
+    // One assignment covers its own row and no other.
+    assert!(g.declare_name("register_user", first).unwrap());
+    let err = refused_unchanged(&mut g);
+    assert!(err.contains("signup_user"), "{err}");
+    assert!(g.declare_name("signup_user", first).unwrap());
+    upgrade(&mut g, &[]).unwrap();
+    // Both texts now reach the first concept, as sentences and as labels.
+    for text in ["register_user", "signup_user"] {
+        for kind in [Logic, Entity] {
+            assert_eq!(
+                asked(&g, i, kind, text),
+                Is::Matched(first),
+                "{text} {kind:?}"
+            );
+        }
+    }
+    // The extra concept stays as it is.
+    assert!(g.node(second).is_some());
+    g.assert_invariants().unwrap();
+}
+
+/// A synonym declared between two stored statements that are each other's
+/// reverse makes them nothing new: the row is never read for word order,
+/// so the graph still passes its invariants and still loads (Lean
+/// `Statement.synonym_order_breaks_uniq` is the model of what reading it
+/// would break).
+#[test]
+fn a_synonym_between_two_stored_reversed_statements_keeps_the_invariants() {
+    let (mut g, i) = graph("synonym-reversed-pair");
+    let forward = concept(&mut g, i, FORWARD, Logic);
+    let reverse = concept(&mut g, i, REVERSE, Logic);
+    assert_ne!(forward, reverse);
+    for (from, to) in [(REVERSE, FORWARD), (FORWARD, REVERSE)] {
+        g.declare_synonym(from, to);
+        g.assert_invariants().unwrap();
+        Graph::from_snapshot(g.snapshot()).unwrap();
+        assert_eq!(asked(&g, i, Logic, FORWARD), Is::Matched(forward));
+        assert_eq!(asked(&g, i, Logic, REVERSE), Is::Matched(reverse));
+    }
+    assert_eq!(nodes_with_key(&g, FORWARD), 2);
+}
+
 /// The costs of the name rule, pinned: a harmless reordering of a name on a
 /// concept with other text is refused, and so is a restatement that differs
 /// in a later capital `A` when the name's words are in another order.
