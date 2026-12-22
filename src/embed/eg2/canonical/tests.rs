@@ -982,12 +982,11 @@ fn the_canonical_form_matches_its_golden() {
 /// case, in the order of the test's inputs: the input's SHA-256 and how the
 /// output is pinned.
 ///
-/// `Cargo.lock` holds zune-jpeg at 0.5.15. zune-jpeg 0.5.17 decodes JPEG to
-/// different pixels: on aarch64 macOS the CMYK case moves by up to two steps
-/// (481 of 73,728 grid samples) and the 1000x3000 case by one step (95 of
-/// 36,864). That is a changed canonical image, so taking it means a profile
-/// bump as the test's comment says. Until then, after a `cargo update`, run
-/// `cargo update -p zune-jpeg --precise 0.5.15`.
+/// `Cargo.toml` pins zune-jpeg to exactly 0.5.15. zune-jpeg 0.5.17 decodes
+/// JPEG to different pixels: on aarch64 macOS the CMYK case moves by up to two
+/// steps (481 of 73,728 grid samples) and the 1000x3000 case by one step (95
+/// of 36,864). That is a changed canonical image, so moving the pin means a
+/// profile bump as the test's comment says.
 const GOLDEN: [(&str, Pin); 10] = [
     (
         "6765154854a0b748f4426fc72d0027d2652634318ce3098c629f568a0993e9ef",

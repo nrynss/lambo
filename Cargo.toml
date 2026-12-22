@@ -109,12 +109,13 @@ ring = { version = "0.17", optional = true }
 # vector depends on the picture rather than the submitted size. Only the three
 # accepted formats; no rayon, no other codecs. Optional, pulled in by
 # `embed-eg2` only.
-# Cargo.lock holds image's JPEG decoder, zune-jpeg, at 0.5.15: 0.5.17 decodes
-# to different pixels, which changes the canonical image and so the vectors of
-# prompt profile `lambo-eg2-v2` (`the_canonical_form_matches_its_golden`
-# fails). After a `cargo update`, run
-# `cargo update -p zune-jpeg --precise 0.5.15` until the profile is bumped.
 image = { version = "0.25.10", optional = true, default-features = false, features = ["png", "jpeg", "webp"] }
+# image's JPEG decoder. Lambo never calls it: this entry only pins it, so a
+# build that resolves without Cargo.lock gets the same one. 0.5.17 decodes to
+# different pixels, which changes the canonical image and so the vectors of
+# prompt profile `lambo-eg2-v2` (`the_canonical_form_matches_its_golden`
+# fails). Move the pin only together with a profile bump.
+zune-jpeg = { version = "=0.5.15", optional = true, default-features = false }
 
 [features]
 default = ["store-memory", "embed-bge", "embed-fixture"]
@@ -156,7 +157,7 @@ embed-gemini = ["dep:reqwest", "dep:rustls", "dep:webpki-roots", "dep:pem", "dep
 # A thin layer on the bge_m3 OpenAI-compatible HTTP client (#21: bearer,
 # transport rule, error-body scrub), so it builds on `embed-bge`. `image`
 # (22g) resizes every image to a 768 px longer side before it is sent.
-embed-eg2 = ["embed-bge", "dep:image"]
+embed-eg2 = ["embed-bge", "dep:image", "dep:zune-jpeg"]
 # #233: embeddings through the Elasticsearch Inference API
 # (`POST /_inference/text_embedding/{id}`). A thin adapter on the bge_m3 HTTP
 # transport (#21: no redirects, capped and key-scrubbed error bodies, the J3
