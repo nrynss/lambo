@@ -132,7 +132,11 @@
 //!   milliseconds always present, `Z` not `+00:00`). RFC 3339 ordering equals
 //!   lexicographic ordering, so every age/span comparison is a TEXT `<`/`<=`
 //!   in SQL. `to_offset_text` is NOT used (variable-width fraction + `+00:00`
-//!   would break lex comparisons).
+//!   would break lex comparisons). The one exception is an `event_time` outside
+//!   years 0000 to 9999, whose year carries a sign (`-0752-...`): the about-time
+//!   comparisons use the collation `LAMBO_ABOUT_TIME`
+//!   (`codec::about_time_order`), registered on every connection the store
+//!   opens, and never part of the schema.
 //! - **Placeholders** are `?` (positional). **Intervals** don't exist in
 //!   SQLite: cutoff timestamps are computed in Rust and bound as TEXT (T3.6
 //!   doc note — twin-shaped with Cockroach).
@@ -344,7 +348,8 @@ pub struct SqliteStore {
 impl SqliteStore {
     pub fn new(options: SqliteConnectOptions) -> Self {
         Self {
-            options,
+            // The structural queries compare about-times with this collation.
+            options: options.collation(codec::ABOUT_TIME_COLLATION, codec::about_time_order),
             pool: OnceLock::new(),
             // The configured embedder width is the process's statement of the width
             // SQLite will persist; absent a caller-supplied one, use the same default

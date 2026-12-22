@@ -24,16 +24,20 @@ use crate::types::{InteractionSpan, NodeId, Scored, SessionId, StoreError};
 /// node, session, cutoff. Callers join the result to `concepts` in the
 /// session and drop the node itself (self-loop).
 ///
+/// About-times are compared here and below with the collation
+/// `LAMBO_ABOUT_TIME` ([`super::codec::about_time_order`]): text order, except
+/// that a signed year sorts by the instant it names.
+///
 /// Twin of Postgres/Cockroach's `DEPENDENTS_CTE` in `src/store/pg/sql.rs` and
 /// of `MemoryStore::aged_dependents`.
 pub(super) const DEPENDENTS_CTE: &str = "dependents AS ( \
      SELECT e.source AS id FROM edges e \
      WHERE e.target = ? AND e.session_id = ? AND e.edge_type = 'Dependency' \
-       AND COALESCE(e.event_time, e.created_at) <= ? \
+       AND COALESCE(e.event_time, e.created_at) <= ? COLLATE LAMBO_ABOUT_TIME \
      UNION \
      SELECT e.target AS id FROM edges e \
      WHERE e.source = ? AND e.session_id = ? AND e.edge_type = 'Hierarchical' \
-       AND COALESCE(e.event_time, e.created_at) <= ? \
+       AND COALESCE(e.event_time, e.created_at) <= ? COLLATE LAMBO_ABOUT_TIME \
  )";
 
 /// §4.1 blast radius under the #36 errata: the number of `node`'s dependents
@@ -75,20 +79,20 @@ pub(super) const INTERACTION_SPAN_SQL: &str = "WITH {DEPENDENTS_CTE}, \
      JOIN concepts c ON c.id = d.id AND c.session_id = ? \
      JOIN interactions i ON i.id = c.origin_interaction AND i.session_id = ? \
      WHERE d.id <> ? \
-       AND COALESCE(i.event_time, i.created_at) <= ? \
+       AND COALESCE(i.event_time, i.created_at) <= ? COLLATE LAMBO_ABOUT_TIME \
        AND NOT EXISTS ( \
            SELECT 1 FROM concepts own \
            WHERE own.id = ? AND own.session_id = ? AND own.origin_interaction = i.id) \
  ), \
  extent AS ( \
-     SELECT min(COALESCE(event_time, created_at)) AS lo, \
-            max(COALESCE(event_time, created_at)) AS hi \
+     SELECT min(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME) AS lo, \
+            max(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME) AS hi \
      FROM interactions WHERE session_id = ? \
  ) \
  SELECT \
      (SELECT count(*) FROM span), \
-     (SELECT min(about_ts) FROM span), \
-     (SELECT max(about_ts) FROM span), \
+     (SELECT min(about_ts COLLATE LAMBO_ABOUT_TIME) FROM span), \
+     (SELECT max(about_ts COLLATE LAMBO_ABOUT_TIME) FROM span), \
      extent.lo, extent.hi \
  FROM extent";
 
@@ -117,7 +121,7 @@ pub(super) const EVIDENCE_OWN_ORIGIN_SQL: &str =
 /// The session's about-time extent, Stage 2's denominator (#20). Binds:
 /// session.
 pub(super) const EVIDENCE_EXTENT_SQL: &str = "SELECT \
-     min(COALESCE(event_time, created_at)), max(COALESCE(event_time, created_at)) \
+     min(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME), max(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME) \
  FROM interactions WHERE session_id = ?";
 
 /// Expand `{DEPENDENTS_CTE}` in one of the structural queries above.

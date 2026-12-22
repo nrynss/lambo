@@ -1090,12 +1090,17 @@ mod sqlite {
         std::fs::remove_dir_all(dir).unwrap();
     }
 
-    /// #362: an `event_time` past the timestamp range is a
+    /// #362: an `event_time` past the timestamp range, or in a signed year, is a
     /// whole millisecond like any other: the split takes it, the import stores
     /// it, and the reloaded target has the built digest, so it verifies.
     #[tokio::test(flavor = "multi_thread")]
     async fn an_event_time_past_the_timestamp_range_splits_and_imports_exactly() {
-        for text in ["9999-12-31T12:00:00Z", "9999-12-31T23:59:59.999Z"] {
+        for text in [
+            "9999-12-31T12:00:00Z",
+            "9999-12-31T23:59:59.999Z",
+            "+10000-01-01T00:00:00Z",
+            "-0752-04-21T00:00:00Z",
+        ] {
             let mut source = source();
             let event = serde_json::from_value(serde_json::json!(text)).unwrap();
             source.interactions[0].event_time = event;

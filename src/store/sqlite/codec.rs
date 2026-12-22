@@ -5,7 +5,8 @@
 //!
 //! The timestamp form is the round-trip contract described in the adapter's
 //! module doc ("Dialect notes"): `YYYY-MM-DDTHH:MM:SS.SSSZ`, so RFC 3339
-//! ordering equals lexicographic ordering in SQL.
+//! ordering equals lexicographic ordering in SQL, and [`about_time_order`] for
+//! the signed years of an `event_time`.
 
 use crate::store::lease_expiry::LeaseExpiry;
 use crate::time::{EventTime, Grammar, SignedDuration, Timestamp};
@@ -67,20 +68,39 @@ pub(super) fn text_to_ts(s: &str) -> Result<Timestamp, StoreError> {
         .map_err(|e| StoreError::Backend(format!("invalid stored timestamp {s:?}: {e}")))
 }
 
-/// [`ts_to_text`] for an `event_time`.
+/// [`ts_to_text`] for an `event_time`: the same 24 characters, or a signed year
+/// for a date outside years 0000 to 9999 (`-0752-04-21T00:00:00.000Z`).
 pub(super) fn event_to_text(at: EventTime) -> String {
     at.to_millis_z_text()
 }
 
-/// Read an `event_time` column, an instant past the timestamp range included,
-/// as the instant it names (#362). A signed year is refused, as by
-/// [`text_to_ts`].
+/// Read an `event_time` column: every text [`event_to_text`] writes, a signed
+/// year and an instant past the timestamp range included, as the instant it
+/// names (#362). Before, a signed year was accepted and stored, and then
+/// refused here, so the session never opened again.
 pub(super) fn text_to_event(s: &str) -> Result<EventTime, StoreError> {
-    if s.starts_with(['+', '-']) {
-        return text_to_ts(s).map(Into::into);
-    }
     EventTime::read_stored(s, Grammar::Strict)
         .map_err(|e| StoreError::Backend(format!("invalid stored timestamp {s:?}: {e}")))
+}
+
+/// The name [`about_time_order`] is registered under on every connection.
+pub(super) const ABOUT_TIME_COLLATION: &str = "LAMBO_ABOUT_TIME";
+
+/// The order of two about-time texts, for the SQL that compares them. Texts in
+/// years 0000 to 9999 have one width, so their text order is their time order;
+/// a signed year (`-0752-...`, `+10000-...`) sorts wrongly as text and is
+/// compared as the instant it names. Text that is no timestamp sorts after
+/// every one that is; loading the session refuses it.
+pub(super) fn about_time_order(a: &str, b: &str) -> std::cmp::Ordering {
+    let signed = |s: &str| s.starts_with(['+', '-']);
+    if !signed(a) && !signed(b) {
+        return a.cmp(b);
+    }
+    let key = |s: &str| {
+        let at = EventTime::read_stored(s, Grammar::Strict).ok();
+        (at.is_none(), at)
+    };
+    key(a).cmp(&key(b)).then_with(|| a.cmp(b))
 }
 
 /// Read a `session_leases.expires_at` column: an expiry past the timestamp

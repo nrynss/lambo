@@ -2,12 +2,16 @@
 //! read back, and what the reader accepts and refuses. Expected values are
 //! rows of `crate::test_util::timestamps`, which name no timestamp type.
 
-use super::super::codec::{cutoff_text, text_to_event, text_to_expiry, text_to_ts, ts_to_text};
+use super::super::codec::{
+    about_time_order, cutoff_text, event_to_text, text_to_event, text_to_expiry, text_to_ts,
+    ts_to_text,
+};
 use super::*;
 use crate::store::lease::LeaseExpiry;
 use crate::test_util::timestamps::{
     epoch_parts, instant, read_of, Read, RANGE_END, READ_PINS, TEXT_PINS, YEAR_9999_END_SECS,
 };
+use crate::time::EventTime;
 
 /// The nanoseconds a TEXT column keeps: whole milliseconds, the rest cut.
 fn millis_of(nanos: u32) -> u32 {
@@ -91,14 +95,12 @@ fn a_timestamp_column_accepts_and_refuses_like_the_strict_reader() {
             "{:?}",
             pin.input
         );
-        if !pin.input.starts_with(['+', '-']) {
-            assert_eq!(
-                read_of(text_to_event(pin.input)),
-                pin.event_strict(),
-                "event_time {:?}",
-                pin.input
-            );
-        }
+        assert_eq!(
+            read_of(text_to_event(pin.input)),
+            pin.event_strict(),
+            "event_time {:?}",
+            pin.input
+        );
     }
 }
 
@@ -231,7 +233,7 @@ async fn planted_event_times(
 }
 
 /// #362: a store written before the move can hold an `event_time` past the
-/// timestamp range (late in year 9999). Such a store
+/// timestamp range (late in year 9999, or in a signed year). Such a store
 /// opens, the instant is kept exactly, and neither reading the row nor
 /// reinforcing its edge changes the text. A second `:60` reads as `:59`, and a
 /// hand-made reservation past the range as the end of it.
@@ -240,7 +242,12 @@ async fn an_event_time_past_the_range_is_kept_through_load_and_reinforcement() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("past-range");
-    const TEXTS: [&str; 2] = ["9999-12-31T12:00:00.000Z", "2026-12-31T23:59:60.250Z"];
+    const TEXTS: [&str; 4] = [
+        "9999-12-31T12:00:00.000Z",
+        "+10000-01-01T00:00:00.000Z",
+        "-0752-04-21T00:00:00.000Z",
+        "2026-12-31T23:59:60.250Z",
+    ];
     const LATE_RESERVATION: &str = "9999-12-31T23:59:59.999Z";
     let (concept, turns) = planted_event_times(&store, &sid, &TEXTS).await;
     sqlx::query(
@@ -271,7 +278,12 @@ async fn an_event_time_past_the_range_is_kept_through_load_and_reinforcement() {
             out
         }
     };
-    const WANT: [(i64, u32); 2] = [(253_402_257_600, 0), (1_798_761_599, 250_000_000)];
+    const WANT: [(i64, u32); 4] = [
+        (253_402_257_600, 0),
+        (253_402_300_800, 0),
+        (-85_888_425_600, 0),
+        (1_798_761_599, 250_000_000),
+    ];
 
     let mut loaded = load_session_async(&store, &sid).await.unwrap();
     let snap = store.load_session(&sid).await.unwrap();
@@ -315,7 +327,7 @@ async fn an_event_time_past_the_range_is_kept_through_load_and_reinforcement() {
     assert_eq!(texts("interactions", "id").await, TEXTS);
     // The one text that moves is the leap second Lambo no longer has.
     let mut edges = TEXTS;
-    edges[1] = "2026-12-31T23:59:59.250Z";
+    edges[3] = "2026-12-31T23:59:59.250Z";
     assert_eq!(
         texts("edges", "edge_type = 'Derives' AND source").await,
         edges
@@ -350,6 +362,18 @@ async fn event_times_past_the_range_keep_their_solo_sessions() {
             vec!["9999-12-31T00:00:00.000Z", "9999-12-31T23:00:00.000Z"],
             1,
         ),
+        (
+            vec![
+                "+10000-01-01T00:00:00.000Z",
+                "+11000-01-01T00:00:00.000Z",
+                "+12000-01-01T00:00:00.000Z",
+            ],
+            3,
+        ),
+        (
+            vec!["-0752-04-21T00:00:00.000Z", "-0752-04-22T00:00:00.000Z"],
+            2,
+        ),
     ]
     .into_iter()
     .enumerate()
@@ -365,6 +389,195 @@ async fn event_times_past_the_range_keep_their_solo_sessions() {
         let solo = solo_breakdown(&graph, c, 0);
         assert_eq!(solo.sessions, sessions, "{texts:?}");
         assert_eq!(solo.score, sessions as f64 * 1.5, "{texts:?}");
+    }
+}
+
+/// An `event_time` before year 0000 is valid input, and is written with a
+/// signed year. It used to be refused by the column reader, so one accepted
+/// write left a file no later process could open.
+#[tokio::test]
+async fn a_session_with_an_event_time_before_year_0000_opens_again() {
+    let db = super::connection::TempDb::new();
+    let path = db.path().to_str().unwrap();
+    let sid = SessionId::from("ancient");
+    let inputs = [
+        ("-0752-04-21T00:00:00Z", "-0752-04-21T00:00:00.000Z"),
+        ("-0001-01-01T00:00:00Z", "-0001-01-01T00:00:00.000Z"),
+        ("-9999-01-02T01:59:59Z", "-9999-01-02T01:59:59.000Z"),
+        ("0000-01-01T00:00:00Z", "0000-01-01T00:00:00.000Z"),
+    ];
+    let given = |text: &str| -> EventTime {
+        let input: crate::time::InputTimestamp =
+            serde_json::from_value(serde_json::json!(text)).unwrap();
+        Timestamp::from(input).into()
+    };
+    let mut ids = Vec::new();
+    {
+        let store = SqliteStore::connect(path).unwrap();
+        store.init_schema().await.unwrap();
+        for (text, column) in inputs {
+            let id = NodeId::new();
+            let previous = ids.last().map(|(id, _)| *id);
+            let Mutation::UpsertNode {
+                node: NodeKind::Interaction(mut interaction),
+            } = plant_interaction(&sid, id, previous, instant(1_797_933_600, 0))
+            else {
+                unreachable!()
+            };
+            interaction.event_time = Some(given(text));
+            assert_eq!(event_to_text(given(text)), column);
+            store
+                .flush(
+                    &MutationBatch {
+                        mutations: vec![Mutation::UpsertNode {
+                            node: NodeKind::Interaction(interaction),
+                        }],
+                        ..Default::default()
+                    },
+                    None,
+                )
+                .await
+                .unwrap();
+            ids.push((id, given(text)));
+        }
+        store.pool().close().await;
+    }
+    let store = SqliteStore::connect(path).unwrap();
+    let snap = store.load_session(&sid).await.unwrap();
+    for (id, want) in ids {
+        let i = snap.interactions.iter().find(|i| i.id == id).unwrap();
+        assert_eq!(i.event_time, Some(want));
+    }
+}
+
+/// The collation orders column texts as the instants they name, and leaves
+/// the plain ones in text order.
+#[test]
+fn the_about_time_collation_is_the_order_of_the_instants() {
+    let in_order = [
+        "-10000-01-01T00:00:00.000Z",
+        "-9999-12-31T00:00:00.000Z",
+        "-0752-04-21T00:00:00.000Z",
+        "-0752-04-21T00:00:00.001Z",
+        "-0001-01-01T00:00:00.000Z",
+        "0000-01-01T00:00:00.000Z",
+        "2026-12-22T10:00:00.000Z",
+        "9999-12-31T23:59:59.999Z",
+        "+10000-01-01T00:00:00.000Z",
+        "+100000-01-01T00:00:00.000Z",
+        "+x",
+    ];
+    for (n, a) in in_order.iter().enumerate() {
+        for (m, b) in in_order.iter().enumerate() {
+            assert_eq!(about_time_order(a, b), n.cmp(&m), "{a} {b}");
+        }
+    }
+}
+
+/// The structural SQL compares, and takes the extremes of, signed years as the
+/// in-memory store does.
+#[cfg(feature = "store-memory")]
+#[tokio::test]
+async fn structural_queries_order_signed_years_like_memory() {
+    let sqlite = test_store();
+    sqlite.init_schema().await.unwrap();
+    for (case, texts) in [
+        // Lexically `+` is before every digit: an unaged row would look old.
+        ["2026-12-01T00:00:00.000Z", "+10000-01-01T00:00:00.000Z"],
+        ["-0752-04-21T00:00:00.000Z", "-0001-01-01T00:00:00.000Z"],
+        ["-0001-01-01T00:00:00.000Z", "2026-12-20T00:00:00.000Z"],
+        ["9999-12-31T12:00:00.000Z", "+10000-01-01T00:00:00.000Z"],
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let sid = SessionId::from(format!("signed-{case}").as_str());
+        let at = instant(crate::test_util::timestamps::BASE_SECS, 0);
+        let event = |text: &str| Some(text_to_event(text).unwrap());
+        let (pillar_turn, pillar) = (NodeId::new(), NodeId::new());
+        let mut mutations = vec![
+            plant_interaction(&sid, pillar_turn, None, at),
+            plant_concept(&sid, pillar, pillar_turn, "pillar", ConceptType::Logic, at),
+        ];
+        let mut previous = pillar_turn;
+        for (n, text) in texts.iter().enumerate() {
+            let (turn, dependent) = (NodeId::new(), NodeId::new());
+            let Mutation::UpsertNode {
+                node: NodeKind::Interaction(mut interaction),
+            } = plant_interaction(&sid, turn, Some(previous), at)
+            else {
+                unreachable!()
+            };
+            interaction.event_time = event(text);
+            previous = turn;
+            mutations.push(Mutation::UpsertNode {
+                node: NodeKind::Interaction(interaction),
+            });
+            mutations.push(plant_concept(
+                &sid,
+                dependent,
+                turn,
+                &format!("dependent {n}"),
+                ConceptType::Logic,
+                at,
+            ));
+            mutations.push(Mutation::UpsertEdge {
+                edge: Edge {
+                    id: NodeId::new(),
+                    session_id: sid.clone(),
+                    source: dependent,
+                    target: pillar,
+                    edge_type: EdgeType::Dependency,
+                    weight: 1.0,
+                    reinforcements: 1,
+                    created_at: at,
+                    last_reinforced: at,
+                    event_time: event(text),
+                },
+            });
+        }
+        let batch = MutationBatch {
+            mutations,
+            ..Default::default()
+        };
+        let memory = MemoryStore::new();
+        sqlite.flush(&batch, None).await.unwrap();
+        memory.flush(&batch, None).await.unwrap();
+        // The second age puts the cutoff in a signed year of its own.
+        for age in [
+            Duration::from_secs(60),
+            Duration::from_secs(2_200 * 365 * 86_400),
+        ] {
+            assert_eq!(
+                sqlite.blast_radius(&sid, pillar, age, at).await.unwrap(),
+                memory.blast_radius(&sid, pillar, age, at).await.unwrap(),
+                "{texts:?} {age:?}"
+            );
+            assert_eq!(
+                sqlite
+                    .interaction_span(&sid, pillar, age, at)
+                    .await
+                    .unwrap(),
+                memory
+                    .interaction_span(&sid, pillar, age, at)
+                    .await
+                    .unwrap(),
+                "{texts:?} {age:?}"
+            );
+        }
+        assert_eq!(
+            sqlite
+                .dependent_evidence(&sid, pillar)
+                .await
+                .unwrap()
+                .extent,
+            memory
+                .dependent_evidence(&sid, pillar)
+                .await
+                .unwrap()
+                .extent,
+            "{texts:?}"
+        );
     }
 }
 
