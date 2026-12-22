@@ -268,13 +268,15 @@
   - A second written `:60` is read as `:59` with the same fraction, because
     jiff has no leap second. chrono kept the extra second.
   - A store that already holds an `event_time` past the range (late in year
-    9999, or later still in Postgres) still opens and keeps it exactly: a
-    stored `event_time` is a `lambo::time::EventTime`, which holds every year
-    chrono held. The Solo recurrence count, which reads the distance between
-    two event times, the coverage extent, `lambo session classify`, `split`
-    and `verify`, an export and a reinforced edge all see the value the row
-    has. A stored `:60` is the exception: it is read as `:59`, and a write
-    that sends its row again, such as reinforcing the edge, stores `:59`.
+    9999, later still, or in SQLite before the range's start) opens and keeps
+    it exactly, though SQLite could not open one with a signed year before
+    this release (see Fixed). A stored `event_time` is a
+    `lambo::time::EventTime`, which holds every year chrono held. The Solo
+    recurrence count, which reads the distance between two event times, the
+    coverage extent, `lambo session classify`, `split` and `verify`, an export
+    and a reinforced edge all see the value the row has. A stored `:60` is the
+    exception: it is read as `:59`, and a write that sends its row again, such
+    as reinforcing the edge, stores `:59`.
   - An erased session stays erased. Its tombstone's expiry,
     `9999-12-31T23:59:59Z`, is past the range, so a lease expiry is now an
     instant or never (`LeaseExpiry`): the tombstone is written and read as
@@ -315,11 +317,12 @@
   the "age duration out of range" store error that longer ages already got.
   That was over about 264,000 years under chrono and is over about 12,000
   years since the move to jiff (#362, the timestamps entry above).
-- A SQLite session with an `event_time` before year 0000 opens again. Such a
-  date has always been accepted (the documented bound is year -9999) and was
-  stored with a signed year, `-0752-04-21T00:00:00.000Z`, which the column
-  reader then refused, so one accepted write left a session no later process
-  could load. The reader now takes the signed years Lambo writes, in the
+- A SQLite session with an `event_time` before year 0000 or after year 9999
+  opens again. Both were accepted (a date before year 0000 still is, down to
+  the start of the range above; one after year 9999 is now refused) and were
+  stored with a signed year, `-0752-04-21T00:00:00.000Z` or
+  `+10000-01-01T00:00:00.000Z`, which the column reader then refused, so one
+  accepted write left a session no later process could load. The reader now takes the signed years Lambo writes, in the
   `event_time` columns only, and the structural queries order them by the
   instant they name instead of as text. The stored text is unchanged, and a
   session that would not load for this reason loads as it is (#362).
