@@ -250,7 +250,7 @@ fn the_tombstone_expiry_is_the_last_second_of_year_9999_in_every_spelling() {
 /// The CLI's readers over a planted session: `saints` and the missing-vector
 /// listing write an offset, `stats --store` writes what serde writes, and
 /// `inspect` of a retired alias writes the display form.
-#[cfg(feature = "store-memory")]
+#[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn the_cli_readers_write_a_planted_timestamp_as_pinned() {
     use crate::test_util::timestamps::planted;

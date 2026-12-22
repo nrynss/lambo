@@ -6,9 +6,7 @@
 use super::params::{DeriveImageParams, DeriveParams, RecordActionParams};
 use super::*;
 use crate::memory::GcStats;
-use crate::test_util::timestamps::{
-    is_offset_spelling, planted, read_of, Read, READ_PINS, TEXT_PINS,
-};
+use crate::test_util::timestamps::{is_offset_spelling, read_of, Read, READ_PINS, TEXT_PINS};
 
 /// `gc.last_gc_at`, as text and as JSON: `+00:00` and a padded fraction.
 #[test]
@@ -40,8 +38,10 @@ fn stats_writes_last_gc_at_with_an_offset_and_a_padded_fraction() {
 /// A planted session, served: `lambo_saints` writes `created_at` with an
 /// offset in both halves, and `lambo_inspect` of a retired alias writes
 /// `retired at` in the display form and `retired_at` as serde does.
+#[cfg(feature = "fixtures")]
 #[tokio::test]
 async fn saints_and_a_retired_alias_write_their_timestamps_as_pinned() {
+    use crate::test_util::timestamps::planted;
     for (n, pin) in TEXT_PINS.iter().enumerate() {
         let session = format!("mcp-ts-pin-{n}");
         let p = planted(&session, pin.at());
