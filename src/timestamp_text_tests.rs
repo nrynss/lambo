@@ -1,5 +1,5 @@
 //! The published text of a timestamp at each place Lambo writes or reads one,
-//! pinned ahead of the move from `chrono` to `jiff` (#362).
+//! pinned across the move from `chrono` to `jiff` (#362).
 //!
 //! Every expected value is a row of
 //! [`TEXT_PINS`](crate::test_util::timestamps::TEXT_PINS) or

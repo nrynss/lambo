@@ -81,7 +81,7 @@ import _ledger
 #:
 #: This is a **dependency on the shape of `ts`**, invisible at the slicing site:
 #: `2026-08-18T09` is 13 characters and `2026-08-18` is 10 only for the
-#: fixed-width UTC form chrono's `to_rfc3339()` emits. A producer that switched to
+#: fixed-width UTC form Lambo's `Timestamp::to_offset_text` emits. A producer that switched to
 #: local offsets would bucket by local wall clock while `sorted_calls` still
 #: ordered by the string; one that changed field widths would slice mid-field. See
 #: `_ledger.py`'s module docstring, where both timestamp-shape dependencies are
@@ -264,7 +264,7 @@ def _widen(window: list[Any], call: dict[str, Any], completions: dict[str, Any])
 
 
 def _store_ts(raw: str) -> Any:
-    """The store writes `...Z` (chrono `SecondsFormat::Millis`); `parse_ts`
+    """The store writes `...Z` (`Timestamp::to_millis_z_text`); `parse_ts`
     needs an explicit offset on Pythons before 3.11."""
     if raw.endswith("Z"):
         raw = raw[:-1] + "+00:00"

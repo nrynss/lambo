@@ -460,7 +460,7 @@ else
   printf '    ok   %s\n' "$(head -1 "$work/empty.out")"
 fi
 
-step "chrono's nine-digit fractional seconds parse (no Python floor)"
+step "nine-digit fractional seconds parse (no Python floor)"
 cat >"$work/nanos.jsonl" <<'NANOS'
 {"v":1,"ts":"2026-08-18T09:00:00.123456789+00:00","kind":"call","tool":"lambo_recall","agent_id":"a","outcome":"ok","duration_us":10,"query":"q","top_k":8,"hit_count":0,"hits":[]}
 {"v":1,"ts":"2026-08-18T09:00:01.987654321+00:00","kind":"call","tool":"lambo_derive","agent_id":"a","outcome":"ok","duration_us":10,"created":1,"matched":0}

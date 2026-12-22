@@ -99,8 +99,8 @@ invisible at their use site and both break silently:
      `restart_times_by_session` / `restart_times`, `queued_lines` — and only
      those three; `binaries` groups by `(version, git_sha)` and sorts by
      heartbeat count, so it never reads `ts`).
-     True only while every stamp is the same fixed-offset RFC3339 form chrono's
-     `to_rfc3339()` emits — same field widths, same `+00:00` suffix. A producer
+     True only while every stamp is the same fixed-offset RFC3339 form Lambo's
+     `Timestamp::to_offset_text` emits — same field widths, same `+00:00` suffix. A producer
      that switched to `Z`, to local offsets, or to a variable number of
      fractional digits would reorder lines lexically without erroring.
      `queued_lines` is the strongest of the three, and the reason to keep this
@@ -194,7 +194,7 @@ def session_key(record: dict[str, Any]) -> str | None:
 def parse_ts(raw: str) -> dt.datetime:
     """RFC3339 -> aware datetime. `serve` always stamps UTC with an offset.
 
-    The producer is chrono's `to_rfc3339()`, which uses `SecondsFormat::AutoSi`:
+    The producer is Lambo's `Timestamp::to_offset_text` (`src/time.rs`):
     it emits 0, 3, 6 or **9** fractional digits depending on the clock's
     resolution. `datetime.fromisoformat` accepts only 3 or 6 before Python 3.11,
     and nanosecond stamps are exactly what a Linux box produces — which is half

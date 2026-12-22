@@ -24,7 +24,7 @@ mod schema;
 // #176: store-wide rows and the canary pin across a reopen.
 mod store_meta;
 mod structural;
-// #362: the TEXT timestamp columns, pinned ahead of the chrono-to-jiff move.
+// #362: the TEXT timestamp columns, pinned across the chrono-to-jiff move.
 mod timestamps;
 mod vectors;
 // #55: packed f32 vectors and the transcode of text-codec stores.

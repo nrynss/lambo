@@ -44,7 +44,7 @@ mod schemas;
 mod scoped_writes;
 mod stats;
 mod suspected;
-// #362: timestamp text, pinned ahead of the chrono-to-jiff move.
+// #362: timestamp text, pinned across the chrono-to-jiff move.
 mod timestamps;
 mod tools;
 mod top_legs;
