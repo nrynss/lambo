@@ -2,19 +2,52 @@
 
 ## Unreleased
 
+### Upgrading from 0.16.0
+
+- **Statements and word order (#375). Back up first.** Let accepted writes
+  finish, stop every writer, and take a consistent backup; keep the 0.16.0
+  binary and its configuration. Then run `lambo --config lambo.toml provision`
+  with the new binary. It replaces the unique index on canonical keys with one
+  over Entity and Resource concepts only. On SQLite and PostgreSQL the new
+  binary refuses to attach until that has run. On CockroachDB nothing refuses
+  the attach, and a cluster that was not provisioned again fails the flush of
+  the second statement stored under one key, so do not skip it there.
+- **Run `lambo names migrate` before the new binary takes writes**, on every
+  session whose legacy synonym rows were never imported as durable names (a
+  store first written before 0.12.0). A synonym row no longer makes a
+  statement the row's target. A Logic, an action text or a `depends_on` text
+  that is a synonym of a stored Logic becomes a new concept under the same
+  key, unless the row's text is a durable name of that Logic, which is what
+  the import makes it.
+
+  If that was missed and such a text was written, the import refuses as
+  ambiguous for every remaining row onto that key and imports nothing. Run
+  `lambo names assign --name <the row's text> --target <the intended concept's
+  id>` for each remaining row onto the key (the refusal names one row at a
+  time), then run the import again. The extra concepts already written stay.
+- **An older binary may not open the store afterwards.** Once two statements
+  share a canonical key, a build before this change fails to provision the
+  store and refuses to load the session. There is no downgrade step: rolling
+  back is restoring the backup, and writes made since it are lost.
+- **Nothing stored is rewritten.** Every existing store loads as it is.
+  Statements that an earlier version merged are not separated: the second text
+  was never stored. Derive it again if you need it. The steps are in the
+  migration guide, under "Statements and word order".
+
 ### Changes
 
 - Formal models: a model of statement identity, written before the Rust
   for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
-  states the rule the fix is to implement and changes no behaviour: today
-  every canonical-key hit is still a match. Under the rule a text and a
+  states the rule the fix implements (the first entry under Fixed, below).
+  The model was merged before the Rust and changed no behaviour by itself.
+  Under the rule a text and a
   stored concept are the same concept when their keys are equal and, unless
   both are labels (Entity, Resource), their order sequences are equal: the
   stems in the order written, stopwords dropped, except that a word written
   exactly `A` counts unless it is the first word, which separates
   `migrate A to B` from `migrate B to A`. 25 propositions: a match with a
   sentence on either side has its word order (`same_order`, `find_same`); a
-  restatement in the same order matches; labels behave as today unless a
+  restatement in the same order matches; labels behave as before unless a
   sentence holds the same key. A durable name is asked first, with a
   synonym's key too, and still answers a label in any order. A text declared
   Logic, Constraint or Observation that reaches a name is refused unless its
@@ -33,13 +66,13 @@
   match and a label at most two (`sentence_match_unique`, `two_matches`); a
   content reference finds a stored Logic or Constraint by its own order and,
   by key, never by another (`resolveRef_iff`), and the Observation repeat
-  refusal (outside durable names, where it stays as today) and the
+  refusal (outside durable names, where it stays as it was) and the
   cross-layer key dedupe never join a statement to a reordered one.
   `Statement/Examples.lean` holds the findings: the issue's pairs under the
   rule, what the order rule still merges and newly splits, that two
   `record_action` texts that differ only in direction still merge because
   an action is a label, that a durable name refuses the reverse of its
-  statement where today it folds it in, what that refusal costs (a harmless
+  statement where it used to fold it in, what that refusal costs (a harmless
   reordering of a name's words, a name's second spelling and two other
   cases are refused too), the
   gap it leaves (a name spelled in the reverse order of its own statement
@@ -47,8 +80,14 @@
   sentences or a label and a sentence, and that the match is not transitive
   across kinds, so a label can match two stored concepts and a content
   reference can be ambiguous. The models now have
-  2,424 theorems in 62 files. No oracle vectors yet: the Rust test requires
-  a replay per vector file, so they come with the Rust.
+  2,424 theorems in 62 files. The oracle vectors came with the Rust
+  (`formal/oracle/Statement.json`): `orderF` against `ordered_stems`, `same`
+  against `same_concept` and `accepts` against `Graph::name_accepts`. With
+  the Rust in, the model's comments describe the Rust as it is,
+  `formal/models.toml` lists the new functions and the stores' index DDL,
+  and the Canonical, Cite, Names, drain worker and Receipts models were read
+  again against the Rust that changed under them: comments only, no
+  definition or statement changed.
 - Formal models: the drain model is in Spec and Proofs form (#350). Each
   subsystem file under `formal/LamboProofs/Drain/` is now two:
   `Drain/Spec/<File>.lean` holds the definitions and each guarantee about the
@@ -310,6 +349,96 @@
 
 ### Fixed
 
+- Two statements with the same words in another order are two concepts (#375).
+  A concept was matched on its canonical key alone, which sorts the words, so
+  `the embedder depends on the store` derived after `the store depends on the
+  embedder` was taken for the stored statement: no error, no second concept,
+  and the claim was lost. Now a Logic, Constraint or Observation also needs
+  the same word order to match. The order is the words as written, after the
+  key's normalization, with stopwords dropped, except that a word written
+  exactly `A` that is not the first word counts (`migrate A to B` and `migrate
+  B to A` are two statements). A restatement in the same order still matches,
+  whatever its case, spacing, stopwords and word endings. An Entity or
+  Resource still matches on the key alone, in any order, and so does text
+  whose type is inferred: an undeclared `parent_of` end, a content reference,
+  and the action, `produces`, `modifies` and `depends_on` text of
+  `lambo_record_action`. The canonical key itself is unchanged, and so is the
+  key of a durable name. See "Upgrading from 0.16.0" above before running this
+  build on an existing store.
+
+  **Refused now.** A Logic, Constraint or Observation whose text reaches a
+  durable name in a word order that is neither the name's nor the named
+  concept's is refused before the ack, with nothing written: `reference
+  refused: concept text ... reaches the durable name ..., which belongs to
+  concept ...` (`ReferenceRefusalKind::NameOrder`). It used to be folded into
+  the named concept. The ways out: write it in the word order of the name or
+  of the named concept, or reword it. It cannot be stored as a concept of its
+  own while the name holds its key. The rule reads order, not meaning, so it
+  also refuses a harmless reordering of a name's words (`lease of the writer`
+  when `writer-lease` names a ruling in other words), a statement in a second
+  spelling of a name (only the spelling that first took the key counts;
+  `declare_name` returning `false`, `declare_synonym` and `names assign` keep
+  the first), and a restatement that differs in an article written `A` after
+  the first word when the name's order differs too. A write replayed after a
+  restart that meets the refusal settles `failed`, and the writes behind it
+  apply. Also refused before the ack: one call that names a concept and
+  declares another new concept with the name's key, and one name for two
+  statements that are each other's reverse.
+
+  **References and retract.** A content reference in `depends_on` or `against`
+  reaches a stored Logic or Constraint only in that statement's word order;
+  the same words in another order now match nothing and refuse the call. It
+  still reaches an Entity or Resource in any order, and a durable name's key
+  still reaches the named concept in any order. An Entity written in another
+  order beside a statement in the reference's order is ambiguous.
+  `Memory::retract` by text follows the same rule and never picks between two
+  candidates. A `lambo_record_action` `depends_on` text with a stored
+  statement's words in another order no longer cites that statement: it
+  creates a new Entity.
+
+  **Still merged, known.** Statements that differ only in stopwords (`switch
+  on to off` and `switch off to on`), in a lowercase `a` used as a name, or in
+  a first-word `A`. A name spelled in the reverse order of its own statement
+  still takes the reversed statement, and so does a legacy synonym row that
+  leads to the named concept. Reversed sentences that arrive as labels still
+  merge: two `lambo_record_action` actions whose texts differ only in
+  direction are one Resource and the second action's edges are recorded on the
+  first (#385). `demote` is unchanged (#386).
+
+  **Also changed.** Under `Hybrid`, one call that declares an Observation in
+  two spellings writes one concept, where it wrote two; the `Canonical`
+  strategy already did. `Canonical`'s repeated-Observation refusal now needs
+  the same word order, except for a text that reaches a durable name. The
+  similarity merge never ties a statement to the same words in another order,
+  and the receipt sentence counts such a refused hit (`, N for another word
+  order`). Layered recall keeps a statement and its reordered twin in another
+  layer as two hits, at any cosine. `canon alias-preview --similar` never
+  suggests two statements of one type that differ only in word order
+  (`word_order=N` in its summary line). The `lambo provision` re-key lets two
+  statements in different word orders take one new key. A legacy graph synonym
+  still joins two labels and no longer joins two statements or a label and a
+  statement; a synonym onto a durable name whose concept has other text now
+  reaches that concept, where the write used to fail with an invariant error
+  that stopped a replay. A declared
+  concept with an empty key, or one that reaches a retired name, is now
+  refused at the ack under `Hybrid` on a store without vector search too.
+
+  **Stores.** The unique index on canonical keys covers Entity and Resource
+  rows only: `concepts_key_label_idx` on SQLite and CockroachDB,
+  `concepts_key_digest_label_idx` on PostgreSQL, each replacing the index over
+  every non-Observation. Two statements with one key and one word order are
+  refused in RAM, by the insert gate and the load check. The PostgreSQL and
+  CockroachDB changes were compiled and never run against a live database.
+
+  **Rust API.** `canonicalize` takes the concept type. New and public:
+  `ordered_stems`, `is_label`, `same_concept`, `Graph::match_concept`,
+  `Graph::name_for_text`, `Graph::name_accepts`, `Graph::name_order_refusal`
+  and `ReferenceRefusalKind::NameOrder` (the enum is non-exhaustive).
+  `Graph::concept_by_key` is no longer public: a text key can hold several
+  statements, so "the concept with this key" has no single answer.
+  `MergeGuarded` and `SimilarGuarded` each gain a `word_order` count. The rule
+  is modelled in `formal/LamboProofs/Statement/`, and the Rust is replayed
+  against it by the `Statement` oracle vectors.
 - An extreme `canonization_edge_min_age` no longer panics the canonization
   stages' store queries. The in-memory, SQLite and Postgres-family adapters
   subtracted the age from the clock unchecked, so an age that fits the

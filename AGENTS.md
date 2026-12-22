@@ -182,6 +182,24 @@ stay fail-closed and stop until recall succeeds (see
   `name_key` and `Graph::validate_name` in `src/graph/graph/names.rs`, with
   `canonical_key` in `src/graph/canonical.rs`.
 
+  **Names and word order (#375).** A statement (`logic`, `constraint`, `observation`)
+  is matched on its canonical key and its word order, so a statement and the same
+  words in another order are two concepts. An `entity` or `resource`, and text whose
+  type is inferred (an action and its `produces`, `modifies` and `depends_on` text, an
+  undeclared `parent_of` end, a content reference), is a label and matches on the key
+  alone. *Enforced:* a statement whose text reaches a durable name in a word order that
+  is neither the name's nor the named statement's refuses the whole call
+  (`ReferenceRefusalKind::NameOrder`), and it cannot be stored while the name holds its
+  key; labels and references still reach the name in any order. *Advisory, not checked:*
+  spell a name in the word order of its statement, because a name spelled in the
+  reverse order folds the reversed sentence into its target; and reuse the first
+  spelling, because it is the only one whose word order counts (a second spelling is
+  accepted and stores nothing). *Known gap:* two `lambo_record_action` texts that
+  differ only in direction are still one Resource (#385), so word them differently.
+  The rule is `same_concept` and `Graph::name_accepts` (`src/graph/canonical.rs`,
+  `src/graph/graph/names.rs`), modelled in `formal/LamboProofs/Statement/Spec.lean`;
+  the user-facing text is under `lambo_derive` in `docs/reference/mcp.mdx`.
+
   Wait via `lambo_stats(receipt, wait_ms)` before citing a brand-new name in the same
   turn. Reference resolution differs by tool: `lambo_derive` refuses unknown
   references, whereas in `lambo_record_action.depends_on` unregistered text creates a
