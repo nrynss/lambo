@@ -69,13 +69,16 @@
 //! writer because rmcp serialises a missing id by omitting it, and JSON-RPC
 //! 2.0 asks for `"id": null`.
 //!
-//! # Unterminated last lines differ from the proxy, on purpose
+//! # Unterminated last lines
 //!
-//! An unterminated last frame within the cap is handed on here, because
-//! rmcp's `read_until` parses one at end of input and this reader must not
-//! change what rmcp sees. The proxy's reader (`crate::mcp::proxy`'s
-//! `read_frame`) drops it as torn, because a byte pipe must not manufacture a
-//! frame boundary. Both are deliberate; do not align one with the other.
+//! An unterminated last frame within the cap is handed on as it is, so that
+//! under the cap this reader changes nothing rmcp sees. rmcp 3.17 then drops
+//! it: its `read_line` reports a line only at a newline, and at end of input
+//! discards what is left (3.11 did too; 3.1.2 read with `read_until`, which
+//! parsed one). The proxy's reader (`crate::mcp::proxy`'s `read_frame`) drops
+//! it as torn, because a byte pipe must not manufacture a frame boundary. So
+//! a client gets no answer to such a frame from a direct serve or through the
+//! proxy, but only the proxy decides that itself.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -332,8 +335,8 @@ impl<R: AsyncRead + Unpin> AsyncRead for CappedFrames<R> {
             let available = ready!(Pin::new(&mut this.inner).poll_fill_buf(cx))?;
             if available.is_empty() {
                 // End of stream. An unterminated last frame within the cap is
-                // handed on as it is: rmcp's `read_until` parses one, so
-                // dropping it here would change what a client gets.
+                // handed on as it is, for rmcp to treat as it would without
+                // this reader (3.17 drops it; see the module docs).
                 if this.over > 0 {
                     this.discarded(false);
                 } else if !this.frame.is_empty() {

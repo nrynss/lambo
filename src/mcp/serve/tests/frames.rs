@@ -46,8 +46,9 @@ async fn through(input: &[u8], cap: usize) -> Vec<u8> {
 }
 
 /// Frames within the cap reach rmcp byte for byte: `\r\n`, an empty line,
-/// a frame exactly at the cap, and an unterminated last frame (rmcp's
-/// `read_until` parses one at end of stream, so it must still arrive).
+/// a frame exactly at the cap, and an unterminated last frame (what becomes
+/// of that one is rmcp's to decide, see
+/// `tool_path::an_unterminated_last_line_is_not_answered`).
 #[tokio::test]
 async fn frames_within_the_cap_pass_byte_for_byte() {
     let at_cap = "x".repeat(16);
@@ -891,6 +892,43 @@ mod tool_path {
             .await;
         let reply: serde_json::Value = serde_json::from_str(&client.response(3).await).unwrap();
         assert!(reply["result"]["tools"].is_array(), "{reply}");
+    }
+
+    /// A last line within the cap that end of input cuts off before its
+    /// newline is not answered: `CappedFrames` hands it on and rmcp drops it
+    /// (3.1.2 parsed it), as the proxy does itself. The same line with its
+    /// newline is answered before the server closes, so the missing answer is
+    /// not the closing connection's doing.
+    ///
+    /// If this fails after an rmcp upgrade, correct the module docs of
+    /// `serve::frames`, the doc of `proxy::framing::Framed::Torn` and
+    /// `formal/claims/mcp.md` ("Re-verify on an rmcp bump").
+    #[tokio::test]
+    async fn an_unterminated_last_line_is_not_answered() {
+        const PING: &str = r#"{"jsonrpc":"2.0","id":2,"method":"ping"}"#;
+        for (newline, answered) in [("\n", true), ("", false)] {
+            let mut client = Client::connect().await;
+            client
+                .to_server
+                .write_all(format!("{PING}{newline}").as_bytes())
+                .await
+                .expect("send");
+            client.to_server.shutdown().await.expect("end of input");
+            let mut rest = Vec::new();
+            while let Some(line) =
+                tokio::time::timeout(Duration::from_secs(60), client.from_server.next_line())
+                    .await
+                    .expect("the server closes at end of input")
+                    .expect("read")
+            {
+                rest.push(line);
+            }
+            assert_eq!(
+                rest.iter().any(|line| line.contains("\"id\":2")),
+                answered,
+                "newline {newline:?}: {rest:?}"
+            );
+        }
     }
 
     struct Client {

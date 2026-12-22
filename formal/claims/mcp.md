@@ -378,8 +378,8 @@ By model. Each is a claim the page makes that today rests on a test or the code.
 
 The reference relies on these rmcp behaviors. Rechecked against the 3.17.0
 source when the pin moved from 3.11.0 (the first three are unchanged, the
-fourth changed and the page was corrected). Check each again when rmcp is
-upgraded.
+fourth changed and the page was corrected; the last is relied on by code
+comments, not by the reference). Check each again when rmcp is upgraded.
 
 - Errors table, first row: "a value of the wrong type is described by its
   type, not by its field" (T-64b). rmcp passes the arguments to a plain
@@ -402,6 +402,13 @@ upgraded.
   `?request` at trace ("received request payload"); up to 3.12 it logged
   `?request` at debug. The whole line is `try_parse_with_compatibility` in
   `src/transport/async_rw.rs` ("Failed to parse message").
+- Not in the reference, but in the docs of `src/mcp/serve/frames.rs` and
+  `src/mcp/proxy/framing.rs`: over stdio and the session endpoint, a last line
+  that end of input cuts off before its newline is dropped unanswered
+  (`read_line` in `src/transport/async_rw.rs`; 3.1.2 used `read_until` and
+  parsed it, 3.11.0 already dropped it). Test:
+  `an_unterminated_last_line_is_not_answered` in
+  `src/mcp/serve/tests/frames.rs`.
 
 rmcp answers of its own that changed between 3.11.0 and 3.17.0, as found by
 reading the source diff. A client can see each one, and a page that describes
