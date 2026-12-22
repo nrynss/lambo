@@ -51,9 +51,9 @@ pub(super) fn derive_endpoint(session: &str, store: &StoreConfig) -> Option<Sess
 /// to another 0.5 s while it flushes a frame a peer has not read. By stage 6
 /// `Memory` is closed, so those calls are refused rather than run; the drain
 /// is short in practice. This is the ceiling above rmcp's 2.5 s; a session
-/// still running at it is aborted. It sits after the lease release and the final flush, so it
-/// delays process exit, never the tail's durability, and like the ledger's
-/// own drain it is outside `SHUTDOWN_BUDGET`.
+/// still running at it is aborted. It sits after the lease release and the
+/// final flush, so it delays process exit, never the tail's durability, and
+/// like the ledger's own drain it is outside `SHUTDOWN_BUDGET`.
 pub(super) const ENDPOINT_RELEASE_GRACE: Duration = Duration::from_secs(3);
 
 /// The endpoint's live sessions: one task per accepted connection, shared
