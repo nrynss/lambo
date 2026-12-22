@@ -224,7 +224,7 @@ where
 mod tests {
     use std::time::Duration;
 
-    use chrono::{DateTime, TimeZone, Utc};
+    use crate::time::Timestamp;
     use uuid::Uuid;
 
     use super::*;
@@ -245,9 +245,9 @@ mod tests {
     use async_trait::async_trait;
 
     /// Fixed clock base (mirrors the graph-tier test convention).
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn agent_a() -> AgentId {
@@ -358,7 +358,7 @@ mod tests {
         })
         .unwrap();
 
-        // Reservation via reserve with an explicit clock (no Utc::now).
+        // Reservation via reserve with an explicit clock (no Timestamp::now).
         let reservation = reserve(
             &mut g,
             user_schema_id,
@@ -718,7 +718,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, StoreError> {
             self.inner
                 .blast_radius(session, node, min_edge_age, now)
@@ -730,7 +730,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
                 .interaction_span(session, node, min_age, now)
@@ -741,7 +741,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner

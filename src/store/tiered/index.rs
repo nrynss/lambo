@@ -26,7 +26,7 @@ pub(crate) struct IndexDoc {
     pub canonical_key: String,
     pub content: String,
     pub concept_type: String,
-    pub created_at: chrono::DateTime<chrono::Utc>,
+    pub created_at: crate::time::Timestamp,
     pub embedding: Vec<f32>,
     /// The external version this document was written at (0 only for a
     /// projection made without one; the tier mirrors leased writes only).

@@ -249,7 +249,7 @@ mod tests {
                 concept_type: ConceptType::Logic,
                 origin_interaction: NodeId::new(),
                 origin_agent: AgentId::new("a"),
-                created_at: chrono::Utc::now(),
+                created_at: crate::time::Timestamp::now(),
                 access_count: 0,
                 last_accessed: None,
                 gc_survived: 0,

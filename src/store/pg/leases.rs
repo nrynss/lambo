@@ -7,20 +7,20 @@
 //! The fencing token these rows carry is *checked* inside each write
 //! transaction (`persistence.rs`); this module only issues and reports it.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use std::time::Duration;
 
 use super::codec::backend;
 use super::pool::tx_retry;
 use super::{Dialect, PgStore};
-use crate::store::lease::{LeaseHolder, LeaseInfo, LeaseOutcome};
+use crate::store::lease::{LeaseExpiry, LeaseHolder, LeaseInfo, LeaseOutcome};
 use crate::store::map_write_err;
 use crate::types::{SessionId, StoreError};
 
 /// The lease row as Cockroach hands it back — the column order
 /// [`LEASE_ROW_SQL`] and the acquire's `RETURNING` both use. Named so the two
 /// duplicated column lists cannot drift in shape (J2 added a sixth column).
-pub(super) type LeaseRowTs = (String, DateTime<Utc>, DateTime<Utc>, i64, Option<String>);
+pub(super) type LeaseRowTs = (String, Timestamp, LeaseExpiry, i64, Option<String>);
 
 /// Every column [`LeaseInfo`] needs, in [`LeaseRowTs`] order.
 pub(super) const LEASE_ROW_SQL: &str = "\
@@ -114,9 +114,10 @@ impl<D: Dialect> PgStore<D> {
                 match current {
                     Some(row) => {
                         let current = lease_info_from_ts(row)?;
-                        let age = (Utc::now() - current.acquired_at)
-                            .to_std()
-                            .unwrap_or(Duration::ZERO);
+                        let age = std::time::Duration::try_from(
+                            Timestamp::now().duration_since(current.acquired_at),
+                        )
+                        .unwrap_or(Duration::ZERO);
                         return Ok(LeaseOutcome::Held { current, age });
                     }
                     None => continue,
@@ -236,10 +237,10 @@ impl<D: Dialect> PgStore<D> {
     pub(super) async fn select_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<crate::store::lease::LeaseRefusal>, StoreError> {
         let pool = &self.pool().await?;
-        type Row = (DateTime<Utc>, String, String);
+        type Row = (Timestamp, String, String);
         let rows: Vec<Row> = sqlx::query_as(
             "SELECT refused_at, refused_by, current_holder FROM lease_refusals \
              WHERE session_id = $1 AND refused_at >= $2 ORDER BY refused_at DESC",

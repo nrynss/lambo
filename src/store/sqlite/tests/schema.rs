@@ -247,7 +247,7 @@ async fn init_schema_converges_preexisting_database() {
     let sid = SessionId::from("legacy-session");
     let i1 = NodeId::new();
     let o1 = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let batch = MutationBatch {
         mutation_epoch: 0,
         gc_mark: Default::default(),
@@ -390,7 +390,7 @@ async fn init_schema_converges_pre_d_event_time_and_human_confirmed() {
     let sid = SessionId::from("pre-d-upgrade");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 20, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 20, 12, 0, 0).unwrap();
     let batch = MutationBatch {
         mutation_epoch: 0,
         gc_mark: Default::default(),
@@ -491,7 +491,7 @@ async fn partial_unique_demote_duplicates_pass_but_entity_duplicates_fail() {
     let o1 = NodeId::new();
     let o2 = NodeId::new();
     let e1 = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
 
     // Two Observations sharing a canonical key + one Entity sharing that
     // same key: all legal (the partial index only constrains
@@ -575,7 +575,7 @@ async fn init_schema_converges_a_pre_22_store_without_embedding_source() {
     );
     let sid = SessionId::from("pre-22");
     let (i1, c1) = (NodeId::new(), NodeId::new());
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     store
         .flush(
             &MutationBatch {

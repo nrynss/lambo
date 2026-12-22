@@ -606,9 +606,10 @@ async fn held(
         .await
         .map_err(|e| db_err("erase_session: read live lease", e))?;
     let current = lease_info_from_text(row)?;
-    let age = (chrono::Utc::now() - current.acquired_at)
-        .to_std()
-        .unwrap_or(std::time::Duration::ZERO);
+    let age = std::time::Duration::try_from(
+        crate::time::Timestamp::now().duration_since(current.acquired_at),
+    )
+    .unwrap_or(std::time::Duration::ZERO);
     Ok(EraseOutcome::Held { current, age })
 }
 

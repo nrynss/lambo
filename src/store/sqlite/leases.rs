@@ -6,11 +6,11 @@
 //! The fencing token these rows carry is *checked* elsewhere, inside each write
 //! transaction (`persistence.rs`); this module only issues and reports it.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use sqlx::SqlitePool;
 use std::time::Duration;
 
-use super::codec::{db_err, text_to_ts, ts_to_text};
+use super::codec::{db_err, text_to_expiry, text_to_ts, ts_to_text};
 use super::SqliteStore;
 use crate::store::lease::{LeaseHolder, LeaseInfo, LeaseOutcome};
 use crate::types::{SessionId, StoreError};
@@ -81,9 +81,10 @@ pub(super) async fn acquire_or_refresh(
         match current {
             Some(row) => {
                 let info = lease_info_from_text(row)?;
-                let age = (Utc::now() - info.acquired_at)
-                    .to_std()
-                    .unwrap_or(Duration::ZERO);
+                let age = std::time::Duration::try_from(
+                    Timestamp::now().duration_since(info.acquired_at),
+                )
+                .unwrap_or(Duration::ZERO);
                 return Ok(LeaseOutcome::Held { current: info, age });
             }
             // Released between our upsert and this read: retry the acquire.
@@ -113,7 +114,7 @@ pub(super) fn lease_info_from_text(row: LeaseRowText) -> Result<LeaseInfo, Store
         token: u64::try_from(current_token)
             .map_err(|_| StoreError::Backend("lease row has a negative current_token".into()))?,
         acquired_at: text_to_ts(&acquired_at)?,
-        expires_at: text_to_ts(&expires_at)?,
+        expires_at: text_to_expiry(&expires_at)?,
         endpoint,
     })
 }
@@ -229,7 +230,7 @@ impl SqliteStore {
     pub(super) async fn select_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<crate::store::lease::LeaseRefusal>, StoreError> {
         type Row = (String, String, String); // refused_at, refused_by, current_holder
         let rows: Vec<Row> = sqlx::query_as(

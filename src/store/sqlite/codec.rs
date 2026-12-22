@@ -7,7 +7,8 @@
 //! module doc ("Dialect notes"): `YYYY-MM-DDTHH:MM:SS.SSSZ`, so RFC 3339
 //! ordering equals lexicographic ordering in SQL.
 
-use chrono::{DateTime, SecondsFormat, Utc};
+use crate::store::lease_expiry::LeaseExpiry;
+use crate::time::{Grammar, SignedDuration, Timestamp};
 use std::time::Duration;
 
 use crate::types::{EmbeddingContract, NodeId, StoreError};
@@ -51,13 +52,23 @@ pub(super) fn session_embedding_from_parts(
 
 /// Fixed ISO-8601 UTC serialization (T3.1 contract):
 /// `YYYY-MM-DDTHH:MM:SS.SSSZ` — 24 chars, ms always present, `Z` suffix.
-pub(super) fn ts_to_text(ts: DateTime<Utc>) -> String {
-    ts.to_rfc3339_opts(SecondsFormat::Millis, true)
+pub(super) fn ts_to_text(ts: Timestamp) -> String {
+    ts.to_millis_z_text()
 }
 
-pub(super) fn text_to_ts(s: &str) -> Result<DateTime<Utc>, StoreError> {
-    DateTime::parse_from_rfc3339(s)
-        .map(|dt| dt.with_timezone(&Utc))
+/// Read a TEXT timestamp column, in the strict grammar. Text that names an
+/// instant past the timestamp range (a store written before #362 can hold up
+/// to `9999-12-31T23:59:59.999Z`) reads as the end of the range; the row is not
+/// rewritten by being read. Only text that is not a timestamp is an error.
+pub(super) fn text_to_ts(s: &str) -> Result<Timestamp, StoreError> {
+    Timestamp::read_stored(s, Grammar::Strict)
+        .map_err(|e| StoreError::Backend(format!("invalid stored timestamp {s:?}: {e}")))
+}
+
+/// Read a `session_leases.expires_at` column: an expiry past the timestamp
+/// range, the erasure tombstone's included, is [`LeaseExpiry::Never`].
+pub(super) fn text_to_expiry(s: &str) -> Result<LeaseExpiry, StoreError> {
+    LeaseExpiry::read_stored(s)
         .map_err(|e| StoreError::Backend(format!("invalid stored timestamp {s:?}: {e}")))
 }
 
@@ -65,10 +76,10 @@ pub(super) fn text_to_ts(s: &str) -> Result<DateTime<Utc>, StoreError> {
 /// and bound as the fixed TEXT so lex comparison in SQL is valid. An age too
 /// long for the duration type, or one that reaches before the earliest
 /// timestamp, is an error and never a panic.
-pub(super) fn cutoff_text(now: DateTime<Utc>, age: Duration) -> Result<String, StoreError> {
-    let d = chrono::Duration::from_std(age)
+pub(super) fn cutoff_text(now: Timestamp, age: Duration) -> Result<String, StoreError> {
+    let d = SignedDuration::try_from(age)
         .map_err(|e| StoreError::Backend(format!("age duration out of range: {e}")))?;
-    now.checked_sub_signed(d).map(ts_to_text).ok_or_else(|| {
+    now.checked_sub(d).map(ts_to_text).map_err(|_| {
         StoreError::Backend(format!(
             "age duration out of range: {age:?} reaches before the earliest timestamp"
         ))

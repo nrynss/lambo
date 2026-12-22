@@ -13,7 +13,7 @@
 
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
+use crate::time::Timestamp;
 use uuid::Uuid;
 
 use crate::store::lease::{LeaseHolder, LeaseOutcome};
@@ -37,9 +37,9 @@ pub(crate) async fn check_store_health_case(store: &dyn GraphStore) {
     let sid_released = SessionId::from(format!("health-live-Z-{tag}"));
     let sid_erased = SessionId::from(format!("health-live-c-{tag}"));
 
-    let t1 = Utc.timestamp_opt(1_700_000_010, 0).unwrap();
-    let t2 = Utc.timestamp_opt(1_700_000_040, 0).unwrap();
-    let t3 = Utc.timestamp_opt(1_700_000_090, 0).unwrap();
+    let t1 = Timestamp::new(1_700_000_010, 0).unwrap();
+    let t2 = Timestamp::new(1_700_000_040, 0).unwrap();
+    let t3 = Timestamp::new(1_700_000_090, 0).unwrap();
 
     let mut vec = vec![0.0f32; dim];
     vec[0] = 1.0;

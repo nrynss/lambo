@@ -5,7 +5,7 @@
 //! ("Case folding" and "Structural queries"); they are locked by the
 //! `tests::structural` agreement matrix.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use sqlx::Row;
 use std::time::Duration;
 
@@ -223,7 +223,7 @@ impl SqliteStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         // Spec §4.1 with the #36 errata ported to `?` placeholders; the cutoff
         // is computed in Rust (SQLite has no INTERVAL) and bound as the fixed
@@ -257,7 +257,7 @@ impl SqliteStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         crate::store::validate_coverage_window(window)?;
@@ -307,8 +307,8 @@ impl SqliteStore {
                     Some(s) => text_to_ts(&s)?,
                     None => hi,
                 };
-                let sess_span = (sess_hi - sess_lo).num_milliseconds().max(0);
-                let span = (hi - lo).num_milliseconds().max(0);
+                let sess_span = (sess_hi.duration_since(sess_lo).as_millis() as i64).max(0);
+                let span = (hi.duration_since(lo).as_millis() as i64).max(0);
                 crate::store::span::coverage(span, sess_span, window)
             }
             _ => 0.0,

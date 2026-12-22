@@ -45,8 +45,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::time::Timestamp;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 
 use super::{Dialect, PgStore};
 use crate::embed::{EmbedError, Embedder};
@@ -548,7 +548,7 @@ impl<D: Dialect> GraphStore for LaggingDatabase<D> {
         _: &SessionId,
         _: NodeId,
         _: Duration,
-        _: DateTime<Utc>,
+        _: Timestamp,
     ) -> Result<u64, StoreError> {
         Ok(0)
     }
@@ -557,7 +557,7 @@ impl<D: Dialect> GraphStore for LaggingDatabase<D> {
         _: &SessionId,
         _: NodeId,
         _: Duration,
-        _: DateTime<Utc>,
+        _: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         Ok(InteractionSpan {
             distinct: 0,
@@ -569,7 +569,7 @@ impl<D: Dialect> GraphStore for LaggingDatabase<D> {
         _: &SessionId,
         _: NodeId,
         _: Duration,
-        _: DateTime<Utc>,
+        _: Timestamp,
         _window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         Ok(InteractionSpan {
@@ -830,7 +830,7 @@ fn graph_with(
         agent_id: crate::types::AgentId::from("agent-a"),
         prompt_text: Some("seed".into()),
         previous_id: None,
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
     })
     .unwrap();
     let graph = parking_lot::RwLock::new(g);
@@ -862,7 +862,7 @@ fn add_concept(
             concept_type: ConceptType::Entity,
             origin_interaction: origin,
             origin_agent: AgentId::from("agent-a"),
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             access_count: 0,
             last_accessed: None,
             gc_survived: 0,

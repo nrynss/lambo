@@ -2,7 +2,6 @@
 //! subject.
 
 use super::*;
-use chrono::TimeZone;
 
 mod codecs;
 mod config;

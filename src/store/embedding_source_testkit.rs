@@ -18,7 +18,7 @@
     allow(dead_code)
 )]
 
-use chrono::Utc;
+use crate::time::Timestamp;
 
 use crate::store::GraphStore;
 use crate::types::{
@@ -63,7 +63,7 @@ fn concept(
         concept_type: ConceptType::Entity,
         origin_interaction: origin,
         origin_agent: AgentId::new("embedding-source-test"),
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
         access_count: 0,
         last_accessed: None,
         gc_survived: 0,
@@ -121,7 +121,7 @@ pub(crate) async fn check_embedding_source_round_trip(
     dim: usize,
     token: Option<u64>,
 ) {
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let i1 = NodeId::new();
     let (server, client, text) = (NodeId::new(), NodeId::new(), NodeId::new());
     let vector =
@@ -303,7 +303,7 @@ pub(crate) async fn check_a_malformed_digest_is_refused_on_write(
                             agent_id: AgentId::new("embedding-source-test"),
                             prompt_text: None,
                             previous_id: None,
-                            created_at: Utc::now(),
+                            created_at: Timestamp::now(),
                             event_time: None,
                         }),
                     },
@@ -344,7 +344,7 @@ pub(crate) async fn check_a_settled_image_intent_keeps_no_vector(
 ) {
     use crate::types::{SuppliedVector, WriteIntent, WriteIntentOutcome, WriteIntentPayload};
 
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let interaction = NodeId::new();
     let contract = EmbeddingContract {
         kind: "fixture".into(),
@@ -416,7 +416,7 @@ pub(crate) async fn check_a_settled_image_intent_keeps_no_vector(
         agent: AgentId::new("embedding-source-test"),
         interaction,
         lane_seq: 1,
-        issued_ms: ts.timestamp_millis(),
+        issued_ms: ts.as_millisecond(),
         payload: payload.clone(),
         created_at: ts,
         outcome,
@@ -424,7 +424,7 @@ pub(crate) async fn check_a_settled_image_intent_keeps_no_vector(
     let outcome = |tag: &str| WriteIntentOutcome {
         tag: tag.into(),
         summary: format!("{tag} for the settled-intent check"),
-        consumed_at: Utc::now(),
+        consumed_at: Timestamp::now(),
     };
     let image = intent("settle-image", &image_payload, None);
     let text = intent("settle-text", &text_payload, None);

@@ -16,7 +16,7 @@ async fn legacy_store(contents: &[&str]) -> (SqliteStore, SessionId) {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("rekey");
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let origin = NodeId::new();
     let mut mutations = vec![plant_interaction(&sid, origin, None, ts)];
     for c in contents {
@@ -115,7 +115,7 @@ async fn a_live_lease_refuses_the_rekey_and_changes_nothing() {
 async fn a_taken_key_is_reported_and_left_alone() {
     let (store, _) = legacy_store(&["build 2122de39e47e"]).await;
     // A current build wrote the same text as a second concept before provision.
-    let ts = Utc.timestamp_opt(1_752_000_100, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_100, 0).unwrap();
     let sid = SessionId::from("rekey");
     let origin = NodeId::new();
     let Mutation::UpsertNode {
@@ -228,7 +228,7 @@ async fn a_new_key_held_by_a_durable_name_is_a_collision() {
         .await
         .unwrap();
     let node = |s: &str| NodeId(uuid::Uuid::parse_str(s).unwrap());
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let edges = ids
         .iter()
         .map(|id| Mutation::UpsertEdge {
@@ -373,7 +373,7 @@ async fn a_clean_rekey_is_recorded_and_skipped_until_forced() {
     );
 
     let content = "deploy 2122de39e47e";
-    let ts = Utc.timestamp_opt(1_752_000_200, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_200, 0).unwrap();
     let origin = NodeId::new();
     store
         .flush(

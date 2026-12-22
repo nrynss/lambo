@@ -178,8 +178,10 @@ pub(super) async fn bulk_consume_write_intents(
         .map(|c| c.2.consumed_at)
         .min()
         .expect("consume batch is non-empty")
-        - chrono::Duration::from_std(crate::types::WRITE_INTENT_RETENTION)
-            .map_err(|e| backend(format!("retention duration out of range: {e}")))?;
+        .saturating_sub(
+            crate::time::SignedDuration::try_from(crate::types::WRITE_INTENT_RETENTION)
+                .map_err(|e| backend(format!("retention duration out of range: {e}")))?,
+        );
     let sessions: std::collections::HashSet<&crate::types::SessionId> =
         consumes.iter().map(|c| c.0).collect();
     for session in sessions {
@@ -449,9 +451,10 @@ pub(super) async fn consume_write_intent(
     .execute(&mut *tx)
     .await
     .map_err(|e| map_write_err(e, |m| format!("consume write intent: {m}")))?;
-    let cutoff = outcome.consumed_at
-        - chrono::Duration::from_std(crate::types::WRITE_INTENT_RETENTION)
-            .map_err(|e| backend(format!("retention duration out of range: {e}")))?;
+    let cutoff = outcome.consumed_at.saturating_sub(
+        crate::time::SignedDuration::try_from(crate::types::WRITE_INTENT_RETENTION)
+            .map_err(|e| backend(format!("retention duration out of range: {e}")))?,
+    );
     sqlx::query(
         "DELETE FROM write_intents \
          WHERE session_id = $1 AND consumed_at IS NOT NULL AND consumed_at < $2",

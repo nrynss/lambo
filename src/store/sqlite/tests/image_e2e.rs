@@ -592,7 +592,7 @@ async fn fresh_supplied_image_ranks_by_query_until_daemon_scores_it() {
             &HashMap::new(),
             &query,
             RecallWeights::default(),
-            Utc::now(),
+            Timestamp::now(),
             default_token_count,
         )
     };
@@ -697,7 +697,7 @@ async fn fresh_text_uses_query_order_on_sqlite() {
             w_daemon: 0.9,
             w_query: 0.1,
         },
-        Utc::now(),
+        Timestamp::now(),
         default_token_count,
     );
     assert_eq!(result.hits.first().map(|hit| hit.node_id), Some(fresh));

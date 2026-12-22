@@ -10,7 +10,7 @@
 use std::collections::BTreeSet;
 use std::time::Duration;
 
-use chrono::Utc;
+use crate::time::Timestamp;
 use uuid::Uuid;
 
 use super::sql::ERASE_STATEMENTS;
@@ -108,7 +108,7 @@ async fn plant_everything<D: Dialect>(store: &PgStore<D>, sid: &SessionId, owner
     )
     .bind(sid.as_str())
     .bind(Uuid::new_v4())
-    .bind(Utc::now() + chrono::Duration::hours(1))
+    .bind(Timestamp::now() + crate::time::SignedDuration::from_hours(1))
     .execute(&pool)
     .await
     .expect("reservation");

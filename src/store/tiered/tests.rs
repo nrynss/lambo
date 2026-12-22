@@ -14,8 +14,8 @@ mod elastic_live;
 use std::sync::Arc;
 use std::time::Duration;
 
+use crate::time::Timestamp;
 use async_trait::async_trait;
-use chrono::Utc;
 
 use super::fake::FakeIndex;
 use super::index::RecallIndex;
@@ -172,7 +172,7 @@ impl GraphStore for Shared {
         s: &SessionId,
         n: NodeId,
         a: Duration,
-        now: chrono::DateTime<Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<u64, StoreError> {
         self.0.blast_radius(s, n, a, now).await
     }
@@ -181,7 +181,7 @@ impl GraphStore for Shared {
         s: &SessionId,
         n: NodeId,
         a: Duration,
-        now: chrono::DateTime<Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         self.0.interaction_span(s, n, a, now).await
     }
@@ -190,7 +190,7 @@ impl GraphStore for Shared {
         s: &SessionId,
         n: NodeId,
         a: Duration,
-        now: chrono::DateTime<Utc>,
+        now: crate::time::Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.0
@@ -244,7 +244,7 @@ impl GraphStore for Shared {
     async fn pending_lease_refusals(
         &self,
         s: &SessionId,
-        since: chrono::DateTime<Utc>,
+        since: crate::time::Timestamp,
     ) -> Result<Vec<LeaseRefusal>, StoreError> {
         self.0.pending_lease_refusals(s, since).await
     }
@@ -302,7 +302,7 @@ fn interaction(sid: &SessionId, id: NodeId) -> Mutation {
             agent_id: AgentId::new("agent-a"),
             prompt_text: None,
             previous_id: None,
-            created_at: Utc::now(),
+            created_at: Timestamp::now(),
             event_time: None,
         }),
     }
@@ -323,7 +323,7 @@ fn concept(
         concept_type: ConceptType::Entity,
         origin_interaction: origin,
         origin_agent: AgentId::new("agent-a"),
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
         access_count: 0,
         last_accessed: None,
         gc_survived: 0,
@@ -831,8 +831,8 @@ async fn a_reembed_migration_is_indexed_under_the_new_contract() {
                 edge_type: crate::types::EdgeType::Derives,
                 weight: 1.0,
                 reinforcements: 1,
-                created_at: Utc::now(),
-                last_reinforced: Utc::now(),
+                created_at: Timestamp::now(),
+                last_reinforced: Timestamp::now(),
             },
         }));
     store.flush(&b, Some(token)).await.unwrap();
@@ -2107,7 +2107,7 @@ impl GraphStore for CountingLoads {
         s: &SessionId,
         n: NodeId,
         a: Duration,
-        now: chrono::DateTime<Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<u64, StoreError> {
         self.0.blast_radius(s, n, a, now).await
     }
@@ -2116,7 +2116,7 @@ impl GraphStore for CountingLoads {
         s: &SessionId,
         n: NodeId,
         a: Duration,
-        now: chrono::DateTime<Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         self.0.interaction_span(s, n, a, now).await
     }
@@ -2125,7 +2125,7 @@ impl GraphStore for CountingLoads {
         s: &SessionId,
         n: NodeId,
         a: Duration,
-        now: chrono::DateTime<Utc>,
+        now: crate::time::Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.0
@@ -2535,7 +2535,7 @@ async fn backfill_converges_and_refuses_a_live_writer() {
             .read_lease(&sid)
             .await
             .unwrap()
-            .is_some_and(|l| l.expires_at <= Utc::now()),
+            .is_some_and(|l| l.expires_at <= Timestamp::now()),
         "the backfill released its lease"
     );
 }
@@ -2739,8 +2739,8 @@ async fn a_stale_index_hit_never_reaches_the_assembled_recall() {
                             edge_type: crate::types::EdgeType::Derives,
                             weight: 1.0,
                             reinforcements: 1,
-                            created_at: Utc::now(),
-                            last_reinforced: Utc::now(),
+                            created_at: Timestamp::now(),
+                            last_reinforced: Timestamp::now(),
                         },
                     },
                 ],
@@ -3578,13 +3578,12 @@ async fn tier_forwards_capped_extents_to_primary() {
 #[tokio::test]
 async fn tier_delegates_store_health_to_primary() {
     use crate::store::CanonizationCounts;
-    use chrono::TimeZone;
 
     let primary = MemoryStore::new();
     let sid_a = SessionId::from("tier-health-a");
     let sid_erased = SessionId::from("tier-health-erased");
-    let t1 = Utc.timestamp_opt(1_700_000_010, 0).unwrap();
-    let t2 = Utc.timestamp_opt(1_700_000_060, 0).unwrap();
+    let t1 = Timestamp::new(1_700_000_010, 0).unwrap();
+    let t2 = Timestamp::new(1_700_000_060, 0).unwrap();
     let ia = NodeId::new();
     let ca = NodeId::new();
     primary

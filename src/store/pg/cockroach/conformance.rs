@@ -2,7 +2,6 @@ use super::*;
 use crate::fixtures::{load_mutation_batch, load_snapshot};
 use crate::types::{AgentId, ConceptType, Interaction, Node};
 use crate::MemoryStore;
-use chrono::TimeZone;
 use std::env;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -340,7 +339,7 @@ fn embed(seed: f32) -> Vec<f32> {
     v
 }
 
-fn plant_interaction(sid: &SessionId, id: NodeId, ts: DateTime<Utc>) -> Mutation {
+fn plant_interaction(sid: &SessionId, id: NodeId, ts: Timestamp) -> Mutation {
     Mutation::UpsertNode {
         node: Node::Interaction(Interaction {
             id,
@@ -359,7 +358,7 @@ fn plant_concept(
     id: NodeId,
     origin: NodeId,
     content: &str,
-    ts: DateTime<Utc>,
+    ts: Timestamp,
     embedding: Option<Vec<f32>>,
 ) -> Mutation {
     plant_concept_full(
@@ -388,7 +387,7 @@ fn plant_concept_full(
     content: &str,
     canonical_key: &str,
     concept_type: ConceptType,
-    ts: DateTime<Utc>,
+    ts: Timestamp,
     embedding: Option<Vec<f32>>,
     chunk_group_id: Option<String>,
 ) -> Mutation {
@@ -421,7 +420,7 @@ fn plant_edge(
     source: NodeId,
     target: NodeId,
     edge_type: EdgeType,
-    ts: DateTime<Utc>,
+    ts: Timestamp,
 ) -> Mutation {
     Mutation::UpsertEdge {
         edge: Edge {
@@ -515,7 +514,7 @@ async fn check_vector_write_and_candidates_top1(store: &CockroachStore) {
     let i1 = NodeId::new();
     let a = NodeId::new();
     let b = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let probe = embed(0.17);
     let contract = EmbeddingContract {
         kind: "fixture".into(),
@@ -583,7 +582,7 @@ async fn check_vector_candidates_are_session_scoped(store: &CockroachStore) {
     let sid_b = SessionId::from(format!("conformance-vecscope-b-{}", Uuid::new_v4()));
     let (i1, i2) = (NodeId::new(), NodeId::new());
     let (a, c, b) = (NodeId::new(), NodeId::new(), NodeId::new());
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let probe = embed(0.11);
     let contract = EmbeddingContract {
         kind: "fixture".into(),
@@ -713,8 +712,8 @@ async fn check_keyword_candidates_on_planted_concept(store: &CockroachStore) {
                 mutation_epoch: 0,
                 gc_mark: Default::default(),
                 mutations: vec![
-                    plant_interaction(&sid, i1, Utc::now()),
-                    plant_concept(&sid, c1, i1, "user schema", Utc::now(), None),
+                    plant_interaction(&sid, i1, Timestamp::now()),
+                    plant_concept(&sid, c1, i1, "user schema", Timestamp::now(), None),
                 ],
             },
             None,
@@ -751,7 +750,7 @@ async fn check_keyword_mixed_case_ranks_like_memory_store(store: &CockroachStore
     let i1 = NodeId::new();
     let mixed = NodeId::new();
     let lower = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let batch = MutationBatch {
         mutation_epoch: 0,
         gc_mark: Default::default(),
@@ -814,7 +813,7 @@ async fn check_legal_demote_flush_partial_index(store: &CockroachStore) {
     let i1 = NodeId::new();
     let o1 = NodeId::new();
     let o2 = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     store
         .flush(
             &MutationBatch {
@@ -911,7 +910,7 @@ async fn check_chunk_group_id_survives_flush_load(store: &CockroachStore) {
     let i1 = NodeId::new();
     let obs = NodeId::new();
     let plain = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     store
         .flush(
             &MutationBatch {
@@ -1043,8 +1042,15 @@ async fn check_embedding_contract_read_and_flush_immunity(store: &CockroachStore
                 mutation_epoch: 0,
                 gc_mark: Default::default(),
                 mutations: vec![
-                    plant_interaction(&sid, i1, Utc::now()),
-                    plant_concept(&sid, NodeId::new(), i1, "seed concept", Utc::now(), None),
+                    plant_interaction(&sid, i1, Timestamp::now()),
+                    plant_concept(
+                        &sid,
+                        NodeId::new(),
+                        i1,
+                        "seed concept",
+                        Timestamp::now(),
+                        None,
+                    ),
                 ],
             },
             None,
@@ -1070,7 +1076,11 @@ async fn check_embedding_contract_read_and_flush_immunity(store: &CockroachStore
             &MutationBatch {
                 mutation_epoch: 0,
                 gc_mark: Default::default(),
-                mutations: vec![plant_interaction(&plain_sid, NodeId::new(), Utc::now())],
+                mutations: vec![plant_interaction(
+                    &plain_sid,
+                    NodeId::new(),
+                    Timestamp::now(),
+                )],
             },
             None,
         )
@@ -1155,20 +1165,20 @@ async fn check_fixture_structural_agreement(store: &CockroachStore, fixture: &st
     for node in &node_ids {
         for age in ages {
             let mem_br = mem
-                .blast_radius(&sid, *node, age, Utc::now())
+                .blast_radius(&sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             let crdb_br = store
-                .blast_radius(&sid, *node, age, Utc::now())
+                .blast_radius(&sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(mem_br, crdb_br, "blast_radius({fixture}, {node}, {age:?})");
             let mem_span = mem
-                .interaction_span(&sid, *node, age, Utc::now())
+                .interaction_span(&sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             let crdb_span = store
-                .interaction_span(&sid, *node, age, Utc::now())
+                .interaction_span(&sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(
@@ -1192,14 +1202,14 @@ async fn check_fixture_structural_agreement(store: &CockroachStore, fixture: &st
             .id;
         assert_eq!(
             store
-                .blast_radius(&sid, hub, Duration::ZERO, Utc::now())
+                .blast_radius(&sid, hub, Duration::ZERO, Timestamp::now())
                 .await
                 .unwrap(),
             14,
             "hub 1001 blast radius anchor"
         );
         let span = store
-            .interaction_span(&sid, hub, Duration::ZERO, Utc::now())
+            .interaction_span(&sid, hub, Duration::ZERO, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(span.distinct, 7);
@@ -1244,8 +1254,8 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     // blast_radius is origin-agnostic by contrast (the i-gate is span-only,
     // matching MemoryStore).
     let sid = SessionId::from(format!("conformance-age-{}", Uuid::new_v4()));
-    let old_ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
-    let now = Utc::now();
+    let old_ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let now = Timestamp::now();
     let i1 = NodeId::new();
     let i2 = NodeId::new();
     let i3 = NodeId::new();
@@ -1307,20 +1317,20 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     ] {
         for min_age in [Duration::ZERO, one_hour] {
             let mem_br = mem
-                .blast_radius(&sid, node, min_age, Utc::now())
+                .blast_radius(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             let crdb_br = store
-                .blast_radius(&sid, node, min_age, Utc::now())
+                .blast_radius(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(mem_br, crdb_br, "blast_radius({node}, {min_age:?})");
             let mem_span = mem
-                .interaction_span(&sid, node, min_age, Utc::now())
+                .interaction_span(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             let crdb_span = store
-                .interaction_span(&sid, node, min_age, Utc::now())
+                .interaction_span(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(
@@ -1334,7 +1344,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     // 1h when the fresh edge is filtered.
     assert_eq!(
         store
-            .interaction_span(&sid, orphan, Duration::ZERO, Utc::now())
+            .interaction_span(&sid, orphan, Duration::ZERO, Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -1343,7 +1353,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     );
     assert_eq!(
         store
-            .interaction_span(&sid, orphan, one_hour, Utc::now())
+            .interaction_span(&sid, orphan, one_hour, Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -1354,7 +1364,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     // FRESH, so it is in the span at min-age 0 and must be excluded at 1h.
     assert_eq!(
         store
-            .interaction_span(&sid, probe_victim, Duration::ZERO, Utc::now())
+            .interaction_span(&sid, probe_victim, Duration::ZERO, Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -1363,7 +1373,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     );
     assert_eq!(
         store
-            .interaction_span(&sid, probe_victim, one_hour, Utc::now())
+            .interaction_span(&sid, probe_victim, one_hour, Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -1375,7 +1385,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     // (span-only i-gate, MemoryStore parity).
     assert_eq!(
         store
-            .blast_radius(&sid, probe_victim, one_hour, Utc::now())
+            .blast_radius(&sid, probe_victim, one_hour, Timestamp::now())
             .await
             .unwrap(),
         1,
@@ -1386,7 +1396,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     // with min_age=1h it is filtered.
     assert_eq!(
         store
-            .blast_radius(&sid, orphan, Duration::ZERO, Utc::now())
+            .blast_radius(&sid, orphan, Duration::ZERO, Timestamp::now())
             .await
             .unwrap(),
         2,
@@ -1394,7 +1404,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
     );
     assert_eq!(
         store
-            .blast_radius(&sid, orphan, one_hour, Utc::now())
+            .blast_radius(&sid, orphan, one_hour, Timestamp::now())
             .await
             .unwrap(),
         1,
@@ -1412,7 +1422,7 @@ async fn check_structural_queries_age_filter_agrees(store: &CockroachStore) {
 /// un-orphaning a concept through them.
 async fn check_structural_queries_errata_derives_probe(store: &CockroachStore) {
     let sid = SessionId::from(format!("conformance-errata-{}", Uuid::new_v4()));
-    let old_ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let old_ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
     let i1 = NodeId::new();
     let pillar = NodeId::new();
     let orphan = NodeId::new();
@@ -1442,12 +1452,12 @@ async fn check_structural_queries_errata_derives_probe(store: &CockroachStore) {
 
     for min_age in [Duration::ZERO, Duration::from_secs(3600)] {
         let want = mem
-            .blast_radius(&sid, pillar, min_age, Utc::now())
+            .blast_radius(&sid, pillar, min_age, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(want, 1, "oracle sanity: Derives must not un-orphan");
         let got = store
-            .blast_radius(&sid, pillar, min_age, Utc::now())
+            .blast_radius(&sid, pillar, min_age, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(
@@ -1462,7 +1472,7 @@ async fn check_structural_queries_errata_derives_probe(store: &CockroachStore) {
 /// with the MemoryStore fix (canonization Stage 2 in short sessions).
 async fn check_interaction_span_single_point_session_coverage(store: &CockroachStore) {
     let sid = SessionId::from(format!("conformance-span-single-{}", Uuid::new_v4()));
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
     let i1 = NodeId::new();
     let i2 = NodeId::new();
     let pillar = NodeId::new();
@@ -1507,11 +1517,11 @@ async fn check_interaction_span_single_point_session_coverage(store: &CockroachS
     .unwrap();
 
     let crdb_span = store
-        .interaction_span(&sid, orphan, Duration::ZERO, Utc::now())
+        .interaction_span(&sid, orphan, Duration::ZERO, Timestamp::now())
         .await
         .unwrap();
     let mem_span = mem
-        .interaction_span(&sid, orphan, Duration::ZERO, Utc::now())
+        .interaction_span(&sid, orphan, Duration::ZERO, Timestamp::now())
         .await
         .unwrap();
     assert_eq!(
@@ -1523,11 +1533,11 @@ async fn check_interaction_span_single_point_session_coverage(store: &CockroachS
 
     // Unsupported target: no inbound structural edges -> 0.0 on both.
     let empty_crdb = store
-        .interaction_span(&sid, pillar, Duration::ZERO, Utc::now())
+        .interaction_span(&sid, pillar, Duration::ZERO, Timestamp::now())
         .await
         .unwrap();
     let empty_mem = mem
-        .interaction_span(&sid, pillar, Duration::ZERO, Utc::now())
+        .interaction_span(&sid, pillar, Duration::ZERO, Timestamp::now())
         .await
         .unwrap();
     assert_eq!(empty_crdb, empty_mem);
@@ -1545,8 +1555,8 @@ async fn check_record_canonization_appends_and_is_idempotent(store: &CockroachSt
                 mutation_epoch: 0,
                 gc_mark: Default::default(),
                 mutations: vec![
-                    plant_interaction(&sid, i1, Utc::now()),
-                    plant_concept(&sid, c1, i1, "pillar", Utc::now(), None),
+                    plant_interaction(&sid, i1, Timestamp::now()),
+                    plant_concept(&sid, c1, i1, "pillar", Timestamp::now(), None),
                 ],
             },
             None,
@@ -1562,7 +1572,7 @@ async fn check_record_canonization_appends_and_is_idempotent(store: &CockroachSt
         to_status: CanonizationStatus::Venerable,
         blast_radius: Some(9),
         last_demotion_time: None,
-        occurred_at: Utc::now(),
+        occurred_at: Timestamp::now(),
         reason: None,
     };
     store.record_canonization(&event, None).await.unwrap();
@@ -1591,7 +1601,7 @@ async fn check_record_canonization_appends_and_is_idempotent(store: &CockroachSt
         to_status: CanonizationStatus::Canonical,
         blast_radius: None,
         last_demotion_time: None,
-        occurred_at: Utc::now(),
+        occurred_at: Timestamp::now(),
         reason: None,
     };
     let err = store.record_canonization(&ghost, None).await.unwrap_err();
@@ -1651,7 +1661,7 @@ async fn check_unstamped_vector_candidates_are_empty_until_contract_commit(store
     let legacy = SessionId::from(format!("conformance-vector-legacy-{}", Uuid::new_v4()));
     let interaction = NodeId::new();
     let concept = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     store
         .flush(
             &MutationBatch {
@@ -2034,8 +2044,8 @@ async fn access_counts_round_trip_through_the_narrow_update_on_cockroach() {
         panic!("expected Acquired");
     };
     let token = Some(info.token);
-    let t0 = chrono::Utc.with_ymd_and_hms(2026, 10, 7, 12, 0, 0).unwrap();
-    let t = |s: i64| t0 + chrono::Duration::seconds(s);
+    let t0 = Timestamp::from_ymd_hms(2026, 10, 7, 12, 0, 0).unwrap();
+    let t = |s: i64| t0 + crate::time::SignedDuration::from_secs(s);
     let (origin, cid) = (NodeId::new(), NodeId::new());
     let concept = crate::types::Concept {
         id: cid,

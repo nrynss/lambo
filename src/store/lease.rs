@@ -43,7 +43,7 @@
 //! Lease timestamps are **never** a client argument. `acquire`/`refresh` take a
 //! TTL *duration* and each backend stamps `acquired_at` / `expires_at` from its
 //! own clock — Cockroach's `now()` (the authority two processes actually share),
-//! SQLite's `strftime(...,'now')`, MemoryStore's process `Utc::now()`. The TTL is
+//! SQLite's `strftime(...,'now')`, MemoryStore's process `Timestamp::now()`. The TTL is
 //! a relative offset applied to that store clock, so no caller-supplied absolute
 //! instant ever reaches a lease row. (A duration is not a timestamp: it cannot
 //! backdate anything, which is the F18 hazard.) The lease adds **no wire-visible
@@ -84,8 +84,9 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
+pub use super::lease_expiry::LeaseExpiry;
 use crate::types::AgentId;
 
 /// How long an acquired lease stays valid without a heartbeat refresh.
@@ -418,9 +419,10 @@ pub struct LeaseInfo {
     /// release keeps it (see the module docs).
     pub token: u64,
     /// When this holder first took the lease (stable across its own refreshes).
-    pub acquired_at: DateTime<Utc>,
-    /// When the lease lapses if not refreshed.
-    pub expires_at: DateTime<Utc>,
+    pub acquired_at: Timestamp,
+    /// When the lease lapses if not refreshed: an instant, or never for an
+    /// erased session's tombstone.
+    pub expires_at: LeaseExpiry,
     /// Where the holder said it can be reached — `session_leases.endpoint`
     /// (J2), as written by the holder's own acquire. `None` means the holder
     /// published no endpoint: either a pre-J2 row, or a writer that is not a
@@ -459,7 +461,7 @@ pub enum LeaseOutcome {
         /// The current holder's row.
         current: LeaseInfo,
         /// How long the current holder has held it: the refusing process's
-        /// `Utc::now()` at the read minus the row's `acquired_at`, clamped to
+        /// `Timestamp::now()` at the read minus the row's `acquired_at`, clamped to
         /// zero if the clocks disagree slightly. Not the store's clock: the
         /// adapters read the row and subtract locally.
         age: Duration,
@@ -488,7 +490,7 @@ pub struct LeaseRefusal {
     /// The session the refusal was about.
     pub session: crate::types::SessionId,
     /// Store-clock instant of the refusal.
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// The refused writer's holder token ([`LeaseHolder::token`]).
     pub refused_by: String,
     /// The incumbent holder's token, from the lease row at refusal time.
@@ -588,7 +590,7 @@ fn detect_host_uncached() -> String {
 pub(crate) mod testkit {
     use std::time::Duration;
 
-    use chrono::Utc;
+    use crate::time::Timestamp;
 
     use super::{LeaseHolder, LeaseOutcome};
     use crate::store::GraphStore;
@@ -615,7 +617,7 @@ pub(crate) mod testkit {
                     agent_id: AgentId::new("lease-testkit"),
                     prompt_text: Some(text.into()),
                     previous_id: None,
-                    created_at: Utc::now(),
+                    created_at: Timestamp::now(),
                     event_time: None,
                 }),
             }],
@@ -709,12 +711,12 @@ pub(crate) mod testkit {
         // the server's `now()`, which in a local container can run slightly
         // ahead of this host. A held lease here expires 60 s out, so allowing
         // a few seconds of skew still tells a released row from a held one.
-        let skew = chrono::Duration::seconds(5);
+        let skew = crate::time::SignedDuration::from_secs(5);
         assert!(
-            row.expires_at <= Utc::now() + skew,
+            row.expires_at <= Timestamp::now() + skew,
             "a released row is expired ({} vs host {})",
             row.expires_at,
-            Utc::now()
+            Timestamp::now()
         );
 
         // Shape 2: the zombie.

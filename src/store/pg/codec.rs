@@ -7,7 +7,7 @@
 //! module (CON-8: SQLite stores the same text form as a BLOB, so every adapter
 //! shares one codec).
 
-use chrono::{DateTime, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use sqlx::postgres::PgRow;
 use sqlx::Row;
 use std::time::Duration;
@@ -97,10 +97,10 @@ pub(super) fn check_embedding_dim(v: &[f32], dim: usize) -> Result<(), StoreErro
 }
 
 /// `now - age`, mirroring `MemoryStore::cutoff` (error vocabulary included).
-pub(super) fn cutoff(now: DateTime<Utc>, age: Duration) -> Result<DateTime<Utc>, StoreError> {
-    let d = chrono::Duration::from_std(age)
+pub(super) fn cutoff(now: Timestamp, age: Duration) -> Result<Timestamp, StoreError> {
+    let d = SignedDuration::try_from(age)
         .map_err(|e| StoreError::Backend(format!("age duration out of range: {e}")))?;
-    now.checked_sub_signed(d).ok_or_else(|| {
+    now.checked_sub(d).map_err(|_| {
         StoreError::Backend(format!(
             "age duration out of range: {age:?} reaches before the earliest timestamp"
         ))

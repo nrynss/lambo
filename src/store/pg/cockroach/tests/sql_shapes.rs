@@ -3,8 +3,8 @@
 
 use super::*;
 
-fn sql_test_ts() -> DateTime<Utc> {
-    Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+fn sql_test_ts() -> Timestamp {
+    Timestamp::new(1_752_000_000, 0).unwrap()
 }
 
 /// Minimal rows for the SQL-shape tests. Only the *shape* of the generated
@@ -364,7 +364,7 @@ fn the_access_update_is_shared_and_cast_free() {
         session_id: &sid,
         id: NodeId::new(),
         access_count: 1,
-        last_accessed: chrono::Utc::now(),
+        last_accessed: crate::time::Timestamp::now(),
     }];
     let access_sql = access_update_query(&rows).sql().as_str().to_string();
     assert_eq!(placeholder_max(&access_sql), ACCESS_COLUMNS);
@@ -426,7 +426,7 @@ fn sql_shape_is_a_multi_row_upsert() {
 /// column positionally — this is where a column-order regression shows.
 #[test]
 fn event_time_rides_the_upsert_and_select_shape() {
-    let stamped_at = Utc.timestamp_opt(946_684_799, 0).unwrap();
+    let stamped_at = Timestamp::new(946_684_799, 0).unwrap();
 
     let mut i = test_interaction(NodeId::new());
     i.event_time = Some(stamped_at);

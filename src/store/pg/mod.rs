@@ -209,8 +209,8 @@ pub mod cockroach;
 #[cfg(feature = "store-postgres")]
 pub mod postgres;
 
+use crate::time::Timestamp;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use std::borrow::Cow;
 use std::marker::PhantomData;
 use std::time::Duration;
@@ -446,7 +446,7 @@ impl<D: Dialect> GraphStore for PgStore<D> {
     async fn pending_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<crate::store::lease::LeaseRefusal>, StoreError> {
         self.select_lease_refusals(session, since).await
     }
@@ -536,7 +536,7 @@ impl<D: Dialect> GraphStore for PgStore<D> {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.count_blast_radius(session, node, min_edge_age, now)
             .await
@@ -547,10 +547,10 @@ impl<D: Dialect> GraphStore for PgStore<D> {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
-        // Preserve the raw accessor: chrono's full timestamp domain spans
-        // less than i64::MAX milliseconds, so this cap cannot shorten it.
+        // Preserve the raw accessor: the whole timestamp range spans less
+        // than i64::MAX milliseconds, so this cap cannot shorten it.
         self.select_interaction_span(
             session,
             node,
@@ -566,7 +566,7 @@ impl<D: Dialect> GraphStore for PgStore<D> {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.select_interaction_span(session, node, min_age, now, window)

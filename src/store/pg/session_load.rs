@@ -4,7 +4,7 @@
 //! snapshot. Row decoding is in `codec.rs`; the write-intent reader runs on
 //! the same transaction and never begins or commits one.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use sqlx::Row;
 
 use super::codec::{
@@ -55,10 +55,10 @@ pub(super) async fn load_write_intents(
         let payload: String = row
             .try_get(5)
             .map_err(|e| backend(format!("load write intents: {e}")))?;
-        let created_at: DateTime<Utc> = row
+        let created_at: Timestamp = row
             .try_get(6)
             .map_err(|e| backend(format!("load write intents: {e}")))?;
-        let consumed_at: Option<DateTime<Utc>> = row
+        let consumed_at: Option<Timestamp> = row
             .try_get(7)
             .map_err(|e| backend(format!("load write intents: {e}")))?;
         let outcome_tag: Option<String> = row

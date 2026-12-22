@@ -5,15 +5,15 @@ use super::*;
 
 #[test]
 fn age_cutoff_computation() {
-    let now = Utc.with_ymd_and_hms(2026, 8, 11, 12, 0, 0).unwrap();
+    let now = Timestamp::from_ymd_hms(2026, 8, 11, 12, 0, 0).unwrap();
     assert_eq!(cutoff(now, Duration::ZERO).unwrap(), now);
     assert_eq!(
         cutoff(now, Duration::from_secs(3600)).unwrap(),
-        now - chrono::Duration::hours(1)
+        now - crate::time::SignedDuration::from_hours(1)
     );
     assert_eq!(
         cutoff(now, Duration::from_secs(90)).unwrap(),
-        now - chrono::Duration::seconds(90)
+        now - crate::time::SignedDuration::from_secs(90)
     );
     // Out of range -> typed error, not panic: an age too long for the duration
     // type, and one that fits it but reaches before the earliest timestamp.

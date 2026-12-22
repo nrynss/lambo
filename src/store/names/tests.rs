@@ -2,12 +2,12 @@
 use crate::graph::canonical::canonical_key;
 use crate::graph::Graph;
 use crate::store::GraphStore;
+use crate::time::Timestamp;
 use crate::types::{
     AgentId, CanonizationEvent, CanonizationStatus, Concept, ConceptName, ConceptType, Edge,
     EdgeType, Interaction, Mutation, MutationBatch, Node, NodeId, SessionId, WriteIntent,
     WriteIntentOutcome, WriteIntentPayload,
 };
-use chrono::{TimeZone, Utc};
 
 fn concept(sid: &SessionId, origin: NodeId, content: &str, kind: ConceptType) -> Concept {
     Concept {
@@ -18,7 +18,7 @@ fn concept(sid: &SessionId, origin: NodeId, content: &str, kind: ConceptType) ->
         concept_type: kind,
         origin_interaction: origin,
         origin_agent: AgentId::new("names-test"),
-        created_at: Utc.timestamp_opt(1_790_000_000, 0).unwrap(),
+        created_at: Timestamp::new(1_790_000_000, 0).unwrap(),
         access_count: 0,
         last_accessed: None,
         gc_survived: 0,
@@ -42,7 +42,7 @@ fn batch(mutations: Vec<Mutation>) -> MutationBatch {
 
 async fn check_names_and_repair(store: &dyn GraphStore) {
     let sid = SessionId::from(format!("names-conformance-{}", uuid::Uuid::new_v4()));
-    let now = Utc.timestamp_opt(1_790_000_000, 0).unwrap();
+    let now = Timestamp::new(1_790_000_000, 0).unwrap();
     let origin = NodeId::new();
     let mut graph = Graph::new(sid.clone());
     graph
@@ -81,7 +81,7 @@ async fn check_names_and_repair(store: &dyn GraphStore) {
         weight: 0.5,
         reinforcements: 3,
         created_at: now,
-        event_time: Some(now - chrono::Duration::days(1)),
+        event_time: Some(now - crate::time::days(1)),
         last_reinforced: now,
     };
     graph.upsert_edge(edge.clone()).unwrap();
@@ -278,9 +278,7 @@ async fn check_names_and_repair(store: &dyn GraphStore) {
     Graph::from_snapshot(deleted).unwrap();
 
     // Both new intent kinds survive a restart while owed, then scrub together with consumption.
-    let intent_now = Utc
-        .timestamp_millis_opt(Utc::now().timestamp_millis())
-        .unwrap();
+    let intent_now = Timestamp::from_millisecond(Timestamp::now().as_millisecond()).unwrap();
     let payloads = [
         WriteIntentPayload::DeriveNamed {
             concepts: vec![("future ruling".into(), ConceptType::Logic)],
@@ -307,7 +305,7 @@ async fn check_names_and_repair(store: &dyn GraphStore) {
             agent: AgentId::new("names-test"),
             interaction: origin,
             lane_seq: i as u64,
-            issued_ms: intent_now.timestamp_millis(),
+            issued_ms: intent_now.as_millisecond(),
             payload,
             created_at: intent_now,
             outcome: None,

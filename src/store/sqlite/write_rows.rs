@@ -1000,7 +1000,7 @@ pub(super) async fn write_erase_tombstone(
     )
     .bind(&session.0)
     .bind(crate::store::erase::ERASED_HOLDER)
-    .bind(ts_to_text(crate::store::erase::tombstone_expires_at()))
+    .bind(crate::store::erase::tombstone_expires_at().to_millis_z_text())
     .bind(eraser)
     .fetch_optional(&mut *tx)
     .await
