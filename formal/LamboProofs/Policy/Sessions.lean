@@ -21,14 +21,12 @@ apart counts three (`chain_counts_more_than_one`); and the Rust test
 `separation_counts_clusters_once_and_stragglers_each`.
 
 Boundary: a `gap` too long for the time library's signed duration is replaced
-by that type's maximum (chrono's `Duration::MAX` in the Rust as it is, jiff's
-`SignedDuration::MAX` in the Rust #362 plans), which is not modelled: no two
-instants either library's timestamp holds are that far apart
-(`Conflict.TimeLib.reach`, for `Conflict.chrono` and `Conflict.jiff`), so every
-start after the first falls inside such a gap either way. The difference of two
-instants is exact here, as chrono's `t - a` and jiff's `t.duration_since(a)`
-both are over their whole range. `formal/time-library.md` lists the calls. The
-count's callers are `Support.lean`.
+by that type's maximum (`SignedDuration::MAX`), which is not modelled: no two
+instants a `Timestamp` holds are that far apart (`Conflict.TimeLib.reach`, for
+`Conflict.jiff`), so every start after the first falls inside such a gap
+either way. The difference of two instants is exact here, as
+`t.duration_since(a)` is over the whole range. `formal/time-library.md` lists
+the calls. The count's callers are `Support.lean`.
 -/
 
 namespace Lambo.Policy
@@ -202,20 +200,16 @@ theorem sublist_of_strict : ∀ (S L : List Int), Strict S → Strict L →
 
 /-! ## The greedy counter
 
-The Rust as it is (chrono). Under jiff the first line converts with
-`SignedDuration::try_from(gap).unwrap_or(SignedDuration::MAX)`, the anchor is a
-`Timestamp` and the test is `t.duration_since(a) < gap`; the model is the same.
-
 ```rust
-let gap = chrono::Duration::from_std(gap).unwrap_or(chrono::Duration::MAX);
+let gap = SignedDuration::try_from(gap).unwrap_or(SignedDuration::MAX);
 let mut sorted = starts.to_vec();
 sorted.sort();
 sorted.dedup();
 let mut count = 0;
-let mut anchor: Option<DateTime<Utc>> = None;
+let mut anchor: Option<Timestamp> = None;
 for t in sorted {
     match anchor {
-        Some(a) if t - a < gap => {}
+        Some(a) if t.duration_since(a) < gap => {}
         _ => { count += 1; anchor = Some(t); }
     }
 }

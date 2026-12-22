@@ -213,7 +213,7 @@ theorem outage_then_replay_reorders :
 /-! ### Finding 2: the load order trusts the wall clock
 
 Rows load `ORDER BY issued_ms, lane_seq`, and `issued_ms` is the pipeline's
-clock (`Utc::now` in production) read in `next_receipt`. The
+clock (`Timestamp::now` in production) read in `next_receipt`. The
 `WriteIntent::lane_seq` doc says sorting by (`issued_ms`, `lane_seq`)
 "replays one process's intents in exact admission order"; that holds only
 while the clock does not step back between admissions (`load_seq_order`). -/

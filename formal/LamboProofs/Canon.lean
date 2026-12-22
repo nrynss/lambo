@@ -310,7 +310,11 @@ Pinned by `formal_constants_tests::canon`. -/
 def stage2Passes (distinct coverageNum coverageDen : Nat) : Bool :=
   decide (3 ≤ distinct) && decide (3 * coverageDen ≤ 10 * coverageNum)
 
-/-- `in_repromotion_cooldown`: `Some(t)` and `now < t + cooldown`. -/
+/-- `in_repromotion_cooldown`: `Some(t)` and `now < t + cooldown`. Where the
+Rust cannot hold `t + cooldown` (the cooldown does not fit `SignedDuration`,
+or the checked addition passes the last `Timestamp`) it answers "still
+cooling", which is this definition's answer too: such an end is after every
+`now` a `Timestamp` holds. -/
 def inCooldown (lastDemotion : Option Int) (cooldown now : Int) : Bool :=
   match lastDemotion with
   | none => false

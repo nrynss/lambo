@@ -5,7 +5,7 @@ import LamboProofs.Lib.List
 
 Models `conflict_at_with` (`conflictAt`, and since #297 `conflictAtFixed`):
 the write-time attribution of an edge to its agents (`WriterTimeline::acting`,
-`edge_writers`, `attribute_at`), the recency window (`chrono_window`,
+`edge_writers`, `attribute_at`), the recency window (`signed_window`,
 `window_start`, `CONFLICT_RECENCY_WINDOW`) and the hit's payload; and
 `HotList::revalidate`'s re-run of the check at the caller's `now`. Contradiction
 dating, which shares the attribution, is `Contradiction.lean`.
@@ -31,13 +31,13 @@ edge's first and latest write is not recoverable
 (`second_resend_drops_first_resender`).
 
 The time library enters as three numbers, a `TimeLib`: the earliest and latest
-instant a timestamp holds and the longest signed duration, with `chrono` for
-the Rust as it is and `jiff` for the Rust #362 plans. Under either the window
-starts at `max lo (now - window)` for every `Duration`
-(`windowStart_durationOf`), and the lower end changes no verdict on writes it
-holds (`conflictAtFixed_lo_irrelevant`), so the narrower range of jiff's
-`Timestamp` is not visible here. `formal/time-library.md` lists the calls each
-library's Rust makes for each definition.
+instant a timestamp holds and the longest signed duration. `jiff` is the Rust's
+(jiff 1 behind `crate::time`, since #362). The window starts at
+`max lo (now - window)` for every `Duration` (`windowStart_durationOf`), and
+the lower end changes no verdict on writes it holds
+(`conflictAtFixed_lo_irrelevant`), so the instant `window_start` falls back to
+is not visible here, and neither was the move from chrono's wider range.
+`formal/time-library.md` lists the call the Rust makes for each definition.
 
 Boundary: time is whole seconds and the timestamp type's range enters only as
 its lower end `lo`; a `Duration` the library's signed duration cannot hold
@@ -177,49 +177,34 @@ structure TimeLib where
   dmax : Nat
   reach : hi - lo ≤ dmax
 
-/-- chrono 0.4's `DateTime::<Utc>::MIN_UTC`, as seconds since the Unix epoch
-(`-262143-01-01T00:00:00Z`). Pinned by `formal_constants_tests::conflict`. -/
-def chronoLo : Int := -8334601228800
-
-/-- chrono 0.4's `DateTime::<Utc>::MAX_UTC`, whole seconds
-(`+262142-12-31T23:59:59Z`). Pinned by `formal_constants_tests::conflict`. -/
-def chronoHi : Int := 8210266876799
-
-/-- The whole seconds of chrono 0.4's `TimeDelta::MAX` (`i64::MAX`
-milliseconds): `TimeDelta::from_std` refuses a longer `Duration`. Pinned by
-`formal_constants_tests::conflict`. -/
-def chronoDurMax : Nat := 9223372036854775
-
-/-- jiff 1's `Timestamp::MIN`, as seconds since the Unix epoch
-(`-009999-01-02T01:59:59Z`). Read from jiff 1.1.1; the Rust does not depend on
-jiff until #362, so no Rust test pins it yet. -/
+/-- `Timestamp::MIN` (jiff 1's), as seconds since the Unix epoch
+(`-009999-01-02T01:59:59Z`). Pinned by `formal_constants_tests::conflict`. -/
 def jiffLo : Int := -377705023201
 
-/-- jiff 1's `Timestamp::MAX`, whole seconds (`9999-12-30T22:00:00Z`). Read
-from jiff 1.1.1, like `jiffLo`. -/
+/-- `Timestamp::MAX` (jiff 1's), whole seconds (`9999-12-30T22:00:00Z`).
+Pinned by `formal_constants_tests::conflict`. -/
 def jiffHi : Int := 253402207200
 
-/-- The whole seconds of jiff 1's `SignedDuration::MAX` (`i64::MAX` seconds):
+/-- The whole seconds of `SignedDuration::MAX` (`i64::MAX` seconds):
 `SignedDuration::try_from` refuses a longer `Duration`. Pinned by
-`formal_constants_tests::conflict` against `i64::MAX`. -/
+`formal_constants_tests::conflict`, against `i64::MAX` and against the first
+`Duration` the conversion refuses. -/
 def jiffDurMax : Nat := 9223372036854775807
 
-/-- The Rust as it is: chrono 0.4. -/
-def chrono : TimeLib := ⟨chronoLo, chronoHi, chronoDurMax, by decide⟩
-
-/-- The Rust #362 plans: jiff 1. -/
+/-- The Rust's time library: jiff 1, behind `crate::time`. -/
 def jiff : TimeLib := ⟨jiffLo, jiffHi, jiffDurMax, by decide⟩
 
 /-- A `std::time::Duration` of `d` whole seconds as the library's signed
-duration, `none` when it does not fit: chrono's
-`ChronoDuration::from_std(d).ok()`, jiff's `SignedDuration::try_from(d).ok()`.
+duration, `none` when it does not fit: `SignedDuration::try_from(d).ok()`.
 The `Option Nat` every window and age below takes is this value. -/
 def durationOf (dmax d : Nat) : Option Nat := if d ≤ dmax then some d else none
 
 /-- `window_start`: `now - window`, or the range's lower end `lo` when the
-window is not representable or the subtraction underflows. chrono:
-`now.checked_sub_signed(w).unwrap_or(MIN_UTC)`; jiff:
-`now.checked_sub(w).unwrap_or(Timestamp::MIN)`. -/
+window is not representable or the subtraction underflows:
+`now.checked_sub(signed_window(window)).unwrap_or(Timestamp::MIN)`, where
+`signed_window` turns a window `SignedDuration` cannot hold into
+`SignedDuration::MAX`, which the subtraction then refuses
+(`windowStart_durationOf`). -/
 def windowStart (lo : Int) (w : Option Nat) (now : Int) : Int :=
   match w with
   | none => lo
@@ -701,17 +686,17 @@ theorem future_excluded (lo : Int) (w : Option Nat) (now : Int) (e : Edge A)
   omega
 
 omit [DecidableEq A] [Ord A] in
-/-- An unrepresentable window (`Duration::MAX`, which neither chrono's nor
-jiff's signed duration holds) covers all of time up to `now`
+/-- An unrepresentable window (`Duration::MAX`, which `SignedDuration` does
+not hold) covers all of time up to `now`
 (`an_unrepresentable_window_saturates_instead_of_panicking`). -/
 theorem unbounded_window_qualifies_iff (lo now : Int) (e : Edge A) (hlo : lo ≤ lastWrite e) :
     qualifies lo none now e = true ↔ e.ty.qualifying = true ∧ lastWrite e ≤ now := by
   simp [qualifies, windowStart, hlo]
 
 /-- `window_start(window, now)` is `max lo (now - window)` for every
-`Duration`, under chrono's limits and under jiff's: a window too long for the
-signed duration is also too long for the subtraction, so the two ways of
-reaching the lower end are one case. -/
+`Duration`, for any limits where the longest duration spans the range (jiff's
+do, `jiff`): a window too long for the signed duration is also too long for
+the subtraction, so the two ways of reaching the lower end are one case. -/
 theorem windowStart_durationOf (L : TimeLib) (d : Nat) {now : Int} (h : now ≤ L.hi) :
     windowStart L.lo (durationOf L.dmax d) now = max L.lo (now - d) := by
   have := L.reach
@@ -1089,9 +1074,11 @@ def conflictAtFixed (lo : Int) (w : Option Nat) (now : Int) (tl : List (Interact
     | some (t, wr) => some ⟨sortAgents agents, wr, (now - t).toNat⟩
 
 /-- `conflict_at_with`'s verdict, agents, writer and age do not depend on
-where the timestamp range starts, for edges both ranges hold: moving the Rust
-from chrono's `MIN_UTC` to jiff's later `Timestamp::MIN` changes no conflict
-on a graph jiff can load. -/
+where the timestamp range starts, for edges both ranges hold. So the instant
+`window_start` falls back to (`Timestamp::MIN`) is never what decides a
+conflict, and moving the Rust from chrono's earlier lower end to jiff's
+(#362) changed none on a graph jiff can load. A store reads a time written
+below the range as its lower end, so every loaded edge meets `h`. -/
 theorem conflictAtFixed_lo_irrelevant (lo lo' : Int) (w : Option Nat) (now : Int)
     (tl : List (Interaction A)) (es : List (Edge A))
     (h : ∀ e ∈ es, lo ≤ lastWrite e ∧ lo' ≤ lastWrite e) :

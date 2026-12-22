@@ -64,7 +64,9 @@ than the one the handle captured at its own acquire.
   by hand), the old beat re-takes the row and does not latch; the fixed beat
   latches.
 
-Boundary: the erased-session tombstone and the first acquire on a session with
+Boundary: the erased-session tombstone (a row whose expiry is
+`LeaseExpiry::Never`, which no clock reading reaches, so it is never taken
+over) and the first acquire on a session with
 no row (it mints token `1`; `first` is that row) are not modelled; time is an
 input to each operation and nothing assumes it moves forward. How the registry
 acts on a latch is `Registry/Step.lean`.

@@ -190,14 +190,23 @@ shape, are TESTED, not PROVEN: `runW_ord`, `outage_holds` and
 `pending_replay`, but that the worker holds an agent's later writes behind
 an owed one is `startW`'s `parkQueued` arm, which no result states.
 
+**Timestamps (2026-12-23, #362).** Lambo's dates moved from chrono to jiff,
+whose range is narrower, and the page gained two sentences in "What every tool
+expects" that this file did not have: an `event_time` outside the range is
+refused, and a second written `:60` is read as `:59`. They are rows T-39b and
+T-39c, both TESTED, with `test:` anchors on the page. T-39 holds as it was:
+Lambo reads the text with its own reader, which accepts and refuses the
+formats chrono did. No other row's backing changed: no row cited chrono, and
+the theorems the PROVEN rows cite were neither restated nor deleted.
+
 ## Summary
 
-726 claims.
+728 claims.
 
 | Class | Rows |
 |---|---|
 | PROVEN | 122 |
-| TESTED | 311 |
+| TESTED | 313 |
 | CODE-ONLY | 215 |
 | COMMENT-ONLY | 0 |
 | CONTRADICTED | 54 |
@@ -205,7 +214,7 @@ an owed one is `startW`'s `parkQueued` arm, which no result states.
 
 | Range (lines at `8cede2ae`) | Rows | PROVEN | TESTED | CODE-ONLY | CONTRADICTED | NOT CHECKABLE |
 |---|---|---|---|---|---|---|
-| 1-147: transports, forwarding, what every tool expects, errors (T) | 91 | 5 | 47 | 22 | 13 | 4 |
+| 1-147: transports, forwarding, what every tool expects, errors (T) | 93 | 5 | 49 | 22 | 13 | 4 |
 | 149-218: recall legs, arguments, confidence, truncation (R) | 72 | 27 | 17 | 16 | 6 | 6 |
 | 219-360: recall warnings, duplicates, supersession, layers (Q) | 172 | 42 | 66 | 54 | 6 | 4 |
 | 361-590: derive, derive_image, record_action (D) | 186 | 24 | 105 | 40 | 11 | 6 |
@@ -530,6 +539,8 @@ already in order.
 | T-37 | 88 | What every tool expects | "Do not send `created_at` or another client flush timestamp. Lambo stamps flush time itself." | TESTED | `f18_no_tool_schema_accepts_a_client_timestamp`, `unknown_fields_are_refused_by_every_params_struct` in `src/mcp/server/tests/schemas.rs` |  |
 | T-38 | 88 | What every tool expects | "Only `lambo_derive` and `lambo_record_action` accept optional `event_time`" | CONTRADICTED | `src/mcp/server/params.rs:DeriveImageParams` (`event_time`); `write_tool_schemas_document_optional_rfc3339_event_time` in `src/mcp/server/tests/schemas.rs` | `lambo_derive_image` also accepts `event_time`. |
 | T-39 | 88 | What every tool expects | "an RFC3339 historical about-time, such as a commit or document date" | TESTED | `unknown_fields_are_refused_by_every_params_struct` (`"not-rfc3339"` refused), `write_tool_schemas_document_optional_rfc3339_event_time` in `src/mcp/server/tests/schemas.rs` |  |
+| T-39b | 88 | What every tool expects | "one outside that range is refused with an error that names the limit it is past" | TESTED | `event_time_accepts_and_refuses_like_the_lenient_reader` in `src/mcp/server/tests/timestamps.rs`; `an_instant_outside_the_range_is_refused_as_input_and_clamped_as_stored` in `src/time.rs` | Added 2026-12-23 (#362); the sentence is not in the page at `8cede2ae`, so `line` is that of the note it sits in. The range is `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00.999999999Z`. The schema description of `event_time` still ends "No additional date-range bounds are applied." |
+| T-39c | 88 | What every tool expects | "A second written `:60` is read as `:59`, since Lambo keeps no leap second." | TESTED | `a_leap_second_is_read_as_second_59` in `src/time.rs`; `event_time_accepts_and_refuses_like_the_lenient_reader` in `src/mcp/server/tests/timestamps.rs` | Added 2026-12-23 (#362), as T-39b. |
 | T-40 | 88 | What every tool expects | "Other timestamp arguments are refused by name." | TESTED | `mcp_stdio_publishes_the_spec_tools_and_the_image_tool_and_refuses_a_client_timestamp` in `tests/binary_parity.rs` (asserts "unknown field" and "timestamp") |  |
 | T-41a | 91 | What every tool expects | "return once your input is validated and ordered, carrying a receipt id in the ack" | TESTED | `every_write_ack_carries_a_receipt_and_claims_nothing_about_the_write` in `src/mcp/server/tests/receipts.rs` (`lambo_derive`, `lambo_record_action`) | Could pin: see T-41b. |
 | T-41b | 91 | What every tool expects | "return once your input is validated and ordered, carrying a receipt id in the ack" | CODE-ONLY | `src/mcp/server/tools/derive_image.rs` ack; acked in `tests/binary_parity.rs` without a receipt assertion | Covers `lambo_derive_image`. Could pin: add it to `every_write_ack_carries_a_receipt_and_claims_nothing_about_the_write`. |
