@@ -198,6 +198,54 @@
   bump", lists what was rechecked and names the test that pins each of these
   answers and the idle close. The configuration reference now says under
   "Concurrent sessions" when an MCP session gives its place back.
+- Dependencies: toml goes from 0.9.12 to 1.2.3, and toml_datetime with it from
+  0.7.5 to 1.1.3. toml 0.9 and winnow 0.7 leave `Cargo.lock`; no other crate
+  held them. The tokenizer underneath, toml_parser 1.1.7, is the version Lambo
+  already had, so what counts as TOML and how a number is read do not change.
+  `lambo.toml`, a TOML classification-rules file and a TOML query set are read
+  as before: an unknown key, a duplicate key or table, a float where an
+  integer belongs, a number out of range and a date or time under any key are
+  refused with the same message and, for `lambo.toml`, at the same line and
+  column; tests now pin the `lambo.toml` answers. One answer differs, for a
+  file that was refused and still is. A header two tables down, such as
+  `[serve.session_layers.a]`, leaves the table between implied, and toml 0.9
+  refused a later dotted key that added to it (`session_layers.b = []` under
+  `[serve]`) as `duplicate key` at that key. toml 1.x reads such a file, as
+  the TOML specification says, so Lambo now names what is wrong with its shape
+  (here `invalid type: map, expected a sequence`, at line 1). No key of
+  Lambo's holds a table inside a table inside a section, so no valid file
+  reads differently; a file with that form and a real duplicate can have the
+  duplicate reported on a different line. Lambo writes no TOML outside its
+  tests, and the two evaluation examples that quote a string with the crate
+  get the same text.
+- Dependencies: pem goes from 3.0.6 to 4.0.1, and `Cargo.toml` requires
+  4.0.1 or newer, since 4.0.0 parses as 3.0.6 did. Its base64 moves from
+  0.22 to 0.23, the version Lambo already used; the two decode the same
+  texts. Lambo parses PEM in one place, the `private_key` of a Google
+  service-account credentials file, which signs the token request for the
+  `gemini` embedder and for a Cloud SQL IAM login; no certificate is read
+  with it. What that accepts is as before, and tests now pin it: one
+  `PRIVATE KEY` (PKCS#8) or `RSA PRIVATE KEY` (PKCS#1) block, with LF, CRLF,
+  CR or no line ends and with text before or after it. The first block in
+  the text is the one read and a later block is ignored; any other tag, an
+  encrypted key, markers that do not agree and a body that is not the
+  key's base64 are refused. What differs is how a marker is found. pem 3
+  could miss one when the text just before it looked like the marker's own
+  start; pem 4.0.1 does not, and that changes three answers. First, a stray
+  dash or a cut-off marker (`-----B`) before `-----BEGIN ` could hide the
+  block, so a key written with, for example, six dashes was refused and is
+  now accepted. Where a second block followed the hidden one, pem 3 read the
+  second: if the first is not a usable key, the credentials were accepted on
+  the second block's key and are now refused, as they always were without
+  the stray text, and if both are keys, the first now signs where the second
+  did. Second, a stray CR hid the blank CRLF line that ends a block's header
+  lines (the bytes CR CR LF CR LF). A key with those bytes in or after its
+  base64 was accepted and is now refused, as one with a plain blank line
+  there always was, and a key whose header lines end that way was refused
+  and is now accepted. Third, an `-----END ` straight after a dash inside a
+  header line was passed over and now ends the block, so such a key was
+  accepted and is now refused. No credentials file that Google issues has
+  any of these forms.
 
 ### Fixed
 
@@ -244,8 +292,9 @@
   ignored `Cargo.lock`, such as `cargo install` without `--locked`, could pick
   it up. No advisory names 0.5.15. rustls 0.23.48 deprecated the ring provider's
   constructor because ring has no post-quantum key exchange; Lambo's HTTP
-  clients stay on ring and say so at the call. No major version changed:
-  hf-hub 1.0, tokenizers 1.0, toml 1.2 and pem 4.0 are not taken here.
+  clients stay on ring and say so at the call. No major version changed in
+  that update: hf-hub 1.0 and tokenizers 1.0 are not taken, and toml 1.2
+  and pem 4.0 are taken on their own, under Changes above.
 - The in-process candle embedder answers a request its coalescer worker died
   holding as a transient `Unavailable` error. The write is refused and can be
   retried, where it was refused as if its text had been rejected (#309).

@@ -64,7 +64,7 @@ serde = { version = "1", features = ["derive"] }
 # Floor at 1.0.157: RUSTSEC-2026-0649, -0650 and -0659 are fixed there.
 serde_json = "1.0.157"
 tokio = { version = "1", features = ["full"] }
-toml = "0.9"
+toml = "1.2"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 unicode-normalization = "0.1"
@@ -109,7 +109,7 @@ sqlx = { version = "0.9.1", optional = true, default-features = false, features 
     "uuid",
     "chrono",
 ] }
-pem = { version = "3", optional = true }
+pem = { version = "4.0.1", optional = true }
 ring = { version = "0.17", optional = true }
 # #22 follow-up (22g): EG2 decodes every image and resizes it to a 768 px
 # longer side (Lanczos3 down, Catmull-Rom up), sent as lossless PNG, so its
