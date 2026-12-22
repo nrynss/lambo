@@ -1617,6 +1617,146 @@ mod tests {
         assert!(LamboFile::from_toml_str("extra = 1\n").is_err());
     }
 
+    /// What the TOML parser decides for `lambo.toml`, pinned so a parser
+    /// upgrade cannot change it unnoticed (written for toml 0.9 to 1.2, and
+    /// every case but the last reads the same on both): the message and the
+    /// position an operator is shown for an unknown key, a duplicate and a
+    /// syntax error, with LF or CRLF line ends and after a byte order mark.
+    #[test]
+    fn toml_errors_keep_their_text_and_position() {
+        const STORE_KEYS: &str = "expected one of `kind`, `dsn`, `path`, `vector_dim`";
+        let cases = [
+            (
+                "default_top_k = 5\n",
+                "unknown field `default_top_k`, expected one of `store`, `embedder`, `daemon`, \
+                 `promotion_policy`, `canonization_supersede`, `fusion`, `selection`, `recall`, \
+                 `serve`, `web` (line 1, column 1)"
+                    .to_string(),
+            ),
+            (
+                "[store]\nknd = \"memory\"\n",
+                format!("unknown field `knd`, {STORE_KEYS} (line 2, column 1)"),
+            ),
+            (
+                "[store]\r\nknd = \"memory\"\r\n",
+                format!("unknown field `knd`, {STORE_KEYS} (line 2, column 1)"),
+            ),
+            (
+                "\u{feff}[store]\n\tknd = 1\n",
+                format!("unknown field `knd`, {STORE_KEYS} (line 2, column 2)"),
+            ),
+            // A key, a table header, a dotted key and an inline table that
+            // name something twice are each refused where the second one is.
+            (
+                "[store]\nkind = \"memory\"\nkind = \"memory\"\n",
+                "duplicate key (line 3, column 1)".to_string(),
+            ),
+            (
+                "[store]\nkind = \"memory\"\n[store]\n",
+                "duplicate key (line 3, column 2)".to_string(),
+            ),
+            (
+                "store.kind = \"memory\"\n[store]\n",
+                "duplicate key (line 2, column 2)".to_string(),
+            ),
+            (
+                "store = { kind = \"memory\", kind = \"memory\" }\n",
+                "duplicate key (line 1, column 28)".to_string(),
+            ),
+            (
+                "[serve.session_layers]\na = []\n[serve]\nsession_layers.b = []\n",
+                "duplicate key (line 4, column 1)".to_string(),
+            ),
+            (
+                "[serve]\nsession_layers.b = []\n[serve.session_layers]\na = []\n",
+                "duplicate key (line 3, column 8)".to_string(),
+            ),
+            (
+                "[store\n",
+                "unclosed table, expected `]` (line 1, column 7)".to_string(),
+            ),
+            (
+                "[store]\nkind = \"memory\n",
+                "invalid basic string, expected `\"` (line 2, column 15)".to_string(),
+            ),
+            (
+                "[store]\nkind = \"memory\" junk\n",
+                "unexpected key or value, expected newline, `#` (line 2, column 17)".to_string(),
+            ),
+            // The one answer toml 1.x changed. A header two tables down
+            // (`[serve.session_layers.a]`) leaves the table between implied,
+            // and 0.9 refused a dotted key that then added to it as a
+            // `duplicate key (line 3, column 16)`. 1.x reads the file, as the
+            // TOML specification says, and the wrong shape is refused instead.
+            // No `lambo.toml` that is valid has this form: no key holds a
+            // table inside a table inside a section.
+            (
+                "[serve.session_layers.a]\n[serve]\nsession_layers.b = []\n",
+                "invalid type: map, expected a sequence (line 1, column 1)".to_string(),
+            ),
+        ];
+        for (text, want) in cases {
+            let err = LamboFile::from_toml_str(text).expect_err(text).to_string();
+            assert_eq!(err, format!("config: lambo.toml: {want}"), "{text:?}");
+        }
+    }
+
+    /// Numbers and dates in `lambo.toml`, pinned for the same reason. An
+    /// integer may be written in hex, with `_` or with a sign; a float is
+    /// never read as an integer, and an integer is read as a float. A value
+    /// out of range and a date or time under any key are refused.
+    #[test]
+    fn toml_numbers_and_dates_are_read_the_same() {
+        for text in ["1024", "0x400", "0o2000", "1_024", "+1024"] {
+            let f = LamboFile::from_toml_str(&format!("[embedder]\ndim = {text}\n")).expect(text);
+            assert_eq!(f.embedder.dim, 1024, "{text}");
+        }
+        for (text, want) in [
+            (
+                "1024.0",
+                "invalid type: floating point `1024.0`, expected usize",
+            ),
+            (
+                "-1",
+                "invalid value: integer (value not shown), expected usize",
+            ),
+            (
+                "18446744073709551616",
+                "invalid type: integer (value not shown) as i128, expected usize",
+            ),
+            ("01024", "unexpected leading zero, expected nothing"),
+            (
+                "\"1024\"",
+                "invalid type: string (value not shown), expected usize",
+            ),
+            ("1979-05-27", "invalid type: map, expected usize"),
+            ("1979-05-27T07:32:00Z", "invalid type: map, expected usize"),
+            ("1979-05-27 07:32", "invalid type: map, expected usize"),
+            ("07:32", "invalid type: map, expected usize"),
+        ] {
+            let err = LamboFile::from_toml_str(&format!("[embedder]\ndim = {text}\n"))
+                .expect_err(text)
+                .to_string();
+            assert_eq!(
+                err,
+                format!("config: lambo.toml: {want} (line 2, column 7)"),
+                "{text}"
+            );
+        }
+        for text in ["20", "20.0", "2e1", "+2_0.0"] {
+            let f = LamboFile::from_toml_str(&format!("[fusion]\nkind = \"rrf\"\nk = {text}\n"))
+                .expect(text);
+            assert_eq!(f.fusion.expect("fusion").k, 20.0, "{text}");
+        }
+        let err = LamboFile::from_toml_str("[fusion]\nkind = \"rrf\"\nk = 1e400\n")
+            .unwrap_err()
+            .to_string();
+        assert_eq!(
+            err,
+            "config: lambo.toml: floating-point number overflowed (line 3, column 5)"
+        );
+    }
+
     /// The FILE surface goes through `PromotionPolicy::from_str`, not serde's
     /// exact-`PascalCase` derive. `store.kind` and `embedder.kind` are
     /// both trimmed and case-insensitive with aliases, and every other value in
