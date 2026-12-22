@@ -25,6 +25,7 @@
 //! the refusal stands until the lease expires or an operator expires it by
 //! hand. Nothing here takes over.
 
+use crate::time::SignedDuration;
 use std::time::Duration;
 
 use crate::store::lease::{
@@ -69,18 +70,17 @@ pub(crate) struct LeaseTiming {
 /// was taken.
 ///
 /// `age` is what [`crate::store::lease::LeaseOutcome::Held`] carries: the
-/// refusing process's `Utc::now()` at the read minus the row's `acquired_at`
+/// refusing process's `Timestamp::now()` at the read minus the row's `acquired_at`
 /// (clamped at zero). So `acquired_at + age` is that same instant, and the
 /// remaining time, the age and the refresh time all come from one clock
 /// reading rather than from separate `now()` calls. The row's timestamps
 /// were stamped by the holder's or the store's clock, so skew between the
 /// two hosts shifts these figures; nothing here can correct for that.
 pub(crate) fn lease_remaining(current: &LeaseInfo, age: Duration) -> Duration {
-    let read_at = current.acquired_at
-        + chrono::Duration::from_std(age).unwrap_or_else(|_| chrono::Duration::zero());
-    (current.expires_at - read_at)
-        .to_std()
-        .unwrap_or(Duration::ZERO)
+    let read_at = current
+        .acquired_at
+        .saturating_add(SignedDuration::try_from(age).unwrap_or(SignedDuration::ZERO));
+    Duration::try_from(current.expires_at.until(read_at)).unwrap_or(Duration::ZERO)
 }
 
 impl LeaseTiming {
@@ -365,15 +365,17 @@ mod tests {
 
     #[test]
     fn timing_is_read_from_one_instant() {
-        let acquired_at = chrono::Utc::now() - chrono::Duration::seconds(100);
+        let acquired_at =
+            crate::time::Timestamp::now() - crate::time::SignedDuration::from_secs(100);
         let row = LeaseInfo {
             holder: "a@h#1".into(),
             token: 1,
             acquired_at,
             // Refreshed 10s before "now" (acquired_at + 100s).
-            expires_at: acquired_at
-                + chrono::Duration::seconds(90)
-                + chrono::Duration::from_std(LEASE_TTL).unwrap(),
+            expires_at: (acquired_at
+                + SignedDuration::from_secs(90)
+                + SignedDuration::try_from(LEASE_TTL).unwrap())
+            .into(),
             endpoint: None,
         };
         let t = LeaseTiming::from_row(&row, Duration::from_secs(100));
@@ -388,7 +390,7 @@ mod tests {
         // A row written with a longer TTL than ours: the refresh time is not
         // guessed.
         let long = LeaseInfo {
-            expires_at: acquired_at + chrono::Duration::seconds(100 + 3_600),
+            expires_at: (acquired_at + SignedDuration::from_secs(100 + 3_600)).into(),
             ..row
         };
         let t = LeaseTiming::from_row(&long, Duration::from_secs(100));
@@ -399,7 +401,7 @@ mod tests {
         // fresh lease allows only by under a TTL, and then the arithmetic
         // "refreshed before it was taken" is clamped to the lease's age.
         let young = LeaseInfo {
-            expires_at: acquired_at + chrono::Duration::seconds(5) + chrono::Duration::seconds(30),
+            expires_at: (acquired_at + SignedDuration::from_secs(35)).into(),
             ..long
         };
         let t = LeaseTiming::from_row(&young, Duration::from_secs(5));

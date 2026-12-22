@@ -32,7 +32,7 @@
 //!
 //! * **Input** (an MCP `event_time`, `--at`): refused, with an error that
 //!   names the limit ([`Timestamp::parse_strict`],
-//!   [`Timestamp::parse_lenient`], [`input`]).
+//!   [`Timestamp::parse_lenient`], [`InputTimestamp`]).
 //! * **Stored text** (a SQLite TEXT column, a stored type's JSON): read as the
 //!   nearest end of the range ([`Timestamp::read_stored`], and
 //!   `Deserialize`), so a store written before the move still opens. The row
@@ -254,11 +254,10 @@ impl Timestamp {
         self.0.duration_since(other.0)
     }
 
-    /// This instant cut to the whole second, toward the past.
-    pub fn trunc_to_second(self) -> Timestamp {
-        let (secs, _) = self.epoch_parts();
+    /// This instant cut to the whole millisecond, toward the past.
+    pub fn trunc_to_millisecond(self) -> Timestamp {
         // The floor of an instant in range is in range: `MIN` is a whole second.
-        Timestamp::from_second(secs).unwrap_or(Timestamp::MIN)
+        Timestamp::from_millisecond(self.as_millisecond()).unwrap_or(Timestamp::MIN)
     }
 
     /// `2026-12-22T10:00:00.500+00:00`: the offset spelled out, and the
@@ -430,8 +429,10 @@ pub(crate) fn write_civil(
         Fraction::None => Ok(()),
         Fraction::Millis => write!(out, ".{:03}", nanos / 1_000_000),
         Fraction::Auto if nanos == 0 => Ok(()),
-        Fraction::Auto if nanos % 1_000_000 == 0 => write!(out, ".{:03}", nanos / 1_000_000),
-        Fraction::Auto if nanos % 1_000 == 0 => write!(out, ".{:06}", nanos / 1_000),
+        Fraction::Auto if nanos.is_multiple_of(1_000_000) => {
+            write!(out, ".{:03}", nanos / 1_000_000)
+        }
+        Fraction::Auto if nanos.is_multiple_of(1_000) => write!(out, ".{:06}", nanos / 1_000),
         Fraction::Auto => write!(out, ".{nanos:09}"),
     }
 }
@@ -835,8 +836,8 @@ impl fmt::Display for ZText {
 
 /// The reader of **stored** JSON: the lenient grammar, and an instant outside
 /// the range read as the nearest end of it ([`Timestamp::read_stored`]). A
-/// field that takes input must say so with [`input`], which refuses such an
-/// instant.
+/// field that takes input must be an [`InputTimestamp`], which refuses such
+/// an instant.
 impl<'de> serde::Deserialize<'de> for Timestamp {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer.deserialize_str(TextVisitor { stored: true })
@@ -864,44 +865,42 @@ impl serde::de::Visitor<'_> for TextVisitor {
     }
 }
 
-/// serde readers for fields that take **input** (an MCP tool's `event_time`):
-/// the lenient grammar, with an instant outside the range refused by an error
-/// that names the limit. Use as `#[serde(default, deserialize_with =
-/// "crate::time::input::option")]`.
-pub mod input {
-    use super::{TextVisitor, Timestamp};
+/// A timestamp given as **input** (an MCP tool's `event_time`): the lenient
+/// grammar, with an instant outside the range refused by an error that names
+/// the limit, where [`Timestamp`]'s own `Deserialize` (the reader of stored
+/// JSON) would read it as the nearest end. Its JSON Schema is `Timestamp`'s.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct InputTimestamp(pub Timestamp);
 
-    /// A required timestamp.
-    pub fn required<'de, D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Timestamp, D::Error> {
-        deserializer.deserialize_str(TextVisitor { stored: false })
+impl From<InputTimestamp> for Timestamp {
+    fn from(input: InputTimestamp) -> Timestamp {
+        input.0
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for InputTimestamp {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer
+            .deserialize_str(TextVisitor { stored: false })
+            .map(InputTimestamp)
+    }
+}
+
+impl schemars::JsonSchema for InputTimestamp {
+    fn inline_schema() -> bool {
+        true
     }
 
-    /// An optional timestamp: absent and `null` are `None`.
-    pub fn option<'de, D: serde::Deserializer<'de>>(
-        deserializer: D,
-    ) -> Result<Option<Timestamp>, D::Error> {
-        struct Optional;
-        impl<'de> serde::de::Visitor<'de> for Optional {
-            type Value = Option<Timestamp>;
-            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-                f.write_str("an RFC 3339 formatted date and time string or null")
-            }
-            fn visit_none<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-                Ok(None)
-            }
-            fn visit_unit<E: serde::de::Error>(self) -> Result<Self::Value, E> {
-                Ok(None)
-            }
-            fn visit_some<D: serde::Deserializer<'de>>(
-                self,
-                deserializer: D,
-            ) -> Result<Self::Value, D::Error> {
-                required(deserializer).map(Some)
-            }
-        }
-        deserializer.deserialize_option(Optional)
+    fn schema_name() -> std::borrow::Cow<'static, str> {
+        Timestamp::schema_name()
+    }
+
+    fn schema_id() -> std::borrow::Cow<'static, str> {
+        Timestamp::schema_id()
+    }
+
+    fn json_schema(generator: &mut schemars::SchemaGenerator) -> schemars::Schema {
+        Timestamp::json_schema(generator)
     }
 }
 
@@ -1137,10 +1136,11 @@ mod tests {
         // The input reader for serde refuses what the stored one clamps.
         #[derive(serde::Deserialize)]
         struct Args {
-            #[serde(default, deserialize_with = "input::option")]
-            event_time: Option<Timestamp>,
+            event_time: Option<InputTimestamp>,
         }
-        let read = |v: serde_json::Value| serde_json::from_value::<Args>(v).map(|a| a.event_time);
+        let read = |v: serde_json::Value| {
+            serde_json::from_value::<Args>(v).map(|a| a.event_time.map(Timestamp::from))
+        };
         assert_eq!(read(serde_json::json!({})).unwrap(), None);
         assert_eq!(read(serde_json::json!({"event_time": null})).unwrap(), None);
         assert_eq!(

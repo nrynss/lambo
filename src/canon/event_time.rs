@@ -28,7 +28,7 @@
 //!   is about what the turn that wrote it is about.
 //!
 //! The async lanes carry event time too: `derive_async_as` /
-//! `record_action_async_as` take the same `Option<DateTime<Utc>>` parameter
+//! `record_action_async_as` take the same `Option<Timestamp>` parameter
 //! and open their interaction synchronously at submit time (before the job is
 //! queued), so the stamp is on that interaction when the queued write runs and
 //! every edge it later creates inherits it. MCP exposes this as optional
@@ -85,7 +85,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 /// Count how many sessions in `starts` are separated by at least `gap`.
 ///
@@ -109,16 +109,16 @@ use chrono::{DateTime, Utc};
 /// [`crate::types::Interaction::about_time`].
 /// `a_bulk_ingest_recurs_only_under_event_time` in `policy.rs` kills the mutant
 /// that resolves them through flush stamps instead.
-pub fn separated_session_count(starts: &[DateTime<Utc>], gap: Duration) -> usize {
-    let gap = chrono::Duration::from_std(gap).unwrap_or(chrono::Duration::MAX);
+pub fn separated_session_count(starts: &[Timestamp], gap: Duration) -> usize {
+    let gap = SignedDuration::try_from(gap).unwrap_or(SignedDuration::MAX);
     let mut sorted = starts.to_vec();
     sorted.sort();
     sorted.dedup();
     let mut count = 0;
-    let mut anchor: Option<DateTime<Utc>> = None;
+    let mut anchor: Option<Timestamp> = None;
     for t in sorted {
         match anchor {
-            Some(a) if t - a < gap => {}
+            Some(a) if t.duration_since(a) < gap => {}
             _ => {
                 count += 1;
                 anchor = Some(t);
@@ -136,10 +136,9 @@ mod tests {
         AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, Interaction,
         MutationBatch, Node,
     };
-    use chrono::TimeZone;
 
-    fn ts(secs: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000 + secs, 0).unwrap()
+    fn ts(secs: i64) -> Timestamp {
+        Timestamp::new(1_752_000_000 + secs, 0).unwrap()
     }
 
     /// Greedy counting: clusters collapse, stragglers extend.
@@ -177,11 +176,7 @@ mod tests {
     /// Flush base: everything lands within [0, 60) seconds.
     const FLUSH_SPREAD: i64 = 60;
 
-    fn interaction(
-        id: u64,
-        flushed_at_secs: i64,
-        event_time: Option<DateTime<Utc>>,
-    ) -> Interaction {
+    fn interaction(id: u64, flushed_at_secs: i64, event_time: Option<Timestamp>) -> Interaction {
         Interaction {
             id: crate::types::NodeId(uuid::Uuid::from_u64_pair(1, id)),
             session_id: crate::types::SessionId::from("history"),
@@ -193,7 +188,7 @@ mod tests {
         }
     }
 
-    fn concept(id: u64, origin: u64, at: DateTime<Utc>) -> Concept {
+    fn concept(id: u64, origin: u64, at: Timestamp) -> Concept {
         Concept {
             id: crate::types::NodeId(uuid::Uuid::from_u64_pair(2, id)),
             session_id: crate::types::SessionId::from("history"),
@@ -220,8 +215,8 @@ mod tests {
         src: u64,
         tgt: u64,
         ty: EdgeType,
-        at: DateTime<Utc>,
-        event_time: Option<DateTime<Utc>>,
+        at: Timestamp,
+        event_time: Option<Timestamp>,
     ) -> Edge {
         Edge {
             id: crate::types::NodeId(uuid::Uuid::from_u64_pair(3, id)),
@@ -289,7 +284,7 @@ mod tests {
     /// assertion goes red.
     #[tokio::test]
     async fn a_seeded_historical_corpus_canonizes_differently_under_event_time() {
-        let year = |y: i32| chrono::TimeZone::with_ymd_and_hms(&Utc, y, 6, 15, 12, 0, 0).unwrap();
+        let year = |y: i32| Timestamp::from_ymd_hms(y, 6, 15, 12, 0, 0).unwrap();
         // Turn n (1-based) is ABOUT year 2015+(n-1), flushed at (n-1)*12s.
         let n_turns = 6u64;
         let event_times: Vec<_> = (1..=n_turns).map(|n| year(2014 + n as i32)).collect();
@@ -353,8 +348,9 @@ mod tests {
             span.distinct, 3,
             "all supports clear 60s on their about-times"
         );
-        let ms =
-            |a: chrono::DateTime<Utc>, b: chrono::DateTime<Utc>| (b - a).num_milliseconds() as f64;
+        let ms = |a: crate::time::Timestamp, b: crate::time::Timestamp| {
+            b.duration_since(a).as_millis() as f64
+        };
         let expected = ms(event_times[1], event_times[5]) / ms(event_times[0], event_times[5]);
         assert!(
             (span.coverage - expected).abs() < 1e-9,
@@ -430,8 +426,8 @@ mod tests {
         );
     }
 
-    fn year_helper() -> DateTime<Utc> {
-        chrono::TimeZone::with_ymd_and_hms(&Utc, 2015, 6, 15, 12, 0, 0).unwrap()
+    fn year_helper() -> Timestamp {
+        Timestamp::from_ymd_hms(2015, 6, 15, 12, 0, 0).unwrap()
     }
 
     /// Done-when box 4: the gate path runs on injected instants — repeated

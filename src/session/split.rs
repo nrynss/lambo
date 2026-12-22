@@ -50,7 +50,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -362,14 +362,14 @@ impl Ids<'_> {
     }
 }
 
-fn ms_aligned(t: &DateTime<Utc>) -> bool {
-    t.timestamp_subsec_nanos().is_multiple_of(1_000_000)
+fn ms_aligned(t: &Timestamp) -> bool {
+    t.subsec_nanosecond().is_multiple_of(1_000_000)
 }
 
 /// SQLite persists millisecond UTC text, so a finer instant would not
 /// round-trip and the import could never verify. Refuse instead of truncating.
 fn check_round_trip(s: &GraphSnapshot) -> Result<(), SplitError> {
-    let mut times: Vec<DateTime<Utc>> = Vec::new();
+    let mut times: Vec<Timestamp> = Vec::new();
     times.extend(s.created_at);
     times.extend(s.gc_mark.last_gc_at);
     for i in &s.interactions {

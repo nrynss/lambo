@@ -4,13 +4,12 @@
 use super::*;
 use crate::daemon::hotlist::HotList;
 use crate::types::{Concept, ConceptType, Edge, Interaction, SessionId};
-use chrono::TimeZone;
 use uuid::Uuid;
 
 const MIN_AGE: Duration = Duration::from_secs(60);
 
-fn t(s: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_760_000_000 + s, 0).unwrap()
+fn t(s: i64) -> Timestamp {
+    Timestamp::new(1_760_000_000 + s, 0).unwrap()
 }
 
 fn sid() -> SessionId {

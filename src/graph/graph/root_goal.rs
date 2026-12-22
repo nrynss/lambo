@@ -51,7 +51,7 @@ impl Graph {
     /// the clear and never demotes.
     ///
     /// `occurred_at` is **logical time** — the session's newest interaction
-    /// timestamp ([`Graph::logical_now`]) — not `Utc::now()`: this is otherwise
+    /// timestamp ([`Graph::logical_now`]) — not `Timestamp::now()`: this is otherwise
     /// a wholly logical-time write path (`record_action` takes no clock), and a
     /// wall-clock stamp made the audit trail non-monotonic against the rows
     /// around it (ALGO-12).
@@ -119,12 +119,12 @@ impl Graph {
     /// is not constructible through the write API) and finally to the epoch
     /// origin. Write paths that need a timestamp but take no clock use this so
     /// the audit trail stays monotonic (ALGO-12).
-    pub fn logical_now(&self) -> chrono::DateTime<chrono::Utc> {
+    pub fn logical_now(&self) -> crate::time::Timestamp {
         self.interactions()
             .map(|i| i.created_at)
             .chain(self.concepts().map(|c| c.created_at))
             .max()
-            .unwrap_or_else(|| chrono::DateTime::from_timestamp_nanos(0))
+            .unwrap_or(crate::time::Timestamp::UNIX_EPOCH)
     }
 
     /// Advisory soft lock (spec §11). Same-agent re-reservation extends; cross-agent

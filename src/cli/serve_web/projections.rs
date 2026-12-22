@@ -141,7 +141,7 @@ pub(super) fn ordered_events<'a>(
         .enumerate()
         .map(|(seq, ev)| WebEvent {
             seq,
-            occurred_at: ev.occurred_at.to_rfc3339(),
+            occurred_at: ev.occurred_at.to_offset_text(),
             node_id: ev.node_id.0.to_string(),
             content: content.get(&ev.node_id).map(|s| (*s).to_string()),
             from_status: status_str(ev.from_status),

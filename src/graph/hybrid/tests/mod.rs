@@ -5,8 +5,8 @@ use std::sync::{
     Arc, Mutex,
 };
 
+use crate::time::Timestamp;
 use async_trait::async_trait;
-use chrono::{DateTime, TimeZone, Utc};
 use tokio::sync::{Barrier, Notify};
 use uuid::Uuid;
 
@@ -28,9 +28,9 @@ mod replacement;
 mod supplied;
 mod suspected;
 
-fn ts(minutes: i64) -> DateTime<Utc> {
-    let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-    base + chrono::Duration::minutes(minutes)
+fn ts(minutes: i64) -> Timestamp {
+    let base = Timestamp::new(1_752_000_000, 0).unwrap();
+    base + crate::time::SignedDuration::from_mins(minutes)
 }
 
 fn sid(name: &str) -> SessionId {
@@ -207,7 +207,7 @@ impl GraphStore for SpyStore {
         _session: &SessionId,
         _node: NodeId,
         _min_edge_age: std::time::Duration,
-        _now: chrono::DateTime<chrono::Utc>,
+        _now: crate::time::Timestamp,
     ) -> Result<u64, StoreError> {
         self.unexpected()
     }
@@ -216,7 +216,7 @@ impl GraphStore for SpyStore {
         _session: &SessionId,
         _node: NodeId,
         _min_age: std::time::Duration,
-        _now: chrono::DateTime<chrono::Utc>,
+        _now: crate::time::Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.unexpected()
     }
@@ -225,7 +225,7 @@ impl GraphStore for SpyStore {
         _session: &SessionId,
         _node: NodeId,
         _min_age: std::time::Duration,
-        _now: chrono::DateTime<chrono::Utc>,
+        _now: crate::time::Timestamp,
         _window: std::time::Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.unexpected()

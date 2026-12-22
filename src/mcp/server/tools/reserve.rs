@@ -97,7 +97,7 @@ impl LamboServer {
         let mut summary = format!(
             "reserved {} until {} for agent '{}'",
             node_id.0,
-            reservation.expires_at.to_rfc3339(),
+            reservation.expires_at.to_offset_text(),
             reservation.agent_id.0
         );
         // #33 PR 4: a layer's lock names its session; this session's reads
@@ -112,7 +112,7 @@ impl LamboServer {
                 "summary": summary,
                 "node_id": node_id.0.to_string(),
                 "agent_id": reservation.agent_id.0,
-                "expires_at": reservation.expires_at.to_rfc3339(),
+                "expires_at": reservation.expires_at.to_offset_text(),
                 "warnings": warnings,
             }),
             &target,

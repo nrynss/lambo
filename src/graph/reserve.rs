@@ -25,28 +25,31 @@
 //!
 //! ## Time discipline
 //!
-//! Every entry point takes `now: DateTime<Utc>` explicitly — this module never
-//! calls `Utc::now()`, so tests mock time deterministically. Expiry is
+//! Every entry point takes `now: Timestamp` explicitly — this module never
+//! calls `Timestamp::now()`, so tests mock time deterministically. Expiry is
 //! half-open: a reservation is active iff `now < expires_at` (at
 //! `now == expires_at` it is expired).
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use crate::graph::Graph;
 use crate::types::{AgentId, LamboError, NodeId, Reservation, StoreError};
 
 /// Typed failure for an unusable TTL: either it does not fit
-/// [`chrono::Duration`] (whose range is ±~292,000 years in microseconds; a
-/// [`Duration`] beyond that, e.g. `u64::MAX` seconds, is rejected rather than
-/// silently clamped) or it fits but `now + ttl` would overflow
-/// [`DateTime<Utc>`](chrono::DateTime) (whose span is ±~262,000 years) — the
-/// add is checked, so this error is returned instead of a panic. Reachable
+/// [`crate::time::SignedDuration`] (`i64::MAX` seconds; a [`Duration`] beyond
+/// that, e.g. `u64::MAX` seconds, is rejected rather than silently clamped) or
+/// it fits but `now + ttl` is after the last
+/// [`Timestamp`](crate::time::Timestamp) (`9999-12-30T22:00:00.999999999Z`) —
+/// the add is checked, so this error is returned instead of a panic. Reachable
 /// through [`LamboError::Other`]; downcast with
 /// [`anyhow::Error::downcast_ref`](https://docs.rs/anyhow/latest/anyhow/struct.Error.html#method.downcast_ref).
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("ttl {ttl:?} is out of chrono's duration range")]
+#[error(
+    "ttl {ttl:?} is out of range: the reservation would expire after the latest supported \
+     instant, 9999-12-30T22:00:00.999999999Z"
+)]
 pub struct ReserveError {
     ttl: Duration,
 }
@@ -71,7 +74,7 @@ pub fn reserve(
     node: NodeId,
     agent: &AgentId,
     ttl: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Reservation, LamboError> {
     if graph.node(node).is_none() {
         return Err(LamboError::Store(StoreError::NotFound(format!(
@@ -79,15 +82,14 @@ pub fn reserve(
         ))));
     }
     let ttl_std = ttl;
-    let ttl = chrono::Duration::from_std(ttl_std).map_err(|_| ReserveError { ttl: ttl_std })?;
-    // `now + ttl` would panic on overflow: chrono's `Add<TimeDelta>` for
-    // `DateTime` unwraps `checked_add_signed`, and `from_std` alone admits
-    // TTLs that fit TimeDelta (~±292k years) but overflow `DateTime<Utc>`
-    // (~±262k years). Route that band through the typed error too — a
-    // reservation policy must never panic on a caller-supplied TTL.
+    let ttl = SignedDuration::try_from(ttl_std).map_err(|_| ReserveError { ttl: ttl_std })?;
+    // `now + ttl` must be the checked addition: a TTL that fits
+    // `SignedDuration` can still reach past the last `Timestamp` (the end of
+    // year 9999). Route that band through the typed error too — a reservation
+    // policy must never panic on a caller-supplied TTL.
     let expires_at = now
-        .checked_add_signed(ttl)
-        .ok_or(ReserveError { ttl: ttl_std })?;
+        .checked_add(ttl)
+        .map_err(|_| ReserveError { ttl: ttl_std })?;
 
     // Snapshot the holder before mutating: the decision below must not hold a
     // borrow of `graph` across `set_reservation`.
@@ -159,21 +161,21 @@ pub fn release(graph: &mut Graph, node: NodeId, agent: &AgentId) -> Result<(), L
 
 /// The live reservation on `node`, if any — `None` once it has expired.
 /// Active iff `now < expires_at`.
-pub fn active_reservation(graph: &Graph, node: NodeId, now: DateTime<Utc>) -> Option<&Reservation> {
+pub fn active_reservation(graph: &Graph, node: NodeId, now: Timestamp) -> Option<&Reservation> {
     graph.reservation(node).filter(|r| now < r.expires_at)
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, TimeZone, Utc};
+    use crate::time::Timestamp;
     use uuid::Uuid;
 
     use super::*;
     use crate::types::{Interaction, SessionId};
 
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn sid() -> SessionId {
@@ -212,7 +214,10 @@ mod tests {
         assert_eq!(r.node_id, n);
         assert_eq!(r.agent_id, agent("alice"));
         assert_eq!(r.session_id, sid());
-        assert_eq!(r.expires_at, ts(0) + chrono::Duration::seconds(30));
+        assert_eq!(
+            r.expires_at,
+            ts(0) + crate::time::SignedDuration::from_secs(30)
+        );
         assert_eq!(g.reservations().len(), 1);
         assert_eq!(g.reservation(n), Some(&r));
     }
@@ -221,12 +226,18 @@ mod tests {
     fn same_agent_extends_advancing_expiry() {
         let (mut g, n) = graph_with_node();
         let first = reserve(&mut g, n, &agent("alice"), Duration::from_secs(30), ts(0)).unwrap();
-        assert_eq!(first.expires_at, ts(0) + chrono::Duration::seconds(30));
+        assert_eq!(
+            first.expires_at,
+            ts(0) + crate::time::SignedDuration::from_secs(30)
+        );
 
         // Re-reserve 10 min later with a longer ttl: expiry advances, agent and
         // node unchanged, still exactly one reservation.
         let second = reserve(&mut g, n, &agent("alice"), Duration::from_secs(60), ts(10)).unwrap();
-        assert_eq!(second.expires_at, ts(10) + chrono::Duration::seconds(60));
+        assert_eq!(
+            second.expires_at,
+            ts(10) + crate::time::SignedDuration::from_secs(60)
+        );
         assert_eq!(second.agent_id, agent("alice"));
         assert_eq!(second.node_id, n);
         assert_eq!(g.reservations().len(), 1);
@@ -244,7 +255,7 @@ mod tests {
             n,
             &agent("bob"),
             Duration::from_secs(60),
-            ts(0) + chrono::Duration::seconds(30),
+            ts(0) + crate::time::SignedDuration::from_secs(30),
         )
         .unwrap_err();
         match err {
@@ -275,7 +286,10 @@ mod tests {
         // 31 min later the 30 s lock is long dead; bob takes over.
         let r = reserve(&mut g, n, &agent("bob"), Duration::from_secs(120), ts(31)).unwrap();
         assert_eq!(r.agent_id, agent("bob"));
-        assert_eq!(r.expires_at, ts(31) + chrono::Duration::seconds(120));
+        assert_eq!(
+            r.expires_at,
+            ts(31) + crate::time::SignedDuration::from_secs(120)
+        );
         assert_eq!(g.reservations().len(), 1);
         assert_eq!(g.reservation(n), Some(&r));
     }
@@ -327,9 +341,13 @@ mod tests {
         reserve(&mut g, n, &agent("alice"), Duration::from_secs(30), ts(0)).unwrap();
 
         // Live while now < expires_at.
-        assert!(active_reservation(&g, n, ts(0) + chrono::Duration::seconds(29)).is_some());
+        assert!(
+            active_reservation(&g, n, ts(0) + crate::time::SignedDuration::from_secs(29)).is_some()
+        );
         // Exactly at expiry the lock is dead (half-open interval).
-        assert!(active_reservation(&g, n, ts(0) + chrono::Duration::seconds(30)).is_none());
+        assert!(
+            active_reservation(&g, n, ts(0) + crate::time::SignedDuration::from_secs(30)).is_none()
+        );
         // And stays dead.
         assert!(active_reservation(&g, n, ts(31)).is_none());
     }
@@ -405,12 +423,15 @@ mod tests {
             n,
             &agent("alice"),
             Duration::from_secs(60),
-            ts(0) + chrono::Duration::seconds(30),
+            ts(0) + crate::time::SignedDuration::from_secs(30),
         )
         .unwrap();
         assert_eq!(r.agent_id, agent("alice"));
         assert_eq!(r.node_id, n);
-        assert_eq!(r.expires_at, ts(0) + chrono::Duration::seconds(90));
+        assert_eq!(
+            r.expires_at,
+            ts(0) + crate::time::SignedDuration::from_secs(90)
+        );
         assert_eq!(g.reservations().len(), 1);
         assert_eq!(g.reservation(n), Some(&r));
     }
@@ -467,19 +488,35 @@ mod tests {
     #[test]
     fn ttl_overflowing_datetime_is_typed_error_not_panic() {
         let (mut g, n) = graph_with_node();
-        // ~260k years: inside chrono::Duration's ±~292k-year range (so from_std
-        // accepts it) but beyond DateTime<Utc>'s ±262,143-year span, where the
-        // plain `now + ttl` add would panic. Must come back as the typed error.
-        let ttl = Duration::from_secs(8_210_000_000_000);
-        let err = reserve(&mut g, n, &agent("alice"), ttl, ts(0)).unwrap_err();
-        match err {
-            LamboError::Other(e) => assert!(
-                e.downcast_ref::<ReserveError>().is_some(),
-                "expected typed ReserveError, got {e:?}"
-            ),
-            other => panic!("expected Other(ReserveError), got {other:?}"),
+        // ~260k years, then ~8,000 (just past year 9999 from `ts(0)`), then more
+        // than `SignedDuration` holds: the first two fit the duration type but
+        // not the timestamp range, where a plain `now + ttl` would panic. Each
+        // must come back as the typed error, which names the limit.
+        for secs in [8_210_000_000_000, 253_402_300_800, u64::MAX] {
+            let ttl = Duration::from_secs(secs);
+            let err = reserve(&mut g, n, &agent("alice"), ttl, ts(0)).unwrap_err();
+            match err {
+                LamboError::Other(e) => {
+                    assert!(
+                        e.downcast_ref::<ReserveError>().is_some(),
+                        "expected typed ReserveError, got {e:?}"
+                    );
+                    assert!(
+                        e.to_string()
+                            .contains("after the latest supported instant, 9999-12-30T22:00:00"),
+                        "{e}"
+                    );
+                }
+                other => panic!("expected Other(ReserveError), got {other:?}"),
+            }
+            // Nothing was stored.
+            assert_eq!(g.reservation(n), None);
         }
-        // Nothing was stored.
-        assert_eq!(g.reservation(n), None);
+        // The longest TTL that still fits is accepted, and one second more is not.
+        let fits = Duration::from_secs((253_402_207_200 - ts(0).as_second()) as u64);
+        let past = fits + Duration::from_secs(1);
+        assert!(reserve(&mut g, n, &agent("alice"), past, ts(0)).is_err());
+        let held = reserve(&mut g, n, &agent("alice"), fits, ts(0)).unwrap();
+        assert_eq!(held.expires_at.as_second(), 253_402_207_200);
     }
 }

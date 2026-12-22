@@ -59,7 +59,7 @@
 
 #![cfg(test)]
 
-use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use std::collections::HashMap;
 
@@ -83,15 +83,15 @@ pub fn session() -> SessionId {
     SessionId::from(NAME)
 }
 
-fn at(day: i64, hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap()
-        + ChronoDuration::days(day)
-        + ChronoDuration::hours(hour as i64)
+fn at(day: i64, hour: u32) -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 9, 1, 0, 0, 0).unwrap()
+        + crate::time::days(day)
+        + SignedDuration::from_hours(hour as i64)
 }
 
 /// The evaluation clock: two days after the last interaction, so every row
 /// is past the 60-second age floor.
-pub fn now() -> DateTime<Utc> {
+pub fn now() -> Timestamp {
     at(21, 12)
 }
 
@@ -411,7 +411,7 @@ pub fn concept_id_in(sid: &str, key: &str) -> NodeId {
     hashed_id_in(sid, &format!("concept/{key}"))
 }
 
-fn interaction_time(key: &str) -> DateTime<Utc> {
+fn interaction_time(key: &str) -> Timestamp {
     let (_, day, hour, ..) = INTERACTIONS
         .iter()
         .find(|(k, ..)| *k == key)
@@ -432,7 +432,7 @@ fn edge(
     source: NodeId,
     target: NodeId,
     edge_type: EdgeType,
-    when: DateTime<Utc>,
+    when: Timestamp,
 ) -> Edge {
     Edge {
         event_time: None,
@@ -475,7 +475,7 @@ pub fn build_in(sid: &str, with_contradiction: bool) -> Graph {
     }
     let accessed = |key: &str| ACCESSES.iter().find(|(k, _)| *k == key).map(|(_, n)| *n);
     for (key, concept_type, content, origin) in CONCEPTS {
-        let born = interaction_time(origin) + ChronoDuration::minutes(1);
+        let born = interaction_time(origin) + SignedDuration::from_mins(1);
         let agent = INTERACTIONS
             .iter()
             .find(|(k, ..)| k == origin)
@@ -505,7 +505,7 @@ pub fn build_in(sid: &str, with_contradiction: bool) -> Graph {
     }
     // Every concept-to-concept edge is written two minutes into its
     // source's interaction, the way record_action or derive stamps it.
-    let stamped = |source: &str| interaction_time(origin_of(source)) + ChronoDuration::minutes(2);
+    let stamped = |source: &str| interaction_time(origin_of(source)) + SignedDuration::from_mins(2);
     for (dependent, ruling) in DEPENDS {
         g.upsert_edge(edge(
             &session_id,
@@ -707,8 +707,8 @@ pub async fn fixed_point_from(
     graph: Graph,
     params: &EvalParams,
     quiet: usize,
-    start: DateTime<Utc>,
-) -> (Graph, DateTime<Utc>) {
+    start: Timestamp,
+) -> (Graph, Timestamp) {
     let graph = RwLock::new(graph);
     let (tx, _rx) = crate::daemon::events::event_channel();
     let mut ev = Evaluator::new();
@@ -726,7 +726,7 @@ pub async fn fixed_point_from(
             .eval_cycle(&graph, store, &scores, &tx, params, now, None)
             .await
             .unwrap();
-        now += chrono::Duration::seconds(61);
+        now += crate::time::SignedDuration::from_secs(61);
         if out.is_empty() {
             idle += 1;
             if idle >= quiet {

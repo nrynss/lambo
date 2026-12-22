@@ -6,8 +6,8 @@ use crate::graph::{index::InvertedIndex, Graph};
 use crate::recall::{assemble, candidates, expand};
 use crate::store::vector_source::VectorCandidates;
 use crate::store::GraphStore;
+use crate::time::Timestamp;
 use crate::types::{Node, RecallQuery, SessionId};
-use chrono::{DateTime, Utc};
 use parking_lot::RwLock;
 use serde_json::{json, Value};
 use std::collections::{HashMap, HashSet};
@@ -66,7 +66,7 @@ async fn frozen_graph_experiment() {
         "wrong frozen snapshot"
     );
     let dataset_sha256 = fingerprint(&input);
-    let now: DateTime<Utc> = dataset["clock"].as_str().unwrap().parse().unwrap();
+    let now = Timestamp::parse_lenient(dataset["clock"].as_str().unwrap()).unwrap();
     let io = crate::resolve::resolve_verify_io(&config, Some(&database), None, &database).unwrap();
     assert_eq!(
         io.embedding.kind, "candle",

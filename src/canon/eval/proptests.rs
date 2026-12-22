@@ -159,8 +159,8 @@ fn support_concept(k: u64) -> NodeId {
     NodeId(uuid::Uuid::from_u64_pair(4, k))
 }
 
-fn support_at(k: u64) -> chrono::DateTime<chrono::Utc> {
-    props::t0() + chrono::Duration::hours(k as i64 + 1)
+fn support_at(k: u64) -> crate::time::Timestamp {
+    props::t0() + crate::time::SignedDuration::from_hours(k as i64 + 1)
 }
 
 /// Adds the supporting interactions and concepts to `g`.
@@ -236,14 +236,14 @@ fn check_cycle(
         stage3_skipped,
         ..Verdicts::default()
     };
-    let now = props::t0() + chrono::Duration::days(1);
+    let now = props::t0() + crate::time::days(1);
     let mut k = 0u64;
     let mut supported: HashSet<NodeId> = HashSet::new();
     let mut new_edge = |g: &mut Graph,
                         source: NodeId,
                         target: NodeId,
                         ty: EdgeType,
-                        at: chrono::DateTime<chrono::Utc>| {
+                        at: crate::time::Timestamp| {
         k += 1;
         let id = NodeId(uuid::Uuid::from_u64_pair(3, k));
         g.upsert_edge(Edge {

@@ -49,7 +49,7 @@ pub(super) fn node_of(mem: &Memory, content: &str) -> NodeId {
 }
 
 fn transition(mem: &Memory, id: NodeId, from: CanonizationStatus, to: CanonizationStatus) {
-    let now = Utc::now();
+    let now = Timestamp::now();
     mem.graph
         .write()
         .apply_canonization_transition(CanonizationEvent {

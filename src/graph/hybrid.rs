@@ -211,7 +211,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use parking_lot::RwLock;
 
 use crate::embed::Embedder;
@@ -512,7 +512,7 @@ fn new_concept(
     key: String,
     interaction: NodeId,
     agent: &AgentId,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     embedding: Option<Vec<f32>>,
     embedding_source: Option<EmbeddingSource>,
 ) -> Concept {
@@ -2072,7 +2072,7 @@ struct PlanRead<'p, 'a> {
     /// The interaction's prompt text (every embed's framing), creation time
     /// and event time (every written row's timestamps), as the plan read
     /// them.
-    interaction_read: (Option<&'p str>, DateTime<Utc>, Option<DateTime<Utc>>),
+    interaction_read: (Option<&'p str>, Timestamp, Option<Timestamp>),
     stamped: Option<&'p EmbeddingContract>,
     concepts: &'p [(&'a str, ConceptType)],
     parent_of: &'p ParentOf<'a>,
@@ -2552,7 +2552,7 @@ fn resolve_concept(
     concept_type: ConceptType,
     interaction: NodeId,
     agent: &AgentId,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     session_id: &SessionId,
     written: &mut HashSet<NodeId>,
     outcome: &mut DeriveOutcome,

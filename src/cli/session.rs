@@ -614,7 +614,7 @@ pub struct VerifyArgs {
     pub top_k: Option<usize>,
     pub max_tokens: Option<usize>,
     pub traversal_depth: Option<usize>,
-    pub at: Option<chrono::DateTime<chrono::Utc>>,
+    pub at: Option<crate::time::Timestamp>,
     /// Sessions that appear only as counts (`--aggregate-only`, repeatable).
     pub aggregate_only: Vec<String>,
 }
@@ -739,7 +739,7 @@ fn verify_summary(report: &crate::session::VerifyReport, path: &Path) -> String 
         report.split_algorithm_version,
         report.projects.len(),
         p.top_k,
-        p.at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        p.at.to_millis_z_text(),
         report.pinned.len(),
         report.default_session,
         if report.aggregate_only.is_empty() {

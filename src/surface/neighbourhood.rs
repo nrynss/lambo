@@ -60,7 +60,7 @@ pub(crate) fn contradiction_line(
     g: &Graph,
     id: NodeId,
     min_age: std::time::Duration,
-    now: chrono::DateTime<chrono::Utc>,
+    now: crate::time::Timestamp,
 ) -> Option<String> {
     let hit = crate::daemon::contradiction::contradiction_at(g, id, min_age, now)?;
     let by_content = match g.node(hit.by) {
@@ -518,8 +518,8 @@ mod tests {
         use crate::graph::cite::{validate, ConceptCitations};
         use crate::graph::derive::{derive_cited, ParentOf};
         use crate::test_util::citations::{concept, graph};
+        use crate::time::Timestamp;
         use crate::types::{AgentId, ConceptType, Interaction, NodeId, SessionId};
-        use chrono::{TimeZone, Utc};
         use std::time::Duration;
         let (mut g, i0) = graph("inspect-contradiction-line");
         let older = concept(&mut g, i0, "brand x runs true to size", ConceptType::Logic);
@@ -534,7 +534,7 @@ mod tests {
             agent_id: AgentId::from("agent-b"),
             prompt_text: None,
             previous_id: Some(i0),
-            created_at: Utc.timestamp_opt(1_752_000_060, 0).unwrap(),
+            created_at: Timestamp::new(1_752_000_060, 0).unwrap(),
         })
         .unwrap();
         let newer = "brand x runs a size small";
@@ -556,7 +556,7 @@ mod tests {
             &pinned,
         )
         .unwrap();
-        let now = Utc.timestamp_opt(1_752_000_120, 0).unwrap();
+        let now = Timestamp::new(1_752_000_120, 0).unwrap();
         let line = super::contradiction_line(&g, older, Duration::from_secs(60), now)
             .expect("the contradicted focus warns");
         assert!(line.starts_with("⚠ Contradicted at"), "{line}");

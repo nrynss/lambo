@@ -116,7 +116,7 @@ impl GraphStore for LoadCounting {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.inner
             .blast_radius(session, node, min_edge_age, now)
@@ -127,7 +127,7 @@ impl GraphStore for LoadCounting {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -138,7 +138,7 @@ impl GraphStore for LoadCounting {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.inner
@@ -549,7 +549,7 @@ async fn a_failing_schema_preflight_still_fails_startup() {
             s: &SessionId,
             n: NodeId,
             a: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, StoreError> {
             self.0.blast_radius(s, n, a, now).await
         }
@@ -558,7 +558,7 @@ async fn a_failing_schema_preflight_still_fails_startup() {
             s: &SessionId,
             n: NodeId,
             a: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<crate::types::InteractionSpan, StoreError> {
             self.0.interaction_span(s, n, a, now).await
         }
@@ -567,7 +567,7 @@ async fn a_failing_schema_preflight_still_fails_startup() {
             s: &SessionId,
             n: NodeId,
             a: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<crate::types::InteractionSpan, StoreError> {
             self.0

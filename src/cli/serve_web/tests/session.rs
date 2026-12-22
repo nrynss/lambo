@@ -211,7 +211,7 @@ async fn h1_legacy_unrecorded_sessions_report_vector_search_false() {
     let sid = SessionId::new("e2e8-legacy");
     let iid = NodeId::new();
     let cid = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut batch = MutationBatch::new();
     batch.push(Mutation::UpsertNode {
         node: Node::Interaction(Interaction {

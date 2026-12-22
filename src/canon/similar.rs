@@ -280,7 +280,7 @@ struct Entry<'g> {
     shingles: Vec<u64>,
     concept_type: ConceptType,
     status: CanonizationStatus,
-    created_at: chrono::DateTime<chrono::Utc>,
+    created_at: crate::time::Timestamp,
     embedding: Option<&'g [f32]>,
 }
 

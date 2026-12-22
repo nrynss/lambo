@@ -537,7 +537,7 @@ fn the_replay_order_is_admission_order_within_a_process() {
             pairs: vec![],
             receipt_destination: None,
         },
-        created_at: chrono::Utc::now(),
+        created_at: crate::time::Timestamp::now(),
         outcome: None,
     };
     let id = |epoch: u64, ms: i64, seq: u64| format!("lwr1.{epoch:016x}.{ms:x}.{seq:x}");

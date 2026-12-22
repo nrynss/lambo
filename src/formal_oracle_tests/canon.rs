@@ -8,7 +8,7 @@
 
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
+use crate::time::Timestamp;
 
 use super::{vectors, Vectors};
 use crate::canon::formal_oracle::{in_repromotion_cooldown, stage1_evidence_passes};
@@ -68,10 +68,8 @@ fn gate(
     }
 }
 
-fn millis(ms: i64) -> chrono::DateTime<Utc> {
-    Utc.timestamp_millis_opt(ms)
-        .single()
-        .expect("a valid instant")
+fn millis(ms: i64) -> crate::time::Timestamp {
+    Timestamp::from_millisecond(ms).expect("a valid instant")
 }
 
 /// Replay this model's vectors; run by `super::oracle`, not a test of its

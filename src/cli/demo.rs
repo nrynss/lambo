@@ -1043,17 +1043,18 @@ pub fn fresh_session_id() -> String {
 /// value is unchanged. The daemon ages writes on the wall clock, so act I and
 /// II writes sit minutes back; [`DEMO_CONFLICT_RECENCY_WINDOW`] spans that.
 pub fn script_clock() -> ScriptClock {
-    use chrono::SubsecRound as _;
     let step = SCRIPT_STEP.as_millis() as i64;
     // Whole milliseconds, so every stamp survives a store that keeps no finer
     // precision (SQLite) and `assert_shape` can compare it exactly.
-    let last_edit_at = chrono::Utc::now().trunc_subsecs(3);
-    let base = last_edit_at - chrono::Duration::milliseconds(SCRIPT_LAST_EDIT_INDEX * step);
+    let last_edit_at = crate::time::Timestamp::now().trunc_to_millisecond();
+    let base = last_edit_at.saturating_sub(crate::time::SignedDuration::from_millis(
+        SCRIPT_LAST_EDIT_INDEX * step,
+    ));
     let stamps = Arc::new(std::sync::atomic::AtomicI64::new(0));
     ScriptClock {
         clock: Arc::new(move || {
             let k = stamps.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-            base + chrono::Duration::milliseconds(k * step)
+            base.saturating_add(crate::time::SignedDuration::from_millis(k * step))
         }),
         last_edit_at,
     }
@@ -1064,7 +1065,7 @@ pub struct ScriptClock {
     pub clock: crate::daemon::Clock,
     /// Call [`SCRIPT_LAST_EDIT_INDEX`]'s stamp: the wall clock when the
     /// script clock was minted.
-    pub last_edit_at: chrono::DateTime<chrono::Utc>,
+    pub last_edit_at: crate::time::Timestamp,
 }
 
 // ---------------------------------------------------------------------------
@@ -1164,7 +1165,7 @@ async fn play(
 /// last edit is call [`SCRIPT_LAST_EDIT_INDEX`].
 fn assert_shape(
     graph: &Arc<RwLock<Graph>>,
-    last_edit_at: chrono::DateTime<chrono::Utc>,
+    last_edit_at: crate::time::Timestamp,
     n: &mut Narrator,
 ) -> Result<(), CliError> {
     let g = graph.read();
@@ -1172,11 +1173,13 @@ fn assert_shape(
     let interactions = g.interactions().count();
     let newest = g.interactions().map(|i| i.created_at).max();
     let step = SCRIPT_STEP.as_millis() as i64;
-    let base = last_edit_at - chrono::Duration::milliseconds(SCRIPT_LAST_EDIT_INDEX * step);
+    let base = last_edit_at.saturating_sub(crate::time::SignedDuration::from_millis(
+        SCRIPT_LAST_EDIT_INDEX * step,
+    ));
     let mut landed = Vec::with_capacity(interactions);
     let mut off_step = false;
     for created_at in g.interactions().map(|i| i.created_at) {
-        let delta = (created_at - base).num_milliseconds();
+        let delta = created_at.duration_since(base).as_millis() as i64;
         if delta.rem_euclid(step) != 0 {
             off_step = true;
         }
@@ -1877,7 +1880,7 @@ mod tests {
         let stamps: Vec<_> = (0..=SCRIPT_LAST_EDIT_INDEX).map(|_| clock()).collect();
         assert_eq!(stamps[SCRIPT_LAST_EDIT_INDEX as usize], last_edit_at);
         assert_eq!(
-            (last_edit_at - stamps[0]).num_milliseconds(),
+            last_edit_at.duration_since(stamps[0]).as_millis() as i64,
             span,
             "act I's first write is the whole span before the last edit"
         );
@@ -2352,14 +2355,14 @@ mod tests {
         use crate::daemon::gc::MIN_CONCEPT_SCORE;
         use crate::daemon::score::{score_concept, score_live_plus_frequency, SessionContext};
         use crate::graph::Graph;
+        use crate::time::Timestamp;
         use crate::types::{
             AgentId, CanonizationStatus, Concept, ConceptType, Edge, NodeId, SessionId,
         };
-        use chrono::{TimeZone, Utc};
         use uuid::Uuid;
 
         let sid = SessionId::from("demo-headroom");
-        let ts = |m: i64| Utc.timestamp_opt(1_700_000_000 + m * 60, 0).unwrap();
+        let ts = |m: i64| Timestamp::new(1_700_000_000 + m * 60, 0).unwrap();
         let nid = |n: u64| NodeId(Uuid::from_u64_pair(0, n));
         let mut g = Graph::new(sid.clone());
         for i in 1..=6u64 {

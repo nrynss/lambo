@@ -32,7 +32,7 @@ pub async fn run(store: &dyn GraphStore, session: &str) -> Result<String, CliErr
             s.concept_type,
             s.blast_radius,
             s.access_count,
-            s.created_at.to_rfc3339()
+            s.created_at.to_offset_text()
         ));
     }
     Ok(text)
@@ -153,11 +153,11 @@ mod parity {
     use crate::embed::FixtureEmbedder;
     use crate::graph::derive::ParentOf;
     use crate::store::GraphStore;
+    use crate::time::Timestamp;
     use crate::types::{
         CanonizationEvent, CanonizationStatus, ConceptType, EmbeddingContract, NodeId, SessionId,
     };
     use crate::{Memory, MemoryStore};
-    use chrono::Utc;
     use std::sync::Arc;
     use std::time::Duration;
 
@@ -225,7 +225,7 @@ mod parity {
                     from_status: from,
                     to_status: to,
                     blast_radius: Some(0),
-                    occurred_at: Utc::now(),
+                    occurred_at: Timestamp::now(),
                     last_demotion_time: None,
                     reason: None,
                 };

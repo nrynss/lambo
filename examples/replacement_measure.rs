@@ -27,11 +27,11 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{TimeZone, Utc};
 use lambo::graph::canonical::same_identifiers;
 use lambo::graph::hybrid::SEMANTIC_MATCH_THRESHOLD_DEFAULT;
 use lambo::graph::suspected::replacement::select;
 use lambo::graph::Graph;
+use lambo::time::Timestamp;
 use lambo::types::{
     AgentId, CanonizationStatus, Concept, ConceptType, Interaction, NodeId, Scored, SessionId,
 };
@@ -140,7 +140,7 @@ fn concept(n: u64, session: &SessionId, origin: NodeId, content: &str, ty: Conce
         concept_type: ty,
         origin_interaction: origin,
         origin_agent: AgentId::from("measure"),
-        created_at: Utc.with_ymd_and_hms(2026, 10, 28, 0, 0, 0).unwrap(),
+        created_at: Timestamp::from_ymd_hms(2026, 10, 28, 0, 0, 0).unwrap(),
         access_count: 0,
         last_accessed: None,
         gc_survived: 0,
@@ -164,7 +164,7 @@ pub fn listed(row: &Row, floor: f64) -> bool {
         agent_id: AgentId::from("measure"),
         prompt_text: None,
         previous_id: None,
-        created_at: Utc.with_ymd_and_hms(2026, 10, 28, 0, 0, 0).unwrap(),
+        created_at: Timestamp::from_ymd_hms(2026, 10, 28, 0, 0, 0).unwrap(),
         event_time: None,
     };
     g.insert_interaction(i.clone()).unwrap();

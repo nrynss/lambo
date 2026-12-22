@@ -209,7 +209,7 @@ async fn dry(args: SuspectedArgs) -> Result<Outcome, CliError> {
     let c = common.clone();
     let flag = args.cosine;
     let work = async move {
-        let loaded = load_copy(&c, &dir, chrono::Utc::now(), &|| {}).await?;
+        let loaded = load_copy(&c, &dir, crate::time::Timestamp::now(), &|| {}).await?;
         let (cosine, cosine_source) = floor(flag, loaded.snapshot.embedding.as_ref())?;
         let g = Graph::from_snapshot(loaded.snapshot)
             .map_err(|e| CliError::Runtime(format!("load the session: {e}")))?;
@@ -364,7 +364,6 @@ mod tests {
     use std::path::Path;
     use std::time::Duration;
 
-    use chrono::TimeZone;
     use uuid::Uuid;
 
     use super::*;
@@ -373,9 +372,9 @@ mod tests {
 
     const SESSION: &str = "suspected-cli";
 
-    fn t(minutes: i64) -> chrono::DateTime<chrono::Utc> {
-        chrono::Utc.with_ymd_and_hms(2026, 10, 1, 12, 0, 0).unwrap()
-            + chrono::Duration::minutes(minutes)
+    fn t(minutes: i64) -> crate::time::Timestamp {
+        crate::time::Timestamp::from_ymd_hms(2026, 10, 1, 12, 0, 0).unwrap()
+            + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn unit(axis: usize) -> Vec<f32> {
@@ -579,7 +578,7 @@ mod tests {
             .read_lease(&SessionId::new(SESSION))
             .await
             .unwrap()
-            .is_none_or(|l| l.expires_at <= chrono::Utc::now()));
+            .is_none_or(|l| l.expires_at <= crate::time::Timestamp::now()));
         drop(store);
         let again = run(args(path.clone(), &scratch, true)).await.unwrap();
         let report: serde_json::Value = serde_json::from_str(&again.output).unwrap();

@@ -47,7 +47,7 @@ fn transition(
     to: CanonizationStatus,
     reason: Option<DemotionReason>,
 ) {
-    let now = Utc::now();
+    let now = Timestamp::now();
     mem.graph
         .write()
         .apply_canonization_transition(CanonizationEvent {

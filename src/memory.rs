@@ -320,7 +320,7 @@ pub struct Memory {
     /// hold it, and because [`Memory::close`] must reach it before it takes the
     /// writers gate.
     pipeline: Arc<WritePipeline>,
-    /// Where [`Memory::begin_interaction`] takes its stamp. [`Utc::now`](chrono::Utc::now) unless
+    /// Where [`Memory::begin_interaction`] takes its stamp. [`Utc::now`](Timestamp::now) unless
     /// the *process* replaced it at construction ([`MemoryBuilder::clock`],
     /// crate-private) — never something a caller can reach or vary per write.
     clock: Clock,
@@ -337,7 +337,7 @@ impl Memory {
         &self.session
     }
 
-    pub(crate) fn now(&self) -> chrono::DateTime<chrono::Utc> {
+    pub(crate) fn now(&self) -> crate::time::Timestamp {
         (self.clock)()
     }
 

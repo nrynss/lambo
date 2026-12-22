@@ -191,14 +191,14 @@ fn no_synonym(_: &str) -> Option<&str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, TimeZone, Utc};
+    use crate::time::Timestamp;
     use uuid::Uuid;
 
     use crate::types::{EdgeType, Interaction, Mutation, SessionId};
 
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn sid() -> SessionId {

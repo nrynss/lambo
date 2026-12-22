@@ -13,7 +13,7 @@ fn gc_clock_ahead_needs_more_than_the_tolerance() {
     assert!(!gc_clock_ahead(mark(0, None), now));
     assert!(!gc_clock_ahead(mark(0, Some(now)), now));
     assert!(!gc_clock_ahead(
-        mark(0, Some(now - ChronoDuration::days(3))),
+        mark(0, Some(now - crate::time::days(3))),
         now
     ));
     assert!(!gc_clock_ahead(
@@ -23,17 +23,17 @@ fn gc_clock_ahead_needs_more_than_the_tolerance() {
     assert!(gc_clock_ahead(
         mark(
             0,
-            Some(now + GC_CLOCK_SKEW_TOLERANCE + ChronoDuration::seconds(1))
+            Some(now + GC_CLOCK_SKEW_TOLERANCE + SignedDuration::from_secs(1))
         ),
         now
     ));
     assert!(gc_clock_ahead(
-        mark(0, Some(now + ChronoDuration::days(365))),
+        mark(0, Some(now + crate::time::days(365))),
         now
     ));
 }
 
-fn mark(epoch: u64, at: Option<DateTime<Utc>>) -> crate::types::GcMark {
+fn mark(epoch: u64, at: Option<Timestamp>) -> crate::types::GcMark {
     crate::types::GcMark {
         last_gc_epoch: epoch,
         last_gc_at: at,
@@ -56,7 +56,7 @@ fn never_swept_session_over_the_floor_catches_up_once_after_the_anchor() {
         sweep_due(
             lifetime,
             mark(0, Some(anchor)),
-            anchor + ChronoDuration::hours(23),
+            anchor + SignedDuration::from_hours(23),
             10_000,
             DAY,
             100
@@ -68,7 +68,7 @@ fn never_swept_session_over_the_floor_catches_up_once_after_the_anchor() {
         sweep_due(
             lifetime,
             mark(0, Some(anchor)),
-            anchor + ChronoDuration::hours(24),
+            anchor + SignedDuration::from_hours(24),
             10_000,
             DAY,
             100
@@ -80,7 +80,7 @@ fn never_swept_session_over_the_floor_catches_up_once_after_the_anchor() {
         sweep_due(
             99,
             mark(0, Some(anchor)),
-            anchor + ChronoDuration::days(30),
+            anchor + crate::time::days(30),
             10_000,
             DAY,
             100
@@ -89,12 +89,12 @@ fn never_swept_session_over_the_floor_catches_up_once_after_the_anchor() {
         "below the floor it never time-sweeps"
     );
     // After that sweep the mark is (epoch, now): idle again, nothing due.
-    let after = anchor + ChronoDuration::hours(24);
+    let after = anchor + SignedDuration::from_hours(24);
     assert_eq!(
         sweep_due(
             lifetime,
             mark(lifetime, Some(after)),
-            after + ChronoDuration::days(30),
+            after + crate::time::days(30),
             10_000,
             DAY,
             100
@@ -124,7 +124,7 @@ fn sweep_due_mutation_trigger_is_unchanged_and_ungated() {
 #[test]
 fn sweep_due_time_trigger_needs_the_interval_and_the_floor() {
     let at = ts(0);
-    let day_later = at + ChronoDuration::days(1);
+    let day_later = at + crate::time::days(1);
     // Elapsed and over the floor.
     assert_eq!(
         sweep_due(600, mark(500, Some(at)), day_later, 10_000, DAY, 100),
@@ -141,7 +141,7 @@ fn sweep_due_time_trigger_needs_the_interval_and_the_floor() {
         sweep_due(
             600,
             mark(500, Some(at)),
-            day_later - ChronoDuration::seconds(1),
+            day_later - SignedDuration::from_secs(1),
             10_000,
             DAY,
             100
@@ -158,7 +158,7 @@ fn sweep_due_time_trigger_needs_the_interval_and_the_floor() {
         sweep_due(
             600,
             mark(500, Some(at)),
-            at - ChronoDuration::days(3),
+            at - crate::time::days(3),
             10_000,
             DAY,
             100
@@ -167,7 +167,7 @@ fn sweep_due_time_trigger_needs_the_interval_and_the_floor() {
     );
     // Thirty days down: due once — and once the sweep is recorded, not
     // again (no backlog).
-    let late = at + ChronoDuration::days(30);
+    let late = at + crate::time::days(30);
     assert_eq!(
         sweep_due(600, mark(500, Some(at)), late, 10_000, DAY, 100),
         Some(GcTrigger::Elapsed)

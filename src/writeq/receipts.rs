@@ -22,7 +22,7 @@ use std::str::FromStr;
 use std::sync::atomic::Ordering;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use parking_lot::Mutex as PlMutex;
 
 use super::{WritePipeline, WRITE_QUEUE_DRAIN_BUDGET};
@@ -320,10 +320,10 @@ impl ReceiptId {
             && digits.parse::<u64>() != Ok(1)
     }
 
-    pub(super) fn new(epoch: u64, issued: DateTime<Utc>, seq: u64) -> Self {
+    pub(super) fn new(epoch: u64, issued: Timestamp, seq: u64) -> Self {
         Self {
             epoch,
-            issued_ms: issued.timestamp_millis(),
+            issued_ms: issued.as_millisecond(),
             seq,
         }
     }
@@ -853,14 +853,14 @@ pub(super) struct Entry {
     /// [`RECEIPT_RETENTION`] starts. `None` while the write is queued or
     /// running — and an entry with `None` here is **never** expired and never
     /// evicted.
-    pub(super) settled_at: Option<DateTime<Utc>>,
+    pub(super) settled_at: Option<Timestamp>,
     pub(super) answer: ReceiptAnswer,
 }
 
 impl Entry {
     /// Settle this entry, stamping the retention clock. Returns `false` when it
     /// was already settled, so no outcome can be overwritten by a later sweep.
-    pub(super) fn settle(&mut self, answer: ReceiptAnswer, now: DateTime<Utc>) -> bool {
+    pub(super) fn settle(&mut self, answer: ReceiptAnswer, now: Timestamp) -> bool {
         if self.answer.is_settled() {
             return false;
         }
@@ -892,9 +892,9 @@ impl Receipts {
     /// `outstanding = 1` — after which [`settle_one`] discarded its outcome
     /// because it swept before it settled. Skipped ids are pushed back in
     /// order, so `order` stays issue-ordered and the sweep stays O(popped).
-    pub(super) fn expire(&mut self, now: DateTime<Utc>) {
-        let cutoff = match chrono::Duration::from_std(RECEIPT_RETENTION) {
-            Ok(d) => now - d,
+    pub(super) fn expire(&mut self, now: Timestamp) {
+        let cutoff = match crate::time::SignedDuration::try_from(RECEIPT_RETENTION) {
+            Ok(d) => now.saturating_sub(d),
             // Unreachable for a 300 s constant; a saturating fallback beats a
             // panic in a sweep that runs on every lookup.
             Err(_) => return,
@@ -981,7 +981,7 @@ pub(super) fn settle_one(
     receipts: &PlMutex<Receipts>,
     id: &ReceiptId,
     answer: ReceiptAnswer,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) {
     let mut r = receipts.lock();
     if let Some(entry) = r.entries.get_mut(id)

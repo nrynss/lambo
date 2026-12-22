@@ -201,11 +201,11 @@ impl InvertedIndex {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, TimeZone, Utc};
+    use crate::time::Timestamp;
     use uuid::Uuid;
 
-    fn ts(min: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(min * 60, 0).unwrap()
+    fn ts(min: i64) -> Timestamp {
+        Timestamp::new(min * 60, 0).unwrap()
     }
 
     fn sid() -> crate::types::SessionId {

@@ -175,7 +175,7 @@ async fn i1_recall_lines_carry_per_leg_scores_and_the_warning_flags() {
             .find(|c| c.content.contains("pagination contract"))
             .map(|c| c.id)
             .expect("the action created its target concept");
-        let now = chrono::Utc::now();
+        let now = crate::time::Timestamp::now();
         for (from, to) in [
             (CanonizationStatus::None, CanonizationStatus::Venerable),
             (CanonizationStatus::Venerable, CanonizationStatus::Canonical),
@@ -336,7 +336,7 @@ async fn i1_the_canonical_marker_flag_is_false_when_the_budget_rendered_nothing(
             .find(|c| c.content.contains("pagination contract"))
             .map(|c| c.id)
             .expect("the action created its target concept");
-        let now = chrono::Utc::now();
+        let now = crate::time::Timestamp::now();
         for (from, to) in [
             (CanonizationStatus::None, CanonizationStatus::Venerable),
             (CanonizationStatus::Venerable, CanonizationStatus::Canonical),

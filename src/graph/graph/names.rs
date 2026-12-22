@@ -204,7 +204,7 @@ pub fn upgrade(g: &mut Graph, pairs: &[(NodeId, NodeId)]) -> Result<NameUpgradeR
         let history: Vec<_> = active.iter().map(|p| {
             let Some(Node::Concept(c)) = g.node(p.alias) else { unreachable!() };
             RetiredAlias { session_id: g.session_id.clone(), concept: c.clone(), target: p.ruling,
-                edges: g.incident_edges(p.alias).into_iter().cloned().collect(), retired_at: chrono::Utc::now() }
+                edges: g.incident_edges(p.alias).into_iter().cloned().collect(), retired_at: crate::time::Timestamp::now() }
         }).collect();
         for id in &plan.retire { g.remove_edge(*id)?; }
         for e in &plan.add {

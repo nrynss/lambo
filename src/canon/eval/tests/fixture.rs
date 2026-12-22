@@ -12,8 +12,8 @@ fn rest_sid() -> SessionId {
 /// must sit *after* the session — the store adapters age their cutoffs
 /// against the caller's clock, and the module-level `ts()` predates the
 /// fixture by a year (it would cut every structural edge away).
-fn fixture_now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 10, 10, 0, 0).unwrap()
+fn fixture_now() -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 8, 10, 10, 0, 0).unwrap()
 }
 
 fn rewind_canonicals(snap: &mut crate::types::GraphSnapshot) {
@@ -216,7 +216,7 @@ async fn sqlite_three_hop_progression_matches_memory() {
     for i in 0..3 {
         // Advance the clock per cycle as production does, so each hop
         // gets a distinct occurred_at and the SQL audit orders by it.
-        let now = fixture_now() + chrono::Duration::seconds(60 * i as i64);
+        let now = fixture_now() + crate::time::SignedDuration::from_secs(60 * i as i64);
         eval_cycle(&mut ev, &graph, &store, &scores, &tx, &p, now)
             .await
             .unwrap();
@@ -319,7 +319,7 @@ async fn cockroach_three_hop_progression_matches_memory() {
     let (tx, _rx) = crate::daemon::events::event_channel();
     let mut ev = Evaluator::new();
     for i in 0..3 {
-        let now = fixture_now() + chrono::Duration::seconds(60 * i as i64);
+        let now = fixture_now() + crate::time::SignedDuration::from_secs(60 * i as i64);
         eval_cycle(&mut ev, &graph, &store, &scores, &tx, &p, now)
             .await
             .unwrap();

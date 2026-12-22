@@ -61,7 +61,7 @@ pub async fn reserve(backends: ResolvedBackends, args: ReserveArgs) -> Result<St
                 node_id.0,
                 reservation.agent_id.0,
                 ttl_secs,
-                reservation.expires_at.to_rfc3339(),
+                reservation.expires_at.to_offset_text(),
             );
             Ok(summary)
         }

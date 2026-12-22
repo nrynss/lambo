@@ -411,7 +411,7 @@ fn an_access_on_another_concept_never_lowers_an_unread_concepts_gc_score() {
     ];
     let unread = hub_session(&leaves);
     let params = aged_params();
-    let read_at = params.now - ChronoDuration::days(1);
+    let read_at = params.now - crate::time::days(1);
     let read = hub_session_patched(&leaves, |c| {
         if c.id == nid(13) {
             Concept {
@@ -480,8 +480,8 @@ fn an_accessed_concepts_gc_score_is_at_least_its_no_access_score() {
         for count in [1, 3, 25, 1_000, i32::MAX] {
             for at in [
                 None,
-                Some(created - ChronoDuration::days(5)),
-                Some(created + ChronoDuration::days(45)),
+                Some(created - crate::time::days(5)),
+                Some(created + crate::time::days(45)),
                 Some(params.now),
             ] {
                 let g = hub_session_patched(&leaves, |c| {
@@ -521,7 +521,7 @@ fn an_accessed_concepts_gc_score_is_at_least_its_no_access_score() {
 #[test]
 fn a_recalled_old_entity_and_isolated_resource_survive_the_365_day_cut() {
     let params = aged_params();
-    let at = params.now - ChronoDuration::days(1);
+    let at = params.now - crate::time::days(1);
     for ty in [ConceptType::Resource, ConceptType::Entity] {
         // 20 is recalled, 22 is not; both are old, isolated leaves.
         let leaves = [(20u64, ty), (22, ty)];
@@ -663,7 +663,7 @@ fn eviction_recency_ignores_the_session_span() {
         g.insert_concept(c, nid(2)).unwrap();
         if extra_span {
             let i3 = Interaction {
-                created_at: ts(100) + ChronoDuration::days(9),
+                created_at: ts(100) + crate::time::days(9),
                 ..interaction(3, Some(2))
             };
             g.insert_interaction(i3).unwrap();
@@ -671,7 +671,7 @@ fn eviction_recency_ignores_the_session_span() {
         g
     };
     let params = GcParams {
-        now: ts(100) + ChronoDuration::days(10),
+        now: ts(100) + crate::time::days(10),
         ..Default::default()
     };
     let short = build(false);
@@ -693,7 +693,7 @@ fn eviction_recency_ignores_the_session_span() {
     // denominator moves from 1/2 to 1/3. Recall's max-normalized activity
     // would not move. Recency itself is identical.
     let expected = eviction_recency(&leaf(&short), params.now, params.recency_window);
-    let window_days = params.recency_window.num_days() as f64;
+    let window_days = (params.recency_window.as_hours() / 24) as f64;
     assert!((expected - (1.0 - 10.0 / window_days)).abs() < 1e-3);
     assert_eq!(
         eviction_recency(&leaf(&long), params.now, params.recency_window),
@@ -710,13 +710,13 @@ fn eviction_recency_ignores_the_session_span() {
 /// untouched for 365 days has none.
 #[test]
 fn the_recency_window_is_a_year() {
-    assert_eq!(GC_RECENCY_WINDOW, ChronoDuration::days(365));
+    assert_eq!(GC_RECENCY_WINDOW, crate::time::days(365));
     assert_eq!(GcParams::default().recency_window, GC_RECENCY_WINDOW);
     let c = concept(1, 1, "c", ConceptType::Entity);
-    let half = eviction_recency(&c, ts(0) + ChronoDuration::days(183), GC_RECENCY_WINDOW);
+    let half = eviction_recency(&c, ts(0) + crate::time::days(183), GC_RECENCY_WINDOW);
     assert!((half - 0.5).abs() < 0.01, "{half}");
     assert_eq!(
-        eviction_recency(&c, ts(0) + ChronoDuration::days(365), GC_RECENCY_WINDOW),
+        eviction_recency(&c, ts(0) + crate::time::days(365), GC_RECENCY_WINDOW),
         0.0
     );
 }
@@ -726,36 +726,30 @@ fn the_recency_window_is_a_year() {
 /// non-positive window cannot divide by zero.
 #[test]
 fn eviction_recency_is_linear_clamped_and_access_aware() {
-    let w = ChronoDuration::days(30);
+    let w = crate::time::days(30);
     let c = concept(1, 1, "c", ConceptType::Entity); // created ts(0)
     assert_eq!(eviction_recency(&c, ts(0), w), 1.0);
-    let half = eviction_recency(&c, ts(0) + ChronoDuration::days(15), w);
+    let half = eviction_recency(&c, ts(0) + crate::time::days(15), w);
     assert!((half - 0.5).abs() < 1e-9);
-    assert_eq!(
-        eviction_recency(&c, ts(0) + ChronoDuration::days(31), w),
-        0.0
-    );
-    assert_eq!(
-        eviction_recency(&c, ts(0) - ChronoDuration::days(1), w),
-        1.0
-    );
+    assert_eq!(eviction_recency(&c, ts(0) + crate::time::days(31), w), 0.0);
+    assert_eq!(eviction_recency(&c, ts(0) - crate::time::days(1), w), 1.0);
     let touched = Concept {
         access_count: 1,
-        last_accessed: Some(ts(0) + ChronoDuration::days(40)),
+        last_accessed: Some(ts(0) + crate::time::days(40)),
         ..c.clone()
     };
     assert_eq!(
-        eviction_recency(&touched, ts(0) + ChronoDuration::days(40), w),
+        eviction_recency(&touched, ts(0) + crate::time::days(40), w),
         1.0,
         "a recall (issue #30) re-anchors recency"
     );
     // An access stamp older than creation cannot age the concept.
     let odd = Concept {
-        last_accessed: Some(ts(0) - ChronoDuration::days(100)),
+        last_accessed: Some(ts(0) - crate::time::days(100)),
         ..c.clone()
     };
     assert_eq!(eviction_recency(&odd, ts(0), w), 1.0);
-    assert_eq!(eviction_recency(&c, ts(0), ChronoDuration::zero()), 0.0);
+    assert_eq!(eviction_recency(&c, ts(0), SignedDuration::ZERO), 0.0);
 }
 
 /// The span-anchored ranking is untouched: `rescore` (recall, Stage 1)
@@ -775,7 +769,7 @@ fn daemon_ranking_keeps_span_relative_recency() {
     );
     assert_eq!(
         eviction_recency(&c, ts(100), GC_RECENCY_WINDOW),
-        1.0 - 100.0 / GC_RECENCY_WINDOW.num_minutes() as f64,
+        1.0 - 100.0 / GC_RECENCY_WINDOW.as_mins() as f64,
     );
 }
 

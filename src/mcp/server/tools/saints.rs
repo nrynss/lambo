@@ -105,7 +105,7 @@ impl LamboServer {
                 s.concept_type,
                 s.blast_radius,
                 s.access_count,
-                s.created_at.to_rfc3339()
+                s.created_at.to_offset_text()
             ));
         }
         let rows: Vec<_> = saints
@@ -117,7 +117,7 @@ impl LamboServer {
                     "concept_type": s.concept_type,
                     "blast_radius": s.blast_radius,
                     "access_count": s.access_count,
-                    "created_at": s.created_at.to_rfc3339(),
+                    "created_at": s.created_at.to_offset_text(),
                 })
             })
             .collect();

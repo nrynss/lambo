@@ -103,7 +103,7 @@ fn set_root_goal_accepts_an_array_and_promotes_every_match() {
     assert!(events[0].node_id.0 < events[1].node_id.0);
 
     // ALGO-12: `occurred_at` is logical time — the session's newest
-    // interaction stamp — not `Utc::now()`, so the audit trail stays
+    // interaction stamp — not `Timestamp::now()`, so the audit trail stays
     // monotonic against the rows around it.
     let logical = g.logical_now();
     assert_eq!(logical, ts(0));

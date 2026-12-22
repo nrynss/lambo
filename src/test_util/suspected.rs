@@ -11,7 +11,7 @@
 
 #![cfg(test)]
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use crate::store::GraphStore;
@@ -25,12 +25,12 @@ pub fn session() -> SessionId {
     SessionId::from("suspected-case")
 }
 
-fn now() -> DateTime<Utc> {
-    chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 10, 28, 12, 0, 0).unwrap()
+fn now() -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 10, 28, 12, 0, 0).unwrap()
 }
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    now() - ChronoDuration::minutes(minutes)
+fn at(minutes: i64) -> Timestamp {
+    now() - SignedDuration::from_mins(minutes)
 }
 
 fn interaction_id(n: u64) -> NodeId {

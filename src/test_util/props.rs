@@ -6,7 +6,7 @@
 //! next to the code they exercise; this module holds only what they share:
 //! the run configuration and a few graph builders.
 
-use chrono::{DateTime, TimeZone, Utc};
+use crate::time::Timestamp;
 use proptest::prelude::*;
 use proptest::test_runner::Config;
 use uuid::Uuid;
@@ -37,8 +37,8 @@ pub fn sid() -> SessionId {
 }
 
 /// A fixed instant, so nothing depends on the wall clock.
-pub fn t0() -> DateTime<Utc> {
-    Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+pub fn t0() -> Timestamp {
+    Timestamp::new(1_752_000_000, 0).unwrap()
 }
 
 /// Concept ids: `Uuid` pair `(2, n)`, so id order is `n` order.

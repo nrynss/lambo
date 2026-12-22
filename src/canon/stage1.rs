@@ -60,7 +60,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use crate::daemon::conflict::WriterTimeline;
 use crate::graph::Graph;
@@ -88,7 +88,7 @@ pub fn stage1_candidates(
     graph: &Graph,
     scores: &ScoreTable,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<NodeId> {
     let counts = dependent_interaction_counts(graph, min_age, now);
     let mut passed: Vec<&crate::types::Concept> = graph
@@ -111,9 +111,9 @@ pub fn stage1_candidates(
 /// `now - min_age`, or `None` when that instant is not representable (an
 /// absurd floor): then nothing is old enough and nothing counts, which is
 /// the conservative answer.
-fn age_cutoff(min_age: Duration, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
-    let age = chrono::Duration::from_std(min_age).ok()?;
-    now.checked_sub_signed(age)
+fn age_cutoff(min_age: Duration, now: Timestamp) -> Option<Timestamp> {
+    let age = SignedDuration::try_from(min_age).ok()?;
+    now.checked_sub(age).ok()
 }
 
 /// Which interaction a dependence edge is credited to.
@@ -137,7 +137,7 @@ enum Credit<'a> {
 fn dependent_origin(
     graph: &Graph,
     e: &Edge,
-    cutoff: DateTime<Utc>,
+    cutoff: Timestamp,
     credit: Credit<'_>,
 ) -> Option<(NodeId, NodeId)> {
     if e.about_time() > cutoff {
@@ -170,7 +170,7 @@ fn dependent_origin(
 pub fn dependent_interaction_counts(
     graph: &Graph,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> HashMap<NodeId, usize> {
     let Some(cutoff) = age_cutoff(min_age, now) else {
         return HashMap::new();
@@ -198,7 +198,7 @@ pub fn dependent_interaction_counts(
 pub fn solo_dependent_interaction_counts(
     graph: &Graph,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> HashMap<NodeId, usize> {
     let Some(cutoff) = age_cutoff(min_age, now) else {
         return HashMap::new();
@@ -212,7 +212,7 @@ pub fn solo_dependent_interaction_counts(
 pub(crate) fn solo_dependent_interaction_counts_with(
     graph: &Graph,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &WriterTimeline,
 ) -> HashMap<NodeId, usize> {
     let Some(cutoff) = age_cutoff(min_age, now) else {
@@ -221,7 +221,7 @@ pub(crate) fn solo_dependent_interaction_counts_with(
     counts_with(graph, cutoff, Credit::Writer(timeline))
 }
 
-fn counts_with(graph: &Graph, cutoff: DateTime<Utc>, credit: Credit<'_>) -> HashMap<NodeId, usize> {
+fn counts_with(graph: &Graph, cutoff: Timestamp, credit: Credit<'_>) -> HashMap<NodeId, usize> {
     let mut pairs: HashSet<(NodeId, NodeId)> = HashSet::new();
     for e in graph.edges() {
         if let Some(pair) = dependent_origin(graph, e, cutoff, credit) {
@@ -241,7 +241,7 @@ pub fn dependent_interactions(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> usize {
     let Some(cutoff) = age_cutoff(min_age, now) else {
         return 0;
@@ -256,7 +256,7 @@ pub fn solo_dependent_interactions(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> usize {
     let Some(cutoff) = age_cutoff(min_age, now) else {
         return 0;
@@ -282,7 +282,7 @@ pub(crate) fn solo_dependent_interactions_with(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &WriterTimeline,
 ) -> usize {
     let Some(cutoff) = age_cutoff(min_age, now) else {
@@ -291,12 +291,7 @@ pub(crate) fn solo_dependent_interactions_with(
     interactions_with(graph, node, cutoff, Credit::Writer(timeline))
 }
 
-fn interactions_with(
-    graph: &Graph,
-    node: NodeId,
-    cutoff: DateTime<Utc>,
-    credit: Credit<'_>,
-) -> usize {
+fn interactions_with(graph: &Graph, node: NodeId, cutoff: Timestamp, credit: Credit<'_>) -> usize {
     graph
         .incident_edges(node)
         .into_iter()
@@ -325,12 +320,12 @@ mod tests {
     use crate::config::ScoringWeights;
     #[cfg(feature = "fixtures")]
     use crate::daemon::score::rescore;
+    use crate::time::Timestamp;
     use crate::types::{AgentId, Concept, ConceptType, EdgeType, Interaction, Scored, SessionId};
-    use chrono::{TimeZone, Utc};
     use uuid::Uuid;
 
-    fn now() -> DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+    fn now() -> Timestamp {
+        Timestamp::new(1_752_000_000, 0).unwrap()
     }
 
     const MIN_AGE: Duration = Duration::from_secs(60);
@@ -356,7 +351,7 @@ mod tests {
             agent_id: AgentId::from("agent-a"),
             prompt_text: Some("prompt".into()),
             previous_id: None,
-            created_at: now() - chrono::Duration::minutes(mins),
+            created_at: now() - crate::time::SignedDuration::from_mins(mins),
         }
     }
 
@@ -369,7 +364,7 @@ mod tests {
             concept_type: ConceptType::Logic,
             origin_interaction: iid(origin),
             origin_agent: AgentId::from("agent-a"),
-            created_at: now() - chrono::Duration::minutes(100),
+            created_at: now() - crate::time::SignedDuration::from_mins(100),
             access_count: 0,
             last_accessed: None,
             gc_survived: gc,
@@ -384,7 +379,7 @@ mod tests {
     }
 
     fn edge(src: u64, tgt: u64, ty: EdgeType, mins: i64) -> Edge {
-        let at = now() - chrono::Duration::minutes(mins);
+        let at = now() - crate::time::SignedDuration::from_mins(mins);
         Edge {
             event_time: None,
             id: NodeId::new(),
@@ -822,7 +817,7 @@ mod tests {
     #[test]
     fn rest_api_user_schema_passes_stage1_after_rewind() {
         let mut snap = crate::fixtures::load_snapshot("session-rest-api").unwrap();
-        let at = chrono::Utc.with_ymd_and_hms(2026, 8, 10, 10, 0, 0).unwrap();
+        let at = Timestamp::from_ymd_hms(2026, 8, 10, 10, 0, 0).unwrap();
         let us_id = snap
             .concepts
             .iter()

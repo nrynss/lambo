@@ -107,7 +107,7 @@ impl GraphStore for Recording {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.note("blast_radius");
         self.inner
@@ -119,7 +119,7 @@ impl GraphStore for Recording {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.note("interaction_span");
         self.inner
@@ -131,7 +131,7 @@ impl GraphStore for Recording {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.note("interaction_span_with_window");
@@ -218,7 +218,7 @@ impl GraphStore for Recording {
     async fn pending_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<crate::store::lease::LeaseRefusal>, StoreError> {
         self.note("pending_lease_refusals");
         self.inner.pending_lease_refusals(session, since).await

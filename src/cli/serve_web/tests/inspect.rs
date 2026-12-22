@@ -68,7 +68,7 @@ impl GraphStore for Counting {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.blast_radius_calls.fetch_add(1, Ordering::SeqCst);
         if self.fail_gate_queries {
@@ -83,7 +83,7 @@ impl GraphStore for Counting {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.interaction_span_calls.fetch_add(1, Ordering::SeqCst);
         if self.fail_gate_queries {
@@ -98,7 +98,7 @@ impl GraphStore for Counting {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.interaction_span_calls.fetch_add(1, Ordering::SeqCst);
@@ -220,7 +220,7 @@ async fn inspect_keeps_the_gate_block_for_every_non_canonical_status() {
     let store = Arc::new(MemoryStore::new());
     let sid = SessionId::new("t93-inspect-gate-statuses");
     let iid = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut batch = MutationBatch::new();
     batch.push(Mutation::UpsertNode {
         node: Node::Interaction(Interaction {
@@ -424,7 +424,7 @@ async fn inspect_reports_the_repromotion_cooldown_under_solo() {
     let sid = SessionId::new("p2-1-solo-cooldown");
     let iid = NodeId::new();
     let cid = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut batch = MutationBatch::new();
     batch.push(Mutation::UpsertNode {
         node: Node::Interaction(Interaction {
@@ -441,7 +441,7 @@ async fn inspect_reports_the_repromotion_cooldown_under_solo() {
     // 300s cooldown, and therefore stalled for another 295.
     let mut c = concept(sid.clone(), cid, iid, "cooling", now);
     c.canonization_status = CanonizationStatus::Venerable;
-    c.last_demotion_time = Some(now - chrono::Duration::seconds(5));
+    c.last_demotion_time = Some(now - crate::time::SignedDuration::from_secs(5));
     batch.push(Mutation::UpsertNode {
         node: Node::Concept(c),
     });
@@ -748,7 +748,7 @@ async fn inspect_surfaces_a_cooling_concepts_repromotion_cooldown() {
     let sid = SessionId::new("t93-cooldown");
     let iid = NodeId::new();
     let cid = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut batch = MutationBatch::new();
     batch.push(Mutation::UpsertNode {
         node: Node::Interaction(Interaction {
@@ -763,7 +763,7 @@ async fn inspect_surfaces_a_cooling_concepts_repromotion_cooldown() {
     });
     // Demoted 5s ago: inside the default 300s cooldown.
     let mut c = concept(sid.clone(), cid, iid, "hot", now);
-    c.last_demotion_time = Some(now - chrono::Duration::seconds(5));
+    c.last_demotion_time = Some(now - crate::time::SignedDuration::from_secs(5));
     batch.push(Mutation::UpsertNode {
         node: Node::Concept(c),
     });
@@ -818,7 +818,7 @@ async fn inspect_measures_once_for_the_gate_block_and_the_admission() {
     let session = "t93-inspect-shared-measurement";
     let sid = SessionId::new(session);
     let iid = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let cid = NodeId::new();
     let mut c = concept(sid.clone(), cid, iid, "venerable concept", now);
     c.canonization_status = CanonizationStatus::Venerable;
@@ -870,12 +870,12 @@ async fn inspect_measures_once_for_the_gate_block_and_the_admission() {
 /// so the detector's strictly-newer declaration holds deterministically.
 #[tokio::test]
 async fn inspect_warns_on_a_contradicted_focus() {
-    use chrono::Duration as ChronoDuration;
+    use crate::time::SignedDuration;
     let store = Arc::new(MemoryStore::new());
     let sid = SessionId::new("t93-inspect-contradicted");
-    let now = Utc::now();
-    let older_at = now - ChronoDuration::seconds(120);
-    let newer_at = now - ChronoDuration::seconds(60);
+    let now = Timestamp::now();
+    let older_at = now - SignedDuration::from_secs(120);
+    let newer_at = now - SignedDuration::from_secs(60);
     let iid_old = NodeId::new();
     let iid_new = NodeId::new();
     let older_id = NodeId::new();

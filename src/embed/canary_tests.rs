@@ -157,8 +157,8 @@ async fn verify_mode_never_trusts_the_recheck_window() {
     // A daemon restarted on a swapped embedder inside the window attaches
     // once and then runs for days: under verify it must embed every time.
     let store = store();
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     let verify = CanaryOptions {
         mode: CanaryMode::Verify,
         related_pairs: None,
@@ -185,9 +185,9 @@ async fn verify_mode_never_trusts_the_recheck_window() {
 #[tokio::test]
 async fn a_recent_verification_is_trusted_and_an_old_one_is_not() {
     let store = store();
-    let t0 = chrono::Utc::now();
+    let t0 = crate::time::Timestamp::now();
     let probe = Probe::new(0.0);
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     check_at(&store, &probe, &contract(), &warn(), 0.85, at(0))
         .await
         .unwrap();
@@ -759,8 +759,8 @@ async fn a_too_short_related_pairs_file_is_cached_for_the_recheck_window() {
         related_pairs: Some(path),
     };
     let store = store();
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     let probe = Probe::new(0.0);
     let first = check_at(&store, &probe, &contract(), &opts, 0.85, at(0))
         .await
@@ -841,8 +841,8 @@ async fn failing_related_pairs_back_off_and_are_measured_once_the_embedder_recov
     };
     let store = store();
     let embedder = PairsDown::new();
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
 
     // Attach 1: pins, fails the pairs, records a retry.
     let first = check_at(&store, &embedder, &contract(), &opts, 0.85, at(0))
@@ -917,7 +917,7 @@ async fn repeated_pairs_failures_grow_the_wait() {
     };
     let store = store();
     let embedder = PairsDown::new();
-    let t0 = chrono::Utc::now();
+    let t0 = crate::time::Timestamp::now();
     let mut now = t0;
     for (failures, wait) in [(1, 60), (2, 120), (3, 240), (4, 480)] {
         check_at(&store, &embedder, &contract(), &opts, 0.85, now)
@@ -928,7 +928,10 @@ async fn repeated_pairs_failures_grow_the_wait() {
             .related_pairs_retry
             .unwrap();
         assert_eq!(retry.failures, failures);
-        assert_eq!(retry.next_attempt_at, now + chrono::Duration::seconds(wait));
+        assert_eq!(
+            retry.next_attempt_at,
+            now + crate::time::SignedDuration::from_secs(wait)
+        );
         // One second short of the wait: still backing off, so the count
         // does not move.
         check_at(
@@ -937,7 +940,7 @@ async fn repeated_pairs_failures_grow_the_wait() {
             &contract(),
             &opts,
             0.85,
-            retry.next_attempt_at - chrono::Duration::seconds(1),
+            retry.next_attempt_at - crate::time::SignedDuration::from_secs(1),
         )
         .await
         .unwrap();
@@ -958,8 +961,8 @@ async fn a_changed_pairs_file_is_measured_during_a_backoff() {
     let dir = Scratch::new();
     let store = store();
     let embedder = PairsDown::new();
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     let old = CanaryOptions {
         mode: CanaryMode::Warn,
         related_pairs: Some(write_pairs(dir.path(), 120, "o")),
@@ -1003,8 +1006,8 @@ async fn a_new_file_that_fails_starts_its_own_count_and_never_uses_the_old_thres
     let store = store();
     let embedder = PairsDown::new();
     embedder.recover();
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     let old = CanaryOptions {
         mode: CanaryMode::Warn,
         related_pairs: Some(write_pairs(dir.path(), 120, "p")),
@@ -1052,8 +1055,8 @@ async fn verify_still_embeds_the_canaries_during_a_pairs_backoff() {
     };
     let store = store();
     let embedder = PairsDown::new();
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     check_at(&store, &embedder, &contract(), &opts, 0.85, at(0))
         .await
         .unwrap();
@@ -1069,16 +1072,16 @@ async fn verify_still_embeds_the_canaries_during_a_pairs_backoff() {
 
 #[test]
 fn a_backoff_the_clock_moved_back_past_is_not_honoured() {
-    let now = chrono::Utc::now();
+    let now = crate::time::Timestamp::now();
     let retry = PairsRetry {
         source_sha256: "s".into(),
         failures: 7,
-        next_attempt_at: now + chrono::Duration::from_std(PAIRS_RETRY_CAP).unwrap(),
+        next_attempt_at: now + crate::time::SignedDuration::try_from(PAIRS_RETRY_CAP).unwrap(),
         last_error: String::new(),
     };
     assert!(retry.holds("s", now));
     assert!(!retry.holds("other", now));
-    assert!(!retry.holds("s", now - chrono::Duration::seconds(1)));
+    assert!(!retry.holds("s", now - crate::time::SignedDuration::from_secs(1)));
     assert!(!retry.holds("s", retry.next_attempt_at));
 }
 
@@ -1103,7 +1106,7 @@ async fn a_pin_written_without_the_retry_field_still_decodes() {
         related_pairs_retry: Some(PairsRetry {
             source_sha256: "abc".into(),
             failures: 2,
-            next_attempt_at: chrono::Utc::now(),
+            next_attempt_at: crate::time::Timestamp::now(),
             last_error: "down".into(),
         }),
         ..fp
@@ -1117,8 +1120,8 @@ async fn a_retry_for_another_file_is_dropped() {
     let dir = Scratch::new();
     let store = store();
     let embedder = PairsDown::new();
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     let failing = CanaryOptions {
         mode: CanaryMode::Verify,
         related_pairs: Some(write_pairs(dir.path(), 120, "f")),
@@ -1194,8 +1197,8 @@ async fn a_slow_pairs_failure_still_waits_the_full_delay() {
         hang: Duration::from_secs(90),
         ..PairsDown::new()
     };
-    let t0 = chrono::Utc::now();
-    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = crate::time::Timestamp::now();
+    let at = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
     check_at(&store, &embedder, &contract(), &opts, 0.85, at(0))
         .await
         .unwrap();
@@ -1230,7 +1233,7 @@ async fn a_pairs_failure_keeps_no_pair_text_in_the_pin() {
         &contract(),
         &opts,
         0.85,
-        chrono::Utc::now(),
+        crate::time::Timestamp::now(),
     )
     .await
     .unwrap();

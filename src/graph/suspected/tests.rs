@@ -2,7 +2,6 @@
 //! lexicon, the `difflib` port) and its pair predicate, without the write
 //! path (the hybrid tests drive that end to end).
 
-use chrono::TimeZone;
 use uuid::Uuid;
 
 use super::slot::{differing_spans, first_cue, judge, normalize, tokens, Span};
@@ -153,8 +152,9 @@ fn one_span_and_value_slot() {
     ));
 }
 
-fn t(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 1, 12, 0, 0).unwrap() + chrono::Duration::minutes(minutes)
+fn t(minutes: i64) -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 10, 1, 12, 0, 0).unwrap()
+        + crate::time::SignedDuration::from_mins(minutes)
 }
 
 fn sid() -> SessionId {

@@ -26,7 +26,7 @@
 //! exactly (pinned by `the_suffix_survives_canonicalization_whole`).
 //! Lowercase only, because canonicalization folds case.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use sha2::{Digest, Sha256};
 
 use crate::embed::ImageInput;
@@ -91,7 +91,7 @@ pub struct ImageDerive<'a> {
     /// `(parent, child)` hierarchy pairs, as `lambo_derive` takes them.
     pub parent_of: &'a [(&'a str, &'a str)],
     /// The fact's about-time, as `Memory::derive_for_ingest_as` takes it.
-    pub event_time: Option<DateTime<Utc>>,
+    pub event_time: Option<Timestamp>,
 }
 
 /// Refuse an image id outside 1 to [`MAX_IMAGE_ID_BYTES`] bytes of

@@ -67,7 +67,7 @@
 //!   every level, so a same-level race between two goals' discoverers is
 //!   always won by the smaller-key goal's family, never by id order).
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::daemon::hotlist::{Condition, HotList, HotListEntry, HotListPayload};
@@ -324,7 +324,7 @@ pub fn record(hotlist: &mut HotList, graph: &Graph, threshold: usize) -> Vec<Dri
         // drifted further renders its new hop count. Drift is clock-free, so
         // `now` is unused — the signature is uniform across conditions.
         let holds =
-            move |g: &Graph, _at: DateTime<Utc>| drift_at(g, node, t).map(|h| drift_payload(&h));
+            move |g: &Graph, _at: Timestamp| drift_at(g, node, t).map(|h| drift_payload(&h));
         let entry = HotListEntry::new(node, Condition::Drift, drift_payload(hit), holds);
         let _ = hotlist.insert(entry);
     }
@@ -358,14 +358,14 @@ fn traversable_neighbors(graph: &Graph, node: NodeId) -> Vec<NodeId> {
 mod tests {
     use super::*;
     use crate::graph::Graph;
+    use crate::time::Timestamp;
     use crate::types::{
         AgentId, CanonizationStatus, Concept, ConceptType, Edge, Interaction, SessionId,
     };
-    use chrono::{TimeZone, Utc};
     use uuid::Uuid;
 
-    fn ts(m: i64) -> chrono::DateTime<Utc> {
-        Utc.timestamp_opt(1_700_000_000 + m * 60, 0).unwrap()
+    fn ts(m: i64) -> crate::time::Timestamp {
+        Timestamp::new(1_700_000_000 + m * 60, 0).unwrap()
     }
 
     fn sid() -> SessionId {

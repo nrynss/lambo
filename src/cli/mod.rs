@@ -168,13 +168,13 @@ mod tests {
     use crate::mcp::LamboServer;
     use crate::store::lease::{LeaseHolder, LeaseOutcome};
     use crate::store::{Capabilities, StoreConfig, StoreKind};
+    use crate::time::Timestamp;
     use crate::types::{
         CanonizationEvent, EmbeddingContract, GraphSnapshot, InteractionSpan, MutationBatch,
         NodeId, Scored, StoreError,
     };
     use crate::MemoryStore;
     use async_trait::async_trait;
-    use chrono::{DateTime, Utc};
     use std::time::Duration;
 
     /// E2E-F5: every reader verb preflights the schema, so an un-provisioned
@@ -265,7 +265,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, StoreError> {
             self.0.blast_radius(session, node, min_edge_age, now).await
         }
@@ -274,7 +274,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             self.0.interaction_span(session, node, min_age, now).await
         }
@@ -283,7 +283,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<InteractionSpan, StoreError> {
             self.0

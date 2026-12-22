@@ -129,7 +129,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use crate::daemon::hotlist::{Condition, HotList, HotListEntry, HotListPayload};
 use crate::graph::Graph;
@@ -187,7 +187,7 @@ pub(crate) struct WriterTimeline {
     /// both failure modes: a false negative on the genuinely contested node (its
     /// agent set collapsed to one agent, so no conflict fired) and a spurious
     /// conflict naming the wrong writer.
-    by_time: HashMap<DateTime<Utc>, Vec<(NodeId, AgentId)>>,
+    by_time: HashMap<Timestamp, Vec<(NodeId, AgentId)>>,
     /// How many interactions the graph held when this was built (its
     /// temporal chain's length), so a reader can check it is reading the
     /// timeline against the graph it came from (#300).
@@ -204,7 +204,7 @@ impl WriterTimeline {
     pub(crate) fn of(graph: &Graph) -> Self {
         #[cfg(test)]
         TIMELINE_BUILDS.with(|n| n.set(n.get() + 1));
-        let mut by_time: HashMap<DateTime<Utc>, Vec<(NodeId, AgentId)>> = HashMap::new();
+        let mut by_time: HashMap<Timestamp, Vec<(NodeId, AgentId)>> = HashMap::new();
         for i in graph.interactions() {
             by_time
                 .entry(i.created_at)
@@ -238,7 +238,7 @@ impl WriterTimeline {
     /// all — a hand-built or time-rebased edge could sit anywhere between two
     /// interactions, and guessing "the latest interaction at or before" would
     /// invent an author. Callers fall back to structural attribution instead.
-    fn acting(&self, at: DateTime<Utc>) -> &[(NodeId, AgentId)] {
+    fn acting(&self, at: Timestamp) -> &[(NodeId, AgentId)] {
         self.by_time.get(&at).map_or(&[], Vec::as_slice)
     }
 
@@ -247,7 +247,7 @@ impl WriterTimeline {
     /// edge to the turn that wrote it). Same exact-match evidence as
     /// [`Self::acting`]; with no single candidate there is no attribution,
     /// and the caller falls back to structure.
-    pub(crate) fn sole_writer(&self, at: DateTime<Utc>) -> Option<NodeId> {
+    pub(crate) fn sole_writer(&self, at: Timestamp) -> Option<NodeId> {
         match self.acting(at) {
             [(id, _)] => Some(*id),
             _ => None,
@@ -355,7 +355,7 @@ impl EdgeWriters<'_> {
 fn edge_writers<'a>(
     graph: &'a Graph,
     edge: &Edge,
-    at: DateTime<Utc>,
+    at: Timestamp,
     timeline: &'a WriterTimeline,
 ) -> Option<EdgeWriters<'a>> {
     if matches!(
@@ -377,7 +377,7 @@ fn edge_writers<'a>(
 pub(crate) fn attribute_at<'a>(
     graph: &'a Graph,
     edge: &Edge,
-    at: DateTime<Utc>,
+    at: Timestamp,
     timeline: &'a WriterTimeline,
 ) -> Option<EdgeWriters<'a>> {
     match graph.node(edge.source) {
@@ -402,7 +402,7 @@ pub fn conflict_at(
     graph: &Graph,
     node: NodeId,
     window: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Option<ConflictHit> {
     conflict_at_with(graph, node, window, now, &WriterTimeline::of(graph))
 }
@@ -412,14 +412,14 @@ fn conflict_at_with(
     graph: &Graph,
     node: NodeId,
     window: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &WriterTimeline,
 ) -> Option<ConflictHit> {
     let window_start = window_start(window, now);
 
     let mut agents: Vec<AgentId> = Vec::new();
     // The newest qualifying write and *who made it* travel together.
-    let mut newest: Option<(DateTime<Utc>, AgentId)> = None;
+    let mut newest: Option<(Timestamp, AgentId)> = None;
 
     for edge in graph.incident_edges(node) {
         let last_write = edge.last_reinforced.max(edge.created_at);
@@ -457,7 +457,7 @@ fn conflict_at_with(
     let (last_write, writer) = newest?;
 
     agents.sort_by(|a, b| a.as_str().cmp(b.as_str()));
-    let seconds_ago = (now - last_write).num_seconds().max(0) as u64;
+    let seconds_ago = now.duration_since(last_write).as_secs().max(0) as u64;
     Some(ConflictHit {
         node,
         agents,
@@ -466,28 +466,26 @@ fn conflict_at_with(
     })
 }
 
-/// `window` as a `chrono` duration. `Duration::MAX` seconds exceeds chrono's
-/// range, so an unrepresentable window saturates rather than panicking
-/// (config-reachable).
-fn chrono_window(window: Duration) -> ChronoDuration {
-    ChronoDuration::from_std(window).unwrap_or(ChronoDuration::MAX)
+/// `window` as a signed duration. A window longer than [`SignedDuration::MAX`]
+/// saturates rather than panicking (config-reachable).
+fn signed_window(window: Duration) -> SignedDuration {
+    SignedDuration::try_from(window).unwrap_or(SignedDuration::MAX)
 }
 
 /// `now - window`, or the earliest representable instant when that
-/// underflows: a window reaching past chrono's range covers all of time.
-/// `now - ChronoDuration::MAX` panicked (`DateTime - TimeDelta`
-/// overflowed), so saturating the duration alone was not enough.
+/// underflows: a window reaching past the timestamp range covers all of time.
+/// The subtraction is the checked one: the `-` operator panics below
+/// [`Timestamp::MIN`], so saturating the duration alone is not enough.
 ///
-/// So this is `max(MIN_UTC, now - window)` for every `Duration`
+/// So this is `max(Timestamp::MIN, now - window)` for every `Duration`
 /// (`Conflict.windowStart_durationOf` in
-/// `formal/LamboProofs/Conflict/Detect.lean`, which holds for chrono's limits
-/// and for the limits of jiff, the library #362 moves to), and where the
-/// range starts changes no verdict on edges it holds
+/// `formal/LamboProofs/Conflict/Detect.lean`, which holds for jiff's limits),
+/// and where the range starts changes no verdict on edges it holds
 /// (`Conflict.conflictAtFixed_lo_irrelevant`). `formal/time-library.md` lists
-/// the jiff calls that keep this function the one the model describes.
-fn window_start(window: Duration, now: DateTime<Utc>) -> DateTime<Utc> {
-    now.checked_sub_signed(chrono_window(window))
-        .unwrap_or(DateTime::<Utc>::MIN_UTC)
+/// the calls that keep this function the one the model describes.
+fn window_start(window: Duration, now: Timestamp) -> Timestamp {
+    now.checked_sub(signed_window(window))
+        .unwrap_or(Timestamp::MIN)
 }
 
 /// Detect every conflict in the graph (spec §9).
@@ -495,7 +493,7 @@ fn window_start(window: Duration, now: DateTime<Utc>) -> DateTime<Utc> {
 /// Pure: no locks, no I/O, no hot-list mutation. `now` is passed in so callers
 /// (and tests) control the clock. Hits are returned in deterministic
 /// node-id order.
-pub fn detect(graph: &Graph, window: Duration, now: DateTime<Utc>) -> Vec<ConflictHit> {
+pub fn detect(graph: &Graph, window: Duration, now: Timestamp) -> Vec<ConflictHit> {
     let timeline = WriterTimeline::of(graph);
     let mut hits: Vec<ConflictHit> = Vec::new();
     for node in graph
@@ -527,7 +525,7 @@ pub fn insert_conflicts(
     hot: &mut HotList,
     graph: &Graph,
     window: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<ConflictHit> {
     let hits = detect(graph, window, now);
     let shared = SharedTimeline::new();
@@ -540,7 +538,7 @@ pub fn insert_conflicts(
         // one timeline build per recall, not one per conflicted member); no
         // graph or hot-list lock is re-entered (spec §6.4).
         let shared = shared.clone();
-        let holds = move |g: &Graph, at: DateTime<Utc>| {
+        let holds = move |g: &Graph, at: Timestamp| {
             conflict_at_with(g, node, window, at, &shared.get(g)).map(payload_of)
         };
         let _ = hot.insert(HotListEntry::new(
@@ -567,12 +565,11 @@ fn payload_of(hit: ConflictHit) -> HotListPayload {
 mod tests {
     use super::*;
     use crate::types::{CanonizationStatus, Concept, ConceptType, Edge, Interaction, SessionId};
-    use chrono::TimeZone;
     use uuid::Uuid;
 
     /// Whole-second timestamp helper (seconds since a fixed epoch).
-    fn t(s: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_700_000_000 + s, 0).unwrap()
+    fn t(s: i64) -> Timestamp {
+        Timestamp::new(1_700_000_000 + s, 0).unwrap()
     }
 
     fn sid() -> SessionId {
@@ -679,7 +676,7 @@ mod tests {
         // Rebase the fixture so the most recent concept write (the caching
         // layer, authored by agent-a) lands 5s before the anchor, then detect
         // with `now == anchor` and the spec's 30s window.
-        let anchor = Utc::now();
+        let anchor = Timestamp::now();
         let store =
             fixtures::load_store_relative("session-rest-api", anchor, Duration::from_secs(5))
                 .unwrap();
@@ -1255,8 +1252,8 @@ mod tests {
         assert!(conflict_at(&g, schema, CONFLICT_RECENCY_WINDOW, now).is_none());
     }
 
-    /// A window past chrono's range covers all of time instead of panicking
-    /// on `now - ChronoDuration::MAX` (#19(c)).
+    /// A window past the timestamp range covers all of time instead of panicking
+    /// on `now - SignedDuration::MAX` (#19(c)).
     #[test]
     fn an_unrepresentable_window_saturates_instead_of_panicking() {
         let (g, c1, _) = two_agent_graph(100, 120);

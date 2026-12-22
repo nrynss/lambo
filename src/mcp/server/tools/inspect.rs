@@ -104,7 +104,7 @@ impl LamboServer {
         }
 
         // One short read section, no `.await` inside (spec §6.4).
-        let now = chrono::Utc::now();
+        let now = crate::time::Timestamp::now();
         let min_age = mem.config().canonization_edge_min_age;
         let focus = p.focus.trim();
         let resolved = {
@@ -213,7 +213,7 @@ impl LamboServer {
             mem.store().as_ref(),
             focus_id,
             &params,
-            chrono::Utc::now(),
+            crate::time::Timestamp::now(),
         )
         .await
         {

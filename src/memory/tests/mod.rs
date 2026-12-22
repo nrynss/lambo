@@ -12,6 +12,7 @@ use crate::store::Capabilities;
 use crate::store::MemoryStore;
 use crate::test_util::capture_logs;
 // Only the fixtures-gated replay test builds an `Interaction` by hand.
+use crate::time::Timestamp;
 #[cfg(feature = "fixtures")]
 use crate::types::Interaction;
 use crate::types::{
@@ -22,8 +23,6 @@ use crate::types::{
     CanonizationStatus, ConceptType, LamboError, MatchStrategy, NodeId, RecallQuery,
 };
 use async_trait::async_trait;
-use chrono::DateTime;
-use chrono::Utc;
 use std::collections::HashSet;
 use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
@@ -219,7 +218,7 @@ impl GraphStore for FlakyStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.inner
             .blast_radius(session, node, min_edge_age, now)
@@ -230,7 +229,7 @@ impl GraphStore for FlakyStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -241,7 +240,7 @@ impl GraphStore for FlakyStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner
@@ -384,7 +383,7 @@ impl GraphStore for RoundTripStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.inner
             .blast_radius(session, node, min_edge_age, now)
@@ -395,7 +394,7 @@ impl GraphStore for RoundTripStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -406,7 +405,7 @@ impl GraphStore for RoundTripStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner
@@ -549,7 +548,7 @@ impl GraphStore for ParkingStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.park(ParkPoint::BlastRadius).await;
         self.inner
@@ -561,7 +560,7 @@ impl GraphStore for ParkingStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -572,7 +571,7 @@ impl GraphStore for ParkingStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner

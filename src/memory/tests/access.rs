@@ -6,7 +6,7 @@ use super::*;
 // Issue #30 — recall and inspect accesses
 // -----------------------------------------------------------------------
 
-fn access_of(mem: &Memory, content: &str) -> (i32, Option<DateTime<Utc>>) {
+fn access_of(mem: &Memory, content: &str) -> (i32, Option<Timestamp>) {
     let g = mem.graph.read();
     let c = g
         .concepts()

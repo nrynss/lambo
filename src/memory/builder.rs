@@ -27,7 +27,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
+use crate::time::Timestamp;
 use parking_lot::{Mutex as PlMutex, RwLock};
 use tokio::sync::RwLock as AsyncRwLock;
 
@@ -488,7 +488,7 @@ impl MemoryBuilder {
         // tokio::interval inside the spawned tasks, so validate the merged
         // config (named setters included) before the lease is even acquired.
         config.validate()?;
-        let clock = self.clock.unwrap_or_else(|| Arc::new(Utc::now));
+        let clock = self.clock.unwrap_or_else(|| Arc::new(Timestamp::now));
 
         // (0a) Schema preflight, BEFORE the lease: `init_schema`
         // runs only from `lambo provision`, never here, so a store provisioned

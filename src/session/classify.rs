@@ -195,8 +195,10 @@ fn classify_internal(
         let mut scores = Scores::new();
         for other in &ordered[n.saturating_sub(6)..(n + 7).min(ordered.len())] {
             if other.id == i.id
-                || (other.about_time() - i.about_time())
-                    .num_seconds()
+                || other
+                    .about_time()
+                    .duration_since(i.about_time())
+                    .as_secs()
                     .unsigned_abs()
                     > rules.neighbour_window_secs
             {

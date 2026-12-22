@@ -104,7 +104,7 @@ async fn applied_accesses_do_not_advance_the_gc_trigger() {
 /// the same session with real mutations at the floor sweeps on time.
 #[tokio::test(start_paused = true)]
 async fn applied_accesses_do_not_satisfy_the_idle_floor_of_the_timed_trigger() {
-    let t0 = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+    let t0 = Timestamp::new(1_800_000_000, 0).unwrap();
     let floor = 100u64;
     let params = CycleParams {
         gc_interval: 1_000_000,
@@ -117,7 +117,7 @@ async fn applied_accesses_do_not_satisfy_the_idle_floor_of_the_timed_trigger() {
     // As loaded: swept two days ago, nothing since.
     graph
         .write()
-        .record_gc_sweep(epoch0, t0 - chrono::Duration::days(2));
+        .record_gc_sweep(epoch0, t0 - crate::time::days(2));
     let ledger = Arc::new(access::AccessLedger::new());
     let (_cell, clock) = settable_clock(t0);
     let daemon = Daemon::with_params(
@@ -156,7 +156,7 @@ async fn applied_accesses_do_not_satisfy_the_idle_floor_of_the_timed_trigger() {
     let epoch = graph.read().epoch();
     graph
         .write()
-        .record_gc_sweep(epoch - 3, t0 - chrono::Duration::days(2));
+        .record_gc_sweep(epoch - 3, t0 - crate::time::days(2));
     let (_cell, clock) = settable_clock(t0);
     let control = Daemon::with_params(
         graph.clone(),
@@ -282,8 +282,8 @@ fn survived(graph: &Arc<RwLock<Graph>>, ids: &[NodeId]) -> Vec<i32> {
 
 /// A controllable cycle clock: the returned cell sets the daemon's `now`.
 fn settable_clock(
-    start: chrono::DateTime<Utc>,
-) -> (Arc<std::sync::Mutex<chrono::DateTime<Utc>>>, Clock) {
+    start: crate::time::Timestamp,
+) -> (Arc<std::sync::Mutex<crate::time::Timestamp>>, Clock) {
     let cell = Arc::new(std::sync::Mutex::new(start));
     let clock: Clock = {
         let cell = cell.clone();
@@ -359,7 +359,7 @@ async fn restart_past_gc_interval_does_not_sweep_or_bump_again() {
 /// wording got wrong). Below the floor it does not.
 #[tokio::test(start_paused = true)]
 async fn a_previously_swept_session_sweeps_once_on_attach_when_already_due() {
-    let t0 = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+    let t0 = Timestamp::new(1_800_000_000, 0).unwrap();
     let params = CycleParams {
         gc_interval: 1_000_000,
         gc_max_interval: Duration::from_secs(3600),
@@ -372,7 +372,7 @@ async fn a_previously_swept_session_sweeps_once_on_attach_when_already_due() {
         // As loaded: swept a week ago, `unswept` mutations since.
         graph
             .write()
-            .record_gc_sweep(epoch - unswept, t0 - chrono::Duration::days(7));
+            .record_gc_sweep(epoch - unswept, t0 - crate::time::days(7));
         let (_cell, clock) = settable_clock(t0);
         let daemon = Daemon::with_params(
             graph.clone(),
@@ -411,12 +411,12 @@ async fn a_future_sweep_time_is_reanchored_and_the_time_trigger_recovers() {
         crate::types::Node::Concept(c) => c.origin_interaction,
         _ => unreachable!(),
     };
-    let t0 = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+    let t0 = Timestamp::new(1_800_000_000, 0).unwrap();
     let epoch = graph.read().epoch();
     // As loaded after a jump to next year: swept "then", nothing since.
     graph
         .write()
-        .record_gc_sweep(epoch, t0 + chrono::Duration::days(365));
+        .record_gc_sweep(epoch, t0 + crate::time::days(365));
     let params = CycleParams {
         gc_interval: 1_000_000,
         gc_max_interval: Duration::from_secs(3600),
@@ -445,7 +445,7 @@ async fn a_future_sweep_time_is_reanchored_and_the_time_trigger_recovers() {
         .write()
         .insert_concept(concept(60, iid, "after the jump"), iid)
         .unwrap();
-    set_clock(t0 + chrono::Duration::seconds(3600));
+    set_clock(t0 + crate::time::SignedDuration::from_secs(3600));
     wake_and_settle(&daemon).await;
     let swept = daemon.last_gc().expect("the time trigger recovered");
     assert_eq!(swept.trigger, Some(gc::GcTrigger::Elapsed));
@@ -453,7 +453,7 @@ async fn a_future_sweep_time_is_reanchored_and_the_time_trigger_recovers() {
 
     // Within the tolerance: left alone (and so not yet elapsed).
     let (graph, _) = locked_graph_with_canonical_concepts(3);
-    let near = t0 + gc::GC_CLOCK_SKEW_TOLERANCE - chrono::Duration::seconds(1);
+    let near = t0 + gc::GC_CLOCK_SKEW_TOLERANCE - crate::time::SignedDuration::from_secs(1);
     let epoch = graph.read().epoch();
     graph.write().record_gc_sweep(epoch, near);
     let (_cell, clock) = settable_clock(t0);
@@ -491,7 +491,7 @@ async fn timed_sweep_needs_the_interval_and_the_floor_and_has_no_backlog() {
         gc_idle_floor: floor,
         ..Default::default()
     };
-    let t0 = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+    let t0 = Timestamp::new(1_800_000_000, 0).unwrap();
     let (clock_cell, clock) = settable_clock(t0);
     let set_clock = |t| *clock_cell.lock().unwrap() = t;
     let daemon = Daemon::with_params(
@@ -510,12 +510,12 @@ async fn timed_sweep_needs_the_interval_and_the_floor_and_has_no_backlog() {
     assert!(daemon.last_gc().is_none(), "no sweep on attach");
 
     // One second short of the interval: nothing.
-    set_clock(t0 + chrono::Duration::seconds(3599));
+    set_clock(t0 + crate::time::SignedDuration::from_secs(3599));
     wake_and_settle(&daemon).await;
     assert!(daemon.last_gc().is_none());
 
     // Interval elapsed and the floor met: the timed sweep fires.
-    let t1 = t0 + chrono::Duration::seconds(3600);
+    let t1 = t0 + crate::time::SignedDuration::from_secs(3600);
     set_clock(t1);
     wake_and_settle(&daemon).await;
     let first = daemon.last_gc().expect("timed sweep");
@@ -524,7 +524,7 @@ async fn timed_sweep_needs_the_interval_and_the_floor_and_has_no_backlog() {
     assert_eq!(graph.read().gc_mark().last_gc_at, Some(t1));
 
     // Idle for a day: elapsed, but zero mutations since — no sweep.
-    set_clock(t1 + chrono::Duration::days(1));
+    set_clock(t1 + crate::time::days(1));
     wake_and_settle(&daemon).await;
     wake_and_settle(&daemon).await;
     assert_eq!(survived(&graph, &ids), vec![1, 1, 1], "idle never sweeps");
@@ -545,7 +545,7 @@ async fn timed_sweep_needs_the_interval_and_the_floor_and_has_no_backlog() {
         .write()
         .insert_concept(concept(51, iid, "w2"), iid)
         .unwrap();
-    set_clock(t1 + chrono::Duration::days(30));
+    set_clock(t1 + crate::time::days(30));
     for _ in 0..4 {
         wake_and_settle(&daemon).await;
     }

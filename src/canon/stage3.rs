@@ -53,7 +53,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use crate::graph::Graph;
 use crate::store::GraphStore;
@@ -74,10 +74,10 @@ pub async fn stage3_passes(
     store: &dyn GraphStore,
     session: &SessionId,
     node: NodeId,
-    last_demotion_time: Option<DateTime<Utc>>,
+    last_demotion_time: Option<Timestamp>,
     min_edge_age: Duration,
     cooldown: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Option<u64>, StoreError> {
     // F9: cheap gate first — a cooling node must not cost a store round-trip.
     if in_repromotion_cooldown(last_demotion_time, cooldown, now) {
@@ -92,19 +92,19 @@ pub async fn stage3_passes(
 /// `None` is not a cooldown. An unrepresentable `cooldown` is treated as
 /// still cooling (conservative; config default is 300s).
 pub(crate) fn in_repromotion_cooldown(
-    last_demotion: Option<DateTime<Utc>>,
+    last_demotion: Option<Timestamp>,
     cooldown: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> bool {
     let Some(t) = last_demotion else {
         return false;
     };
-    let Ok(cd) = ChronoDuration::from_std(cooldown) else {
+    let Ok(cd) = SignedDuration::try_from(cooldown) else {
         return true;
     };
-    match t.checked_add_signed(cd) {
-        Some(until) => now < until,
-        None => true,
+    match t.checked_add(cd) {
+        Ok(until) => now < until,
+        Err(_) => true,
     }
 }
 
@@ -113,7 +113,7 @@ pub(crate) fn in_repromotion_cooldown(
 /// Split out so the caller can take it under its read guard and pass it to
 /// [`stage3_passes`] afterwards (gather-before-lock). A missing node or a
 /// non-concept has no demotion time.
-pub fn last_demotion_time(graph: &Graph, node: NodeId) -> Option<DateTime<Utc>> {
+pub fn last_demotion_time(graph: &Graph, node: NodeId) -> Option<Timestamp> {
     match graph.node(node) {
         Some(Node::Concept(c)) => c.last_demotion_time,
         _ => None,
@@ -124,11 +124,11 @@ pub fn last_demotion_time(graph: &Graph, node: NodeId) -> Option<DateTime<Utc>> 
 mod tests {
     use super::*;
     use crate::store::{GraphStore, MemoryStore};
+    use crate::time::Timestamp;
     use crate::types::{
         AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, Interaction, Mutation,
         MutationBatch, Node,
     };
-    use chrono::{TimeZone, Utc};
     use uuid::Uuid;
 
     fn sid() -> SessionId {
@@ -147,15 +147,15 @@ mod tests {
         nid(2, id)
     }
 
-    fn ts() -> DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+    fn ts() -> Timestamp {
+        Timestamp::new(1_752_000_000, 0).unwrap()
     }
 
     fn default_cooldown() -> Duration {
         crate::Config::default().canonization_repromotion_cooldown
     }
 
-    fn interaction(id: u64, at: DateTime<Utc>) -> Interaction {
+    fn interaction(id: u64, at: Timestamp) -> Interaction {
         Interaction {
             event_time: None,
             id: iid(id),
@@ -167,12 +167,7 @@ mod tests {
         }
     }
 
-    fn concept(
-        id: u64,
-        origin: u64,
-        at: DateTime<Utc>,
-        last_demotion: Option<DateTime<Utc>>,
-    ) -> Concept {
+    fn concept(id: u64, origin: u64, at: Timestamp, last_demotion: Option<Timestamp>) -> Concept {
         Concept {
             id: cid(id),
             session_id: sid(),
@@ -195,7 +190,7 @@ mod tests {
         }
     }
 
-    fn edge(id: u64, src: u64, tgt: u64, ty: EdgeType, at: DateTime<Utc>) -> Edge {
+    fn edge(id: u64, src: u64, tgt: u64, ty: EdgeType, at: Timestamp) -> Edge {
         Edge {
             event_time: None,
             id: nid(3, id),
@@ -267,7 +262,7 @@ mod tests {
         graph: &Graph,
         node: NodeId,
         cooldown: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> bool {
         stage3_passes(
             store,
@@ -423,14 +418,14 @@ mod tests {
         let g = graph_with(hub);
         let store = store_with_blast(8).await;
 
-        let still_cooling = demoted_at + ChronoDuration::from_std(cooldown).unwrap()
-            - ChronoDuration::nanoseconds(1);
+        let still_cooling = demoted_at + SignedDuration::try_from(cooldown).unwrap()
+            - SignedDuration::from_nanos(1);
         assert!(
             !passes(&store, &g, cid(10), cooldown, still_cooling).await,
             "now == last + cooldown - 1ns must still refuse"
         );
 
-        let cooled = demoted_at + ChronoDuration::from_std(cooldown).unwrap();
+        let cooled = demoted_at + SignedDuration::try_from(cooldown).unwrap();
         assert!(
             passes(&store, &g, cid(10), cooldown, cooled).await,
             "now == last + cooldown must pass (mocked clock)"
@@ -475,8 +470,8 @@ mod tests {
     /// would cut every edge out of the blast radius now that the adapters read
     /// the caller's clock instead of the wall clock.
     #[cfg(feature = "fixtures")]
-    fn fixture_now() -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 10, 10, 0, 0).unwrap()
+    fn fixture_now() -> Timestamp {
+        Timestamp::from_ymd_hms(2026, 8, 10, 10, 0, 0).unwrap()
     }
 
     #[cfg(feature = "fixtures")]

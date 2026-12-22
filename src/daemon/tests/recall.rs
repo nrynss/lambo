@@ -17,7 +17,8 @@ async fn recall_entry_reproduces_context_golden() {
     use crate::recall::cache::SharedRecallCache;
 
     // T5.3's pinned clock: base + 60 minutes (its ts(60)).
-    let now = Utc.timestamp_opt(1_752_000_000, 0).unwrap() + chrono::Duration::minutes(60);
+    let now =
+        Timestamp::new(1_752_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(60);
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let graph = Arc::new(RwLock::new(Graph::from_snapshot(snap.clone()).unwrap()));
     let index = Arc::new(RwLock::new(InvertedIndex::from_snapshot(&snap)));
@@ -36,7 +37,7 @@ async fn recall_entry_reproduces_context_golden() {
     let us = NodeId("f0000000-0000-4000-8000-000000001001".parse().unwrap());
     let agents = vec![AgentId::from("agent-a"), AgentId::from("agent-b")];
     let writer = AgentId::from("agent-a");
-    let write_at = now - chrono::Duration::seconds(11);
+    let write_at = now - crate::time::SignedDuration::from_secs(11);
     let entry = crate::daemon::hotlist::HotListEntry::new(
         us,
         Condition::Conflict,
@@ -46,7 +47,7 @@ async fn recall_entry_reproduces_context_golden() {
             seconds_ago: 999, // stale sentinel: revalidate must rebuild
         },
         move |_, now| {
-            let secs = (now - write_at).num_seconds();
+            let secs = now.duration_since(write_at).as_secs();
             if (0..=30).contains(&secs) {
                 Some(crate::daemon::hotlist::HotListPayload::Conflict {
                     agents: agents.clone(),
@@ -219,7 +220,8 @@ async fn recall_reservation_transition_invalidates_cache_and_renders() {
     use crate::recall::cache::SharedRecallCache;
     use crate::types::Reservation;
 
-    let now = Utc.timestamp_opt(1_752_000_000, 0).unwrap() + chrono::Duration::minutes(60);
+    let now =
+        Timestamp::new(1_752_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(60);
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let graph = Arc::new(RwLock::new(Graph::from_snapshot(snap.clone()).unwrap()));
     let index = Arc::new(RwLock::new(InvertedIndex::from_snapshot(&snap)));
@@ -260,7 +262,7 @@ async fn recall_reservation_transition_invalidates_cache_and_renders() {
         session_id: session.clone(),
         node_id: us,
         agent_id: AgentId::from("agent-a"),
-        expires_at: now + chrono::Duration::seconds(60),
+        expires_at: now + crate::time::SignedDuration::from_secs(60),
     });
 
     daemon.scores.write().ranked = rescore(&graph.read(), &ScoringWeights::default());
@@ -304,7 +306,7 @@ async fn recall_cache_hit_rerenders_fresh_warning_lines() {
     use crate::recall::cache::SharedRecallCache;
     use std::sync::Mutex;
 
-    let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let base = Timestamp::new(1_752_000_000, 0).unwrap();
     let clock_now = Arc::new(Mutex::new(base));
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let graph = Arc::new(RwLock::new(Graph::from_snapshot(snap.clone()).unwrap()));
@@ -326,7 +328,7 @@ async fn recall_cache_hit_rerenders_fresh_warning_lines() {
     // 30s window.
     let us = NodeId("f0000000-0000-4000-8000-000000001001".parse().unwrap());
     let agents = vec![AgentId::from("agent-a"), AgentId::from("agent-b")];
-    let write_at = base - chrono::Duration::seconds(11);
+    let write_at = base - crate::time::SignedDuration::from_secs(11);
     let entry = crate::daemon::hotlist::HotListEntry::new(
         us,
         Condition::Conflict,
@@ -336,7 +338,7 @@ async fn recall_cache_hit_rerenders_fresh_warning_lines() {
             seconds_ago: 999, // stale sentinel: revalidate must rebuild
         },
         move |_, now| {
-            let secs = (now - write_at).num_seconds();
+            let secs = now.duration_since(write_at).as_secs();
             if (0..=30).contains(&secs) {
                 Some(crate::daemon::hotlist::HotListPayload::Conflict {
                     agents: agents.clone(),
@@ -378,7 +380,7 @@ async fn recall_cache_hit_rerenders_fresh_warning_lines() {
     assert_eq!(cache.len(), 1);
 
     // No epoch change; clock advances 5s -> cache HIT, age re-rendered.
-    *clock_now.lock().unwrap() = base + chrono::Duration::seconds(5);
+    *clock_now.lock().unwrap() = base + crate::time::SignedDuration::from_secs(5);
     let aged = daemon
         .recall(
             &session,
@@ -401,7 +403,7 @@ async fn recall_cache_hit_rerenders_fresh_warning_lines() {
     );
 
     // Window lapses (age 41s > 30s) -> warning line drops, still a hit.
-    *clock_now.lock().unwrap() = base + chrono::Duration::seconds(30);
+    *clock_now.lock().unwrap() = base + crate::time::SignedDuration::from_secs(30);
     let lapsed = daemon
         .recall(
             &session,
@@ -439,7 +441,8 @@ async fn recall_rescore_lag_guard_skips_cache_insert_while_scores_lag() {
     use crate::fixtures;
     use crate::recall::cache::SharedRecallCache;
 
-    let now = Utc.timestamp_opt(1_752_000_000, 0).unwrap() + chrono::Duration::minutes(60);
+    let now =
+        Timestamp::new(1_752_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(60);
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let graph = Arc::new(RwLock::new(Graph::from_snapshot(snap.clone()).unwrap()));
     let index = Arc::new(RwLock::new(InvertedIndex::from_snapshot(&snap)));
@@ -546,7 +549,8 @@ async fn recall_never_caches_vector_dependent_results() {
     use crate::fixtures;
     use crate::recall::cache::SharedRecallCache;
 
-    let now = Utc.timestamp_opt(1_752_000_000, 0).unwrap() + chrono::Duration::minutes(60);
+    let now =
+        Timestamp::new(1_752_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(60);
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let graph = Arc::new(RwLock::new(Graph::from_snapshot(snap.clone()).unwrap()));
     let index = Arc::new(RwLock::new(InvertedIndex::from_snapshot(&snap)));
@@ -613,7 +617,8 @@ async fn recall_without_index_keeps_recent_leg() {
     use crate::fixtures;
     use crate::recall::cache::SharedRecallCache;
 
-    let now = Utc.timestamp_opt(1_752_000_000, 0).unwrap() + chrono::Duration::minutes(60);
+    let now =
+        Timestamp::new(1_752_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(60);
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let graph = Arc::new(RwLock::new(Graph::from_snapshot(snap.clone()).unwrap()));
     // NO index installed.
@@ -667,7 +672,8 @@ async fn recall_rejects_mismatched_session() {
     use crate::daemon::score::rescore;
     use crate::fixtures;
 
-    let now = Utc.timestamp_opt(1_752_000_000, 0).unwrap() + chrono::Duration::minutes(60);
+    let now =
+        Timestamp::new(1_752_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(60);
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let graph = Arc::new(RwLock::new(Graph::from_snapshot(snap.clone()).unwrap()));
     let daemon = Daemon::new(
@@ -810,7 +816,7 @@ impl crate::store::GraphStore for StubVectorStore {
         _session: &SessionId,
         _node: NodeId,
         _min_edge_age: Duration,
-        _now: DateTime<Utc>,
+        _now: Timestamp,
     ) -> Result<u64, StoreError> {
         panic!("stub: blast_radius")
     }
@@ -819,7 +825,7 @@ impl crate::store::GraphStore for StubVectorStore {
         _session: &SessionId,
         _node: NodeId,
         _min_age: Duration,
-        _now: DateTime<Utc>,
+        _now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         panic!("stub: interaction_span")
     }
@@ -828,7 +834,7 @@ impl crate::store::GraphStore for StubVectorStore {
         _session: &SessionId,
         _node: NodeId,
         _min_age: Duration,
-        _now: DateTime<Utc>,
+        _now: Timestamp,
         _window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         panic!("stub: interaction_span_with_window")
@@ -1559,7 +1565,7 @@ async fn recall_renders_a_contradiction_and_pulls_in_its_source() {
     use crate::recall::cache::SharedRecallCache;
 
     // After the fixture's last write (2026-08-10T09:55:00Z).
-    let now = Utc.with_ymd_and_hms(2026, 8, 10, 10, 30, 0).unwrap();
+    let now = Timestamp::from_ymd_hms(2026, 8, 10, 10, 30, 0).unwrap();
     let snap = fixtures::load_snapshot("session-rest-api").unwrap();
     let session = SessionId::from("session-rest-api");
     let us = NodeId("f0000000-0000-4000-8000-000000001001".parse().unwrap());
@@ -1569,7 +1575,7 @@ async fn recall_renders_a_contradiction_and_pulls_in_its_source() {
         .max_by_key(|i| i.created_at)
         .expect("fixture has interactions")
         .id;
-    let declared = now - chrono::Duration::minutes(2);
+    let declared = now - crate::time::SignedDuration::from_mins(2);
     let ix = NodeId("f0000000-0000-4000-8000-00000000c001".parse().unwrap());
     g.insert_interaction(Interaction {
         event_time: None,

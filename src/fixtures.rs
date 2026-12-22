@@ -23,7 +23,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use crate::store::MemoryStore;
 use crate::types::{GraphSnapshot, MutationBatch, StoreError};
@@ -62,35 +62,36 @@ pub fn load_store(name: &str) -> Result<MemoryStore, StoreError> {
     Ok(store)
 }
 
-/// Shift every timestamp in a snapshot by a uniform delta.
-fn shift_snapshot(snap: &mut GraphSnapshot, delta: ChronoDuration) {
+/// Shift every timestamp in a snapshot by a uniform delta (stopping at the end
+/// of the timestamp range).
+fn shift_snapshot(snap: &mut GraphSnapshot, delta: SignedDuration) {
     for i in snap.interactions.iter_mut() {
-        i.created_at += delta;
+        i.created_at = i.created_at.saturating_add(delta);
     }
     for c in snap.concepts.iter_mut() {
-        c.created_at += delta;
+        c.created_at = c.created_at.saturating_add(delta);
         if let Some(t) = &mut c.last_accessed {
-            *t += delta;
+            *t = t.saturating_add(delta);
         }
         if let Some(t) = &mut c.last_demotion_time {
-            *t += delta;
+            *t = t.saturating_add(delta);
         }
     }
     for e in snap.edges.iter_mut() {
-        e.created_at += delta;
-        e.last_reinforced += delta;
+        e.created_at = e.created_at.saturating_add(delta);
+        e.last_reinforced = e.last_reinforced.saturating_add(delta);
     }
     for r in snap.reservations.iter_mut() {
-        r.expires_at += delta;
+        r.expires_at = r.expires_at.saturating_add(delta);
     }
     for ev in snap.canonization_events.iter_mut() {
-        ev.occurred_at += delta;
+        ev.occurred_at = ev.occurred_at.saturating_add(delta);
     }
     if let Some(t) = &mut snap.created_at {
-        *t += delta;
+        *t = t.saturating_add(delta);
     }
     if let Some(t) = &mut snap.closed_at {
-        *t += delta;
+        *t = t.saturating_add(delta);
     }
 }
 
@@ -99,7 +100,7 @@ fn shift_snapshot(snap: &mut GraphSnapshot, delta: ChronoDuration) {
 /// runnable against `Utc::now` (fixture timestamps are in the past by default).
 pub fn load_store_relative(
     name: &str,
-    anchor: DateTime<Utc>,
+    anchor: Timestamp,
     last_write_age: std::time::Duration,
 ) -> Result<MemoryStore, StoreError> {
     let mut snap = load_snapshot(name)?;
@@ -109,10 +110,12 @@ pub fn load_store_relative(
         .map(|c| c.created_at)
         .max()
         .ok_or_else(|| StoreError::Backend("fixture has no concepts".into()))?;
-    let age = ChronoDuration::from_std(last_write_age)
+    let age = SignedDuration::try_from(last_write_age)
         .map_err(|e| StoreError::Backend(format!("last_write_age out of range: {e}")))?;
-    let target = anchor - age;
-    let delta = target - max_write;
+    let target = anchor
+        .checked_sub(age)
+        .map_err(|e| StoreError::Backend(format!("last_write_age out of range: {e}")))?;
+    let delta = target.duration_since(max_write);
     shift_snapshot(&mut snap, delta);
     let store = MemoryStore::new();
     store.seed(snap)?;
@@ -186,7 +189,7 @@ mod tests {
 
         // Stage 2: interaction_span >= 3 distinct interactions, coverage >= 0.3
         let span = store
-            .interaction_span(&sid, us, Duration::from_secs(0), Utc::now())
+            .interaction_span(&sid, us, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap();
         assert!(span.distinct >= 7, "distinct={}", span.distinct);
@@ -194,7 +197,7 @@ mod tests {
 
         // Stage 3: blast_radius > 5
         let br = store
-            .blast_radius(&sid, us, Duration::from_secs(0), Utc::now())
+            .blast_radius(&sid, us, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap();
         assert!(br > 5, "blast_radius={br}");
@@ -207,14 +210,14 @@ mod tests {
         let api = node_id("f0000000-0000-4000-8000-000000001012");
 
         let span = store
-            .interaction_span(&sid, api, Duration::from_secs(0), Utc::now())
+            .interaction_span(&sid, api, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap();
         assert!(span.distinct >= 3, "distinct={}", span.distinct);
         assert!(span.coverage >= 0.3, "coverage={}", span.coverage);
 
         let br = store
-            .blast_radius(&sid, api, Duration::from_secs(0), Utc::now())
+            .blast_radius(&sid, api, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap();
         assert!(br <= 5, "blast_radius={br} (should fail Stage 3)");
@@ -460,15 +463,15 @@ mod tests {
     async fn conflict_window_recent_write_via_relative_load() {
         // Rebase so the latest concept write is 5s before anchor; the caching layer
         // (recent agent-a write) must then fall inside a 30s conflict window.
-        let anchor = Utc::now();
+        let anchor = Timestamp::now();
         let store =
             load_store_relative("session-rest-api", anchor, Duration::from_secs(5)).unwrap();
         let sid = SessionId::from("session-rest-api");
         let snap = store.load_session(&sid).await.unwrap();
         let latest = snap.concepts.iter().map(|c| c.created_at).max().unwrap();
-        let age = anchor - latest;
+        let age = anchor.duration_since(latest);
         assert!(
-            age <= ChronoDuration::seconds(10),
+            age <= SignedDuration::from_secs(10),
             "latest concept should be near anchor, age={age:?}"
         );
         // The canonical StructureEdge-dependent caching layer is agent-a authored.

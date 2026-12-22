@@ -529,8 +529,7 @@ pub(crate) fn missing_refusal(focus: &str, session: &str, near: &[FocusCandidate
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
-    use chrono::Utc;
+    use crate::time::Timestamp;
     use uuid::Uuid;
 
     use super::*;
@@ -541,8 +540,8 @@ mod tests {
         SessionId::from("test-session")
     }
 
-    fn ts() -> chrono::DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+    fn ts() -> crate::time::Timestamp {
+        Timestamp::new(1_752_000_000, 0).unwrap()
     }
 
     fn interaction(id: u64) -> Interaction {
@@ -600,7 +599,7 @@ mod tests {
         id: NodeId,
         origin: NodeId,
         content: &str,
-        created: chrono::DateTime<Utc>,
+        created: crate::time::Timestamp,
     ) -> Concept {
         let mut c = concept(0, origin, content);
         c.id = id;
@@ -728,7 +727,7 @@ mod tests {
                 NodeId(Uuid::from_u64_pair(2, 2)),
                 iid,
                 "widget mount",
-                ts() + chrono::Duration::minutes(5),
+                ts() + crate::time::SignedDuration::from_mins(5),
             ),
             iid,
         )
@@ -814,7 +813,7 @@ mod tests {
         // exactly the last MAX_INSPECT_BOUNDED_SCAN concepts created.
         for k in 1..=(MAX_INSPECT_SCAN_CONCEPTS as u64 + 1) {
             let mut c = concept(k, iid, &format!("concept-{k}"));
-            c.created_at = ts() + chrono::Duration::minutes(k as i64);
+            c.created_at = ts() + crate::time::SignedDuration::from_mins(k as i64);
             g.insert_concept(c, iid).unwrap();
         }
         // An old concept made load-bearing enters the subset through the
@@ -896,13 +895,13 @@ mod tests {
         g.insert_interaction(i).unwrap();
         for k in 1..=(MAX_INSPECT_SCAN_CONCEPTS as u64 + 1) {
             let mut c = concept(k, iid, &format!("concept-{k}"));
-            c.created_at = ts() + chrono::Duration::minutes(k as i64);
+            c.created_at = ts() + crate::time::SignedDuration::from_mins(k as i64);
             g.insert_concept(c, iid).unwrap();
         }
         let mount = NodeId(Uuid::from_u64_pair(2, 9_001));
         let mut newest = concept(9_001, iid, "widget mount");
         newest.id = mount;
-        newest.created_at = ts() + chrono::Duration::minutes(9_001);
+        newest.created_at = ts() + crate::time::SignedDuration::from_mins(9_001);
         g.insert_concept(newest, iid).unwrap();
         let mut oldest = concept(9_002, iid, "widget frame");
         oldest.created_at = ts();

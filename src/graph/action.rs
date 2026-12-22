@@ -30,7 +30,7 @@
 //!
 //! The pinned signature has no clock, so created concepts and edges are
 //! timestamped with the **interaction's** `created_at` (the action is part of
-//! that interaction). No `Utc::now()` — tests stay deterministic and snapshot
+//! that interaction). No `Timestamp::now()` — tests stay deterministic and snapshot
 //! round-trips are stable.
 
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -82,7 +82,7 @@ pub struct Action<'a> {
     /// (`None` = live fact; the fallback rule is then the interaction's own
     /// flush stamp). The MCP `lambo_record_action` wire surface accepts the
     /// same optional RFC3339 about-time.
-    pub event_time: Option<chrono::DateTime<chrono::Utc>>,
+    pub event_time: Option<crate::time::Timestamp>,
 }
 
 /// Result of a successful [`record_action`].
@@ -929,13 +929,13 @@ mod proptests;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::time::Timestamp;
     use crate::types::{Interaction, Mutation, SessionId};
-    use chrono::{DateTime, TimeZone, Utc};
     use uuid::Uuid;
 
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn sid() -> SessionId {

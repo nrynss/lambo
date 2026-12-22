@@ -7,10 +7,10 @@ use crate::embed::FixtureEmbedder;
 use crate::graph::index::InvertedIndex;
 use crate::graph::Graph;
 use crate::store::GraphStore;
+use crate::time::Timestamp;
 use crate::types::Interaction;
 use crate::types::{ConceptType, EmbeddingContract, MatchStrategy, NodeId, SessionId};
 use crate::MemoryStore;
-use chrono::{DateTime, Utc};
 use parking_lot::RwLock;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
@@ -78,7 +78,7 @@ impl HeldEmbedder {
 struct Rig {
     pipeline: WritePipeline,
     graph: Arc<RwLock<Graph>>,
-    now: Arc<PlMutex<DateTime<Utc>>>,
+    now: Arc<PlMutex<Timestamp>>,
 }
 
 impl Rig {
@@ -98,7 +98,7 @@ impl Rig {
         let session = SessionId::new(session);
         let graph = Arc::new(RwLock::new(Graph::new(session.clone())));
         let index = Arc::new(RwLock::new(InvertedIndex::default()));
-        let now = Arc::new(PlMutex::new(Utc::now()));
+        let now = Arc::new(PlMutex::new(Timestamp::now()));
         let clock_now = now.clone();
         let clock: crate::daemon::Clock = Arc::new(move || *clock_now.lock());
         let ctx = WriteCtx {
@@ -244,7 +244,7 @@ impl GraphStore for VectorCapable {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, crate::types::StoreError> {
         self.0.blast_radius(session, node, min_edge_age, now).await
     }
@@ -253,7 +253,7 @@ impl GraphStore for VectorCapable {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
         self.0.interaction_span(session, node, min_age, now).await
     }
@@ -262,7 +262,7 @@ impl GraphStore for VectorCapable {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
         self.0

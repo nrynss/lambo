@@ -401,10 +401,10 @@ async fn stale_replay_report_is_structured_on_piggyback_and_lookup() {
     let inner = Arc::new(MemoryStore::new());
     let store =
         || Arc::new(crate::test_util::VectorSearchable(inner.clone())) as Arc<dyn GraphStore>;
-    let seconds = Arc::new(AtomicI64::new(Utc::now().timestamp()));
+    let seconds = Arc::new(AtomicI64::new(Timestamp::now().as_second()));
     let clock: crate::daemon::Clock = {
         let s = seconds.clone();
-        Arc::new(move || DateTime::from_timestamp(s.load(Ordering::SeqCst), 0).unwrap())
+        Arc::new(move || Timestamp::new(s.load(Ordering::SeqCst), 0).unwrap())
     };
     let build = |embedder: Arc<dyn Embedder>, strategy| {
         let clock = clock.clone();
@@ -730,7 +730,7 @@ async fn stale_discards_a_report_when_layer_stops_during_scan() {
                         _ => unreachable!(),
                     }
                 }
-                Utc::now()
+                Timestamp::now()
             })
         };
         let mem = Memory::builder()

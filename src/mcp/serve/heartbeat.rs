@@ -166,7 +166,7 @@ pub(super) async fn poll_refused_takeovers(
                     &session.to_string(),
                     &agent.to_string(),
                     &r.refused_by,
-                    Some(serde_json::json!({ "at": r.at.to_rfc3339() })),
+                    Some(serde_json::json!({ "at": r.at.to_offset_text() })),
                 ));
             }
         }
@@ -228,14 +228,14 @@ pub(super) const REFUSAL_OVERLAP_SECS: i64 = 1;
 /// line is lost, and the recorder is best-effort by construction — a store error
 /// already drops a poll.
 pub(super) struct RefusalCursor {
-    pub(super) cursor: chrono::DateTime<chrono::Utc>,
+    pub(super) cursor: crate::time::Timestamp,
     /// `(refused_by, at)` already logged, for rows inside the overlap window.
     /// Pruned to that window on every poll, which is what bounds it.
-    pub(super) seen: std::collections::HashSet<(String, chrono::DateTime<chrono::Utc>)>,
+    pub(super) seen: std::collections::HashSet<(String, crate::time::Timestamp)>,
 }
 
 impl RefusalCursor {
-    pub(super) fn starting_at(cursor: chrono::DateTime<chrono::Utc>) -> Self {
+    pub(super) fn starting_at(cursor: crate::time::Timestamp) -> Self {
         Self {
             cursor,
             seen: Default::default(),
@@ -246,20 +246,21 @@ impl RefusalCursor {
     /// [`lease::LEASE_TTL`], so no refusal at the acquire boundary is missed.
     pub(super) fn starting_now() -> Self {
         Self::starting_at(
-            chrono::Utc::now()
-                - chrono::Duration::from_std(lease::LEASE_TTL)
-                    .unwrap_or_else(|_| chrono::Duration::seconds(0)),
+            crate::time::Timestamp::now().saturating_sub(
+                crate::time::SignedDuration::try_from(lease::LEASE_TTL)
+                    .unwrap_or(crate::time::SignedDuration::ZERO),
+            ),
         )
     }
 
-    pub(super) fn overlap() -> chrono::Duration {
-        chrono::Duration::seconds(REFUSAL_OVERLAP_SECS)
+    pub(super) fn overlap() -> crate::time::SignedDuration {
+        crate::time::SignedDuration::from_secs(REFUSAL_OVERLAP_SECS)
     }
 
     /// The lower bound to read from on the next poll: the cursor, less the
     /// overlap.
-    pub(super) fn since(&self) -> chrono::DateTime<chrono::Utc> {
-        self.cursor - Self::overlap()
+    pub(super) fn since(&self) -> crate::time::Timestamp {
+        self.cursor.saturating_sub(Self::overlap())
     }
 
     /// Consume one poll's rows: return the ones that are new to this holder,

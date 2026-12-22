@@ -266,7 +266,7 @@ mod postgres_arm_tests {
             _session: &crate::types::SessionId,
             _node: crate::types::NodeId,
             _min_edge_age: std::time::Duration,
-            _now: chrono::DateTime<chrono::Utc>,
+            _now: crate::time::Timestamp,
         ) -> Result<u64, StoreError> {
             panic!("provision Postgres arm must not touch the store");
         }
@@ -275,7 +275,7 @@ mod postgres_arm_tests {
             _session: &crate::types::SessionId,
             _node: crate::types::NodeId,
             _min_age: std::time::Duration,
-            _now: chrono::DateTime<chrono::Utc>,
+            _now: crate::time::Timestamp,
         ) -> Result<crate::types::InteractionSpan, StoreError> {
             panic!("provision Postgres arm must not touch the store");
         }
@@ -284,7 +284,7 @@ mod postgres_arm_tests {
             _session: &crate::types::SessionId,
             _node: crate::types::NodeId,
             _min_age: std::time::Duration,
-            _now: chrono::DateTime<chrono::Utc>,
+            _now: crate::time::Timestamp,
             _window: std::time::Duration,
         ) -> Result<crate::types::InteractionSpan, StoreError> {
             panic!("provision Postgres arm must not touch the store");

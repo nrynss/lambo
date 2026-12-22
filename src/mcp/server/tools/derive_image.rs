@@ -222,7 +222,7 @@ impl LamboServer {
             image_id: p.image_id.as_deref(),
             payload,
             parent_of: &pairs,
-            event_time: p.event_time,
+            event_time: p.event_time.map(Into::into),
         };
         // Review H2: a scoped server-side image is embedded holding nothing
         // of the layer (its Memory, in-flight guard and writers gate would

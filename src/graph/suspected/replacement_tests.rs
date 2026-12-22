@@ -2,7 +2,7 @@
 //! receipt form, without the write path (the hybrid tests drive that end
 //! to end).
 
-use chrono::{DateTime, TimeZone, Utc};
+use crate::time::Timestamp;
 use uuid::Uuid;
 
 use super::*;
@@ -11,8 +11,9 @@ use crate::types::{
     SessionId, SourceModality, VectorOrigin,
 };
 
-fn t(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 1, 12, 0, 0).unwrap() + chrono::Duration::minutes(minutes)
+fn t(minutes: i64) -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 10, 1, 12, 0, 0).unwrap()
+        + crate::time::SignedDuration::from_mins(minutes)
 }
 
 fn sid() -> SessionId {

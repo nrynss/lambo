@@ -420,10 +420,10 @@ async fn pad_graph_past_inspect_cap(s: &LamboServer, count: usize) {
         agent_id: AgentId::from("agent-a"),
         prompt_text: None,
         previous_id: None,
-        created_at: chrono::Utc::now(),
+        created_at: crate::time::Timestamp::now(),
     })
     .unwrap();
-    let base = chrono::TimeZone::timestamp_opt(&chrono::Utc, 1_752_000_000, 0).unwrap();
+    let base = Timestamp::new(1_752_000_000, 0).unwrap();
     for k in 0..count {
         let c = Concept {
             id: NodeId::new(),
@@ -433,7 +433,7 @@ async fn pad_graph_past_inspect_cap(s: &LamboServer, count: usize) {
             concept_type: ConceptType::Entity,
             origin_interaction: origin,
             origin_agent: AgentId::from("agent-a"),
-            created_at: base + chrono::Duration::minutes(k as i64),
+            created_at: base + crate::time::SignedDuration::from_mins(k as i64),
             access_count: 0,
             last_accessed: None,
             gc_survived: 0,

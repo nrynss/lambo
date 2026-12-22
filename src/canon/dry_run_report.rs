@@ -136,7 +136,7 @@ pub fn render_report(r: &DryRunReport) -> String {
         out,
         "canon dry-run: session={} at={} concepts={} interactions={} edges={} survival_raised={}",
         r.session,
-        r.at.to_rfc3339(),
+        r.at.to_offset_text(),
         r.concepts,
         r.interactions,
         r.edges,

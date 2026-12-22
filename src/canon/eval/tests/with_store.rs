@@ -42,7 +42,7 @@ fn drain_canonized(
     out
 }
 
-fn edge(id: u64, src: u64, tgt: u64, at: DateTime<Utc>) -> Edge {
+fn edge(id: u64, src: u64, tgt: u64, at: Timestamp) -> Edge {
     Edge {
         event_time: None,
         id: eid(id),
@@ -134,12 +134,24 @@ async fn one_hop_per_cycle_none_with_stage2_evidence_becomes_candidate() {
     let mut g = Graph::new(sid());
     let at = ts();
     g.insert_interaction(interaction(1, None, at)).unwrap();
-    g.insert_interaction(interaction(2, Some(1), at + chrono::Duration::seconds(20)))
-        .unwrap();
-    g.insert_interaction(interaction(3, Some(2), at + chrono::Duration::seconds(40)))
-        .unwrap();
-    g.insert_interaction(interaction(4, Some(3), at + chrono::Duration::seconds(80)))
-        .unwrap();
+    g.insert_interaction(interaction(
+        2,
+        Some(1),
+        at + crate::time::SignedDuration::from_secs(20),
+    ))
+    .unwrap();
+    g.insert_interaction(interaction(
+        3,
+        Some(2),
+        at + crate::time::SignedDuration::from_secs(40),
+    ))
+    .unwrap();
+    g.insert_interaction(interaction(
+        4,
+        Some(3),
+        at + crate::time::SignedDuration::from_secs(80),
+    ))
+    .unwrap();
 
     for id in 1..=19u64 {
         g.insert_concept(concept(id, 1, 5, CanonizationStatus::None), iid(1))
@@ -156,15 +168,25 @@ async fn one_hop_per_cycle_none_with_stage2_evidence_becomes_candidate() {
     g.insert_concept(concept(33, 3, 0, CanonizationStatus::None), iid(3))
         .unwrap();
     g.upsert_edge(edge(1, 31, 20, at)).unwrap();
-    g.upsert_edge(edge(2, 32, 20, at + chrono::Duration::seconds(20)))
-        .unwrap();
-    g.upsert_edge(edge(3, 33, 20, at + chrono::Duration::seconds(40)))
-        .unwrap();
+    g.upsert_edge(edge(
+        2,
+        32,
+        20,
+        at + crate::time::SignedDuration::from_secs(20),
+    ))
+    .unwrap();
+    g.upsert_edge(edge(
+        3,
+        33,
+        20,
+        at + crate::time::SignedDuration::from_secs(40),
+    ))
+    .unwrap();
 
     let store = store_from_graph(&g).await;
     let g = RwLock::new(g);
     assert!(
-        stage2_passes(&store, &sid(), nid(20), Duration::ZERO, Utc::now())
+        stage2_passes(&store, &sid(), nid(20), Duration::ZERO, Timestamp::now())
             .await
             .unwrap(),
         "fixture premise: hub must clear Stage 2"
@@ -177,7 +199,7 @@ async fn one_hop_per_cycle_none_with_stage2_evidence_becomes_candidate() {
     let mut ev = Evaluator::new();
     // Evaluated after the last interaction (80 s in), so every dependent
     // origin is aged (#36 PR 3: Stage 1 ages its evidence like Stage 2).
-    let at = ts() + chrono::Duration::seconds(120);
+    let at = ts() + crate::time::SignedDuration::from_secs(120);
     g.write().replay_producing = true;
     let skipped = eval_cycle(&mut ev, &g, &store, &scores, &tx, &params(), at)
         .await
@@ -226,7 +248,7 @@ fn solo_band_only_graph(status: CanonizationStatus, confirmed: i32) -> (Graph, N
     let mut prev = None;
     for n in 1..=2u64 {
         let mut turn = interaction(n, prev, ts());
-        turn.event_time = Some(ts() - chrono::Duration::hours(n as i64));
+        turn.event_time = Some(ts() - crate::time::SignedDuration::from_hours(n as i64));
         g.insert_interaction(turn).unwrap();
         prev = Some(n);
     }
@@ -245,7 +267,7 @@ fn solo_band_only_graph(status: CanonizationStatus, confirmed: i32) -> (Graph, N
         reinforcements: 1,
         created_at: ts(),
         last_reinforced: ts(),
-        event_time: Some(ts() - chrono::Duration::hours(2)),
+        event_time: Some(ts() - crate::time::SignedDuration::from_hours(2)),
     })
     .unwrap();
     (g, hub_id)
@@ -411,7 +433,7 @@ async fn solo_cannot_bypass_the_repromotion_cooldown() {
         Some(Node::Concept(c)) => c.clone(),
         _ => unreachable!(),
     };
-    hub.last_demotion_time = Some(ts() - chrono::Duration::seconds(60));
+    hub.last_demotion_time = Some(ts() - crate::time::SignedDuration::from_secs(60));
     g.insert_concept(hub, iid(1)).unwrap();
     let store = store_from_graph(&g).await;
     // Inspect explains the stall by the cooldown, and nothing else.
@@ -438,7 +460,7 @@ async fn solo_cannot_bypass_the_repromotion_cooldown() {
         "cooling node must not climb: {:?}",
         outcome.promotions
     );
-    let later = ts() + chrono::Duration::seconds(300);
+    let later = ts() + crate::time::SignedDuration::from_secs(300);
     eval_cycle(&mut ev, &g, &store, &table(&[]), &tx, &solo_params(), later)
         .await
         .unwrap();
@@ -464,14 +486,14 @@ async fn budget_demotes_lowest_blast_and_records_demotion() {
     let g = RwLock::new(g);
     assert_eq!(
         store
-            .blast_radius(&sid(), nid(10), Duration::ZERO, Utc::now())
+            .blast_radius(&sid(), nid(10), Duration::ZERO, Timestamp::now())
             .await
             .unwrap(),
         8
     );
     assert_eq!(
         store
-            .blast_radius(&sid(), nid(11), Duration::ZERO, Utc::now())
+            .blast_radius(&sid(), nid(11), Duration::ZERO, Timestamp::now())
             .await
             .unwrap(),
         1
@@ -684,7 +706,7 @@ impl GraphStore for FaultyStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, crate::types::StoreError> {
         self.inner
             .blast_radius(session, node, min_edge_age, now)
@@ -695,7 +717,7 @@ impl GraphStore for FaultyStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
         if self.fail_span {
             return Err(StoreError::Backend("interaction_span is down".into()));
@@ -709,7 +731,7 @@ impl GraphStore for FaultyStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
         self.window_calls
@@ -1497,7 +1519,7 @@ async fn configured_window_controls_both_stage_2_paths_and_inspect() {
     for initial in [CanonizationStatus::Candidate, CanonizationStatus::Venerable] {
         for (days, expected) in [(14, true), (28, false)] {
             let mut g = Graph::new(sid());
-            let start = ts() - chrono::Duration::days(60);
+            let start = ts() - crate::time::days(60);
             for (n, seconds) in [
                 (1, 0),
                 (2, 86_400),
@@ -1506,7 +1528,7 @@ async fn configured_window_controls_both_stage_2_paths_and_inspect() {
                 (5, 49 * 86_400),
             ] {
                 let mut turn = interaction(n, (n > 1).then(|| n - 1), ts());
-                turn.event_time = Some(start + chrono::Duration::seconds(seconds));
+                turn.event_time = Some(start + crate::time::SignedDuration::from_secs(seconds));
                 g.insert_interaction(turn).unwrap();
             }
             g.insert_concept(concept(10, 1, 5, initial), iid(1))

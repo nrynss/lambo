@@ -79,7 +79,7 @@ async fn stats_reports_gc_sweep_accounting() {
     let gc = payload["gc"].as_object().expect("gc object");
     let matches = |m: &crate::memory::GcStats| {
         gc["last_gc_epoch"] == json!(m.last_gc_epoch)
-            && gc["last_gc_at"] == json!(m.last_gc_at.map(|t| t.to_rfc3339()))
+            && gc["last_gc_at"] == json!(m.last_gc_at.map(|t| t.to_offset_text()))
     };
     assert!(matches(&before) || matches(&after), "{payload}");
     assert!(gc["last_sweep"].is_null(), "no sweep yet: {payload}");
@@ -102,14 +102,9 @@ async fn stats_reports_gc_sweep_accounting() {
 /// state could produce must come back verbatim.
 #[tokio::test]
 async fn stats_json_renders_the_gc_reading_it_is_given() {
-    use chrono::TimeZone;
     let s = server("mcp-gc-one-read").await;
     let fabricated = crate::memory::GcStats {
-        last_gc_at: Some(
-            chrono::Utc
-                .with_ymd_and_hms(1999, 12, 31, 23, 0, 0)
-                .unwrap(),
-        ),
+        last_gc_at: Some(Timestamp::from_ymd_hms(1999, 12, 31, 23, 0, 0).unwrap()),
         last_gc_epoch: 987_654_321,
         last_sweep: None,
     };
@@ -121,8 +116,7 @@ async fn stats_json_renders_the_gc_reading_it_is_given() {
 /// The `gc` object and line render a completed sweep's numbers.
 #[test]
 fn gc_stats_json_and_line_render_a_sweep() {
-    use chrono::TimeZone;
-    let at = chrono::Utc.with_ymd_and_hms(2026, 10, 7, 9, 0, 0).unwrap();
+    let at = Timestamp::from_ymd_hms(2026, 10, 7, 9, 0, 0).unwrap();
     let g = crate::memory::GcStats {
         last_gc_at: Some(at),
         last_gc_epoch: 1234,
@@ -441,7 +435,7 @@ async fn hybrid_stats_and_heartbeat_report_missing_vectors_until_backfilled() {
     let seconds = Arc::new(AtomicI64::new(1_760_000_000));
     let clock = {
         let seconds = seconds.clone();
-        Arc::new(move || DateTime::from_timestamp(seconds.load(Ordering::Relaxed), 0).unwrap())
+        Arc::new(move || Timestamp::new(seconds.load(Ordering::Relaxed), 0).unwrap())
     };
     let open = |strategy| {
         Memory::builder()

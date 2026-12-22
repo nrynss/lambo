@@ -242,10 +242,7 @@ fn rest_api_demo_session_survives_a_gc_sweep() {
     let outcome = run(
         &mut g,
         GcParams {
-            now: Utc
-                .with_ymd_and_hms(2026, 8, 12, 0, 0, 0)
-                .single()
-                .expect("valid timestamp"),
+            now: Timestamp::from_ymd_hms(2026, 8, 12, 0, 0, 0).expect("valid timestamp"),
             ..Default::default()
         },
     );
@@ -619,10 +616,7 @@ fn session_drift_disconnected_component_collected() {
     let goal = NodeId(Uuid::parse_str("f0000000-0000-4000-8000-000000005010").unwrap());
     let step_one = NodeId(Uuid::parse_str("f0000000-0000-4000-8000-000000005011").unwrap());
 
-    let now = Utc
-        .with_ymd_and_hms(2026, 8, 12, 0, 0, 0)
-        .single()
-        .expect("valid timestamp");
+    let now = Timestamp::from_ymd_hms(2026, 8, 12, 0, 0, 0).expect("valid timestamp");
     let epoch_before = g.epoch();
     let outcome = run(
         &mut g,

@@ -1,9 +1,9 @@
 use super::*;
+use crate::time::Timestamp;
 use crate::types::{
     AgentId, Concept, ConceptType, Edge, EdgeType, EmbeddingContract, GraphSnapshot, Interaction,
     NodeId, SessionId,
 };
-use chrono::{TimeZone, Utc};
 use uuid::Uuid;
 
 fn id(n: u64) -> NodeId {
@@ -12,7 +12,7 @@ fn id(n: u64) -> NodeId {
 
 pub(crate) fn fixture() -> (GraphSnapshot, ClassificationRules) {
     let session = SessionId::from("mixed");
-    let at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+    let at = Timestamp::from_ymd_hms(2026, 1, 1, 0, 0, 0).unwrap();
     let mut source = GraphSnapshot {
         session_id: session.clone(),
         embedding: Some(EmbeddingContract {
@@ -38,7 +38,7 @@ pub(crate) fn fixture() -> (GraphSnapshot, ClassificationRules) {
             agent_id: AgentId::from(agent),
             prompt_text: Some(prompt.into()),
             previous_id: (n > 1).then(|| id(n - 1)),
-            created_at: at + chrono::Duration::minutes(n as i64 * 10),
+            created_at: at + crate::time::SignedDuration::from_mins(n as i64 * 10),
             event_time: None,
         });
     }
@@ -301,13 +301,13 @@ fn temporal_context_is_bounded_and_does_not_cascade_or_cross_the_clock() {
     rules.projects[1].agent_id_patterns.push("alpha-*".into());
     source.interactions[3].agent_id = AgentId::from("alpha-build");
     source.interactions[3].created_at =
-        source.interactions[0].created_at + chrono::Duration::minutes(1);
+        source.interactions[0].created_at + crate::time::SignedDuration::from_mins(1);
     let p = classify(&source, &rules, &[]).unwrap();
     assert!(row(&p, 4).pass2);
     assert!(row(&p, 4).signals.iter().any(|s| s.contains("neighbours")));
     assert_eq!(row(&p, 4).confidence, Confidence::Low);
     source.interactions[3].event_time =
-        Some(source.interactions[0].created_at + chrono::Duration::days(2));
+        Some(source.interactions[0].created_at + crate::time::days(2));
     let p = classify(&source, &rules, &[]).unwrap();
     assert!(row(&p, 4).candidates.is_empty() || row(&p, 4).candidates.len() == 2);
 }
@@ -421,7 +421,7 @@ fn strict_second_pass_resolves_only_three_agreeing_signals_inside_two_hours() {
     source.interactions[3].agent_id = AgentId::from("alpha-build");
     source.interactions[3].prompt_text = Some("alpha".into());
     source.interactions[3].event_time =
-        Some(source.interactions[0].created_at + chrono::Duration::minutes(1));
+        Some(source.interactions[0].created_at + crate::time::SignedDuration::from_mins(1));
     let plan = classify(&source, &rules, &[]).unwrap();
     assert_eq!(row(&plan, 4).session, "alpha");
     assert_eq!(row(&plan, 4).confidence, Confidence::Medium);
@@ -430,7 +430,7 @@ fn strict_second_pass_resolves_only_three_agreeing_signals_inside_two_hours() {
         .iter()
         .any(|s| s == "pass2:three-independent-signals-agree"));
     source.interactions[3].event_time =
-        Some(source.interactions[0].created_at + chrono::Duration::days(2));
+        Some(source.interactions[0].created_at + crate::time::days(2));
     let plan = classify(&source, &rules, &[]).unwrap();
     assert_eq!(row(&plan, 4).confidence, Confidence::Low);
 }

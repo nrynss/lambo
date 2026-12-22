@@ -248,8 +248,8 @@ async fn the_four_non_answers_are_distinguishable() {
     // line did on its first outing.
     let base = *rig.now.lock();
     *rig.now.lock() = base
-        + chrono::Duration::from_std(RECEIPT_RETENTION).unwrap()
-        + chrono::Duration::seconds(1);
+        + crate::time::SignedDuration::try_from(RECEIPT_RETENTION).unwrap()
+        + crate::time::SignedDuration::from_secs(1);
     assert_eq!(
         rig.pipeline.lookup(&agent, mine.receipt).tag(),
         "expired",
@@ -274,11 +274,11 @@ async fn the_four_non_answers_are_distinguishable() {
 /// pipeline would be 4096 real writes.
 #[test]
 fn eviction_is_oldest_settled_first_and_never_takes_a_running_writes_receipt() {
-    let base = Utc::now();
+    let base = Timestamp::now();
     let entry = |seq: u64, settled: bool| Entry {
         agent: AgentId::new("agent-a"),
         deliver_to: None,
-        settled_at: settled.then_some(base + chrono::Duration::milliseconds(seq as i64)),
+        settled_at: settled.then_some(base + crate::time::SignedDuration::from_millis(seq as i64)),
         answer: if settled {
             ReceiptAnswer::Failed("settled".into())
         } else {
@@ -287,7 +287,7 @@ fn eviction_is_oldest_settled_first_and_never_takes_a_running_writes_receipt() {
     };
     let id_at = |seq: u64| ReceiptId {
         epoch: 7,
-        issued_ms: base.timestamp_millis() + seq as i64,
+        issued_ms: base.as_millisecond() + seq as i64,
         seq,
     };
 
@@ -379,8 +379,8 @@ async fn a_running_jobs_receipt_neither_expires_nor_loses_its_outcome() {
     // Retention elapses while the job is parked.
     let base = *rig.now.lock();
     *rig.now.lock() = base
-        + chrono::Duration::from_std(RECEIPT_RETENTION).unwrap()
-        + chrono::Duration::seconds(1);
+        + crate::time::SignedDuration::try_from(RECEIPT_RETENTION).unwrap()
+        + crate::time::SignedDuration::from_secs(1);
     assert_eq!(
         rig.pipeline.lookup(&agent, submitted.receipt).tag(),
         "pending",

@@ -99,7 +99,7 @@ struct Run {
     top_k: usize,
     failing: bool,
     /// Added to the default clock (the source's newest row).
-    later: chrono::Duration,
+    later: crate::time::SignedDuration,
     /// Edits the rebuilt split before the run.
     edit: Option<fn(&mut SplitOutput)>,
     /// The serving config the replay runs with.
@@ -124,7 +124,7 @@ impl Run {
             dim: 2,
             top_k: 10,
             failing: false,
-            later: chrono::Duration::zero(),
+            later: crate::time::SignedDuration::ZERO,
             edit: None,
             config: Config::default(),
         }
@@ -201,7 +201,7 @@ async fn the_report_is_deterministic_and_independent_of_source_row_order() {
 #[tokio::test]
 async fn clock_bound_warnings_follow_the_pinned_clock_not_the_wall_clock() {
     let mut run = Run::new();
-    run.later = chrono::Duration::days(10);
+    run.later = crate::time::days(10);
     let first = run.go().await.unwrap();
     let stale = first
         .queries
@@ -542,7 +542,7 @@ async fn aggregate_only_sessions_appear_only_as_counts() {
     let mut run = Run::new();
     run.queries.queries.remove("beta");
     run.aggregate_only = BTreeSet::from(["beta".to_string()]);
-    run.later = chrono::Duration::days(10);
+    run.later = crate::time::days(10);
     let split = run.split();
     let report = run.go().await.unwrap();
     let json = serde_json::to_string(&report).unwrap();
@@ -883,7 +883,7 @@ async fn the_replay_matches_memory_recall_layered_on_a_sqlite_split_output() {
 
     // The replay, over the same rows, at the holders' clock (wall clock;
     // the fixture's data is months old, so every window agrees).
-    let at = Utc::now();
+    let at = Timestamp::now();
     let ctx = Ctx {
         embedding: &contract(2),
         config: &config,

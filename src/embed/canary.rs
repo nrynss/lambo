@@ -40,6 +40,7 @@
 //! exponential backoff ([`PairsRetry`], #191), so a failing file does not
 //! cost every writer attach a full re-embed.
 
+use crate::time::SignedDuration;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
@@ -205,7 +206,7 @@ pub struct PairsRetry {
     /// Consecutive failures of this file.
     pub failures: u32,
     /// No attach embeds this file's pairs before this time.
-    pub next_attempt_at: chrono::DateTime<chrono::Utc>,
+    pub next_attempt_at: crate::time::Timestamp,
     pub last_error: String,
 }
 
@@ -222,11 +223,10 @@ impl PairsRetry {
     /// Whether `now` is inside this retry's wait for the file `sha`. A wait
     /// longer than [`PAIRS_RETRY_CAP`] from `now` (the clock moved back) is
     /// not honoured, so a skewed clock cannot park the pairs for ever.
-    fn holds(&self, sha: &str, now: chrono::DateTime<chrono::Utc>) -> bool {
+    fn holds(&self, sha: &str, now: crate::time::Timestamp) -> bool {
         self.source_sha256 == sha
             && now < self.next_attempt_at
-            && (self.next_attempt_at - now)
-                .to_std()
+            && std::time::Duration::try_from(self.next_attempt_at.duration_since(now))
                 .is_ok_and(|wait| wait <= PAIRS_RETRY_CAP)
     }
 }
@@ -239,7 +239,7 @@ pub struct Fingerprint {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
     pub dim: usize,
-    pub pinned_at: chrono::DateTime<chrono::Utc>,
+    pub pinned_at: crate::time::Timestamp,
     /// One base64 packed little-endian f32 vector per [`CANARY_PHRASES`] entry.
     pub vectors: Vec<String>,
     /// Cosine between different canary phrases: a relevance floor only,
@@ -250,7 +250,7 @@ pub struct Fingerprint {
     /// The last attach that embedded the canaries and found them within
     /// [`CANARY_MIN_COSINE`]. `None` until the first verification after a pin.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub verified_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub verified_at: Option<crate::time::Timestamp>,
     /// #191: set while the related pairs file keeps failing to embed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub related_pairs_retry: Option<PairsRetry>,
@@ -449,7 +449,7 @@ fn fingerprint_of(contract: &EmbeddingContract, vectors: &[Vec<f32>]) -> Fingerp
         kind: contract.kind.clone(),
         model: contract.model.clone(),
         dim: contract.dim,
-        pinned_at: chrono::Utc::now(),
+        pinned_at: crate::time::Timestamp::now(),
         vectors: vectors.iter().map(|v| pack(v)).collect(),
         random_pair: random_pair_quantiles(vectors),
         merge_threshold: None,
@@ -709,7 +709,7 @@ pub async fn check(
         contract,
         options,
         configured_threshold,
-        chrono::Utc::now(),
+        crate::time::Timestamp::now(),
     )
     .await
 }
@@ -721,7 +721,7 @@ pub(crate) async fn check_at(
     contract: &EmbeddingContract,
     options: &CanaryOptions,
     configured_threshold: f64,
-    now: chrono::DateTime<chrono::Utc>,
+    now: crate::time::Timestamp,
 ) -> Result<CanaryOutcome, LamboError> {
     let configured = CanaryOutcome {
         verdict: CanaryVerdict::Off,
@@ -778,7 +778,9 @@ pub(crate) async fn check_at(
     };
     if let Some(f) = &stored {
         let recent = f.verified_at.is_some_and(|at| {
-            now >= at && (now - at).to_std().is_ok_and(|age| age < CANARY_RECHECK)
+            now >= at
+                && std::time::Duration::try_from(now.duration_since(at))
+                    .is_ok_and(|age| age < CANARY_RECHECK)
         });
         if recent && options.mode == CanaryMode::Warn && cached_sha_matches(f) {
             // During a backoff the cached derivation may be an older file's.
@@ -949,11 +951,13 @@ pub(crate) async fn check_at(
                             // Counted from the failure, not from `now`: a
                             // slow failure (up to the embed budget) must not
                             // leave the next attach already due.
-                            let failed_at = now
-                                + chrono::Duration::from_std(started.elapsed()).unwrap_or_default();
-                            let next_attempt_at = failed_at
-                                + chrono::Duration::from_std(delay)
-                                    .expect("the delay is at most PAIRS_RETRY_CAP");
+                            let failed_at = now.saturating_add(
+                                SignedDuration::try_from(started.elapsed()).unwrap_or_default(),
+                            );
+                            let next_attempt_at = failed_at.saturating_add(
+                                SignedDuration::try_from(delay)
+                                    .expect("the delay is at most PAIRS_RETRY_CAP"),
+                            );
                             if delay == PAIRS_RETRY_CAP {
                                 // Hourly for good: likely the file, not the
                                 // embedder (too large for the budget, or the

@@ -752,7 +752,7 @@ impl GraphStore for StreamingRivalStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: std::time::Duration,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<u64, StoreError> {
         self.inner
             .blast_radius(session, node, min_edge_age, now)
@@ -763,7 +763,7 @@ impl GraphStore for StreamingRivalStore {
         session: &SessionId,
         node: NodeId,
         min_age: std::time::Duration,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -774,7 +774,7 @@ impl GraphStore for StreamingRivalStore {
         session: &SessionId,
         node: NodeId,
         min_age: std::time::Duration,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
         window: std::time::Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.inner

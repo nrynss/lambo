@@ -511,7 +511,7 @@ mod tests {
             agent: AgentId::new("writer"),
             interaction: before.interactions[0].id,
             lane_seq: 1,
-            issued_ms: fair::now().timestamp_millis(),
+            issued_ms: fair::now().as_millisecond(),
             payload: WriteIntentPayload::Derive {
                 concepts: vec![],
                 pairs: vec![],

@@ -55,7 +55,7 @@ fn snapshot(specs: &[Spec<'_>], extra: &[(&str, &str, EdgeType)]) -> GraphSnapsh
         c.canonization_status = s.status;
         c.embedding = s.embedding.clone();
         c.origin_interaction = origin.id;
-        c.created_at = template.created_at + chrono::Duration::seconds(i as i64);
+        c.created_at = template.created_at + crate::time::SignedDuration::from_secs(i as i64);
         let mut d: Edge = edge.clone();
         d.id = fair::hashed_id(&format!("similar-derives/{}", s.name));
         d.source = origin.id;

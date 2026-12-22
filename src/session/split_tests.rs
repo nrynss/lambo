@@ -1,6 +1,6 @@
 //! Synthetic alpha/beta coverage for the offline split (#33 D2). No rig data.
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use super::split::build_validated;
@@ -16,8 +16,8 @@ pub(crate) fn id(n: u64) -> NodeId {
     NodeId(Uuid::from_u64_pair(0xd2, n))
 }
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + Duration::minutes(minutes)
+fn at(minutes: i64) -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 3, 1, 9, 0, 0).unwrap() + SignedDuration::from_mins(minutes)
 }
 
 /// Interaction primaries: 1 alpha, 2 beta, 3 alpha, 4 alpha, 5 general,
@@ -921,7 +921,7 @@ fn unplaceable_or_unrepresentable_sources_are_refused() {
     assert!(refusal(&source).contains("cyclic"));
 
     let mut source = self::source();
-    source.concepts[0].last_accessed = Some(at(1) + Duration::nanoseconds(1));
+    source.concepts[0].last_accessed = Some(at(1) + SignedDuration::from_nanos(1));
     assert!(refusal(&source).contains("sub-millisecond"));
 
     let mut source = self::source();
@@ -1400,7 +1400,7 @@ mod sqlite {
         // A sub-millisecond instant is stored truncated, so the re-read on
         // the import transaction differs and the whole target rolls back.
         let mut t = out.targets[0].clone();
-        t.snapshot.concepts[0].last_accessed = Some(at(100) + Duration::nanoseconds(5));
+        t.snapshot.concepts[0].last_accessed = Some(at(100) + SignedDuration::from_nanos(5));
         let err = store
             .import_split_target(&receipt(&out, &t), &t.snapshot, &names(&out))
             .await

@@ -117,8 +117,8 @@ async fn waiting_on_a_receipt_through_lambo_stats_restores_read_your_writes() {
 #[tokio::test]
 async fn wire_event_time_stamps_derive_and_record_action_interactions_and_edges() {
     let s = server("mcp-event-time-write").await;
-    let derive_time: DateTime<Utc> = "2018-04-05T06:07:08Z".parse().expect("RFC3339");
-    let action_time: DateTime<Utc> = "2019-05-06T07:08:09Z".parse().expect("RFC3339");
+    let derive_time = Timestamp::parse_lenient("2018-04-05T06:07:08Z").expect("RFC3339");
+    let action_time = Timestamp::parse_lenient("2019-05-06T07:08:09Z").expect("RFC3339");
 
     let derived = call(
         &s,
@@ -126,7 +126,7 @@ async fn wire_event_time_stamps_derive_and_record_action_interactions_and_edges(
         json!({
             "agent_id": "agent-a",
             "concepts": [{"content": "historical wire derive", "concept_type": "entity"}],
-            "event_time": derive_time.to_rfc3339(),
+            "event_time": derive_time.to_offset_text(),
         }),
     )
     .await;
@@ -139,7 +139,7 @@ async fn wire_event_time_stamps_derive_and_record_action_interactions_and_edges(
             "agent_id": "agent-a",
             "action": "historical wire action",
             "produces": ["historical wire artifact"],
-            "event_time": action_time.to_rfc3339(),
+            "event_time": action_time.to_offset_text(),
         }),
     )
     .await;
@@ -252,8 +252,7 @@ async fn wire_derived_history_recurs_under_solo_event_time() {
                     &g,
                     &ScoreTable::default(),
                     &EvalParams::default(),
-                    "2020-01-01T00:00:00Z"
-                        .parse()
+                    Timestamp::parse_lenient("2020-01-01T00:00:00Z")
                         .expect("injected evaluation time"),
                 )
                 .contains(&concept.id),
@@ -762,7 +761,7 @@ async fn the_ack_lands_before_the_embedder_is_called() {
             session: &crate::types::SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: chrono::DateTime<chrono::Utc>,
+            now: crate::time::Timestamp,
         ) -> Result<u64, crate::types::StoreError> {
             self.0.blast_radius(session, node, min_edge_age, now).await
         }
@@ -771,7 +770,7 @@ async fn the_ack_lands_before_the_embedder_is_called() {
             session: &crate::types::SessionId,
             node: NodeId,
             min_age: Duration,
-            now: chrono::DateTime<chrono::Utc>,
+            now: crate::time::Timestamp,
         ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
             self.0.interaction_span(session, node, min_age, now).await
         }
@@ -780,7 +779,7 @@ async fn the_ack_lands_before_the_embedder_is_called() {
             session: &crate::types::SessionId,
             node: NodeId,
             min_age: Duration,
-            now: chrono::DateTime<chrono::Utc>,
+            now: crate::time::Timestamp,
             window: Duration,
         ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
             self.0

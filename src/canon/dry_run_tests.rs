@@ -174,7 +174,7 @@ async fn a_running_cooldown_is_waited_out_before_the_run_stops() {
     let cooldown = Duration::from_secs(3_600);
     let ruling = fair::concept_id("lease_stays");
     for c in snap.concepts.iter_mut().filter(|c| c.id == ruling) {
-        c.last_demotion_time = Some(fair::now() - chrono::Duration::seconds(10));
+        c.last_demotion_time = Some(fair::now() - crate::time::SignedDuration::from_secs(10));
     }
     for policy in BOTH {
         let mut p = params(policy);
@@ -502,7 +502,7 @@ async fn the_canonization_task_reaches_the_same_fixed_point() {
         };
         let scores = Arc::new(RwLock::new(score(&graph.read())));
         let (tx, _rx) = crate::daemon::events::event_channel();
-        let millis = Arc::new(AtomicI64::new(p.now.timestamp_millis()));
+        let millis = Arc::new(AtomicI64::new(p.now.as_millisecond()));
         let clock = millis.clone();
         let task = CanonizationTask::new(
             graph.clone(),
@@ -513,7 +513,7 @@ async fn the_canonization_task_reaches_the_same_fixed_point() {
             Duration::from_secs(3_600),
         )
         .with_clock(Arc::new(move || {
-            DateTime::from_timestamp_millis(clock.load(Ordering::SeqCst)).unwrap()
+            Timestamp::from_millisecond(clock.load(Ordering::SeqCst)).unwrap()
         }));
         let handle = task.spawn();
         let snapshot_of = |g: &Graph| -> FinalStatuses {
@@ -574,7 +574,7 @@ async fn a_clock_before_the_data_fails_and_counts_the_rows_it_leaves_out() {
         .any(|i| i.name == "clock_after_the_data" && i.held));
     // Day 10 of the fixture's 19: about half the rows are later.
     let mut early = params(PromotionPolicy::Swarm);
-    early.now = fair::now() - chrono::Duration::days(11);
+    early.now = fair::now() - crate::time::days(11);
     let r = dry_run_all(snap.clone(), &[PromotionPolicy::Swarm], &early)
         .await
         .unwrap();

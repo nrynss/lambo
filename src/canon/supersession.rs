@@ -102,7 +102,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use super::eval::EvalParams;
 use super::stage3::in_repromotion_cooldown;
@@ -136,7 +136,7 @@ pub(crate) struct Probe {
     pub edge: NodeId,
     /// The target's origin about-time (clamped): the watermark when it has
     /// no eligible evidence.
-    pub baseline: DateTime<Utc>,
+    pub baseline: Timestamp,
     /// Dependence edges into the target that do not count against this
     /// contradiction (#19(c) self-suppression).
     pub exclude: Vec<NodeId>,
@@ -176,7 +176,7 @@ pub(crate) struct Verdict {
     pub source: NodeId,
     pub edge: NodeId,
     /// The watermark the store measured `S`'s support after.
-    pub watermark: DateTime<Utc>,
+    pub watermark: Timestamp,
 }
 
 /// The evaluator's writer timeline, kept across cycles and rebuilt only when
@@ -233,7 +233,7 @@ fn concept(graph: &Graph, id: NodeId) -> Option<&Concept> {
 
 /// The target's origin about-time, clamped to its write time; the concept's
 /// own creation when the origin is missing (#19(c)'s baseline).
-fn baseline(graph: &Graph, target: &Concept) -> DateTime<Utc> {
+fn baseline(graph: &Graph, target: &Concept) -> Timestamp {
     match graph.node(target.origin_interaction) {
         Some(Node::Interaction(i)) => i.about_time().min(i.created_at),
         _ => target.created_at,
@@ -292,8 +292,8 @@ fn self_suppressed(
 /// loop's snapshot), else as the graph has it now.
 fn last_demotion(
     c: &Concept,
-    before: Option<&HashMap<NodeId, Option<DateTime<Utc>>>>,
-) -> Option<DateTime<Utc>> {
+    before: Option<&HashMap<NodeId, Option<Timestamp>>>,
+) -> Option<Timestamp> {
     before
         .and_then(|b| b.get(&c.id).copied())
         .unwrap_or(c.last_demotion_time)
@@ -305,8 +305,8 @@ fn usable<'g>(
     id: NodeId,
     session: &SessionId,
     params: &EvalParams,
-    now: DateTime<Utc>,
-    before: Option<&HashMap<NodeId, Option<DateTime<Utc>>>>,
+    now: Timestamp,
+    before: Option<&HashMap<NodeId, Option<Timestamp>>>,
 ) -> Option<&'g Concept> {
     concept(graph, id).filter(|c| {
         &c.session_id == session
@@ -320,7 +320,7 @@ fn contradictions<'g>(
     graph: &'g Graph,
     target: &Concept,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<(&'g Edge, &'g Concept)> {
     let mut out: Vec<_> = graph
         .incident_edges(target.id)
@@ -365,7 +365,7 @@ fn probes_for(
     graph: &Graph,
     targets: &[NodeId],
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &WriterTimeline,
     budget: &mut usize,
 ) -> Probes {
@@ -449,7 +449,7 @@ fn probes_for(
 pub(crate) fn gather(
     graph: &Graph,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     cursor: &mut Option<NodeId>,
     timeline: &Timeline,
     budget: &mut usize,
@@ -496,7 +496,7 @@ pub(crate) fn gather_holds(
     graph: &Graph,
     window: &[NodeId],
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &Timeline,
     budget: &mut usize,
     cursor: &mut Option<NodeId>,
@@ -553,7 +553,7 @@ pub(crate) fn gather_hold_for(
     graph: &Graph,
     node: NodeId,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     writers: &crate::canon::Writers,
 ) -> Probes {
     let venerable = concept(graph, node)
@@ -578,9 +578,9 @@ pub(crate) fn gather_hold_for(
 /// One passing probe.
 struct Pass<'p> {
     probe: &'p Probe,
-    watermark: DateTime<Utc>,
+    watermark: Timestamp,
     /// The newest evidence the span counted.
-    newest: DateTime<Utc>,
+    newest: Timestamp,
 }
 
 /// Whether `a` outranks `b`: newer counted evidence, then the smaller
@@ -608,7 +608,7 @@ pub(crate) async fn decide(
     session: &SessionId,
     probes: &Probes,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     cache: &mut EvidenceCache,
 ) -> Result<Vec<Verdict>, StoreError> {
     let mut passing: Vec<Pass<'_>> = Vec::new();
@@ -681,7 +681,7 @@ pub(crate) async fn decide(
 pub(crate) fn cooldowns_before(
     graph: &Graph,
     verdicts: &[Verdict],
-) -> HashMap<NodeId, Option<DateTime<Utc>>> {
+) -> HashMap<NodeId, Option<Timestamp>> {
     verdicts
         .iter()
         .flat_map(|v| [v.target, v.source])
@@ -696,9 +696,9 @@ pub(crate) fn still_holds(
     graph: &Graph,
     verdict: &Verdict,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &WriterTimeline,
-    before: &HashMap<NodeId, Option<DateTime<Utc>>>,
+    before: &HashMap<NodeId, Option<Timestamp>>,
 ) -> bool {
     let session = graph.session_id();
     let Some(target) = usable(graph, verdict.target, session, params, now, Some(before)) else {
@@ -747,7 +747,7 @@ pub(crate) fn still_holds(
 pub(crate) fn event(
     graph: &Graph,
     verdict: &Verdict,
-    now: DateTime<Utc>,
+    now: Timestamp,
     id: NodeId,
 ) -> CanonizationEvent {
     CanonizationEvent {

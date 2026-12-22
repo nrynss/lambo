@@ -4,7 +4,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use crate::types::{AgentId, CanonizationStatus, ConceptType, NodeId, SessionId};
 
@@ -80,7 +80,7 @@ pub struct CanonicalMemory {
     /// In-RAM blast radius (dependents), same source as recall's `⚑` warning.
     pub blast_radius: u64,
     /// When it was first written.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// How many times recall has returned it.
     pub access_count: i32,
 }
@@ -181,7 +181,7 @@ impl MissingVectors {
 pub struct GcStats {
     /// When the last sweep ran, or when a never-swept session's clock was
     /// anchored. `None` until either happens.
-    pub last_gc_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub last_gc_at: Option<crate::time::Timestamp>,
     /// The epoch GC's next interval and idle floor are measured from.
     pub last_gc_epoch: u64,
     /// The last sweep this process ran, if any.

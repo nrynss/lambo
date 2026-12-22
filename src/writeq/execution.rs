@@ -22,7 +22,7 @@ use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use parking_lot::RwLock;
 use serde_json::json;
 use tokio::sync::Notify;
@@ -126,7 +126,7 @@ pub(super) fn truncate_ids(ids: &[NodeId]) -> Vec<String> {
 #[derive(Clone)]
 pub(crate) struct ConsumeStamp {
     pub(super) tag: &'static str,
-    pub(super) at: DateTime<Utc>,
+    pub(super) at: Timestamp,
     pub(super) replay: Option<std::sync::Arc<crate::store::replay_flush::Completion>>,
 }
 

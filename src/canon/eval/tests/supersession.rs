@@ -9,12 +9,12 @@ use crate::store::{GraphStore, MemoryStore};
 use crate::types::{AgentId, DemotionReason, Mutation, MutationBatch};
 use std::sync::Mutex;
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    ts() + chrono::Duration::minutes(minutes)
+fn at(minutes: i64) -> Timestamp {
+    ts() + crate::time::SignedDuration::from_mins(minutes)
 }
 
-fn at_secs(seconds: i64) -> DateTime<Utc> {
-    ts() + chrono::Duration::seconds(seconds)
+fn at_secs(seconds: i64) -> Timestamp {
+    ts() + crate::time::SignedDuration::from_secs(seconds)
 }
 
 const NOW: i64 = 300;
@@ -31,7 +31,7 @@ fn on() -> EvalParams {
 /// A session under construction: interactions are collected first and
 /// chained in time order at [`Scene::build`].
 struct Scene {
-    interactions: Vec<(u64, DateTime<Utc>, &'static str)>,
+    interactions: Vec<(u64, Timestamp, &'static str)>,
     concepts: Vec<(Concept, u64)>,
     edges: Vec<Edge>,
     next: u64,
@@ -59,7 +59,7 @@ impl Scene {
         self.next
     }
 
-    fn interaction(&mut self, when: DateTime<Utc>, agent: &'static str) -> u64 {
+    fn interaction(&mut self, when: Timestamp, agent: &'static str) -> u64 {
         let id = self.id();
         self.interactions.push((id, when, agent));
         id
@@ -86,7 +86,7 @@ impl Scene {
             .0
     }
 
-    fn edge(&mut self, src: u64, tgt: u64, ty: EdgeType, when: DateTime<Utc>) -> NodeId {
+    fn edge(&mut self, src: u64, tgt: u64, ty: EdgeType, when: Timestamp) -> NodeId {
         let id = eid(self.id());
         self.edges.push(Edge {
             event_time: None,
@@ -104,19 +104,13 @@ impl Scene {
     }
 
     /// `src -Contradicts-> tgt`, declared by `agent` at `when`.
-    fn contradicts(
-        &mut self,
-        src: u64,
-        tgt: u64,
-        when: DateTime<Utc>,
-        agent: &'static str,
-    ) -> NodeId {
+    fn contradicts(&mut self, src: u64, tgt: u64, when: Timestamp, agent: &'static str) -> NodeId {
         self.interaction(when, agent);
         self.edge(src, tgt, EdgeType::Contradicts, when)
     }
 
     /// A new concept written by `agent` at `when` that depends on `pillar`.
-    fn support(&mut self, pillar: u64, when: DateTime<Utc>, agent: &'static str) -> u64 {
+    fn support(&mut self, pillar: u64, when: Timestamp, agent: &'static str) -> u64 {
         let origin = self.interaction(when, agent);
         let dep = self.id();
         self.concept(dep, origin, CanonizationStatus::None);
@@ -190,7 +184,7 @@ async fn cycle(
     g: &RwLock<Graph>,
     store: &dyn GraphStore,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> EvalOutcome {
     let (tx, _rx) = crate::daemon::events::event_channel();
     eval_cycle(ev, g, store, &table(&[]), &tx, params, now)
@@ -465,7 +459,7 @@ async fn add_support(
     g: &RwLock<Graph>,
     store: &dyn GraphStore,
     pillar: u64,
-    when: DateTime<Utc>,
+    when: Timestamp,
     id: u64,
 ) {
     let mut batch = MutationBatch::new();
@@ -873,7 +867,7 @@ impl GraphStore for Recording {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.stage_reads
             .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
@@ -886,7 +880,7 @@ impl GraphStore for Recording {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -897,7 +891,7 @@ impl GraphStore for Recording {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.stage_reads
@@ -1102,7 +1096,10 @@ fn venerable(s: &mut Scene, v: u64, source: u64, declared: i64, agent: &'static 
     let origin = s.interaction(at(2), "v");
     s.concept(v, origin, CanonizationStatus::Venerable);
     for (k, m) in [5, 15, 25, 35, 70, 80].into_iter().enumerate() {
-        let child_origin = s.interaction(at(m) + chrono::Duration::seconds(v as i64), "w");
+        let child_origin = s.interaction(
+            at(m) + crate::time::SignedDuration::from_secs(v as i64),
+            "w",
+        );
         let child = v * 100 + k as u64;
         s.concept(child, child_origin, CanonizationStatus::None);
         s.edge(v, child, EdgeType::Hierarchical, at(m));
@@ -1117,13 +1114,16 @@ fn deferral_scene() -> Scene {
     let mut s = superseding();
     s.concept_mut(C).canonization_status = CanonizationStatus::Venerable;
     for (k, m) in [5, 15, 25, 35, 70, 80].into_iter().enumerate() {
-        let origin = s.interaction(at(m) + chrono::Duration::seconds(1), "w");
+        let origin = s.interaction(at(m) + crate::time::SignedDuration::from_secs(1), "w");
         let child = 600 + k as u64;
         s.concept(child, origin, CanonizationStatus::None);
         s.edge(C, child, EdgeType::Hierarchical, at(m));
     }
     for (k, (v, src)) in [(800u64, 810u64), (801, 811)].into_iter().enumerate() {
-        let origin = s.interaction(at(3) + chrono::Duration::seconds(k as i64), "z");
+        let origin = s.interaction(
+            at(3) + crate::time::SignedDuration::from_secs(k as i64),
+            "z",
+        );
         s.concept(src, origin, CanonizationStatus::None);
         venerable(&mut s, v, src, 90 + k as i64, "y");
     }

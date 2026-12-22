@@ -191,7 +191,7 @@ async fn a_panicking_cycle_does_not_kill_the_loop() {
             if calls.fetch_add(1, Ordering::SeqCst) == 0 {
                 panic!("injected daemon cycle panic");
             }
-            Utc::now()
+            Timestamp::now()
         })
     };
     let daemon = Daemon::new(
@@ -251,7 +251,7 @@ async fn a_rescore_that_always_panics_does_not_starve_detection_or_gc() {
     use std::sync::atomic::{AtomicI64, Ordering as AtomicOrdering};
 
     let _quiet = crate::test_util::quiet_logs();
-    let t0 = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
+    let t0 = Timestamp::new(1_700_000_000, 0).unwrap();
     let mut g = Graph::new(sid());
     let i1 = interaction_at(1, None, "agent-a", t0);
     let iid = i1.id;
@@ -275,10 +275,7 @@ async fn a_rescore_that_always_panics_does_not_starve_detection_or_gc() {
     let now_secs = Arc::new(AtomicI64::new(1_700_000_061));
     let clock: Clock = {
         let now_secs = now_secs.clone();
-        Arc::new(move || {
-            Utc.timestamp_opt(now_secs.load(AtomicOrdering::SeqCst), 0)
-                .unwrap()
-        })
+        Arc::new(move || Timestamp::new(now_secs.load(AtomicOrdering::SeqCst), 0).unwrap())
     };
     let params = CycleParams {
         stale_window: Duration::from_secs(60),

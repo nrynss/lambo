@@ -87,7 +87,7 @@ pub async fn run_with_settings(
     }
     // The read guard is scoped so it never spans the explanation's store
     // queries below.
-    let now = chrono::Utc::now();
+    let now = crate::time::Timestamp::now();
     // The reader has no session config; the default evidence age floor is
     // what a writer's recall uses unless configured otherwise (#226).
     let min_age = crate::Config::default().canonization_edge_min_age;
@@ -126,7 +126,15 @@ pub async fn run_with_settings(
     });
     // A store fault degrades this additive section to one line; the
     // neighbourhood still prints.
-    let section = match explain_node(&loaded.graph, store, id, &params, chrono::Utc::now()).await {
+    let section = match explain_node(
+        &loaded.graph,
+        store,
+        id,
+        &params,
+        crate::time::Timestamp::now(),
+    )
+    .await
+    {
         Ok(admission) => admission.as_ref().map(render_admission),
         Err(e) => Some(format!("canonization: explanation unavailable: {e}\n")),
     };

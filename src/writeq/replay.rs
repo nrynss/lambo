@@ -221,9 +221,10 @@ impl WritePipeline {
         // place instead of a cutoff parameter threaded through three adapters'
         // load paths. **Unconsumed rows are seeded and replayed whatever their
         // age**: those are owed, and a debt does not expire.
-        let stale_before = (self.clock)()
-            - chrono::Duration::from_std(RECEIPT_RETENTION)
-                .unwrap_or_else(|_| chrono::Duration::seconds(300));
+        let stale_before = (self.clock)().saturating_sub(
+            crate::time::SignedDuration::try_from(RECEIPT_RETENTION)
+                .unwrap_or(crate::time::SignedDuration::from_secs(300)),
+        );
         {
             let mut map = self.restart.lock();
             for intent in &intents {
@@ -872,7 +873,7 @@ impl WritePipeline {
         agent: AgentId,
         destination: Option<crate::types::SessionId>,
         answer: ReceiptAnswer,
-        consumed_at: chrono::DateTime<chrono::Utc>,
+        consumed_at: crate::time::Timestamp,
     ) {
         // Durable rows carry only the summary. The bounded live entry
         // carries the replay report and participates in normal eviction.

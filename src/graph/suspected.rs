@@ -69,7 +69,7 @@
 pub mod replacement;
 pub mod slot;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use crate::graph::Graph;
 use crate::types::{Concept, ConceptType, Edge, EdgeType, LamboError, Node, NodeId, SessionId};
@@ -103,7 +103,7 @@ pub fn repo_scope(c: &Concept) -> Option<String> {
 /// interaction's about-time clamped to that interaction's write time (the
 /// contradiction detector's clock, `crate::daemon::contradiction`), or the
 /// concept's own write time when the origin is not in the graph.
-pub fn dated_at(g: &Graph, c: &Concept) -> DateTime<Utc> {
+pub fn dated_at(g: &Graph, c: &Concept) -> Timestamp {
     match g.node(c.origin_interaction) {
         Some(Node::Interaction(i)) => i.about_time().min(i.created_at),
         _ => c.created_at,
@@ -192,9 +192,9 @@ pub fn candidate(g: &Graph, a: &Concept, b: &Concept) -> Option<SuspectedPair> {
 #[derive(Clone, Copy, Debug)]
 pub struct Stamp {
     /// The write time.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// The write's about-time, when it has one.
-    pub event_time: Option<DateTime<Utc>>,
+    pub event_time: Option<Timestamp>,
 }
 
 /// The stamp a pair's edge carries when it is recorded after the fact
