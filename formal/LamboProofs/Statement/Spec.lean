@@ -199,8 +199,12 @@ name's target may hold its key. Observations are not exempt. -/
 def NamesOk (named : κ → Option ι) (g : List (Concept ι κ τ)) : Prop :=
   ∀ c ∈ g, ∀ t, named c.key = some t → c.id = t
 
-/-- `resolve_concept` (derive, the hybrid commit, a `parent_of` end) and `record_action`'s
-`resolve`: reuse the match, else create the concept under `fresh` and remember the call made it. -/
+/-- `resolve_concept` (derive's declared concepts, and the `parent_of` ends of derive and hybrid),
+the hybrid commit's own step for each declared concept, and `record_action`'s `resolve`: reuse the
+match, else create the concept under `fresh` and remember the call made it. The hybrid step does
+not do this today: for a declared concept it asks only `canonicalize`, which never matches an
+Observation, so an Observation the call declares in two spellings becomes two concepts and `Uniq`
+over the call fails. It has to look among what the call created as well, as derive does. -/
 def matchOrCreate (ord : τ → ω) (named : κ → Option ι) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
     (fresh : ι) : St ι κ τ × ι :=
   match lookup ord named s raw a with
