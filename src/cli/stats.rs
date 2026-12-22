@@ -535,4 +535,36 @@ mod tests {
         assert!(json["sessions"][1]["lease"].is_null());
         assert!(json["sessions"][1]["last_write_at"].is_null());
     }
+
+    /// #362: `stats --store` writes the lease expiry and the last write with
+    /// `Z` and a padded fraction. Expected values are rows of
+    /// `crate::test_util::timestamps`.
+    #[test]
+    fn store_health_writes_its_timestamps_with_z() {
+        use crate::store::{ActiveSessionLease, CanonizationCounts};
+        use crate::test_util::timestamps::TEXT_PINS;
+        for pin in TEXT_PINS {
+            let health = SessionHealth::new(
+                crate::types::SessionId::from("alpha"),
+                0,
+                0,
+                0,
+                CanonizationCounts::default(),
+                Some(ActiveSessionLease::new("w@h#1".into(), pin.at(), pin.at())),
+                Some(pin.at()),
+            );
+            let text = format_store_health(std::slice::from_ref(&health));
+            assert!(
+                text.ends_with(&format!(
+                    "\n  lease: w@h#1 (expires {})\n  last_write: {}",
+                    pin.auto_z, pin.auto_z
+                )),
+                "{text}"
+            );
+            let json = serde_json::to_value(&health).unwrap();
+            assert_eq!(json["lease"]["acquired_at"], pin.auto_z);
+            assert_eq!(json["lease"]["expires_at"], pin.auto_z);
+            assert_eq!(json["last_write_at"], pin.auto_z);
+        }
+    }
 }

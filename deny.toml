@@ -16,7 +16,7 @@ wildcards = "deny"
 deny = [
     { crate = "aws-config", reason = "The unused Bedrock feature was removed in #352." },
     { crate = "aws-sdk-bedrockruntime", reason = "The unused Bedrock feature was removed in #352." },
-    { crate = "aws-lc-sys", reason = "Shipped TLS uses ring and preserves system-only dylibs." },
+    { crate = "aws-lc-sys", reason = "Shipped TLS uses ring and preserves system-only dylibs. If a cargo update brought it in through ureq (3.6.0 made aws-lc-rs its default provider, and hf-hub 0.5 takes ureq's defaults), run cargo update -p ureq --precise 3.5.2." },
     { name = "hyper", version = "<1", reason = "Shipped and development clients share Hyper 1." },
     { crate = "onig_sys", reason = "Tokenizers builds with its pure-Rust regex backend." },
     { name = "reqwest", version = "<0.13", reason = "Shipped clients share reqwest 0.13." },

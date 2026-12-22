@@ -903,7 +903,10 @@ mod tests {
             assert_eq!(v["kind"], json!("call"));
             assert_eq!(v["tool"], json!("lambo_derive"));
             assert_eq!(v["agent_id"], json!("agent-a"));
-            assert!(v["ts"].as_str().is_some(), "server timestamp present");
+            // #362: the server timestamp's spelling, an offset and a fraction
+            // of 0, 3, 6 or 9 digits.
+            let ts = v["ts"].as_str().expect("server timestamp present");
+            assert!(crate::test_util::timestamps::is_offset_spelling(ts), "{ts}");
         }
         assert_eq!(ledger.counters().dropped(), 0);
         assert_eq!(ledger.counters().written(), 50);

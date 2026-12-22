@@ -527,10 +527,16 @@ impl MemoryStore {
         Ok(())
     }
 
+    /// `now - age`. An age too long for the duration type, or one that reaches
+    /// before the earliest timestamp, is an error and never a panic.
     fn cutoff(now: DateTime<Utc>, age: Duration) -> Result<DateTime<Utc>, StoreError> {
         let d = chrono::Duration::from_std(age)
             .map_err(|e| StoreError::Backend(format!("age duration out of range: {e}")))?;
-        Ok(now - d)
+        now.checked_sub_signed(d).ok_or_else(|| {
+            StoreError::Backend(format!(
+                "age duration out of range: {age:?} reaches before the earliest timestamp"
+            ))
+        })
     }
 
     /// `node`'s dependents in one session (#36): the distinct concepts that
@@ -1394,6 +1400,24 @@ mod tests {
             agent: AgentId::new(agent),
             pid,
             host: "test-host".into(),
+        }
+    }
+
+    /// An age that fits the duration type but reaches before the earliest
+    /// timestamp is refused with the error the other out-of-range ages get.
+    #[test]
+    fn an_age_cutoff_before_the_earliest_timestamp_is_an_error_not_a_panic() {
+        let now = Utc.with_ymd_and_hms(2026, 12, 22, 10, 0, 0).unwrap();
+        assert_eq!(
+            MemoryStore::cutoff(now, Duration::from_secs(90)).unwrap(),
+            now - chrono::Duration::seconds(90)
+        );
+        for secs in [10_000_000_000_000, u64::MAX] {
+            let err = MemoryStore::cutoff(now, Duration::from_secs(secs)).unwrap_err();
+            assert!(
+                err.to_string().contains("age duration out of range"),
+                "{secs}: {err}"
+            );
         }
     }
 

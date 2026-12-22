@@ -660,3 +660,41 @@ pub(crate) async fn explain_node(
         None => Ok(None),
     }
 }
+
+#[cfg(test)]
+mod timestamp_text_tests {
+    //! #362: expected values are rows of `crate::test_util::timestamps`.
+    use super::render_last_demotion;
+    use crate::test_util::props;
+    use crate::test_util::timestamps::TEXT_PINS;
+    use crate::types::{CanonizationEvent, CanonizationStatus};
+
+    /// `last demotion` in an inspect explanation: whole seconds and `Z`.
+    #[test]
+    fn the_last_demotion_line_writes_whole_seconds_and_z() {
+        for pin in TEXT_PINS {
+            let mut g = props::graph_of([props::concept(
+                1,
+                "the lease is single-writer",
+                "lease single writer",
+                CanonizationStatus::Canonical,
+            )]);
+            g.apply_canonization_transition(CanonizationEvent {
+                id: props::cid(50),
+                session_id: props::sid(),
+                node_id: props::cid(1),
+                from_status: CanonizationStatus::Canonical,
+                to_status: CanonizationStatus::None,
+                blast_radius: Some(0),
+                last_demotion_time: Some(pin.at()),
+                occurred_at: pin.at(),
+                reason: None,
+            })
+            .expect("a demotion");
+            assert_eq!(
+                render_last_demotion(&g, props::cid(1)).as_deref(),
+                Some(format!("last demotion {}: budget\n", pin.secs_z).as_str())
+            );
+        }
+    }
+}

@@ -22,6 +22,7 @@ pub mod fair_test;
 pub mod props;
 pub mod supersession;
 pub mod suspected;
+pub mod timestamps;
 #[cfg(feature = "store-memory")]
 mod vector_searchable;
 #[cfg(feature = "store-memory")]

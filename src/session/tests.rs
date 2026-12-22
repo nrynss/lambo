@@ -827,3 +827,46 @@ fn non_excluded_origin_mention_does_not_block_general_on_any_path() {
     assert!(validate_plan(&plan, &source).is_err());
     assert!(classify_reviewed(&source, &rules, &labels, &[]).is_err());
 }
+
+/// #362: the source digest a plan is bound to, and a target's digest in a
+/// split receipt, hash the snapshot's JSON, timestamps included. A changed
+/// spelling would make every plan and receipt written before it stale, so both
+/// are pinned as literals over one snapshot with every timestamp field set.
+///
+/// A failure after a change to a snapshot type's JSON means that change
+/// invalidates existing plans, whether or not it touched a timestamp.
+#[test]
+fn split_digests_of_a_snapshot_with_fractional_timestamps_are_pinned() {
+    use crate::test_util::timestamps::{full_snapshot, TEXT_PINS};
+    for (row, source, target) in [
+        (
+            0,
+            "4d491ff3544be86745e5f7e4f3ff661fc9dac5d6ae0d80518b97877f539904dd",
+            "680c104c4669f85986580be29d534c853f3e1db696fb3eeb9f0f27dbaf332952",
+        ),
+        (
+            1,
+            "58305c0025cf35fe7f78b124e446b550e28dc73a3234056fb365d080b381e4f4",
+            "07ab58548977b32312d3f2b75e7a0bb35c0241a3e93fc7cf3963e336967f6bbc",
+        ),
+        (
+            5,
+            "de54663ec95cf6ab92bb4e551a4e5c3e79c1d7258bb0b43a742f6dcee386d68a",
+            "d97ffdf07547c5f405a1dc153a2e180aa85c4720e73fb1ca957518c1d983666b",
+        ),
+    ] {
+        let snapshot = full_snapshot(TEXT_PINS[row].at());
+        assert_eq!(
+            (
+                super::plan::source_binding(&snapshot)
+                    .unwrap()
+                    .sha256
+                    .as_str(),
+                target_sha256(&snapshot).unwrap().as_str()
+            ),
+            (source, target),
+            "{:?}",
+            TEXT_PINS[row]
+        );
+    }
+}

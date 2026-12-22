@@ -47,7 +47,7 @@
   sentences or a label and a sentence, and that the match is not transitive
   across kinds, so a label can match two stored concepts and a content
   reference can be ambiguous. The models now have
-  2,417 theorems in 62 files. No oracle vectors yet: the Rust test requires
+  2,424 theorems in 62 files. No oracle vectors yet: the Rust test requires
   a replay per vector file, so they come with the Rust.
 - Formal models: the drain model is in Spec and Proofs form (#350). Each
   subsystem file under `formal/LamboProofs/Drain/` is now two:
@@ -124,9 +124,76 @@
   models have 2,351 theorems, from 2,367
   (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
   entry above and earlier ones name the theorems as they were.
+- Formal models: the conflict, contradiction and session models no longer
+  state their boundaries in chrono's terms (#362). The Rust still uses chrono
+  0.4; this readies the models for its move to jiff 1. A time library enters
+  `Conflict/Detect.lean` as a `TimeLib`: the earliest and latest instant a
+  timestamp holds, the longest signed duration, and the fact that such a
+  duration spans the range, with `chrono` and `jiff` as its two values.
+  `windowStart_durationOf` proves that the recency window starts at
+  `max lo (now - window)` for every `Duration` under either, and
+  `cutoff_durationOf` that a minimum age too long for the signed duration is
+  the case of a cutoff out of range, so the Rust's two ways of reaching the
+  lower end are one. `conflictAtFixed_lo_irrelevant` and
+  `contradictionAt_lo_irrelevant` prove that where the range starts changes
+  no verdict on edges it holds, so jiff's narrower range (years -9999 to
+  9999, against chrono's -262143 to 262142) is not visible in either
+  detector on a graph jiff can load. `formal/time-library.md` lists, for each
+  modelled site, the chrono call the Rust makes today and the jiff call it
+  must make after the move, and what the narrower range changes outside the
+  models. `formal_constants_tests::conflict` pins chrono's three limits; the
+  two jiff range ends were read from jiff 1.1.1 and get their pins with the
+  move. The models have 2,358 theorems, from 2,351.
 
 ### Fixed
 
+- An extreme `canonization_edge_min_age` no longer panics the canonization
+  stages' store queries. The in-memory, SQLite and Postgres-family adapters
+  subtracted the age from the clock unchecked, so an age that fits the
+  duration type but reaches before the earliest timestamp (over about 264,000
+  years) panicked. It is now the "age duration out of range" store error that
+  longer ages already got.
+- Dependencies: `Cargo.lock` is at the newest semver-compatible version of
+  every crate that the holds below and the crates' own requirements allow (165
+  crates moved), and the `cargo deny` checks of the weekly `dependencies` job,
+  which has failed since 2026-12-07, pass on its four target and feature rows.
+  serde_json goes from 1.0.151 to 1.0.157 for RUSTSEC-2026-0649, -0650 and
+  -0659, and `Cargo.toml` now requires 1.0.157 or newer. Lambo reached one of
+  the three. RUSTSEC-2026-0650 (a nested `$serde_json::private::RawValue` key
+  takes parsing a `Value` past the depth limit until the stack overflows)
+  needs serde_json's `raw_value` feature, which axum turns on in every build,
+  and untrusted JSON parsed into a `Value`, which is what an MCP frame is:
+  rmcp parses the arguments of a tool call into a map of `Value`s, and the
+  `lambo serve` proxy parses each client frame into a `Value` to read its id.
+  The advisory's payload at 80 layers, an 85 KB frame against the 4 MiB frame
+  cap, overflowed a 2 MiB thread stack (the size of a tokio worker's) in a
+  release build under serde_json 1.0.151, and a stack overflow aborts the
+  process; 1.0.157 refuses the same payload as a parse error. That was
+  measured against serde_json alone with the advisory's payload inside a
+  `tools/call` frame, not against a running Lambo, so it shows that a client
+  able to send one MCP frame could reach the fault, not that a server was
+  stopped this way. The other two were not reachable: nothing in Lambo, rmcp
+  or axum deserializes a `RawValue` from a `Map` (RUSTSEC-2026-0649) or a map
+  with `bool` keys from JSON text (RUSTSEC-2026-0659). serde, serde_core and
+  serde_derive leave the yanked 1.0.229 for 1.0.230, and pin-project-lite the
+  yanked 0.2.17 for 0.2.19. The bundled SQLite goes from 3.54.0 to 3.54.1
+  (libsqlite3-sys 0.40.0). Held back: rmcp and rmcp-macros stay at 3.11.0
+  (rmcp is pinned exactly; a plain `cargo update` moves the macros alone to
+  3.17.0), and ureq stays at 3.5.2, because ureq 3.6.0 changed its default TLS
+  provider from ring to aws-lc-rs, a C and CMake build that `deny.toml` bans,
+  and hf-hub 0.5 takes ureq's defaults, so the candle builds would have pulled
+  it in; after a `cargo update`, both holds are restored with `cargo update -p
+  <crate> --precise <version>`, and the `aws-lc-sys` ban in `deny.toml` names
+  the ureq hold. zune-jpeg, the JPEG decoder under the `image` crate, is
+  now pinned to 0.5.15 in `Cargo.toml`, under `embed-eg2`: 0.5.17 decodes JPEG
+  to different pixels (a CMYK JPEG by up to two steps a sample, a plain one by
+  one step in a few samples), which changes the canonical image EmbeddingGemma
+  2 embeds and would need a new prompt profile. Before the pin, a build that
+  ignored `Cargo.lock`, such as `cargo install` without `--locked`, could pick
+  it up. No advisory names 0.5.15. rustls 0.23.48 deprecated the ring provider's
+  constructor because ring has no post-quantum key exchange; Lambo's HTTP
+  clients stay on ring and say so at the call. No major version changed:
+  hf-hub 1.0, tokenizers 1.0, toml 1.2 and pem 4.0 are not taken here.
 - The in-process candle embedder answers a request its coalescer worker died
   holding as a transient `Unavailable` error. The write is refused and can be
   retried, where it was refused as if its text had been rejected (#309).
