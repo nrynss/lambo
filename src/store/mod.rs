@@ -4,6 +4,7 @@
 //! `store-postgres`, `store-sqlite`); `lambo.toml` / env select among compiled
 //! kinds. See `docs/reference/config.mdx` ("Features").
 
+pub mod lease_expiry;
 #[cfg(feature = "store-memory")]
 mod memory;
 

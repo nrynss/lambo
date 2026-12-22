@@ -91,6 +91,7 @@ mod schema;
 mod session_load;
 mod sql;
 mod structural;
+mod timestamptz;
 mod vector_candidates;
 mod write_rows;
 pub use dialect::Dialect;
