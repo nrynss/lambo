@@ -365,3 +365,40 @@ fn a_late_committing_refusal_below_the_cursor_is_still_logged() {
         "beyond the overlap the skip is permanent — bounded by the constant, not cured"
     );
 }
+
+/// #362: the `refused_takeover` line carries the refusal's instant with an
+/// offset. The store stamps it, so only the spelling is pinned.
+#[cfg(feature = "store-memory")]
+#[tokio::test]
+async fn a_refused_takeover_line_writes_its_instant_with_an_offset() {
+    use crate::test_util::timestamps::{instant, is_offset_spelling};
+    let dir = crate::test_util::ScratchDir::new("lambo-362-refused-takeover");
+    let ledger = Ledger::open(dir.join("ledger.jsonl"));
+    let store: Arc<dyn crate::store::GraphStore> = Arc::new(crate::MemoryStore::new());
+    let session = crate::types::SessionId::new("s");
+    store
+        .record_lease_refusal(&session, "loser@h#2", "me@h#1")
+        .await
+        .unwrap();
+    let mut cursor = RefusalCursor::starting_at(instant(0, 0));
+    poll_refused_takeovers(
+        &store,
+        &session,
+        &crate::types::AgentId::from("agent-a"),
+        "me@h#1",
+        &ledger,
+        &mut cursor,
+    )
+    .await;
+    ledger.shutdown();
+    let text = std::fs::read_to_string(ledger.path()).expect("ledger file");
+    let line: serde_json::Value =
+        serde_json::from_str(text.lines().next().expect("one line")).expect("the line parses");
+    assert_eq!(line["event"], "refused_takeover", "{line}");
+    let at = line["at"].as_str().expect("the refusal's instant");
+    assert!(is_offset_spelling(at), "{at}");
+    assert!(
+        is_offset_spelling(line["ts"].as_str().expect("ts")),
+        "{line}"
+    );
+}

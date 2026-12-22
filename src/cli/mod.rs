@@ -1517,6 +1517,17 @@ mod sqlite_tests {
         .await
         .expect("reserve");
         assert!(reserved.contains("advisory"), "{reserved}");
+        // #362: the expiry is stamped by the clock, so its spelling is what
+        // is pinned: an offset and a fraction of 0, 3, 6 or 9 digits.
+        let expires = reserved
+            .split_once("(expires_at ")
+            .and_then(|(_, rest)| rest.split_once(' '))
+            .map(|(at, _)| at)
+            .expect("the summary names the expiry");
+        assert!(
+            crate::test_util::timestamps::is_offset_spelling(expires),
+            "{reserved}"
+        );
         assert!(
             reserved.contains("this process exits"),
             "reserve must say the lock ends when the process exits: {reserved}"
