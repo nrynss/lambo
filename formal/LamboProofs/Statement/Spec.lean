@@ -32,21 +32,28 @@ Rust this is to become, every place that decides identity by key:
 
 Results:
 * `same_order`, `find_same`: a match with a sentence on either side has that sentence's word
-  order, so a reordered statement is never merged unless a durable name holds its key
-  (`named_match`); `label_same_iff`, `label_find_by_key`: labels match by key alone, as today,
-  unless a sentence holds the same key.
+  order; `label_same_iff`, `label_find_by_key`: labels match by key alone, as today, unless a
+  sentence holds the same key.
+* `sentence_fold`: with the durable names counted in, a sentence is matched to a stored concept
+  only when that concept has its word order, or a name it reaches is bound to that concept and
+  either the name has its word order or its synonym row leads there.
 * `find_iff`: under the invariant the match is decided by which concepts exist, not by their
   order or ids; `restatement_matches`: a restatement in the same order matches;
   `created_match_iff`: exactly which later text of a call is a concept the call has created.
 * `insert_uniq`, `create_uniq`, `uniq_mono`, `rekey_plan_uniq`: the invariant `Uniq` (the load
   check, `LoadOk`) is kept by the insert gate, by match-or-create, by removal and by a whole
   re-key plan. `create_names_ok`: match-or-create never makes a concept whose key a durable name
-  holds, so the insert gate's name check never refuses one.
+  holds, whether the name's text was matched or refused, so the insert gate's name check never
+  refuses one.
 * `sentence_match_unique`, `two_matches`: a sentence has at most one match; a label can have
   two, a label in another order and a concept in its own order, and `find` takes the second.
-* `named_match`: a durable name's key still captures every order and kind, before `find` is
-  asked. So the reverse of a statement whose own key is a name's is still folded into it, #375's
-  loss (`name_folds_reversed` in `Examples.lean`).
+* `named_match`, `refused_iff`, `refused_writes_nothing`: a durable name is asked before `find`.
+  A label that reaches one is its target in any order, as today. A sentence is its target when
+  an acceptance rule holds: its order is the name's, or the target's, or its synonym row leads
+  to the target. Any other sentence is refused, and a refused text writes nothing. So the name's
+  own words and a same-order restatement of the target are never refused, and the reverse of a
+  named statement is no longer folded into it (`named_reorder_refused` in `Examples.lean`),
+  unless the name itself is spelled in the reverse order (`name_in_reverse_order_folds`).
 * `repeatsObservation_iff`: the repeat refusal, which for a text a name holds is today's, on the
   key of the name's target; `resolveRef_iff`, `ref_two_candidates`: what a
   content reference resolves to, and its one ambiguity; `dedupe_same`, `dedupe_joins`: the
@@ -63,12 +70,19 @@ read through it could make two stored statements the same concept with no write 
 (`synonym_order_breaks_uniq`). So a synonym still joins two labels, and no longer joins two
 sentences or a label and a sentence. A synonym of a durable name still reaches the name's target,
 whatever the types: the registry is asked with the text's synonym-free key, as today, and then,
-which is new, with the key its synonym gives (`nameOf`, `synonym_onto_name`).
+which is new, with the key its synonym gives (`nameOf`, `synonym_onto_name`); the row that gave
+that key leads to the target, which is the third acceptance rule.
+
+The acceptance rules are the owner's decision of 2026-12-22 (option B of the design note). They
+apply to a text declared Logic, Constraint or Observation. Labels, undeclared `parent_of` ends,
+content references and the retract target stay key-only: each is asked as a label.
 
 Boundary: the order sequence is computed from content at compare time and is a parameter
 (`ord`) of the graph results, so a change of tokenizer (#374) changes it for every stored
 concept at once; nothing here says `Uniq` survives that, and `rekey_plan_uniq` asks for the new
-sequence to be checked on the rows that keep their key. Not modelled: repository-scoped Resource
+sequence to be checked on the rows that keep their key. Whether a text's synonym row leads to a
+concept is an input (`leads`): the lookup behind it, the one the legacy synonym import uses, is
+not modelled. Not modelled either: repository-scoped Resource
 keys (labels, matched on the key), the id and name legs of reference resolution and retired names
 (`Names.lean`), the exact-content leg of retract, the vector leg of the cross-layer dedupe and
 its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes, that the
@@ -178,49 +192,84 @@ structure St (ι κ τ : Type) where
   g : List (Concept ι κ τ)
   call : List ι
 
+/-- A durable name as the registry holds it under its key: the concept it is bound to, and the
+order sequence of the name as registered (`ordered_stems` of `ConceptName.name`). -/
+structure Name (ι ω : Type) where
+  target : ι
+  order : ω
+  deriving DecidableEq
+
+/-- What `canonicalize` is to answer for a text: no concept, a concept, or a refusal that names
+the durable name's target. -/
+inductive Answer (ι : Type) where
+  | unmatched
+  | matched (id : ι)
+  | refused (target : ι)
+  deriving DecidableEq
+
 /-- The durable name a text reaches. `raw` is the text's key read without synonyms, which is all
 `Graph::name_target` asks with today; `a.key` is read through them and differs from `raw` only for
 a text that has a synonym. Asking with `a.key` too is new: without it a synonym of a named
 statement matches nothing, and `insert_concept` then refuses the concept created for it, because
 the name holds its key (`synonym_onto_name` in `Examples.lean`). -/
-def nameOf (named : κ → Option ι) (raw : κ) (a : Item κ τ) : Option ι :=
+def nameOf (named : κ → Option (Name ι ω)) (raw : κ) (a : Item κ τ) : Option (Name ι ω) :=
   (named raw).or (named a.key)
 
-/-- `canonicalize`: a durable name the text reaches decides first, on the key alone as today;
-otherwise `find`. -/
-def lookup (ord : τ → ω) (named : κ → Option ι) (s : St ι κ τ) (raw : κ) (a : Item κ τ) :
-    Option ι :=
+/-- Whether a text that reaches the durable name `n` is its target. A label always is, as today.
+A sentence is when one of three rules holds: its order sequence is the name's; or it is the
+target's; or `leads n.target`, which says that the text has a synonym row and the row leads to
+the target (the names entry under the row's key is the target, or the concepts the legacy import
+would pick for the row are exactly the target). The order of the row's own target text is never
+compared. -/
+def accepts (ord : τ → ω) (g : List (Concept ι κ τ)) (leads : ι → Bool) (a : Item κ τ)
+    (n : Name ι ω) : Bool :=
+  a.kind.isLabel || decide (ord a.content = n.order) ||
+    g.any (fun d => decide (d.id = n.target) && decide (ord d.content = ord a.content)) ||
+    leads n.target
+
+/-- `canonicalize`: a durable name the text reaches decides first, and answers its target or a
+refusal (`accepts`); a text that reaches none is asked of `find`. -/
+def lookup (ord : τ → ω) (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ)
+    (raw : κ) (a : Item κ τ) : Answer ι :=
   match nameOf named raw a with
-  | some t => some t
-  | none => (find ord s.call s.g a).map (·.id)
+  | some n => if accepts ord s.g leads a n then .matched n.target else .refused n.target
+  | none =>
+    match find ord s.call s.g a with
+    | some c => .matched c.id
+    | none => .unmatched
 
 /-- What `Graph::insert_concept` requires of a durable name and the load check tests: only the
 name's target may hold its key. Observations are not exempt. -/
-def NamesOk (named : κ → Option ι) (g : List (Concept ι κ τ)) : Prop :=
-  ∀ c ∈ g, ∀ t, named c.key = some t → c.id = t
+def NamesOk (named : κ → Option (Name ι ω)) (g : List (Concept ι κ τ)) : Prop :=
+  ∀ c ∈ g, ∀ n, named c.key = some n → c.id = n.target
 
 /-- `resolve_concept` (derive's declared concepts, and the `parent_of` ends of derive and hybrid),
 the hybrid commit's own step for each declared concept, and `record_action`'s `resolve`: reuse the
-match, else create the concept under `fresh` and remember the call made it. The hybrid step does
+match, else create the concept under `fresh` and remember the call made it. The result is the
+concept the text is, or `none` for a refused text, which changes nothing (in the Rust the whole
+call is refused, at the ack and again at the commit). The hybrid step does
 not do this today: for a declared concept it asks only `canonicalize`, which never matches an
 Observation, so an Observation the call declares in two spellings becomes two concepts and `Uniq`
 over the call fails. It has to look among what the call created as well, as derive does. -/
-def matchOrCreate (ord : τ → ω) (named : κ → Option ι) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
-    (fresh : ι) : St ι κ τ × ι :=
-  match lookup ord named s raw a with
-  | some i => (s, i)
-  | none => ({ g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call }, fresh)
+def matchOrCreate (ord : τ → ω) (named : κ → Option (Name ι ω)) (leads : ι → Bool)
+    (s : St ι κ τ) (raw : κ) (a : Item κ τ) (fresh : ι) : St ι κ τ × Option ι :=
+  match lookup ord named leads s raw a with
+  | .matched i => (s, some i)
+  | .refused _ => (s, none)
+  | .unmatched =>
+    ({ g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call }, some fresh)
 
 /-- `reject_repeated_observation` (the `Canonical` strategy's pre-pass; hybrid does not run it):
 a declared Observation is a repeat when a stored Observation is the same concept. A text that
-reaches a durable name keeps today's check, on the key of the name's target alone: such a text is
-matched to the target in any order, so comparing orders would drop it without a refusal. -/
-def repeatsObservation (ord : τ → ω) (named : κ → Option ι) (g : List (Concept ι κ τ))
+reaches a durable name keeps today's check, on the key of the name's target alone: a text the
+name accepts is matched to the target whatever the target's own words, the name's own words for
+one, so comparing orders would drop it without a refusal. -/
+def repeatsObservation (ord : τ → ω) (named : κ → Option (Name ι ω)) (g : List (Concept ι κ τ))
     (raw : κ) (a : Item κ τ) : Bool :=
   decide (a.kind = .observation) &&
     g.any (fun c => decide (c.kind = .observation) &&
       match nameOf named raw a with
-      | some t => g.any (fun d => decide (d.id = t) && decide (c.key = d.key))
+      | some n => g.any (fun d => decide (d.id = n.target) && decide (c.key = d.key))
       | none => same ord a c.toItem)
 
 /-! ## Content references -/
@@ -349,20 +398,23 @@ abbrev Spec.insert_uniq : Prop :=
 /-- Match-or-create keeps `Uniq`: what it creates passes the insert gate. -/
 abbrev Spec.create_uniq : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option ι) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (fresh : ι),
+    (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (fresh : ι),
     Uniq ord s.call s.g →
     fresh ∉ s.g.map (·.id) →
-    Uniq ord (matchOrCreate ord named s raw a fresh).1.call
-      (matchOrCreate ord named s raw a fresh).1.g
+    Uniq ord (matchOrCreate ord named leads s raw a fresh).1.call
+      (matchOrCreate ord named leads s raw a fresh).1.g
 
 /-- Match-or-create keeps the durable names' keys to their targets: no concept it creates carries
-a key a name holds, a text keyed through a synonym included. So `insert_concept`'s name check
-never refuses what match-or-create creates. -/
+a key a name holds, a text keyed through a synonym included, because a text that reaches a name
+is its target or is refused and is never created. So `insert_concept`'s name check never refuses
+what match-or-create creates. -/
 abbrev Spec.create_names_ok : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option ι) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (fresh : ι),
+    (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (fresh : ι),
     NamesOk named s.g →
-    NamesOk named (matchOrCreate ord named s raw a fresh).1.g
+    NamesOk named (matchOrCreate ord named leads s raw a fresh).1.g
 
 /-- Removing concepts (retract, GC, an alias repair) and ending the call keep `Uniq`. -/
 abbrev Spec.uniq_mono : Prop :=
@@ -386,44 +438,89 @@ abbrev Spec.rekey_plan_uniq : Prop :=
     newlyRefused ord new refused rows = [] →
     LoadOk ord (rows.map (rekeyed new refused))
 
-/-- A text that reaches a durable name, by its key read without synonyms or else through them, is
-that name's target, whatever its type or word order, and nothing is created: names keep today's
-key-only rule. A reversed statement is no exception, so `same_order` does not reach it. (A
-repeated Observation is refused before this step, `repeatsObservation`.) -/
+/-- What a durable name accepts. A text that reaches a name, by its key read without synonyms or
+else through them, is that name's target, and nothing is created, when it is a label (any order,
+as today: an undeclared `parent_of` end, a content reference and the retract target are asked as
+labels), or its order sequence is the name's (the name's own words), or it is the target's (a
+restatement of the target in the same order), or its synonym row leads to the target. None of
+these is ever refused. (A repeated Observation is refused apart from this, `repeatsObservation`.) -/
 abbrev Spec.named_match : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option ι) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (fresh t : ι),
-    nameOf named raw a = some t →
-    matchOrCreate ord named s raw a fresh = (s, t)
+    (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (fresh : ι) (n : Name ι ω),
+    nameOf named raw a = some n →
+    (a.kind.isLabel = true ∨ ord a.content = n.order ∨
+      (∃ d ∈ s.g, d.id = n.target ∧ ord d.content = ord a.content) ∨ leads n.target = true) →
+    matchOrCreate ord named leads s raw a fresh = (s, some n.target)
+
+/-- What is refused, exactly: a sentence that reaches a durable name whose order sequence is
+neither the name's nor the target's, and whose synonym row, if it has one, does not lead to the
+target. The refusal names the target. No label is refused, and no text that reaches no name. -/
+abbrev Spec.refused_iff : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (t : ι),
+    lookup ord named leads s raw a = .refused t ↔
+      ∃ n, nameOf named raw a = some n ∧ n.target = t ∧ a.kind.isLabel = false ∧
+        ord a.content ≠ n.order ∧ (∀ d ∈ s.g, d.id = t → ord d.content ≠ ord a.content) ∧
+        leads t = false
+
+/-- A refused text writes nothing: no concept is created for it, none is matched, and the call's
+set does not change. -/
+abbrev Spec.refused_writes_nothing : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (fresh t : ι),
+    lookup ord named leads s raw a = .refused t →
+    matchOrCreate ord named leads s raw a fresh = (s, none)
+
+/-- A sentence is never folded into a concept in another word order, a named one included, unless
+a rule of the name says so. When `canonicalize` answers a stored concept for a Logic, Constraint
+or Observation text, that concept has the text's order sequence, or the text reaches a durable
+name bound to it and either the name has the text's order sequence or the text's synonym row
+leads to it. -/
+abbrev Spec.sentence_fold : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (i : ι),
+    a.kind.isLabel = false →
+    lookup ord named leads s raw a = .matched i →
+    (∃ c ∈ s.g, c.id = i ∧ ord c.content = ord a.content) ∨
+      ∃ n, nameOf named raw a = some n ∧ n.target = i ∧
+        (ord a.content = n.order ∨ leads i = true)
 
 /-- A restatement matches: a text that reaches no durable name and has the key and order sequence
-of a matchable concept is that concept, whatever either type, and nothing is created. -/
+of a matchable concept is that concept, whatever either type, and nothing is created. (One that
+reaches a name and has the order sequence of the name's target is the target, `named_match`.) -/
 abbrev Spec.restatement_matches : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option ι) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (fresh : ι)
-    (c : Concept ι κ τ),
+    (named : κ → Option (Name ι ω)) (leads : ι → Bool) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (fresh : ι) (c : Concept ι κ τ),
     Uniq ord s.call s.g →
     nameOf named raw a = none →
     c ∈ s.g →
     eligible s.call c = true →
     c.key = a.key →
     ord c.content = ord a.content →
-    matchOrCreate ord named s raw a fresh = (s, c.id)
+    matchOrCreate ord named leads s raw a fresh = (s, some c.id)
 
 /-- Within a call, a later text is the concept the call just created exactly when no durable name
 holds its synonym-free key, the keys are equal, and either the orders are, or both are labels and
 no matchable concept has the later text's key and order (an Observation the call created
 included, `call_by_key`). So the checks that run before anything is written (reflexive pairs,
 cycles, a second parent, one name for two concepts) must identify a planned concept this way, not
-by its key. -/
+by its key. A later text that reaches a name is the name's target or refuses the call; it is never
+the planned concept. -/
 abbrev Spec.created_match_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option ι) (s : St ι κ τ) (rawA rawB : κ) (a b : Item κ τ) (fresh : ι),
+    (named : κ → Option (Name ι ω)) (leadsA leadsB : ι → Bool) (s : St ι κ τ) (rawA rawB : κ)
+    (a b : Item κ τ) (fresh : ι),
     Uniq ord s.call s.g →
     fresh ∉ s.g.map (·.id) →
-    (∀ k, named k ≠ some fresh) →
-    lookup ord named s rawA a = none →
-    (lookup ord named (matchOrCreate ord named s rawA a fresh).1 rawB b = some fresh ↔
+    (∀ k n, named k = some n → n.target ≠ fresh) →
+    lookup ord named leadsA s rawA a = .unmatched →
+    (lookup ord named leadsB (matchOrCreate ord named leadsA s rawA a fresh).1 rawB b =
+        .matched fresh ↔
       named rawB = none ∧ a.key = b.key ∧
         (ord a.content = ord b.content ∨
           (a.kind.isLabel = true ∧ b.kind.isLabel = true ∧
@@ -460,23 +557,27 @@ abbrev Spec.two_matches : Prop :=
 /-- A declared Observation that reaches no durable name is refused as a repeat exactly when a
 stored Observation has its key and its order sequence; a reordered one is not a repeat. One that
 reaches a name is refused, in any order, exactly when a stored Observation, the name's target
-itself for one, has the target's key: as today. With no such Observation the text is matched to
-the target (`named_match`). -/
+itself for one, has the target's key: as today. So under `Canonical` an Observation text is never
+folded into a named Observation: the name's own words are a repeat, and so is a text in any
+other order, which the name refuses too unless its synonym row leads to the target
+(`refused_iff`). With no such Observation the text is the target or is refused, as the name
+decides (`named_match`). -/
 abbrev Spec.repeatsObservation_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option ι) (g : List (Concept ι κ τ)) (raw : κ) (a : Item κ τ),
+    (named : κ → Option (Name ι ω)) (g : List (Concept ι κ τ)) (raw : κ) (a : Item κ τ),
     repeatsObservation ord named g raw a = true ↔
       a.kind = .observation ∧
         ∃ c ∈ g, c.kind = .observation ∧
           ((nameOf named raw a = none ∧ c.key = a.key ∧ ord c.content = ord a.content) ∨
-            ∃ d ∈ g, nameOf named raw a = some d.id ∧ c.key = d.key)
+            ∃ n, ∃ d ∈ g, nameOf named raw a = some n ∧ d.id = n.target ∧ c.key = d.key)
 
 /-- On a graph that passes the load check, a content reference resolves to a concept exactly
 when that concept is a non-Observation with its key and either has its order and no other label
 holds the key, or is a label and no other concept has its order. So a stored Logic or Constraint
 is found by its own order unless a label holds its key too, and is never found by a reordered
 reference; a label is found by any order of its words. This is the key leg only: a reference whose
-key is a durable name's reaches the name's target first, in any order. -/
+key is a durable name's reaches the name's target first, in any order, because a reference is
+asked as a label (`named_match`). -/
 abbrev Spec.resolveRef_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (g : List (Concept ι κ τ)) (key : κ) (text : τ) (i : ι),

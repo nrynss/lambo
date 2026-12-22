@@ -12,12 +12,19 @@
   both are labels (Entity, Resource), their order sequences are equal: the
   stems in the order written, stopwords dropped, except that a word written
   exactly `A` counts unless it is the first word, which separates
-  `migrate A to B` from `migrate B to A`. 21 propositions: a match with a
-  sentence on either side has its word order (`same_order`, `find_same`),
-  unless a durable name holds the text's key (`named_match`); a
+  `migrate A to B` from `migrate B to A`. 24 propositions: a match with a
+  sentence on either side has its word order (`same_order`, `find_same`); a
   restatement in the same order matches; labels behave as today unless a
-  sentence holds the same key, and durable names as today, asked with a
-  synonym's key too, so that no created concept carries a key a name holds
+  sentence holds the same key. A durable name is asked first, with a
+  synonym's key too, and still answers a label in any order. A text declared
+  Logic, Constraint or Observation that reaches a name is refused unless its
+  order is the name's or the target's, or its synonym row leads to the
+  target (the owner's decision of 2026-12-22): the name's own words and a
+  same-order restatement of the target are never refused (`named_match`),
+  exactly the other sentences are (`refused_iff`), a refused text writes
+  nothing (`refused_writes_nothing`), and so a sentence is never folded
+  into a concept in another word order unless a rule of a name says so
+  (`sentence_fold`). No created concept carries a key a name holds
   (`create_names_ok`); the invariant that replaces key uniqueness (`Uniq`,
   checkable at a load) is kept by the insert gate, match-or-create, removal
   and a whole re-key plan (`rekey_plan_uniq`); a sentence has at most one
@@ -29,12 +36,15 @@
   `Statement/Examples.lean` holds the findings: the issue's pairs under the
   rule, what the order rule still merges and newly splits, that two
   `record_action` texts that differ only in direction still merge because
-  an action is a label, that a durable name still folds the reverse of its
-  statement into it (a counterexample to keeping names key-only), that a
-  synonym no longer joins two sentences or a label and a sentence, and that
-  the match is not transitive across kinds, so a label can match two stored
-  concepts and a content reference can be ambiguous. The models now have
-  2,408 theorems in 62 files. No oracle vectors yet: the Rust test requires
+  an action is a label, that a durable name refuses the reverse of its
+  statement where today it folds it in, what that refusal costs (a harmless
+  reordering of a name's words and two other cases are refused too), the
+  gap it leaves (a name spelled in the reverse order of its own statement
+  still folds the reversed sentence), that a synonym no longer joins two
+  sentences or a label and a sentence, and that the match is not transitive
+  across kinds, so a label can match two stored concepts and a content
+  reference can be ambiguous. The models now have
+  2,415 theorems in 62 files. No oracle vectors yet: the Rust test requires
   a replay per vector file, so they come with the Rust.
 - Formal models: the drain model is in Spec and Proofs form (#350). Each
   subsystem file under `formal/LamboProofs/Drain/` is now two:

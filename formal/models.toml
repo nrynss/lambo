@@ -815,13 +815,16 @@ rust = [
 # the functions that make today's key-only decision and are to change, so the
 # Rust step shows as drift here and the model is re-read against it then.
 # `ordered_stems` and `same_concept` do not exist yet; add them, and the
-# stores' index DDL, when they do. Statement/Proofs.lean proves this file's
+# stores' index DDL, when they do. `upgrade` is here for the lookup the
+# third acceptance rule of a durable name shares with the legacy synonym
+# import (whether a row leads to a concept, an input of the model).
+# Statement/Proofs.lean proves this file's
 # propositions and Statement/Examples.lean is concrete cases over it; neither
 # has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "8cca6ced"
-read_digest = "v2:sha256:ee9a69d810a56cd316a72572adf081a64f39bb3d0a5c11018a803382019e61e8"
+read_digest = "v2:sha256:1ebd2f14c9cbd8cb971f680e71070d34178e40450fab9e251f64f14dc7f3c6fc"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#normalize_tokens",
@@ -829,6 +832,7 @@ rust = [
   "src/graph/canonical.rs#STOPWORDS",
   "src/graph/graph/keys.rs",
   "src/graph/graph/names.rs#Graph::name_target",
+  "src/graph/graph/names.rs#upgrade",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
