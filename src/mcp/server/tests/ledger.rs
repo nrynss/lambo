@@ -111,9 +111,10 @@ async fn i1_every_tool_call_appends_exactly_one_parseable_ledger_line() {
         assert_eq!(line["kind"], json!("call"), "{line}");
         assert_eq!(line["agent_id"], json!("agent-a"), "{line}");
         assert!(
-            chrono::DateTime::parse_from_rfc3339(line["ts"].as_str().expect("ts is a string"))
-                .is_ok(),
-            "the server timestamp is RFC3339: {line}"
+            crate::test_util::timestamps::is_offset_spelling(
+                line["ts"].as_str().expect("ts is a string")
+            ),
+            "the server timestamp is RFC3339 with an offset: {line}"
         );
         assert!(line["duration_us"].is_u64(), "{line}");
         assert!(

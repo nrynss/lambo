@@ -525,9 +525,11 @@ mod tests {
 
     #[test]
     fn the_tombstone_expiry_is_year_9999() {
+        // #362: stated without the timestamp library; the text of this
+        // instant is pinned in `crate::timestamp_text_tests`.
         assert_eq!(
-            tombstone_expires_at().to_rfc3339(),
-            "9999-12-31T23:59:59+00:00"
+            crate::test_util::timestamps::epoch_parts(tombstone_expires_at()),
+            (crate::test_util::timestamps::YEAR_9999_END_SECS, 0)
         );
     }
 }

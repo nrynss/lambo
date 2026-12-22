@@ -5,7 +5,8 @@ import LamboProofs.Conflict.Detect
 
 Models `contradiction_at_with` (`contradictionAt`): `declared_at`
 (`declaredAt`, the event time clamped to the write time), `written_by`, the
-age cutoff (`ChronoDuration::from_std(min_age)` then `checked_sub_signed`),
+age cutoff (`min_age` as the library's signed duration, then a checked
+subtraction from `now`: `cutoff`),
 the evidence guards (`eligible`, `counts`), the baseline (`baselineOf`) and
 the choice of the hit (`latest`, `admissible`, `rank`, `better`), over the
 edges `Detect.lean`'s attribution reads.
@@ -16,7 +17,10 @@ Results: `declared_at` never dates a declaration after its write
 `created_at` and `event_time`); evidence counts by write time, so a backdated
 citation does not skip the age floor (`eligible_eventTime`,
 `backdated_not_eligible`); with `now - min_age` out of range nothing is
-eligible (`unrepresentable_minAge`); a hit is an admissible declaration
+eligible (`unrepresentable_minAge`), which under chrono's limits and under
+jiff's is also what a `min_age` too long for the signed duration gives
+(`cutoff_durationOf`), and the range's lower end changes no verdict on
+evidence it holds (`contradictionAt_lo_irrelevant`); a hit is an admissible declaration
 written by `now`, dated strictly after the baseline
 (`contradictionAt_sound`); more evidence only outweighs
 (`admissible_of_more_evidence`); and the hit is the newest, then smallest key,
@@ -48,9 +52,12 @@ def declaredAt (e : Edge A) : Int := min (aboutTime e) e.createdAt
 /-- `written_by`: the edge exists at `now` iff it was written by then. -/
 def writtenBy (e : Edge A) (now : Int) : Bool := decide (e.createdAt ≤ now)
 
-/-- `ChronoDuration::from_std(min_age).ok().and_then(|age|
-now.checked_sub_signed(age))`: `none` when `min_age` is not representable or
-`now - min_age` is below `MIN_UTC`. -/
+/-- The age cutoff `now - min_age`: `none` when `min_age` is not
+representable (`durationOf`) or `now - min_age` is below the range's lower end
+`lo`. chrono: `ChronoDuration::from_std(min_age).ok().and_then(|age|
+now.checked_sub_signed(age))`; jiff:
+`SignedDuration::try_from(min_age).ok().and_then(|age|
+now.checked_sub(age).ok())`. -/
 def cutoff (lo : Int) (minAge : Option Nat) (now : Int) : Option Int :=
   match minAge with
   | none => none
@@ -239,13 +246,14 @@ theorem backdated_not_eligible (lo now : Int) (a : Nat) (ev : Evidence A)
   exact key _ rfl
 
 omit [DecidableEq A] in
-/-- With `now - min_age` out of chrono's range, or `min_age` not
+/-- With `now - min_age` out of the timestamp type's range, or `min_age` not
 representable, nothing is eligible. -/
 theorem cutoff_none_no_evidence {lo now : Int} {minAge : Option Nat}
     (h : cutoff lo minAge now = none) (ev : Evidence A) : eligible lo now minAge ev = false := by
   simp [eligible, h]
 
-/-- When `now - min_age` falls below `MIN_UTC`, `checked_sub_signed` gives
+/-- When `now - min_age` falls below the range's lower end (chrono's
+`MIN_UTC`, jiff's `Timestamp::MIN`), the checked subtraction gives
 `contradiction.rs` no age cutoff (the case `cutoff_none_no_evidence` then
 reads as no evidence eligible). -/
 theorem cutoff_none_of_out_of_range {lo now : Int} {a : Nat} (h : now - a < lo) :
@@ -278,6 +286,59 @@ theorem unrepresentable_minAge (lo now baseline : Int) (tl : List (Interaction A
     contradictionAt lo now none baseline tl evs decls =
       contradictionAt lo now none baseline tl [] decls :=
   contradictionAt_no_cutoff baseline tl evs decls rfl
+
+/-- A `min_age` too long for the library's signed duration gives the cutoff a
+representable one gives, which is none: under chrono's limits and under
+jiff's it is also too long for the subtraction, so `contradiction.rs` has one
+unrepresentable case, not two. -/
+theorem cutoff_durationOf (L : TimeLib) (a : Nat) {now : Int} (h : now ≤ L.hi) :
+    cutoff L.lo (durationOf L.dmax a) now = cutoff L.lo (some a) now := by
+  have := L.reach
+  unfold durationOf cutoff
+  by_cases hd : a ≤ L.dmax
+  · simp [hd]
+  · have hlt : now - (a : Int) < L.lo := by omega
+    simp [hd, hlt]
+
+omit [DecidableEq A] in
+theorem eligible_lo_irrelevant (lo lo' now : Int) (minAge : Option Nat) (ev : Evidence A)
+    (h : lo ≤ ev.edge.createdAt) (h' : lo' ≤ ev.edge.createdAt) :
+    eligible lo now minAge ev = eligible lo' now minAge ev := by
+  have key : (match cutoff lo minAge now with
+      | none => false
+      | some c => decide (ev.edge.createdAt ≤ c)) =
+      (match cutoff lo' minAge now with
+      | none => false
+      | some c => decide (ev.edge.createdAt ≤ c)) := by
+    unfold cutoff
+    cases minAge with
+    | none => rfl
+    | some a =>
+      by_cases h1 : now - (a : Int) < lo <;> by_cases h2 : now - (a : Int) < lo' <;>
+        simp [h1, h2] <;> omega
+  unfold eligible
+  rw [key]
+
+/-- `contradiction_at_with`'s verdict does not depend on where the timestamp
+range starts, for evidence both ranges hold: moving the Rust from chrono's
+`MIN_UTC` to jiff's later `Timestamp::MIN` changes no contradiction on a
+graph jiff can load, though a `min_age` of tens of thousands of years then
+has no cutoff where it had one no evidence could reach. -/
+theorem contradictionAt_lo_irrelevant (lo lo' now : Int) (minAge : Option Nat)
+    (baseline : Int) (tl : List (Interaction A)) (evs : List (Evidence A))
+    (decls : List (Decl A))
+    (h : ∀ ev ∈ evs, lo ≤ ev.edge.createdAt ∧ lo' ≤ ev.edge.createdAt) :
+    contradictionAt lo now minAge baseline tl evs decls =
+      contradictionAt lo' now minAge baseline tl evs decls := by
+  have hf : evs.filter (eligible lo now minAge) = evs.filter (eligible lo' now minAge) :=
+    List.filter_congr fun ev hev =>
+      eligible_lo_irrelevant lo lo' now minAge ev (h ev hev).1 (h ev hev).2
+  have hadm : admissible lo now minAge baseline tl evs =
+      admissible lo' now minAge baseline tl evs := by
+    funext d
+    unfold admissible latest
+    rw [hf]
+  simp only [contradictionAt, hadm]
 
 /-! ### What a hit is -/
 
@@ -671,7 +732,7 @@ example : contradictionAt lo₀ 1030 (some 60) 0 (baseTl ++ [⟨4, 4, 970⟩])
 example : contradictionAt lo₀ 1000 (some 0) 0 (baseTl ++ [⟨4, 4, 970⟩])
     (baseEv ++ [cite 12 4 4 970]) [baseDecl] = none := by decide
 -- `an_unrepresentable_min_age_makes_no_evidence_eligible`; and a representable
--- `min_age` whose cutoff falls below `MIN_UTC` does the same.
+-- `min_age` whose cutoff falls below the range's lower end does the same.
 example : contradictionAt lo₀ 1000 none 0 (baseTl ++ [⟨4, 4, 300⟩])
     (baseEv ++ [cite 12 4 4 300]) [baseDecl] = some ⟨3, 3, 200⟩ := by decide
 example : contradictionAt lo₀ 1000 (some 20000000000000) 0 (baseTl ++ [⟨4, 4, 300⟩])

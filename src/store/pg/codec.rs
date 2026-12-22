@@ -100,7 +100,11 @@ pub(super) fn check_embedding_dim(v: &[f32], dim: usize) -> Result<(), StoreErro
 pub(super) fn cutoff(now: DateTime<Utc>, age: Duration) -> Result<DateTime<Utc>, StoreError> {
     let d = chrono::Duration::from_std(age)
         .map_err(|e| StoreError::Backend(format!("age duration out of range: {e}")))?;
-    Ok(now - d)
+    now.checked_sub_signed(d).ok_or_else(|| {
+        StoreError::Backend(format!(
+            "age duration out of range: {age:?} reaches before the earliest timestamp"
+        ))
+    })
 }
 
 pub(super) fn concept_type_sql(ct: ConceptType) -> &'static str {

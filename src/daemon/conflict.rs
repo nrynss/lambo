@@ -477,6 +477,14 @@ fn chrono_window(window: Duration) -> ChronoDuration {
 /// underflows: a window reaching past chrono's range covers all of time.
 /// `now - ChronoDuration::MAX` panicked (`DateTime - TimeDelta`
 /// overflowed), so saturating the duration alone was not enough.
+///
+/// So this is `max(MIN_UTC, now - window)` for every `Duration`
+/// (`Conflict.windowStart_durationOf` in
+/// `formal/LamboProofs/Conflict/Detect.lean`, which holds for chrono's limits
+/// and for the limits of jiff, the library #362 moves to), and where the
+/// range starts changes no verdict on edges it holds
+/// (`Conflict.conflictAtFixed_lo_irrelevant`). `formal/time-library.md` lists
+/// the jiff calls that keep this function the one the model describes.
 fn window_start(window: Duration, now: DateTime<Utc>) -> DateTime<Utc> {
     now.checked_sub_signed(chrono_window(window))
         .unwrap_or(DateTime::<Utc>::MIN_UTC)

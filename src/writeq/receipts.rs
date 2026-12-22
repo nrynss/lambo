@@ -1305,3 +1305,24 @@ impl WritePipeline {
         }
     }
 }
+
+#[cfg(test)]
+mod timestamp_text_tests {
+    //! #362: a receipt id carries its issue time as whole milliseconds since
+    //! the Unix epoch, rounded toward the past. Expected values are rows of
+    //! `crate::test_util::timestamps`.
+    use super::ReceiptId;
+    use crate::test_util::timestamps::TEXT_PINS;
+
+    #[test]
+    fn a_receipt_id_carries_its_issue_time_as_floored_milliseconds() {
+        for pin in TEXT_PINS {
+            let want = pin.secs * 1_000 + i64::from(pin.nanos / 1_000_000);
+            let id = ReceiptId::new(7, pin.at(), 1);
+            assert_eq!(id.issued_ms(), want, "{pin:?}");
+            assert_eq!(id.to_string(), format!("lwr1.{:016x}.{want:x}.1", 7));
+        }
+        // Half a millisecond before 1970 is millisecond -1, never 0.
+        assert_eq!(ReceiptId::new(7, TEXT_PINS[6].at(), 1).issued_ms(), -1);
+    }
+}

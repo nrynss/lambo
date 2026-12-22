@@ -195,3 +195,18 @@ fn durable_change_age_resets_only_when_the_counts_move() {
         "a changed snapshot must reset the age: {same:?} -> {moved:?}"
     );
 }
+
+/// #362: the feed writes `occurred_at` with an offset and a padded fraction.
+/// Expected values are rows of `crate::test_util::timestamps`.
+#[test]
+fn the_event_feed_writes_occurred_at_with_an_offset() {
+    use crate::test_util::timestamps::{planted, TEXT_PINS};
+    for pin in TEXT_PINS {
+        let snap = planted("web-ts-pin", pin.at()).snapshot;
+        let events = ordered_events(snap.concepts.iter(), &snap.canonization_events);
+        assert_eq!(events.len(), 3);
+        for e in &events {
+            assert_eq!(e.occurred_at, pin.offset, "{pin:?}");
+        }
+    }
+}

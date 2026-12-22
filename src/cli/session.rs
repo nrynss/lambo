@@ -1696,6 +1696,32 @@ mod tests {
                 std::fs::remove_dir_all(&i.dir).unwrap();
             }
 
+            /// #362: `--at` is echoed in the summary as fixed-width
+            /// millisecond text and in the report as serde writes it.
+            /// Expected values are rows of `crate::test_util::timestamps`.
+            #[tokio::test(flavor = "multi_thread")]
+            async fn verify_writes_its_clock_as_pinned() {
+                use crate::test_util::timestamps::TEXT_PINS;
+                let i = inputs();
+                let (output, queries) = split_output(&i).await;
+                // Every row dated in 2026, after the fixture; the one before
+                // 1970 is before it.
+                for (n, pin) in TEXT_PINS[..6].iter().enumerate() {
+                    let name = format!("at-{n}.json");
+                    let mut args = verify_args(&i, &queries, &name);
+                    args.at = Some(pin.at());
+                    let summary = verify(&i, &i.snapshot, &output, args).await.unwrap();
+                    assert!(
+                        summary.contains(&format!(", clock {}; pinned ", pin.millis_z)),
+                        "{summary}"
+                    );
+                    let report: serde_json::Value =
+                        serde_json::from_slice(&std::fs::read(i.dir.join(&name)).unwrap()).unwrap();
+                    assert_eq!(report["params"]["at"], pin.auto_z, "{report}");
+                }
+                std::fs::remove_dir_all(&i.dir).unwrap();
+            }
+
             /// A split refusal re-raised by verify's rebuild names counts by
             /// session, never the ids `session split` itself lists.
             #[tokio::test(flavor = "multi_thread")]

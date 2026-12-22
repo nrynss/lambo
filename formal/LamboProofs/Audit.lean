@@ -391,6 +391,11 @@ open Lambo
 #print axioms Lambo.Conflict.conflictAtFixed_perm_secondsAgo
 #print axioms Lambo.Conflict.issue_297_fixed
 #print axioms Lambo.Conflict.second_resend_drops_first_resender
+-- #362: the time library's limits (chrono today, jiff planned).
+#print axioms Lambo.Conflict.windowStart_durationOf
+#print axioms Lambo.Conflict.conflictAtFixed_lo_irrelevant
+#print axioms Lambo.Conflict.cutoff_durationOf
+#print axioms Lambo.Conflict.contradictionAt_lo_irrelevant
 -- Daemon hot list (#179, #196)
 #print axioms Lambo.Hotlist.enforce_length_le
 #print axioms Lambo.Hotlist.enforce_countC_le

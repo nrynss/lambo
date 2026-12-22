@@ -79,9 +79,35 @@
   models have 2,351 theorems, from 2,367
   (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
   entry above and earlier ones name the theorems as they were.
+- Formal models: the conflict, contradiction and session models no longer
+  state their boundaries in chrono's terms (#362). The Rust still uses chrono
+  0.4; this readies the models for its move to jiff 1. A time library enters
+  `Conflict/Detect.lean` as a `TimeLib`: the earliest and latest instant a
+  timestamp holds, the longest signed duration, and the fact that such a
+  duration spans the range, with `chrono` and `jiff` as its two values.
+  `windowStart_durationOf` proves that the recency window starts at
+  `max lo (now - window)` for every `Duration` under either, and
+  `cutoff_durationOf` that a minimum age too long for the signed duration is
+  the case of a cutoff out of range, so the Rust's two ways of reaching the
+  lower end are one. `conflictAtFixed_lo_irrelevant` and
+  `contradictionAt_lo_irrelevant` prove that where the range starts changes
+  no verdict on edges it holds, so jiff's narrower range (years -9999 to
+  9999, against chrono's -262143 to 262142) is not visible in either
+  detector on a graph jiff can load. `formal/time-library.md` lists, for each
+  modelled site, the chrono call the Rust makes today and the jiff call it
+  must make after the move, and what the narrower range changes outside the
+  models. `formal_constants_tests::conflict` pins chrono's three limits; the
+  two jiff range ends were read from jiff 1.1.1 and get their pins with the
+  move. The models have 2,358 theorems, from 2,351.
 
 ### Fixed
 
+- An extreme `canonization_edge_min_age` no longer panics the canonization
+  stages' store queries. The in-memory, SQLite and Postgres-family adapters
+  subtracted the age from the clock unchecked, so an age that fits the
+  duration type but reaches before the earliest timestamp (over about 264,000
+  years) panicked. It is now the "age duration out of range" store error that
+  longer ages already got.
 - Dependencies: `Cargo.lock` is at the newest semver-compatible version of
   every crate that the holds below and the crates' own requirements allow (165
   crates moved), and the `cargo deny` checks of the weekly `dependencies` job,

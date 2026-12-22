@@ -547,6 +547,34 @@ fn conflict() {
             .int(0)
             .secs()
     );
+
+    // The time library's limits (`TimeLib`), whole seconds. `chrono` is the
+    // Rust as it is. Of `jiff`'s three, only the duration limit can be pinned
+    // before the Rust depends on jiff (#362): its `SignedDuration` holds
+    // `i64` seconds. `jiffLo` and `jiffHi` get their pins with the switch.
+    let limit = |name: &str, ty: &str| lean.def(name, ty).int();
+    assert_pin!(
+        i128::from(chrono::DateTime::<chrono::Utc>::MIN_UTC.timestamp()),
+        limit("chronoLo", "Int")
+    );
+    assert_pin!(
+        i128::from(chrono::DateTime::<chrono::Utc>::MAX_UTC.timestamp()),
+        limit("chronoHi", "Int")
+    );
+    assert_pin!(
+        i128::from(chrono::Duration::MAX.num_seconds()),
+        lean.def("chronoDurMax", "Nat").nat()
+    );
+    assert_pin!(i128::from(i64::MAX), lean.def("jiffDurMax", "Nat").nat());
+    // `from_std` refuses exactly the durations past that limit, and the
+    // subtraction refuses exactly the instants below the lower end.
+    let dmax = u64::try_from(chrono::Duration::MAX.num_seconds()).unwrap();
+    assert!(chrono::Duration::from_std(Duration::from_secs(dmax)).is_ok());
+    assert!(chrono::Duration::from_std(Duration::from_secs(dmax + 1)).is_err());
+    let lo = chrono::DateTime::<chrono::Utc>::MIN_UTC;
+    let one = chrono::Duration::seconds(1);
+    assert_eq!((lo + one).checked_sub_signed(one), Some(lo));
+    assert_eq!(lo.checked_sub_signed(one), None);
 }
 
 #[test]
