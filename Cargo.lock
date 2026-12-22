@@ -2035,6 +2035,7 @@ dependencies = [
  "hf-hub",
  "httpmock",
  "image",
+ "jiff",
  "libc",
  "parking_lot 0.13.0",
  "pem",

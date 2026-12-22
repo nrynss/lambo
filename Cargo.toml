@@ -36,6 +36,9 @@ include = [
 async-trait = "0.1"
 axum = "0.8"
 chrono = { version = "0.4", features = ["serde"] }
+# Timestamps (#362). No time-zone database: Lambo reads and writes UTC only.
+# No `serde` feature either: `crate::time` owns the text both ways.
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive"] }
 parking_lot = "0.13"
 # MCP server (T8.2). None of the selected SDK features reach reqwest.
