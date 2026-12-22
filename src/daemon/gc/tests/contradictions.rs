@@ -192,7 +192,7 @@ fn protection_uses_the_detectors_declaration_date() {
     let mut g = session_with_island();
     promote(&mut g, 50, 10, CanonizationStatus::Venerable);
     g.upsert_edge(Edge {
-        event_time: Some(ts(0) + crate::time::days(30)),
+        event_time: Some((ts(0) + crate::time::days(30)).into()),
         ..edge(200, 20, 10, EdgeType::Contradicts, 1.0, 0)
     })
     .unwrap();
@@ -213,7 +213,7 @@ fn protection_uses_the_detectors_declaration_date() {
     let mut g = session_with_island();
     promote(&mut g, 50, 10, CanonizationStatus::Venerable);
     g.upsert_edge(Edge {
-        event_time: Some(ts(0)),
+        event_time: Some(ts(0).into()),
         ..edge(200, 20, 10, EdgeType::Contradicts, 1.0, 200)
     })
     .unwrap();

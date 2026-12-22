@@ -235,7 +235,7 @@ fn concept(graph: &Graph, id: NodeId) -> Option<&Concept> {
 /// own creation when the origin is missing (#19(c)'s baseline).
 fn baseline(graph: &Graph, target: &Concept) -> Timestamp {
     match graph.node(target.origin_interaction) {
-        Some(Node::Interaction(i)) => i.about_time().min(i.created_at),
+        Some(Node::Interaction(i)) => i.about_time().capped_at(i.created_at),
         _ => target.created_at,
     }
 }

@@ -35,7 +35,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use crate::time::{SignedDuration, Timestamp};
+use crate::time::{EventTime, SignedDuration, Timestamp};
 
 use crate::graph::Graph;
 #[cfg(feature = "store-memory")]
@@ -50,7 +50,7 @@ pub struct DependentEvidenceRow {
     /// The edge's write time.
     pub edge_created: Timestamp,
     /// The edge's `event_time`, when the write gave one.
-    pub edge_event: Option<Timestamp>,
+    pub edge_event: Option<EventTime>,
     /// The dependent concept.
     pub dependent: NodeId,
     /// The dependent's origin interaction.
@@ -58,7 +58,7 @@ pub struct DependentEvidenceRow {
     /// That interaction's `(created_at, event_time)` when it is an
     /// interaction of the session; `None` otherwise (a foreign or missing
     /// origin, which never counts toward the span).
-    pub origin_dates: Option<(Timestamp, Option<Timestamp>)>,
+    pub origin_dates: Option<(Timestamp, Option<EventTime>)>,
 }
 
 /// One node's dependent evidence as a store returns it
@@ -73,13 +73,13 @@ pub struct DependentEvidence {
     pub rows: Vec<DependentEvidenceRow>,
     /// The session's temporal extent on about-times (Stage 2's denominator),
     /// `None` for a session without interactions.
-    pub extent: Option<(Timestamp, Timestamp)>,
+    pub extent: Option<(EventTime, EventTime)>,
 }
 
 /// About-time clamped to write time (`daemon::contradiction::declared_at`'s
 /// rule, for a row).
-pub(crate) fn declared(created: Timestamp, event: Option<Timestamp>) -> Timestamp {
-    event.unwrap_or(created).min(created)
+pub(crate) fn declared(created: Timestamp, event: Option<EventTime>) -> Timestamp {
+    event.map_or(created, |event| event.capped_at(created))
 }
 
 fn cutoff(now: Timestamp, min_age: Duration) -> Option<Timestamp> {
@@ -165,7 +165,7 @@ pub(crate) fn span_since(
     let distinct = origins.len() as u64;
     let coverage = match (origins.values().min(), origins.values().max()) {
         (Some(&lo), Some(&hi)) => {
-            let (sess_lo, sess_hi) = rows.extent.unwrap_or((lo, hi));
+            let (sess_lo, sess_hi) = rows.extent.unwrap_or((lo.into(), hi.into()));
             let sess_span = (sess_hi.duration_since(sess_lo).as_millis() as i64).max(0);
             let span = (hi.duration_since(lo).as_millis() as i64).max(0);
             super::span::coverage(span, sess_span, window)
@@ -253,7 +253,7 @@ pub(crate) fn rows_from_graph(graph: &Graph, node: NodeId) -> DependentEvidence 
             origin_dates,
         });
     }
-    let mut extent: Option<(Timestamp, Timestamp)> = None;
+    let mut extent: Option<(EventTime, EventTime)> = None;
     for i in graph.interactions() {
         let at = i.about_time();
         extent = Some(match extent {
@@ -312,7 +312,7 @@ pub(crate) fn rows_from_snapshot(snap: &GraphSnapshot, node: NodeId) -> Dependen
         .collect();
     let extent = snap.interactions.iter().map(|i| i.about_time()).fold(
         None,
-        |acc: Option<(Timestamp, Timestamp)>, at| {
+        |acc: Option<(EventTime, EventTime)>, at| {
             Some(acc.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at))))
         },
     );
@@ -350,7 +350,7 @@ mod tests {
         DependentEvidence {
             own_origin: Some(id(1000)),
             rows: rs,
-            extent: Some((t(0), t(100))),
+            extent: Some((t(0).into(), t(100).into())),
         }
     }
 
@@ -366,9 +366,9 @@ mod tests {
     #[test]
     fn the_watermark_is_the_newest_eligible_declaration() {
         let mut late = row(3, 50, 3, 50);
-        late.edge_event = Some(t(90)); // future about-time: clamped to the write
+        late.edge_event = Some(t(90).into()); // future about-time: clamped to the write
         let mut backdated = row(4, 99, 4, 99); // written too late for the floor
-        backdated.edge_event = Some(t(10));
+        backdated.edge_event = Some(t(10).into());
         let r = rows(vec![row(1, 20, 1, 20), row(2, 40, 0, 40), late, backdated]);
         // Row 2 is own-origin; row 4 was written after now - 60s.
         assert_eq!(
@@ -407,7 +407,7 @@ mod tests {
         let old_origin = row(1, 80, 1, 10);
         // A backdated new edge whose origin is new.
         let mut backdated = row(2, 80, 2, 80);
-        backdated.edge_event = Some(t(20));
+        backdated.edge_event = Some(t(20).into());
         // A foreign origin.
         let mut foreign = row(3, 80, 3, 80);
         foreign.origin_dates = None;

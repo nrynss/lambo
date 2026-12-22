@@ -4,7 +4,7 @@
 //! semantics are recorded on the Cockroach dialect's module doc (the T3.2
 //! design log). Each runs as a single statement on the pool.
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 use sqlx::Row;
 use std::time::Duration;
 
@@ -180,7 +180,7 @@ impl<D: Dialect> PgStore<D> {
         for row in rows {
             let origin_created: Option<Timestamp> =
                 row.try_get("origin_created").map_err(backend)?;
-            let origin_event: Option<Timestamp> = row.try_get("origin_event").map_err(backend)?;
+            let origin_event: Option<EventTime> = row.try_get("origin_event").map_err(backend)?;
             out.push(DependentEvidenceRow {
                 edge: parse_node_id(&row.try_get::<String, _>("edge_id").map_err(backend)?)?,
                 edge_created: row.try_get("edge_created").map_err(backend)?,
@@ -195,8 +195,8 @@ impl<D: Dialect> PgStore<D> {
             .fetch_one(pool)
             .await
             .map_err(backend)?;
-        let lo: Option<Timestamp> = extent.try_get("lo").map_err(backend)?;
-        let hi: Option<Timestamp> = extent.try_get("hi").map_err(backend)?;
+        let lo: Option<EventTime> = extent.try_get("lo").map_err(backend)?;
+        let hi: Option<EventTime> = extent.try_get("hi").map_err(backend)?;
         Ok(DependentEvidence {
             own_origin,
             rows: out,

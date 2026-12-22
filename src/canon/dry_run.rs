@@ -32,7 +32,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
@@ -921,7 +921,7 @@ impl RowsAfterClock {
 /// report still shows what was measured, and the command exits 1 so the
 /// result cannot pass for a real dry run.
 pub fn clock_check(snap: &GraphSnapshot, at: Timestamp) -> (Invariant, RowsAfterClock) {
-    let later = |a: Timestamp, b: Option<Timestamp>| a > at || b.is_some_and(|b| b > at);
+    let later = |a: Timestamp, b: Option<EventTime>| a > at || b.is_some_and(|b| b > at);
     let rows = RowsAfterClock {
         interactions: snap
             .interactions

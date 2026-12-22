@@ -81,7 +81,7 @@ async fn check_names_and_repair(store: &dyn GraphStore) {
         weight: 0.5,
         reinforcements: 3,
         created_at: now,
-        event_time: Some(now - crate::time::days(1)),
+        event_time: Some((now - crate::time::days(1)).into()),
         last_reinforced: now,
     };
     graph.upsert_edge(edge.clone()).unwrap();

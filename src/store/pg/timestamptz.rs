@@ -1,4 +1,5 @@
-//! `TIMESTAMPTZ` on the wire, for [`Timestamp`] and [`LeaseExpiry`] (#362).
+//! `TIMESTAMPTZ` on the wire, for [`Timestamp`], [`EventTime`] and
+//! [`LeaseExpiry`] (#362).
 //!
 //! sqlx binds and reads a `TIMESTAMPTZ` through a time library's type
 //! (`chrono` until #362). Lambo's [`Timestamp`] does it here instead, so the
@@ -10,7 +11,9 @@
 //! * **Reading** never fails on a value the column can hold. PostgreSQL's
 //!   range runs to year 294276 and has `infinity` and `-infinity`; an instant
 //!   outside [`Timestamp`]'s range reads as the nearest end of it (a lease's
-//!   as [`LeaseExpiry::Never`]). chrono's decoder refused or panicked there.
+//!   as [`LeaseExpiry::Never`]). An `event_time` column is an [`EventTime`],
+//!   which holds every value chrono's decoder read; past year 262142, where
+//!   that decoder refused or panicked, it reads as the end of its own range.
 //!
 //! The type is declared by OID (1184, `timestamptz`, the same on PostgreSQL
 //! and CockroachDB): sqlx keeps its own `TIMESTAMPTZ` constant private to the
@@ -23,7 +26,7 @@ use sqlx::postgres::{PgArgumentBuffer, PgTypeInfo, PgValueFormat, PgValueRef};
 use sqlx::{Decode, Encode, Postgres, Type};
 
 use crate::store::lease_expiry::{LeaseExpiry, NEVER_EPOCH_SECS};
-use crate::time::{OutOfRange, SignedDuration, Timestamp};
+use crate::time::{EventTime, Grammar, OutOfRange, Timestamp};
 
 /// `timestamptz` in `pg_type`.
 const TIMESTAMPTZ_OID: Oid = Oid(1184);
@@ -31,20 +34,22 @@ const TIMESTAMPTZ_OID: Oid = Oid(1184);
 /// `2000-01-01T00:00:00Z`, PostgreSQL's timestamp epoch, in Unix seconds.
 const PG_EPOCH_SECS: i64 = 946_684_800;
 
-fn pg_epoch() -> Timestamp {
-    Timestamp::from_second(PG_EPOCH_SECS).expect("2000-01-01 is in range")
-}
-
 /// The column value for `at`: microseconds from the PostgreSQL epoch, the
 /// sub-microsecond digits cut toward that epoch.
-pub(super) fn to_pg_micros(at: Timestamp) -> i64 {
-    // Every instant in range is within 3e17 microseconds of the epoch.
-    at.duration_since(pg_epoch()).as_micros() as i64
+pub(super) fn to_pg_micros(at: impl Into<EventTime>) -> i64 {
+    let (secs, nanos) = at.into().epoch_parts();
+    let from_epoch = i128::from(secs - PG_EPOCH_SECS) * 1_000_000_000 + i128::from(nanos);
+    // Every `EventTime` is within 8.4e18 microseconds of the epoch.
+    (from_epoch / 1_000) as i64
 }
 
-/// The instant a column value names, or which end of the range it is past.
-pub(super) fn from_pg_micros(micros: i64) -> Result<Timestamp, OutOfRange> {
-    pg_epoch().checked_add(SignedDuration::from_micros(micros))
+/// The instant a column value names. `infinity` and the years past
+/// [`EventTime`]'s range are its nearest end.
+pub(super) fn event_from_pg_micros(micros: i64) -> EventTime {
+    EventTime::saturating_new(
+        PG_EPOCH_SECS + micros.div_euclid(1_000_000),
+        micros.rem_euclid(1_000_000) as u32 * 1_000,
+    )
 }
 
 /// The tombstone's `9999-12-31T23:59:59Z` as a column value.
@@ -53,7 +58,7 @@ const NEVER_PG_MICROS: i64 = (NEVER_EPOCH_SECS - PG_EPOCH_SECS) * 1_000_000;
 /// The text form PostgreSQL sends under the simple query protocol with
 /// `DateStyle = ISO`: `2026-12-22 10:00:00.123456+00`. Lambo reads rows over
 /// the extended protocol, which is binary; this keeps the other path total.
-fn from_pg_text(text: &str) -> Result<Result<Timestamp, OutOfRange>, BoxDynError> {
+fn from_pg_text(text: &str) -> Result<EventTime, BoxDynError> {
     // PostgreSQL drops zero offset minutes; the reader wants them.
     let bytes = text.as_bytes();
     let hour_only = bytes.len() >= 3
@@ -66,26 +71,23 @@ fn from_pg_text(text: &str) -> Result<Result<Timestamp, OutOfRange>, BoxDynError
     } else {
         text
     };
-    match Timestamp::parse_lenient(text) {
-        Ok(at) => Ok(Ok(at)),
-        Err(crate::time::ParseError::Range(end)) => Ok(Err(end)),
-        Err(e) => Err(format!("unreadable TIMESTAMPTZ text {text:?}: {e}").into()),
-    }
+    EventTime::read_stored(text, Grammar::Lenient)
+        .map_err(|e| format!("unreadable TIMESTAMPTZ text {text:?}: {e}").into())
 }
 
-fn decode_instant(value: PgValueRef<'_>) -> Result<Result<Timestamp, OutOfRange>, BoxDynError> {
+fn decode_instant(value: PgValueRef<'_>) -> Result<EventTime, BoxDynError> {
     match value.format() {
         PgValueFormat::Binary => {
             let micros = <i64 as Decode<Postgres>>::decode(value)?;
-            Ok(from_pg_micros(micros))
+            Ok(event_from_pg_micros(micros))
         }
         PgValueFormat::Text => from_pg_text(value.as_str()?),
     }
 }
 
 /// A stored instant past the range reads as the nearest end of it.
-fn clamp(read: Result<Timestamp, OutOfRange>) -> Timestamp {
-    match read {
+fn clamp(read: EventTime) -> Timestamp {
+    match Timestamp::try_from(read) {
         Ok(at) => at,
         Err(OutOfRange::After) => Timestamp::MAX,
         Err(OutOfRange::Before) => Timestamp::MIN,
@@ -114,6 +116,28 @@ impl<'r> Decode<'r, Postgres> for Timestamp {
     }
 }
 
+impl Type<Postgres> for EventTime {
+    fn type_info() -> PgTypeInfo {
+        PgTypeInfo::with_oid(TIMESTAMPTZ_OID)
+    }
+}
+
+impl Encode<'_, Postgres> for EventTime {
+    fn encode_by_ref(&self, buf: &mut PgArgumentBuffer) -> Result<IsNull, BoxDynError> {
+        <i64 as Encode<Postgres>>::encode(to_pg_micros(*self), buf)
+    }
+
+    fn size_hint(&self) -> usize {
+        std::mem::size_of::<i64>()
+    }
+}
+
+impl<'r> Decode<'r, Postgres> for EventTime {
+    fn decode(value: PgValueRef<'r>) -> Result<Self, BoxDynError> {
+        decode_instant(value)
+    }
+}
+
 impl Type<Postgres> for LeaseExpiry {
     fn type_info() -> PgTypeInfo {
         PgTypeInfo::with_oid(TIMESTAMPTZ_OID)
@@ -136,7 +160,7 @@ impl Encode<'_, Postgres> for LeaseExpiry {
 
 impl<'r> Decode<'r, Postgres> for LeaseExpiry {
     fn decode(value: PgValueRef<'r>) -> Result<Self, BoxDynError> {
-        Ok(match decode_instant(value)? {
+        Ok(match Timestamp::try_from(decode_instant(value)?) {
             Ok(at) => LeaseExpiry::At(at),
             Err(OutOfRange::After) => LeaseExpiry::Never,
             Err(OutOfRange::Before) => LeaseExpiry::At(Timestamp::MIN),
@@ -152,6 +176,12 @@ mod tests {
         let mut buf = PgArgumentBuffer::default();
         let _ = value.encode(&mut buf).unwrap();
         buf.to_vec()
+    }
+
+    /// The instant a column value names, or which end of [`Timestamp`]'s range
+    /// it is past.
+    fn from_pg_micros(micros: i64) -> Result<Timestamp, OutOfRange> {
+        Timestamp::try_from(event_from_pg_micros(micros))
     }
 
     /// The bytes sqlx's chrono encoder sent: big-endian microseconds from
@@ -208,10 +238,12 @@ mod tests {
         // `infinity`, `-infinity`, and the ends of PostgreSQL's own range.
         for micros in [i64::MAX, 9_223_371_331_199_999_999] {
             assert_eq!(from_pg_micros(micros), Err(OutOfRange::After));
-            assert_eq!(clamp(from_pg_micros(micros)), Timestamp::MAX);
+            assert_eq!(clamp(event_from_pg_micros(micros)), Timestamp::MAX);
+            assert_eq!(event_from_pg_micros(micros), EventTime::MAX);
         }
         assert_eq!(from_pg_micros(i64::MIN), Err(OutOfRange::Before));
-        assert_eq!(clamp(from_pg_micros(i64::MIN)), Timestamp::MIN);
+        assert_eq!(clamp(event_from_pg_micros(i64::MIN)), Timestamp::MIN);
+        assert_eq!(event_from_pg_micros(i64::MIN), EventTime::MIN);
         // PostgreSQL's earliest timestamp, 4714-11-24 BC, is inside the range.
         assert_eq!(
             from_pg_micros(-211_813_488_000_000_000)
@@ -228,26 +260,45 @@ mod tests {
         assert_eq!(from_pg_micros(last + 1), Err(OutOfRange::After));
     }
 
+    /// An `event_time` past the timestamp range is read as the instant it
+    /// names and bound again as the same column value, so neither reading nor
+    /// reinforcing an edge moves it.
+    #[test]
+    fn an_event_time_past_the_range_goes_through_unchanged() {
+        for (micros, text) in [
+            (NEVER_PG_MICROS, "9999-12-31T23:59:59Z"),
+            (252_455_616_000_000_000, "+10000-01-01T00:00:00Z"),
+            (284_012_611_200_000_000, "+11000-01-01T00:00:00Z"),
+            (-211_813_488_000_000_000, "-4713-11-24T00:00:00Z"),
+            (851_248_800_123_456, "2026-12-22T10:00:00.123456Z"),
+        ] {
+            let at = event_from_pg_micros(micros);
+            assert_eq!(at.to_z_text(), text);
+            assert_eq!(encoded(at), micros.to_be_bytes(), "{text}");
+        }
+        for end in [EventTime::MIN, EventTime::MAX] {
+            assert_eq!(
+                event_from_pg_micros(to_pg_micros(end)).epoch_parts().0,
+                end.epoch_parts().0
+            );
+        }
+        assert_eq!(
+            <EventTime as Type<Postgres>>::type_info(),
+            PgTypeInfo::with_oid(Oid(1184))
+        );
+    }
+
     #[test]
     fn the_text_format_is_read_too() {
-        let read = |text: &str| from_pg_text(text).unwrap().map(|at| at.to_z_text());
+        let read = |text: &str| from_pg_text(text).unwrap().to_z_text();
         assert_eq!(
-            read("2026-12-22 10:00:00.123456+00").unwrap(),
+            read("2026-12-22 10:00:00.123456+00"),
             "2026-12-22T10:00:00.123456Z"
         );
-        assert_eq!(
-            read("2026-12-22 10:00:00+00").unwrap(),
-            "2026-12-22T10:00:00Z"
-        );
-        assert_eq!(
-            read("2026-12-22 15:30:00+05:30").unwrap(),
-            "2026-12-22T10:00:00Z"
-        );
-        assert_eq!(
-            read("2026-12-22 05:00:00-05").unwrap(),
-            "2026-12-22T10:00:00Z"
-        );
-        assert_eq!(read("9999-12-31 23:59:59+00"), Err(OutOfRange::After));
+        assert_eq!(read("2026-12-22 10:00:00+00"), "2026-12-22T10:00:00Z");
+        assert_eq!(read("2026-12-22 15:30:00+05:30"), "2026-12-22T10:00:00Z");
+        assert_eq!(read("2026-12-22 05:00:00-05"), "2026-12-22T10:00:00Z");
+        assert_eq!(read("9999-12-31 23:59:59+00"), "9999-12-31T23:59:59Z");
         assert!(from_pg_text("infinity").is_err());
         assert!(from_pg_text("0044-03-15 12:00:00+00 BC").is_err());
     }

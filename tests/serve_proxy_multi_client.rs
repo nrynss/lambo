@@ -556,7 +556,7 @@ fn two_clients_over_stdio_both_work_through_one_hub() {
             interaction.prompt_text.as_deref() == Some("a write that crossed the proxy hop")
         })
         .expect("proxied derive interaction persisted");
-    assert_eq!(interaction.event_time, Some(expected_event_time));
+    assert_eq!(interaction.event_time, Some(expected_event_time.into()));
     assert_eq!(interaction.about_time(), expected_event_time);
 }
 

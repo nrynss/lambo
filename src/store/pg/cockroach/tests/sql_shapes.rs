@@ -429,7 +429,7 @@ fn event_time_rides_the_upsert_and_select_shape() {
     let stamped_at = Timestamp::new(946_684_799, 0).unwrap();
 
     let mut i = test_interaction(NodeId::new());
-    i.event_time = Some(stamped_at);
+    i.event_time = Some(stamped_at.into());
     let i_sql = interaction_upsert_query(&[&i]).sql().as_str().to_string();
     assert_eq!(placeholder_max(&i_sql), 7, "1 row x 7 columns: {i_sql}");
     assert!(
@@ -438,7 +438,7 @@ fn event_time_rides_the_upsert_and_select_shape() {
     );
 
     let mut e = test_edge(NodeId::new(), NodeId::new(), EdgeType::Causal);
-    e.event_time = Some(stamped_at);
+    e.event_time = Some(stamped_at.into());
     let e_sql = edge_upsert_query(&[&e]).sql().as_str().to_string();
     assert_eq!(placeholder_max(&e_sql), 10, "1 row x 10 columns: {e_sql}");
     assert!(

@@ -151,19 +151,19 @@ async fn wire_event_time_stamps_derive_and_record_action_interactions_and_edges(
             .interactions()
             .find(|i| i.prompt_text.as_deref() == Some("historical wire derive"))
             .expect("derive interaction");
-        assert_eq!(derived_interaction.event_time, Some(derive_time));
+        assert_eq!(derived_interaction.event_time, Some(derive_time.into()));
         assert_eq!(derived_interaction.about_time(), derive_time);
 
         let action_interaction = g
             .interactions()
             .find(|i| i.prompt_text.as_deref() == Some("historical wire action"))
             .expect("action interaction");
-        assert_eq!(action_interaction.event_time, Some(action_time));
+        assert_eq!(action_interaction.event_time, Some(action_time.into()));
         assert_eq!(action_interaction.about_time(), action_time);
         assert!(
             g.edges().any(|edge| {
                 edge.edge_type == crate::types::EdgeType::Causal
-                    && edge.event_time == Some(action_time)
+                    && edge.event_time == Some(action_time.into())
                     && edge.about_time() == action_time
             }),
             "record_action's structural edge must inherit its interaction event time"

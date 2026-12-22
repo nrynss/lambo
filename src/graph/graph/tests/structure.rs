@@ -305,7 +305,7 @@ fn reinforcement_preserves_the_original_edge_event_time() {
     // Written under a historical turn: about-time long before flush time.
     let original_about = ts(-100_000);
     let mut e1 = edge(1, cid, c2id, EdgeType::CoOccurrence, 0.5);
-    e1.event_time = Some(original_about);
+    e1.event_time = Some(original_about.into());
     g.upsert_edge(e1.clone()).unwrap();
 
     // Reinforced from a DIFFERENTLY-timed turn: incoming edge carries the
@@ -313,7 +313,7 @@ fn reinforcement_preserves_the_original_edge_event_time() {
     let reinforcer_about = ts(500);
     assert_ne!(reinforcer_about, original_about);
     let mut e2 = edge(2, cid, c2id, EdgeType::CoOccurrence, 0.9);
-    e2.event_time = Some(reinforcer_about);
+    e2.event_time = Some(reinforcer_about.into());
     e2.last_reinforced = ts(99);
     g.upsert_edge(e2).unwrap();
 
@@ -321,7 +321,7 @@ fn reinforcement_preserves_the_original_edge_event_time() {
     assert_eq!(e.reinforcements, 2, "the duplicate reinforced in place");
     assert_eq!(
         e.event_time,
-        Some(original_about),
+        Some(original_about.into()),
         "reinforcement must not re-age the edge onto the incoming turn's clock"
     );
     assert_eq!(e.created_at, e1.created_at, "original created_at preserved");

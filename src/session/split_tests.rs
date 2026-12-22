@@ -180,7 +180,7 @@ pub(crate) fn source() -> GraphSnapshot {
             // 5 and 6 share an instant; 4 is a historical ingest whose event
             // time is earlier than 3's.
             created_at: at(n.min(5) as i64 + n.saturating_sub(6) as i64),
-            event_time: (n == 4).then(|| at(-60)),
+            event_time: (n == 4).then(|| at(-60)).map(Into::into),
         });
     }
     for (n, ty, content, origin, _, _) in CONCEPTS {
@@ -219,7 +219,7 @@ pub(crate) fn source() -> GraphSnapshot {
         reinforcements: (n % 3) as i32,
         created_at: at(from.min(30) as i64),
         last_reinforced: at(40),
-        event_time: (n == 205).then(|| at(-30)),
+        event_time: (n == 205).then(|| at(-30)).map(Into::into),
     };
     for k in 2..=8 {
         s.edges.push(edge(100 + k, k, k - 1, EdgeType::Temporal));
@@ -1088,6 +1088,47 @@ mod sqlite {
         assert!(seen > 0);
         store.finish_split_destination().await.unwrap();
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #362: an `event_time` past the timestamp range is a
+    /// whole millisecond like any other: the split takes it, the import stores
+    /// it, and the reloaded target has the built digest, so it verifies.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_event_time_past_the_timestamp_range_splits_and_imports_exactly() {
+        for text in ["9999-12-31T12:00:00Z", "9999-12-31T23:59:59.999Z"] {
+            let mut source = source();
+            let event = serde_json::from_value(serde_json::json!(text)).unwrap();
+            source.interactions[0].event_time = event;
+            for e in &mut source.edges {
+                if e.source == id(1) || e.id == id(205) {
+                    e.event_time = event;
+                }
+            }
+            let out = build_split(&plan_for(&source), &source).unwrap();
+            let dir = temp_dir();
+            let store = new_destination(&dir.join("split.db")).await;
+            import_all(&store, &out).await;
+            let mut seen = 0;
+            for t in &out.targets {
+                let loaded = store
+                    .load_session(&SessionId::from(t.session.as_str()))
+                    .await
+                    .unwrap();
+                assert_eq!(target_sha256(&loaded).unwrap(), t.sha256, "{}", t.session);
+                seen += loaded
+                    .edges
+                    .iter()
+                    .filter(|e| e.event_time == event)
+                    .count();
+            }
+            assert!(seen > 1, "{text}: {seen}");
+            assert!(import_all(&store, &out)
+                .await
+                .iter()
+                .all(|o| *o == SplitImportOutcome::AlreadyPresent));
+            store.finish_split_destination().await.unwrap();
+            std::fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]

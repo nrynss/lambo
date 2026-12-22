@@ -172,7 +172,8 @@ fn gather_dispatches_on_the_configured_promotion_policy() {
     let mut prev = None;
     for n in 1..=4u64 {
         let mut turn = interaction(n, prev, ts());
-        turn.event_time = Some(ts() - crate::time::SignedDuration::from_hours(48 * (4 - n) as i64));
+        turn.event_time =
+            Some((ts() - crate::time::SignedDuration::from_hours(48 * (4 - n) as i64)).into());
         g.insert_interaction(turn).unwrap();
         prev = Some(n);
     }
@@ -190,7 +191,9 @@ fn gather_dispatches_on_the_configured_promotion_policy() {
             reinforcements: 1,
             created_at: ts(),
             last_reinforced: ts(),
-            event_time: Some(ts() - crate::time::SignedDuration::from_hours(48 * (4 - n) as i64)),
+            event_time: Some(
+                (ts() - crate::time::SignedDuration::from_hours(48 * (4 - n) as i64)).into(),
+            ),
         })
         .unwrap();
     }

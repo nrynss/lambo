@@ -267,11 +267,13 @@
     applied", which is now only true inside the range.
   - A second written `:60` is read as `:59` with the same fraction, because
     jiff has no leap second. chrono kept the extra second.
-  - A store that already holds such a time (an `event_time` late in year
-    9999, a `:60`) still opens. The time is read as the nearest end of the
-    range, or as `:59`, and the row is not rewritten. A verdict uses the
-    earlier of an `event_time` and its write time, so none changes at the
-    upper end. An export, a split or an import writes the value as read.
+  - A store that already holds an `event_time` past the range (late in year
+    9999) still opens and keeps it exactly: a stored `event_time` is a
+    `lambo::time::EventTime`, which holds every year chrono held. The Solo recurrence count, which reads the distance between two
+    event times, the coverage extent, `lambo session classify`, `split` and
+    `verify`, an export and a reinforced edge all see the value the row has.
+    A stored `:60` is the exception: it is read as `:59`, and a write that
+    sends its row again, such as reinforcing the edge, stores `:59`.
   - An erased session stays erased. Its tombstone's expiry,
     `9999-12-31T23:59:59Z`, is past the range, so a lease expiry is now an
     instant or never (`LeaseExpiry`): the tombstone is written and read as
@@ -290,7 +292,11 @@
   For a Rust caller, `DateTime<Utc>` in the public API is now
   `lambo::time::Timestamp`, which has checked and saturating arithmetic and
   no `+` or `-`; `LeaseInfo::expires_at` and `ActiveSessionLease::expires_at`
-  are `LeaseExpiry`. The Postgres and CockroachDB adapters no longer use
+  are `LeaseExpiry`. `Interaction::event_time`, `Edge::event_time` and the
+  `about_time()` of both are `EventTime`, which a `Timestamp` converts into
+  and compares with; `canon::separated_session_count` takes a slice of them,
+  and the event times and extent of `DependentEvidence` are `EventTime` too.
+  The Postgres and CockroachDB adapters no longer use
   sqlx's chrono feature: Lambo binds `TIMESTAMPTZ` itself, as the same
   microseconds. That codec is covered by unit tests and has not been run
   against a live server. In the formal models `Conflict/Detect.lean` loses

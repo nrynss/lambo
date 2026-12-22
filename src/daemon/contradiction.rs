@@ -135,7 +135,7 @@ pub struct ContradictionHit {
 /// about-time (owner-approved dating, option A). The same date drives the
 /// detector, recall and GC's protection (`daemon::gc`).
 pub(crate) fn declared_at(e: &Edge) -> Timestamp {
-    e.about_time().min(e.created_at)
+    e.about_time().capped_at(e.created_at)
 }
 
 /// Whether `e` had been written at `now`: its write time, not its
@@ -232,7 +232,7 @@ fn contradiction_at_with(
     // like every date here) is the baseline a contradiction must be newer
     // than.
     let baseline = match graph.node(target.origin_interaction) {
-        Some(Node::Interaction(i)) => i.about_time().min(i.created_at),
+        Some(Node::Interaction(i)) => i.about_time().capped_at(i.created_at),
         _ => target.created_at,
     };
 

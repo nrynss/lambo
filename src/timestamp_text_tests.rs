@@ -289,28 +289,40 @@ fn every_serde_timestamp_field_writes_z_and_a_padded_fraction() {
 
 /// Every published spelling reads back as the instant it was written from, cut
 /// where the spelling cuts it, and every field accepts and refuses what the
-/// lenient reader of stored text does: an instant past the timestamp range is
-/// read as the end of it, so stored JSON written before #362 still loads. The
-/// other fields of the value are left as they were.
+/// lenient reader of stored text does. An instant past the timestamp range is
+/// kept in an `event_time` and read as the end of the range in every other
+/// field, so stored JSON written before #362 still loads. The other fields of
+/// the value are left as they were.
 #[test]
 fn every_serde_timestamp_field_reads_like_the_lenient_reader() {
-    let mut inputs: Vec<(&str, Read)> = READ_PINS
+    // Each text, and what an `event_time` and any other field make of it.
+    let mut inputs: Vec<(&str, Read, Read)> = READ_PINS
         .iter()
-        .map(|p| (p.input, p.stored_lenient()))
+        .map(|p| (p.input, p.event_lenient(), p.stored_lenient()))
         .collect();
-    // Each range row is in the table, so the clamp is exercised on every field.
-    for (text, end) in crate::test_util::timestamps::STORED_PINS {
-        assert!(inputs.contains(&(*text, *end)), "{text}");
+    // Each range row is in the table, so both answers are exercised on every
+    // field of their kind.
+    for pin in crate::test_util::timestamps::STORED_PINS {
+        assert!(
+            inputs.contains(&(pin.input, pin.event, pin.clamped)),
+            "{pin:?}"
+        );
     }
     for pin in TEXT_PINS {
         let millis = pin.nanos / 1_000_000 * 1_000_000;
-        inputs.extend([
-            (pin.offset, Read::At(pin.secs, pin.nanos)),
-            (pin.auto_z, Read::At(pin.secs, pin.nanos)),
-            (pin.secs_z, Read::At(pin.secs, 0)),
-            (pin.millis_z, Read::At(pin.secs, millis)),
-            (pin.display, Read::At(pin.secs, pin.nanos)),
-        ]);
+        inputs.extend(
+            [
+                (pin.offset, pin.nanos),
+                (pin.auto_z, pin.nanos),
+                (pin.secs_z, 0),
+                (pin.millis_z, millis),
+                (pin.display, pin.nanos),
+            ]
+            .map(|(text, nanos)| {
+                let at = Read::At(pin.secs, nanos);
+                (text, at, at)
+            }),
+        );
     }
     for row in serde_rows() {
         let Some(read) = row.read else { continue };
@@ -321,7 +333,12 @@ fn every_serde_timestamp_field_reads_like_the_lenient_reader() {
                 *v.pointer_mut(field).unwrap() = value;
                 read(v)
             };
-            for (input, want) in &inputs {
+            for (input, event, stamp) in &inputs {
+                let want = if field.ends_with("/event_time") {
+                    event
+                } else {
+                    stamp
+                };
                 let got = with(json!(input));
                 let mut all = vec![(BASE_SECS, 0); row.fields.len()];
                 let want = match *want {

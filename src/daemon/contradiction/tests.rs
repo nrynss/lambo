@@ -45,7 +45,7 @@ impl Session {
     fn interaction(&mut self, n: u64, agent: &str, at: i64, event_time: Option<i64>) {
         self.g
             .insert_interaction(Interaction {
-                event_time: event_time.map(t),
+                event_time: event_time.map(t).map(Into::into),
                 id: iid(n),
                 session_id: sid(),
                 agent_id: AgentId::from(agent),
@@ -96,7 +96,7 @@ impl Session {
     fn edge(&mut self, n: u64, ty: EdgeType, src: u64, tgt: u64, at: i64, event_time: Option<i64>) {
         self.g
             .upsert_edge(Edge {
-                event_time: event_time.map(t),
+                event_time: event_time.map(t).map(Into::into),
                 id: eid(n),
                 session_id: sid(),
                 source: cid(src),

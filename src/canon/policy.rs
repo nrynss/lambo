@@ -73,7 +73,7 @@ use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::canon::event_time::separated_session_count;
@@ -542,8 +542,8 @@ fn status_rank(s: CanonizationStatus) -> u8 {
 ///
 /// A fact with no event time contributes its flush time (D's fallback rule),
 /// so a live session behaves exactly as it did pre-D: one cluster.
-pub fn supporting_interaction_times(graph: &Graph, c: &Concept) -> Vec<Timestamp> {
-    let mut times: Vec<Timestamp> = Vec::new();
+pub fn supporting_interaction_times(graph: &Graph, c: &Concept) -> Vec<EventTime> {
+    let mut times: Vec<EventTime> = Vec::new();
     for e in graph.incident_edges(c.id) {
         if e.target != c.id {
             continue;
@@ -948,7 +948,7 @@ mod tests {
     /// `event_time`.
     fn interaction_at(id: u64, flushed_secs: i64, event_time: Option<Timestamp>) -> Interaction {
         Interaction {
-            event_time,
+            event_time: event_time.map(Into::into),
             id: NodeId(Uuid::from_u64_pair(1, id)),
             session_id: sid(),
             agent_id: AgentId::from("agent-a"),

@@ -192,7 +192,7 @@ fn edges() -> Vec<(Edge, bool)> {
         (edge(5, "Dy", "C", Dependency, 0), true),
         (
             Edge {
-                event_time: Some(at(10)),
+                event_time: Some(at(10).into()),
                 ..edge(6, "Db", "C", Dependency, 0)
             },
             true,

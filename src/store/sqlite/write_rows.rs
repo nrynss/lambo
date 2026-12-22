@@ -13,7 +13,9 @@ use std::collections::HashMap;
 
 use sqlx::Row;
 
-use super::codec::{cutoff_text, db_err, enum_to_text, session_embedding_from_parts, ts_to_text};
+use super::codec::{
+    cutoff_text, db_err, enum_to_text, event_to_text, session_embedding_from_parts, ts_to_text,
+};
 use crate::store::batch::{AccessUpdate, ConceptRow, FlushStep};
 use crate::store::map_write_err;
 use crate::store::vector::encode_vector_blob;
@@ -303,7 +305,7 @@ pub(super) async fn upsert_interactions(
             .push_bind(i.prompt_text.clone())
             .push_bind(i.previous_id.map(|id| id.0.to_string()))
             .push_bind(ts_to_text(i.created_at))
-            .push_bind(i.event_time.map(ts_to_text));
+            .push_bind(i.event_time.map(event_to_text));
     });
     qb.push(
         " ON CONFLICT (id) DO UPDATE SET \
@@ -558,7 +560,7 @@ pub(super) async fn upsert_edges(
             .push_bind(e.reinforcements)
             .push_bind(ts_to_text(e.created_at))
             .push_bind(ts_to_text(e.last_reinforced))
-            .push_bind(e.event_time.map(ts_to_text));
+            .push_bind(e.event_time.map(event_to_text));
     });
     // Natural-key preference (MemoryStore parity): the table-level
     // UNIQUE (source, target, edge_type) autoindexes and is a legal target.

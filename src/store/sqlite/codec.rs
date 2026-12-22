@@ -8,7 +8,7 @@
 //! ordering equals lexicographic ordering in SQL.
 
 use crate::store::lease_expiry::LeaseExpiry;
-use crate::time::{Grammar, SignedDuration, Timestamp};
+use crate::time::{EventTime, Grammar, SignedDuration, Timestamp};
 use std::time::Duration;
 
 use crate::types::{EmbeddingContract, NodeId, StoreError};
@@ -57,11 +57,29 @@ pub(super) fn ts_to_text(ts: Timestamp) -> String {
 }
 
 /// Read a TEXT timestamp column, in the strict grammar. Text that names an
-/// instant past the timestamp range (a store written before #362 can hold up
-/// to `9999-12-31T23:59:59.999Z`) reads as the end of the range; the row is not
-/// rewritten by being read. Only text that is not a timestamp is an error.
+/// instant past the timestamp range (up to `9999-12-31T23:59:59.999Z`, in a row
+/// edited by hand: these columns are stamped by Lambo's clock) reads as the end
+/// of the range; the row is not rewritten by being read. Only text that is not
+/// a timestamp is an error. An `event_time` column is read by
+/// [`text_to_event`].
 pub(super) fn text_to_ts(s: &str) -> Result<Timestamp, StoreError> {
     Timestamp::read_stored(s, Grammar::Strict)
+        .map_err(|e| StoreError::Backend(format!("invalid stored timestamp {s:?}: {e}")))
+}
+
+/// [`ts_to_text`] for an `event_time`.
+pub(super) fn event_to_text(at: EventTime) -> String {
+    at.to_millis_z_text()
+}
+
+/// Read an `event_time` column, an instant past the timestamp range included,
+/// as the instant it names (#362). A signed year is refused, as by
+/// [`text_to_ts`].
+pub(super) fn text_to_event(s: &str) -> Result<EventTime, StoreError> {
+    if s.starts_with(['+', '-']) {
+        return text_to_ts(s).map(Into::into);
+    }
+    EventTime::read_stored(s, Grammar::Strict)
         .map_err(|e| StoreError::Backend(format!("invalid stored timestamp {s:?}: {e}")))
 }
 

@@ -248,7 +248,7 @@ fn solo_band_only_graph(status: CanonizationStatus, confirmed: i32) -> (Graph, N
     let mut prev = None;
     for n in 1..=2u64 {
         let mut turn = interaction(n, prev, ts());
-        turn.event_time = Some(ts() - crate::time::SignedDuration::from_hours(n as i64));
+        turn.event_time = Some((ts() - crate::time::SignedDuration::from_hours(n as i64)).into());
         g.insert_interaction(turn).unwrap();
         prev = Some(n);
     }
@@ -267,7 +267,7 @@ fn solo_band_only_graph(status: CanonizationStatus, confirmed: i32) -> (Graph, N
         reinforcements: 1,
         created_at: ts(),
         last_reinforced: ts(),
-        event_time: Some(ts() - crate::time::SignedDuration::from_hours(2)),
+        event_time: Some((ts() - crate::time::SignedDuration::from_hours(2)).into()),
     })
     .unwrap();
     (g, hub_id)
@@ -1528,7 +1528,8 @@ async fn configured_window_controls_both_stage_2_paths_and_inspect() {
                 (5, 49 * 86_400),
             ] {
                 let mut turn = interaction(n, (n > 1).then(|| n - 1), ts());
-                turn.event_time = Some(start + crate::time::SignedDuration::from_secs(seconds));
+                turn.event_time =
+                    Some((start + crate::time::SignedDuration::from_secs(seconds)).into());
                 g.insert_interaction(turn).unwrap();
             }
             g.insert_concept(concept(10, 1, 5, initial), iid(1))
@@ -1538,7 +1539,7 @@ async fn configured_window_controls_both_stage_2_paths_and_inspect() {
                 g.insert_concept(concept(k, origin, 0, CanonizationStatus::None), iid(origin))
                     .unwrap();
                 let mut e = edge(k, k, 10, ts());
-                e.event_time = Some(start);
+                e.event_time = Some(start.into());
                 g.upsert_edge(e).unwrap();
             }
             let store = store_from_graph(&g).await;

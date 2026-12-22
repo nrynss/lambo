@@ -1132,7 +1132,7 @@ impl Memory {
             prompt_text: prompt,
             previous_id,
             created_at,
-            event_time,
+            event_time: event_time.map(Into::into),
         })?;
         Ok(id)
     }

@@ -33,12 +33,17 @@
 //! * **Input** (an MCP `event_time`, `--at`): refused, with an error that
 //!   names the limit ([`Timestamp::parse_strict`],
 //!   [`Timestamp::parse_lenient`], [`InputTimestamp`]).
-//! * **Stored text** (a SQLite TEXT column, a stored type's JSON): read as the
-//!   nearest end of the range ([`Timestamp::read_stored`], and
-//!   `Deserialize`), so a store written before the move still opens. The row
-//!   is not rewritten by being read.
+//! * **A stored `event_time`**: kept as it is, in an [`EventTime`], which holds
+//!   every year chrono held (-262143 to 262142). It is the one stored column a
+//!   caller's own date reaches, so it is the one that can hold an instant past
+//!   the range, and a verdict reads the distance between two of them.
+//! * **Any other stored text** (a SQLite TEXT column, a stored type's JSON):
+//!   read as the nearest end of the range ([`Timestamp::read_stored`], and
+//!   `Deserialize`), so the store still opens. Lambo's own clock stamps those
+//!   columns, so only a row edited by hand reaches this. The row is not
+//!   rewritten by being read.
 //!
-//! A second written `:60` is read as `:59` with the same fraction by both.
+//! A second written `:60` is read as `:59` with the same fraction by all three.
 
 use std::fmt;
 
@@ -294,27 +299,158 @@ impl Timestamp {
     /// Read input in the strict grammar. An instant outside the range is
     /// refused, and the error names the limit.
     pub fn parse_strict(text: &str) -> Result<Timestamp, ParseError> {
-        parse(text, Grammar::Strict)?
-            .instant()
-            .map_err(ParseError::Range)
+        Timestamp::try_from(parse(text, Grammar::Strict)?).map_err(ParseError::Range)
     }
 
     /// Read input in the lenient grammar. An instant outside the range is
     /// refused, and the error names the limit.
     pub fn parse_lenient(text: &str) -> Result<Timestamp, ParseError> {
-        parse(text, Grammar::Lenient)?
-            .instant()
-            .map_err(ParseError::Range)
+        Timestamp::try_from(parse(text, Grammar::Lenient)?).map_err(ParseError::Range)
     }
 
     /// Read text a store already holds. An instant outside the range is read
     /// as the nearest end of it, so that a store written before the range
     /// narrowed (#362) still opens; only text that is not a timestamp at all
-    /// is an error.
+    /// is an error. A stored `event_time` is an [`EventTime`] instead, which
+    /// keeps such an instant.
     pub fn read_stored(text: &str, grammar: Grammar) -> Result<Timestamp, ParseError> {
-        Ok(parse(text, grammar)?
-            .instant()
-            .unwrap_or_else(OutOfRange::nearest))
+        Ok(Timestamp::try_from(parse(text, grammar)?).unwrap_or_else(OutOfRange::nearest))
+    }
+}
+
+/// When a fact was originally made: a stored `event_time`.
+///
+/// A new one is always given as input, and so is a [`Timestamp`]
+/// ([`InputTimestamp`] refuses the rest). A store written before the range
+/// narrowed (#362) can hold one that no `Timestamp` holds, late in year 9999
+/// or in a signed year. This type holds every instant chrono held, years
+/// -262143 to 262142, so that such a value is ordered, subtracted, printed and
+/// written back exactly, and nothing computed from two of them changed with
+/// the library.
+///
+/// It compares with a [`Timestamp`] directly, and has no arithmetic but the
+/// difference of two.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct EventTime {
+    /// Whole seconds from the Unix epoch, rounded toward the past.
+    secs: i64,
+    /// The nanoseconds after `secs`, below one second.
+    nanos: u32,
+}
+
+impl EventTime {
+    /// The earliest: `-262143-01-01T00:00:00Z`.
+    pub const MIN: EventTime = EventTime {
+        secs: -8_334_601_228_800,
+        nanos: 0,
+    };
+    /// The latest: `+262142-12-31T23:59:59.999999999Z`.
+    pub const MAX: EventTime = EventTime {
+        secs: 8_210_266_876_799,
+        nanos: 999_999_999,
+    };
+
+    /// The instant `secs` whole seconds and `nanos` nanoseconds after them
+    /// from the Unix epoch, or the end it is past.
+    #[cfg(any(feature = "store-cockroach", feature = "store-postgres"))]
+    pub(crate) fn saturating_new(secs: i64, nanos: u32) -> EventTime {
+        EventTime { secs, nanos }.clamp(EventTime::MIN, EventTime::MAX)
+    }
+
+    /// Whole seconds from the Unix epoch rounded toward the past, and the
+    /// nanoseconds after that second (always below one second).
+    pub fn epoch_parts(self) -> (i64, u32) {
+        (self.secs, self.nanos)
+    }
+
+    /// The nanoseconds after the whole second: 0 to 999 999 999.
+    pub fn subsec_nanosecond(self) -> u32 {
+        self.nanos
+    }
+
+    /// `self - other`, exactly. Negative when `self` is the earlier.
+    pub fn duration_since(self, other: EventTime) -> SignedDuration {
+        // Both parts are far inside their types: |secs| is below 1e13.
+        SignedDuration::new(
+            self.secs - other.secs,
+            self.nanos as i32 - other.nanos as i32,
+        )
+    }
+
+    /// The earlier of this and `written`, the time the fact was written: a
+    /// date in the future counts as the write's own.
+    ///
+    /// Always exact at the upper end, since the result is at most `written`.
+    /// An instant before [`Timestamp::MIN`] is `Timestamp::MIN`.
+    pub fn capped_at(self, written: Timestamp) -> Timestamp {
+        match Timestamp::try_from(self) {
+            Ok(at) => at.min(written),
+            Err(OutOfRange::After) => written,
+            Err(OutOfRange::Before) => Timestamp::MIN,
+        }
+    }
+
+    /// The `Z` spelling, as [`Timestamp::to_z_text`]. A year outside 0000 to
+    /// 9999 carries its sign: `+10000-01-01T00:00:00Z`.
+    pub fn to_z_text(self) -> String {
+        format!("{self:?}")
+    }
+
+    /// `Z` and exactly three fraction digits, the rest cut off, as
+    /// [`Timestamp::to_millis_z_text`].
+    pub fn to_millis_z_text(self) -> String {
+        let mut out = String::with_capacity(27);
+        write_civil(&mut out, self.secs, self.nanos, 'T', Fraction::Millis)
+            .expect("writing to a String");
+        out.push('Z');
+        out
+    }
+
+    /// Read a stored `event_time`. In the strict grammar a signed year of four
+    /// to six digits is read too, which is how Lambo writes a year outside
+    /// 0000 to 9999.
+    pub fn read_stored(text: &str, grammar: Grammar) -> Result<EventTime, ParseError> {
+        let read = match (grammar, text.as_bytes().first()) {
+            (Grammar::Strict, Some(b'+' | b'-')) => parse_signed_strict(text),
+            _ => parse(text, grammar),
+        };
+        Ok(read?)
+    }
+}
+
+impl From<Timestamp> for EventTime {
+    fn from(at: Timestamp) -> EventTime {
+        let (secs, nanos) = at.epoch_parts();
+        EventTime { secs, nanos }
+    }
+}
+
+impl TryFrom<EventTime> for Timestamp {
+    type Error = OutOfRange;
+
+    /// The same instant, or which end of the range it is past.
+    fn try_from(at: EventTime) -> Result<Timestamp, OutOfRange> {
+        Timestamp::new(at.secs, at.nanos as i32)
+    }
+}
+
+impl PartialEq<Timestamp> for EventTime {
+    fn eq(&self, other: &Timestamp) -> bool {
+        *self == EventTime::from(*other)
+    }
+}
+
+impl PartialOrd<Timestamp> for EventTime {
+    fn partial_cmp(&self, other: &Timestamp) -> Option<std::cmp::Ordering> {
+        Some(self.cmp(&EventTime::from(*other)))
+    }
+}
+
+/// The `Z` spelling, as `Timestamp`'s.
+impl fmt::Debug for EventTime {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write_civil(f, self.secs, self.nanos, 'T', Fraction::Auto)?;
+        f.write_str("Z")
     }
 }
 
@@ -555,8 +691,7 @@ use SyntaxError::{Invalid, TooLong, TooShort};
 /// A field value that names no date, time or offset.
 const BAD_VALUE: SyntaxError = SyntaxError::OutOfRange;
 
-/// A timestamp as its text gave it: valid fields, not yet checked against the
-/// range.
+/// A timestamp's fields as its text gave them, not yet checked.
 #[derive(Clone, Copy, Debug)]
 struct Fields {
     year: i32,
@@ -564,7 +699,7 @@ struct Fields {
     day: u32,
     hour: u32,
     minute: u32,
-    /// 0 to 59: a written `:60` is already `:59`.
+    /// 0 to 60, as written.
     second: u32,
     nanos: u32,
     /// Seconds east of UTC.
@@ -572,10 +707,11 @@ struct Fields {
 }
 
 impl Fields {
-    /// Check the values chrono checked, in the order it checked them. A second
-    /// of 60 becomes 59 (jiff has no leap second; chrono kept the extra
-    /// second, #362 decided to drop it).
-    fn checked(mut self) -> Result<Fields, SyntaxError> {
+    /// Check the values chrono checked, in the order it checked them, and give
+    /// the instant they name. A second of 60 becomes 59 (jiff has no leap
+    /// second; chrono kept the extra second, #362 decided to drop it). An
+    /// instant chrono could not hold is refused as it refused it.
+    fn instant(self) -> Result<EventTime, SyntaxError> {
         if !(1..=12).contains(&self.month)
             || !(1..=days_in_month(self.year, self.month)).contains(&self.day)
             || self.hour > 23
@@ -585,22 +721,24 @@ impl Fields {
         {
             return Err(BAD_VALUE);
         }
-        self.second = self.second.min(59);
-        Ok(self)
-    }
-
-    /// The instant, or which end of the range it is past.
-    fn instant(self) -> Result<Timestamp, OutOfRange> {
         let secs = days_from_civil(i64::from(self.year), self.month, self.day) * 86_400
             + i64::from(self.hour) * 3_600
             + i64::from(self.minute) * 60
-            + i64::from(self.second)
+            + i64::from(self.second.min(59))
             - i64::from(self.offset);
-        Timestamp::new(secs, self.nanos as i32)
+        let at = EventTime {
+            secs,
+            nanos: self.nanos,
+        };
+        if (EventTime::MIN..=EventTime::MAX).contains(&at) {
+            Ok(at)
+        } else {
+            Err(BAD_VALUE)
+        }
     }
 }
 
-fn parse(text: &str, grammar: Grammar) -> Result<Fields, SyntaxError> {
+fn parse(text: &str, grammar: Grammar) -> Result<EventTime, SyntaxError> {
     match grammar {
         Grammar::Strict => parse_strict(text),
         Grammar::Lenient => parse_lenient(text),
@@ -608,11 +746,42 @@ fn parse(text: &str, grammar: Grammar) -> Result<Fields, SyntaxError> {
 }
 
 /// `chrono::format::parse::parse_rfc3339`, step for step.
-fn parse_strict(text: &str) -> Result<Fields, SyntaxError> {
-    let bytes = text.as_bytes();
-    if bytes.len() < 19 {
+fn parse_strict(text: &str) -> Result<EventTime, SyntaxError> {
+    if text.len() < 19 {
         return Err(TooShort);
     }
+    let (rest, year) = number(text, 4)?;
+    // Fewer than four digits leave a character that is not one in the year.
+    if text.len() - rest.len() != 4 {
+        return Err(Invalid);
+    }
+    parse_after_year(year as i32, rest)
+}
+
+/// The strict grammar with a signed year of four to six digits, the spelling
+/// [`write_civil`] gives a year outside 0000 to 9999. Only a stored
+/// `event_time` is read with it ([`EventTime::read_stored`]).
+fn parse_signed_strict(text: &str) -> Result<EventTime, SyntaxError> {
+    let (sign, digits) = match text.as_bytes().first() {
+        Some(b'+') => (1, &text[1..]),
+        Some(b'-') => (-1, &text[1..]),
+        Some(_) => return Err(Invalid),
+        None => return Err(TooShort),
+    };
+    let (rest, year) = number(digits, 6)?;
+    if digits.len() - rest.len() < 4 {
+        return Err(Invalid);
+    }
+    if rest.len() < 15 {
+        return Err(TooShort);
+    }
+    parse_after_year(sign * year as i32, rest)
+}
+
+/// The strict grammar from the `-` after the year on: `text` is at least the
+/// 15 bytes of `-MM-DDTHH:MM:SS`.
+fn parse_after_year(year: i32, text: &str) -> Result<EventTime, SyntaxError> {
+    let bytes = text.as_bytes();
     let digit = |at: usize| match bytes[at] {
         b @ b'0'..=b'9' => Ok(u32::from(b - b'0')),
         _ => Err(Invalid),
@@ -625,27 +794,26 @@ fn parse_strict(text: &str) -> Result<Fields, SyntaxError> {
             Err(Invalid)
         }
     };
-    let year = two(0)? * 100 + two(2)?;
-    literal(4, b'-')?;
-    let month = two(5)?;
-    literal(7, b'-')?;
-    let day = two(8)?;
-    if !(1..=12).contains(&month) || !(1..=days_in_month(year as i32, month)).contains(&day) {
+    literal(0, b'-')?;
+    let month = two(1)?;
+    literal(3, b'-')?;
+    let day = two(4)?;
+    if !(1..=12).contains(&month) || !(1..=days_in_month(year, month)).contains(&day) {
         return Err(BAD_VALUE);
     }
-    if !matches!(bytes[10], b't' | b'T' | b' ') {
+    if !matches!(bytes[6], b't' | b'T' | b' ') {
         return Err(Invalid);
     }
-    let hour = two(11)?;
-    literal(13, b':')?;
-    let minute = two(14)?;
-    literal(16, b':')?;
-    let second = two(17)?;
-    // The first 19 bytes are ASCII, so byte 19 and 20 are character boundaries.
-    let (rest, nanos) = if bytes.get(19) == Some(&b'.') {
-        fraction(&text[20..])?
+    let hour = two(7)?;
+    literal(9, b':')?;
+    let minute = two(10)?;
+    literal(12, b':')?;
+    let second = two(13)?;
+    // The first 15 bytes are ASCII, so bytes 15 and 16 are character boundaries.
+    let (rest, nanos) = if bytes.get(15) == Some(&b'.') {
+        fraction(&text[16..])?
     } else {
-        (&text[19..], 0)
+        (&text[15..], 0)
     };
     if hour > 23 || minute > 59 || second > 60 {
         return Err(BAD_VALUE);
@@ -659,7 +827,7 @@ fn parse_strict(text: &str) -> Result<Fields, SyntaxError> {
         return Err(TooLong);
     }
     Fields {
-        year: year as i32,
+        year,
         month,
         day,
         hour,
@@ -668,12 +836,12 @@ fn parse_strict(text: &str) -> Result<Fields, SyntaxError> {
         nanos,
         offset,
     }
-    .checked()
+    .instant()
 }
 
 /// `chrono`'s `impl FromStr for DateTime<FixedOffset>` (`parse_rfc3339_relaxed`
 /// and `Parsed::to_datetime`), step for step.
-fn parse_lenient(text: &str) -> Result<Fields, SyntaxError> {
+fn parse_lenient(text: &str) -> Result<EventTime, SyntaxError> {
     // A field: leading whitespace, then one to `width` digits.
     fn field(s: &str, width: usize, range: std::ops::RangeInclusive<i64>) -> Scan<'_, u32> {
         let (rest, value) = number(s.trim_start(), width)?;
@@ -741,7 +909,7 @@ fn parse_lenient(text: &str) -> Result<Fields, SyntaxError> {
         nanos,
         offset,
     }
-    .checked()
+    .instant()
 }
 
 type Scan<'a, T> = Result<(&'a str, T), SyntaxError>;
@@ -781,7 +949,7 @@ fn fraction(s: &str) -> Scan<'_, u32> {
 /// `Z`, `z` or a signed `HH<colon>MM`, as seconds east of UTC
 /// (`chrono::format::scan::timezone_offset`). `colon` consumes what stands
 /// between the hours and the minutes. The hours run to 99 here; a day or more
-/// is refused by [`Fields::checked`].
+/// is refused by [`Fields::instant`].
 fn offset<'a>(
     s: &'a str,
     colon: impl Fn(&'a str) -> Result<&'a str, SyntaxError>,
@@ -837,31 +1005,44 @@ impl fmt::Display for ZText {
 /// The reader of **stored** JSON: the lenient grammar, and an instant outside
 /// the range read as the nearest end of it ([`Timestamp::read_stored`]). A
 /// field that takes input must be an [`InputTimestamp`], which refuses such
-/// an instant.
+/// an instant, and a stored `event_time` is an [`EventTime`], which keeps it.
 impl<'de> serde::Deserialize<'de> for Timestamp {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        deserializer.deserialize_str(TextVisitor { stored: true })
+        deserializer.deserialize_str(TextVisitor(|text| {
+            Timestamp::read_stored(text, Grammar::Lenient)
+        }))
     }
 }
 
-struct TextVisitor {
-    stored: bool,
+/// `Timestamp`'s: the `Z` spelling.
+impl serde::Serialize for EventTime {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_str(&self.to_z_text())
+    }
 }
 
-impl serde::de::Visitor<'_> for TextVisitor {
-    type Value = Timestamp;
+/// The reader of a stored `event_time`: `Timestamp`'s, but an instant past its
+/// range is kept ([`EventTime::read_stored`]).
+impl<'de> serde::Deserialize<'de> for EventTime {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        deserializer.deserialize_str(TextVisitor(|text| {
+            EventTime::read_stored(text, Grammar::Lenient)
+        }))
+    }
+}
+
+/// Reads a string with the function it holds.
+struct TextVisitor<T>(fn(&str) -> Result<T, ParseError>);
+
+impl<T> serde::de::Visitor<'_> for TextVisitor<T> {
+    type Value = T;
 
     fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str("an RFC 3339 formatted date and time string")
     }
 
-    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<Timestamp, E> {
-        if self.stored {
-            Timestamp::read_stored(text, Grammar::Lenient)
-        } else {
-            Timestamp::parse_lenient(text)
-        }
-        .map_err(E::custom)
+    fn visit_str<E: serde::de::Error>(self, text: &str) -> Result<T, E> {
+        (self.0)(text).map_err(E::custom)
     }
 }
 
@@ -881,7 +1062,7 @@ impl From<InputTimestamp> for Timestamp {
 impl<'de> serde::Deserialize<'de> for InputTimestamp {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         deserializer
-            .deserialize_str(TextVisitor { stored: false })
+            .deserialize_str(TextVisitor(Timestamp::parse_lenient))
             .map(InputTimestamp)
     }
 }
@@ -1108,6 +1289,9 @@ mod tests {
             }
             for grammar in [Grammar::Strict, Grammar::Lenient] {
                 assert_eq!(Timestamp::read_stored(text, grammar), Ok(Timestamp::MAX));
+                let event = EventTime::read_stored(text, grammar).unwrap();
+                assert_eq!(event.to_z_text(), text);
+                assert!(event > Timestamp::MAX);
             }
             let stored: Timestamp = serde_json::from_value(serde_json::json!(text)).unwrap();
             assert_eq!(stored, Timestamp::MAX);
@@ -1154,6 +1338,104 @@ mod tests {
             "{err}"
         );
         assert!(read(serde_json::json!({"event_time": 5})).is_err());
+    }
+
+    /// A stored `event_time` holds what chrono held, to the ends of its range,
+    /// and is written back as the text it was read from (#362).
+    #[test]
+    fn a_stored_event_time_is_kept_exactly_past_the_range() {
+        let read = |text: &str| EventTime::read_stored(text, Grammar::Strict).unwrap();
+        for (text, secs) in [
+            ("9999-12-31T12:00:00.000Z", 253_402_257_600),
+            ("+10000-01-01T00:00:00.000Z", 253_402_300_800),
+            ("+262142-12-31T23:59:59.000Z", 8_210_266_876_799),
+            ("-0001-01-01T00:00:00.000Z", -62_198_755_200),
+            ("-0752-04-21T00:00:00.000Z", -85_888_425_600),
+            ("-9999-01-01T00:00:00.000Z", -377_705_116_800),
+            ("-262143-01-01T00:00:00.000Z", -8_334_601_228_800),
+        ] {
+            let at = read(text);
+            assert_eq!(at.epoch_parts(), (secs, 0), "{text}");
+            assert_eq!(at.to_millis_z_text(), text);
+            let json = at.to_z_text();
+            assert_eq!(json, text.replace(".000Z", "Z"));
+            assert_eq!(serde_json::to_value(at).unwrap(), json.as_str());
+            assert_eq!(
+                serde_json::from_str::<EventTime>(&format!("{json:?}")).unwrap(),
+                at
+            );
+        }
+        assert_eq!(read("+262142-12-31T23:59:59.999999999Z"), EventTime::MAX);
+        assert_eq!(read("-262143-01-01T00:00:00Z"), EventTime::MIN);
+        // A signed year past chrono's range is refused with chrono's message,
+        // in every reader and by input too.
+        for text in [
+            "+262143-01-01T00:00:00Z",
+            "+300000-01-01T00:00:00Z",
+            "-262144-12-31T23:59:59Z",
+            "+262142-12-31T23:59:59-00:01",
+        ] {
+            for err in [
+                EventTime::read_stored(text, Grammar::Strict).unwrap_err(),
+                EventTime::read_stored(text, Grammar::Lenient).unwrap_err(),
+                Timestamp::read_stored(text, Grammar::Lenient).unwrap_err(),
+                Timestamp::parse_lenient(text).unwrap_err(),
+            ] {
+                assert_eq!(err.to_string(), "input is out of range", "{text}");
+            }
+        }
+        // The signed spelling lifts nothing else of the strict grammar.
+        for text in [
+            "+",
+            "-1-01-01T00:00:00Z",
+            "-075-04-21T00:00:00Z",
+            "+1000000-01-01T00:00:00Z",
+            "-0752-04-21T00:00:0",
+            "-0752-04-21T00:00:00",
+            "-0752-4-21T00:00:00Z",
+            "-0752-02-30T00:00:00Z",
+            "-0752-04-21T00:00:00Z ",
+            "--752-04-21T00:00:00Z",
+        ] {
+            assert!(
+                EventTime::read_stored(text, Grammar::Strict).is_err(),
+                "{text}"
+            );
+        }
+        // Only an `event_time` takes it.
+        assert!(Timestamp::read_stored("-0752-04-21T00:00:00Z", Grammar::Strict).is_err());
+    }
+
+    #[test]
+    fn event_times_compare_and_subtract_exactly() {
+        let read = |text: &str| EventTime::read_stored(text, Grammar::Strict).unwrap();
+        let (a, b) = (
+            read("9999-12-30T22:30:00Z"),
+            read("9999-12-31T23:00:00.250Z"),
+        );
+        assert_eq!(
+            b.duration_since(a),
+            SignedDuration::new(24 * 3_600 + 1_800, 250_000_000)
+        );
+        assert_eq!(a.duration_since(b), -b.duration_since(a));
+        assert_eq!(
+            EventTime::MAX.duration_since(EventTime::MIN).as_secs(),
+            8_210_266_876_799 + 8_334_601_228_800
+        );
+        assert!(read("-0752-01-01T00:00:00Z") < read("-0001-01-01T00:00:00Z"));
+        // Beside a `Timestamp`: the same instant is equal, and the order is
+        // that of the instants.
+        let now = Timestamp::from_second(BASE).unwrap();
+        assert_eq!(EventTime::from(now), now);
+        assert!(a > now && EventTime::MIN < Timestamp::MIN);
+        // Capped at the write time: a future date is the write's own, a past
+        // one is kept, and one before the range is its start.
+        assert_eq!(b.capped_at(now), now);
+        assert_eq!(EventTime::from(now).capped_at(Timestamp::MAX), now);
+        assert_eq!(read("-0752-01-01T00:00:00Z").capped_at(now), {
+            Timestamp::parse_lenient("-0752-01-01T00:00:00Z").unwrap()
+        });
+        assert_eq!(EventTime::MIN.capped_at(now), Timestamp::MIN);
     }
 
     #[test]

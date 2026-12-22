@@ -169,7 +169,7 @@ fn interaction(n: u64, at: i64, event: Option<i64>) -> Interaction {
         prompt_text: None,
         previous_id: None,
         created_at: t(at),
-        event_time: event.map(t),
+        event_time: event.map(t).map(Into::into),
     }
 }
 

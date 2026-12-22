@@ -397,7 +397,7 @@ async fn init_schema_converges_pre_d_event_time_and_human_confirmed() {
         mutations: vec![
             Mutation::UpsertNode {
                 node: NodeKind::Interaction(Interaction {
-                    event_time: Some(ts),
+                    event_time: Some(ts.into()),
                     id: i1,
                     session_id: sid.clone(),
                     agent_id: AgentId::from("a"),
@@ -430,7 +430,7 @@ async fn init_schema_converges_pre_d_event_time_and_human_confirmed() {
             },
             Mutation::UpsertEdge {
                 edge: Edge {
-                    event_time: Some(ts),
+                    event_time: Some(ts.into()),
                     id: NodeId::new(),
                     session_id: sid.clone(),
                     source: i1,
@@ -453,7 +453,7 @@ async fn init_schema_converges_pre_d_event_time_and_human_confirmed() {
             .find(|i| i.id == i1)
             .unwrap()
             .event_time,
-        Some(ts),
+        Some(ts.into()),
         "converged interactions.event_time must round-trip"
     );
     assert_eq!(
@@ -463,7 +463,7 @@ async fn init_schema_converges_pre_d_event_time_and_human_confirmed() {
             .find(|e| e.source == i1)
             .unwrap()
             .event_time,
-        Some(ts),
+        Some(ts.into()),
         "converged edges.event_time must round-trip"
     );
     assert_eq!(

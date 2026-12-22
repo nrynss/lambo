@@ -451,7 +451,7 @@ fn dated_graph(new_at: (i64, Option<i64>), old_at: (i64, Option<i64>)) -> Graph 
         let i = Interaction {
             id: NodeId(Uuid::from_u64_pair(0x198e, n)),
             created_at: t(created),
-            event_time: about.map(t),
+            event_time: about.map(t).map(Into::into),
             previous_id: ids.last().copied(),
             ..interaction()
         };

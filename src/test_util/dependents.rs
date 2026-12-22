@@ -133,7 +133,7 @@ fn interaction(name: &str, minutes_before: i64) -> Interaction {
         session()
     };
     Interaction {
-        event_time: (name == "ie").then(|| at(EVENT_TIMED)),
+        event_time: (name == "ie").then(|| at(EVENT_TIMED)).map(Into::into),
         id: interaction_id(name),
         session_id: session,
         agent_id: AgentId::from("agent-36"),
@@ -217,7 +217,7 @@ fn edges() -> Vec<(Edge, bool)> {
         (edge(19, c("X"), c("V"), EdgeType::Hierarchical, 100), true),
         (
             Edge {
-                event_time: Some(at(EVENT_TIMED)),
+                event_time: Some(at(EVENT_TIMED).into()),
                 ..edge(20, c("E"), c("X"), EdgeType::Dependency, 0)
             },
             true,
@@ -272,7 +272,7 @@ pub fn window_batch() -> MutationBatch {
         i.session_id = window_session();
         i.created_at = start + SignedDuration::from_secs(seconds);
         if (1..=3).contains(&n) {
-            i.event_time = Some(i.created_at);
+            i.event_time = Some(i.created_at.into());
             i.created_at = now();
         }
         batch.push(Mutation::UpsertNode {
@@ -299,7 +299,7 @@ pub fn window_batch() -> MutationBatch {
             e.id = NodeId(Uuid::from_u64_pair(0x36_06, n));
             e.session_id = window_session();
             // n=5 is an unaged edge; n=6 has an aged edge but a young origin.
-            e.event_time = (n != 5).then_some(start);
+            e.event_time = (n != 5).then_some(start.into());
             batch.push(Mutation::UpsertEdge { edge: e });
         }
     }

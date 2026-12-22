@@ -2,7 +2,7 @@
 //!
 //! Originally spec §§3–6 (graph model §5).
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use uuid::Uuid;
@@ -472,8 +472,11 @@ pub struct Interaction {
     /// `None` for live sessions. Serde-defaulted so existing fixture JSON —
     /// which has no `event_time` key — loads unchanged; a missing key *is*
     /// the no-event-time case.
+    ///
+    /// New input is always within [`Timestamp`]'s range; a value stored before
+    /// #362 may not be, and is kept exactly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_time: Option<Timestamp>,
+    pub event_time: Option<EventTime>,
 }
 
 impl Interaction {
@@ -483,8 +486,11 @@ impl Interaction {
     /// resolves timestamps through this, so a fact without event time behaves
     /// exactly as it did before D while an event-timed fact ages by its own
     /// about-time.
-    pub fn about_time(&self) -> Timestamp {
-        self.event_time.unwrap_or(self.created_at)
+    ///
+    /// An [`EventTime`], so a stored date past [`Timestamp`]'s range keeps its
+    /// place and its distance to every other one (#362).
+    pub fn about_time(&self) -> EventTime {
+        self.event_time.unwrap_or_else(|| self.created_at.into())
     }
 }
 
@@ -769,15 +775,15 @@ pub struct Edge {
     /// interaction carried an event time. Serde-defaulted like
     /// [`Interaction::event_time`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_time: Option<Timestamp>,
+    pub event_time: Option<EventTime>,
 }
 
 impl Edge {
     /// The instant this relation is about: its event time, or its flush time
     /// when the writing interaction had none (same fallback rule as
     /// [`Interaction::about_time`]).
-    pub fn about_time(&self) -> Timestamp {
-        self.event_time.unwrap_or(self.created_at)
+    pub fn about_time(&self) -> EventTime {
+        self.event_time.unwrap_or_else(|| self.created_at.into())
     }
 
     /// The dependence this edge declares, as `(pillar, dependent)`: the

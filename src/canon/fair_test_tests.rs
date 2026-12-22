@@ -10,8 +10,6 @@
 
 use std::time::Duration;
 
-use crate::time::Timestamp;
-
 use crate::canon::{
     admission_inputs, explain_admission, render_admission, EvalParams, PromotionPolicy,
 };
@@ -135,7 +133,7 @@ async fn the_fixture_is_real_shaped() {
             .count(),
         fair::CONTRADICTIONS.len()
     );
-    let times: Vec<Timestamp> = snap.interactions.iter().map(|i| i.about_time()).collect();
+    let times: Vec<_> = snap.interactions.iter().map(|i| i.about_time()).collect();
     let extent = times
         .iter()
         .max()

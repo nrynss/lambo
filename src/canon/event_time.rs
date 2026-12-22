@@ -85,7 +85,7 @@
 
 use std::time::Duration;
 
-use crate::time::{SignedDuration, Timestamp};
+use crate::time::{EventTime, SignedDuration};
 
 /// Count how many sessions in `starts` are separated by at least `gap`.
 ///
@@ -109,13 +109,13 @@ use crate::time::{SignedDuration, Timestamp};
 /// [`crate::types::Interaction::about_time`].
 /// `a_bulk_ingest_recurs_only_under_event_time` in `policy.rs` kills the mutant
 /// that resolves them through flush stamps instead.
-pub fn separated_session_count(starts: &[Timestamp], gap: Duration) -> usize {
+pub fn separated_session_count(starts: &[EventTime], gap: Duration) -> usize {
     let gap = SignedDuration::try_from(gap).unwrap_or(SignedDuration::MAX);
     let mut sorted = starts.to_vec();
     sorted.sort();
     sorted.dedup();
     let mut count = 0;
-    let mut anchor: Option<Timestamp> = None;
+    let mut anchor: Option<EventTime> = None;
     for t in sorted {
         match anchor {
             Some(a) if t.duration_since(a) < gap => {}
@@ -132,6 +132,7 @@ pub fn separated_session_count(starts: &[Timestamp], gap: Duration) -> usize {
 mod tests {
     use super::*;
     use crate::store::{GraphStore, MemoryStore};
+    use crate::time::Timestamp;
     use crate::types::{
         AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, Interaction,
         MutationBatch, Node,
@@ -149,6 +150,7 @@ mod tests {
     fn separation_counts_clusters_once_and_stragglers_each() {
         // Cluster A: three starts within one hour -> one counted session.
         // Then +24h exactly (boundary counts, >=), then +24h+2h again.
+        let ts = |secs| EventTime::from(ts(secs));
         let starts = vec![ts(0), ts(600), ts(3600), ts(86_400), ts(172_800 + 7_200)];
         assert_eq!(
             separated_session_count(&starts, Duration::from_secs(86_400)),
@@ -184,7 +186,7 @@ mod tests {
             prompt_text: Some(format!("turn {id}")),
             previous_id: None,
             created_at: ts(flushed_at_secs),
-            event_time,
+            event_time: event_time.map(Into::into),
         }
     }
 
@@ -228,7 +230,7 @@ mod tests {
             reinforcements: 1,
             created_at: at,
             last_reinforced: at,
-            event_time,
+            event_time: event_time.map(Into::into),
         }
     }
 

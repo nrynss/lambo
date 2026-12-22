@@ -2,7 +2,7 @@
 //! read back, and what the reader accepts and refuses. Expected values are
 //! rows of `crate::test_util::timestamps`, which name no timestamp type.
 
-use super::super::codec::{cutoff_text, text_to_expiry, text_to_ts, ts_to_text};
+use super::super::codec::{cutoff_text, text_to_event, text_to_expiry, text_to_ts, ts_to_text};
 use super::*;
 use crate::store::lease::LeaseExpiry;
 use crate::test_util::timestamps::{
@@ -91,6 +91,14 @@ fn a_timestamp_column_accepts_and_refuses_like_the_strict_reader() {
             "{:?}",
             pin.input
         );
+        if !pin.input.starts_with(['+', '-']) {
+            assert_eq!(
+                read_of(text_to_event(pin.input)),
+                pin.event_strict(),
+                "event_time {:?}",
+                pin.input
+            );
+        }
     }
 }
 
@@ -109,7 +117,7 @@ async fn a_flushed_timestamp_is_stored_as_millisecond_text_and_loads_cut_to_it()
         else {
             unreachable!()
         };
-        interaction.event_time = Some(pin.at());
+        interaction.event_time = Some(pin.at().into());
         store
             .flush(
                 &MutationBatch {
@@ -140,41 +148,101 @@ async fn a_flushed_timestamp_is_stored_as_millisecond_text_and_loads_cut_to_it()
     }
 }
 
-/// #362: a store written before the move can hold text that names an instant
-/// past the timestamp range (an `event_time` or a reservation late in year
-/// 9999) or a second `:60`. Such a store still opens: the row is read as the
-/// end of the range, or as second `:59`, and reading does not rewrite it.
-#[tokio::test]
-async fn a_row_past_the_timestamp_range_loads_as_its_end_and_is_not_rewritten() {
-    let store = test_store();
-    store.init_schema().await.unwrap();
-    let sid = SessionId::from("past-range");
-    let (late, leap, plain) = (NodeId::new(), NodeId::new(), NodeId::new());
-    let created = instant(crate::test_util::timestamps::BASE_SECS, 0);
+/// A flushed session: `turns` interactions one second apart, each deriving the
+/// one Constraint returned, with the given text put in each turn's
+/// `event_time` column by hand (as a store written before #362 has it).
+async fn planted_event_times(
+    store: &SqliteStore,
+    sid: &SessionId,
+    event_times: &[&str],
+) -> (NodeId, Vec<NodeId>) {
+    let created = |n: usize| instant(crate::test_util::timestamps::BASE_SECS + n as i64, 0);
+    let turns: Vec<NodeId> = event_times.iter().map(|_| NodeId::new()).collect();
+    let concept = NodeId::new();
+    let mut mutations = Vec::new();
+    for (n, id) in turns.iter().enumerate() {
+        let previous = n.checked_sub(1).map(|p| turns[p]);
+        mutations.push(plant_interaction(sid, *id, previous, created(n)));
+    }
+    mutations.push(plant_concept(
+        sid,
+        concept,
+        turns[0],
+        "the lease holds",
+        ConceptType::Constraint,
+        created(0),
+    ));
+    for (n, id) in turns.iter().enumerate() {
+        mutations.push(Mutation::UpsertEdge {
+            edge: Edge {
+                id: NodeId::new(),
+                session_id: sid.clone(),
+                source: *id,
+                target: concept,
+                edge_type: EdgeType::Derives,
+                weight: 1.0,
+                reinforcements: 1,
+                created_at: created(n),
+                last_reinforced: created(n),
+                event_time: None,
+            },
+        });
+        if let Some(previous) = n.checked_sub(1) {
+            mutations.push(Mutation::UpsertEdge {
+                edge: Edge {
+                    id: NodeId::new(),
+                    session_id: sid.clone(),
+                    source: *id,
+                    target: turns[previous],
+                    edge_type: EdgeType::Temporal,
+                    weight: 1.0,
+                    reinforcements: 1,
+                    created_at: created(n),
+                    last_reinforced: created(n),
+                    event_time: None,
+                },
+            });
+        }
+    }
     store
         .flush(
             &MutationBatch {
-                mutations: vec![
-                    plant_interaction(&sid, late, None, created),
-                    plant_interaction(&sid, leap, Some(late), created),
-                ],
+                mutations,
                 ..Default::default()
             },
             None,
         )
         .await
         .unwrap();
-    const LATE: &str = "9999-12-31T12:00:00.000Z";
-    const LEAP: &str = "2026-12-31T23:59:60.250Z";
-    const LATE_RESERVATION: &str = "9999-12-31T23:59:59.999Z";
-    for (id, text) in [(late, LATE), (leap, LEAP)] {
-        sqlx::query("UPDATE interactions SET event_time = ?1 WHERE id = ?2")
-            .bind(text)
-            .bind(id.0.to_string())
-            .execute(store.pool())
-            .await
-            .unwrap();
+    for (id, text) in turns.iter().zip(event_times) {
+        for sql in [
+            "UPDATE interactions SET event_time = ?1 WHERE id = ?2",
+            "UPDATE edges SET event_time = ?1 WHERE source = ?2",
+        ] {
+            sqlx::query(sql)
+                .bind(text)
+                .bind(id.0.to_string())
+                .execute(store.pool())
+                .await
+                .unwrap();
+        }
     }
+    (concept, turns)
+}
+
+/// #362: a store written before the move can hold an `event_time` past the
+/// timestamp range (late in year 9999). Such a store
+/// opens, the instant is kept exactly, and neither reading the row nor
+/// reinforcing its edge changes the text. A second `:60` reads as `:59`, and a
+/// hand-made reservation past the range as the end of it.
+#[tokio::test]
+async fn an_event_time_past_the_range_is_kept_through_load_and_reinforcement() {
+    let store = test_store();
+    store.init_schema().await.unwrap();
+    let sid = SessionId::from("past-range");
+    const TEXTS: [&str; 2] = ["9999-12-31T12:00:00.000Z", "2026-12-31T23:59:60.250Z"];
+    const LATE_RESERVATION: &str = "9999-12-31T23:59:59.999Z";
+    let (concept, turns) = planted_event_times(&store, &sid, &TEXTS).await;
     sqlx::query(
         "INSERT INTO reservations (session_id, node_id, agent_id, expires_at) \
          VALUES (?1, ?2, 'a', ?3)",
@@ -186,64 +254,118 @@ async fn a_row_past_the_timestamp_range_loads_as_its_end_and_is_not_rewritten() 
     .await
     .unwrap();
 
-    let stored = || async {
-        let events: Vec<(String, Option<String>)> =
-            sqlx::query_as("SELECT id, event_time FROM interactions WHERE session_id = ?1")
-                .bind(&sid.0)
-                .fetch_all(store.pool())
+    let texts = |table: &'static str, key: &'static str| {
+        let (store, turns) = (&store, &turns);
+        async move {
+            let mut out = Vec::new();
+            for id in turns {
+                let text: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                    "SELECT event_time FROM {table} WHERE {key} = ?1"
+                )))
+                .bind(id.0.to_string())
+                .fetch_one(store.pool())
                 .await
                 .unwrap();
-        let reserved: Vec<String> =
-            sqlx::query_scalar("SELECT expires_at FROM reservations WHERE session_id = ?1")
-                .bind(&sid.0)
-                .fetch_all(store.pool())
-                .await
-                .unwrap();
-        (events, reserved)
-    };
-    let check = |loaded: &GraphSnapshot| {
-        let event = |id: NodeId| {
-            let i = loaded.interactions.iter().find(|i| i.id == id).unwrap();
-            read_of(i.event_time.ok_or(()))
-        };
-        assert_eq!(event(late), RANGE_END);
-        assert_eq!(event(leap), Read::At(1_798_761_599, 250_000_000));
-        assert_eq!(
-            read_of(Ok::<_, ()>(loaded.reservations[0].expires_at)),
-            RANGE_END
-        );
-        // The about-time a verdict reads is the event time capped at the
-        // write time, so the clamp changes none: both are the write time.
-        for i in &loaded.interactions {
-            assert_eq!(
-                i.event_time.unwrap_or(i.created_at).min(i.created_at),
-                created
-            );
+                out.push(text);
+            }
+            out
         }
     };
+    const WANT: [(i64, u32); 2] = [(253_402_257_600, 0), (1_798_761_599, 250_000_000)];
 
-    check(&store.load_session(&sid).await.unwrap());
-    // A later write to the session leaves the rows it does not name alone.
-    store
-        .flush(
-            &MutationBatch {
-                mutations: vec![plant_interaction(&sid, plain, Some(leap), created)],
-                ..Default::default()
-            },
-            None,
-        )
-        .await
-        .unwrap();
-    check(&store.load_session(&sid).await.unwrap());
-    let (events, reserved) = stored().await;
-    let text_of = |id: NodeId| {
-        let id = id.0.to_string();
-        events.iter().find(|(i, _)| *i == id).unwrap().1.clone()
-    };
-    assert_eq!(text_of(late).as_deref(), Some(LATE));
-    assert_eq!(text_of(leap).as_deref(), Some(LEAP));
-    assert_eq!(text_of(plain), None);
-    assert_eq!(reserved, vec![LATE_RESERVATION.to_string()]);
+    let mut loaded = load_session_async(&store, &sid).await.unwrap();
+    let snap = store.load_session(&sid).await.unwrap();
+    assert_eq!(epoch_parts(snap.reservations[0].expires_at), {
+        let Read::At(secs, nanos) = RANGE_END else {
+            unreachable!()
+        };
+        (secs, nanos)
+    });
+    for (id, want) in turns.iter().zip(WANT) {
+        let i = snap.interactions.iter().find(|i| i.id == *id).unwrap();
+        assert_eq!(epoch_parts(i.event_time.unwrap()), want);
+        let e = snap
+            .edges
+            .iter()
+            .find(|e| e.source == *id && e.edge_type == EdgeType::Derives && e.target == concept);
+        assert_eq!(epoch_parts(e.unwrap().event_time.unwrap()), want);
+    }
+
+    // Reinforcing an edge writes its whole row again, its own date included.
+    let graph = &mut loaded.graph;
+    let _ = graph.drain_log();
+    for id in &turns {
+        let edge = graph
+            .edge_between(*id, concept, EdgeType::Derives)
+            .unwrap()
+            .clone();
+        graph.upsert_edge(edge).unwrap();
+    }
+    let batch = graph.drain_log();
+    assert_eq!(batch.mutations.len(), turns.len());
+    store.flush(&batch, None).await.unwrap();
+    let reinforced: Vec<i64> =
+        sqlx::query_scalar("SELECT reinforcements FROM edges WHERE target = ?1")
+            .bind(concept.0.to_string())
+            .fetch_all(store.pool())
+            .await
+            .unwrap();
+    assert!(reinforced.iter().all(|n| *n > 1), "{reinforced:?}");
+    // The interactions' rows were not named by the write.
+    assert_eq!(texts("interactions", "id").await, TEXTS);
+    // The one text that moves is the leap second Lambo no longer has.
+    let mut edges = TEXTS;
+    edges[1] = "2026-12-31T23:59:59.250Z";
+    assert_eq!(
+        texts("edges", "edge_type = 'Derives' AND source").await,
+        edges
+    );
+    let reserved: String =
+        sqlx::query_scalar("SELECT expires_at FROM reservations WHERE session_id = ?1")
+            .bind(&sid.0)
+            .fetch_one(store.pool())
+            .await
+            .unwrap();
+    assert_eq!(reserved, LATE_RESERVATION);
+}
+
+/// #362: the Solo recurrence term reads the distance between stored event
+/// times and never caps them at the write time, so two that are a day apart
+/// past the range must stay two sessions, as they were under chrono.
+#[tokio::test]
+async fn event_times_past_the_range_keep_their_solo_sessions() {
+    use crate::canon::solo_breakdown;
+    let store = test_store();
+    store.init_schema().await.unwrap();
+    for (n, (texts, sessions)) in [
+        (
+            vec!["9999-12-30T22:30:00.000Z", "9999-12-31T23:00:00.000Z"],
+            2,
+        ),
+        (
+            vec!["9999-12-30T12:00:00.000Z", "9999-12-31T13:00:00.000Z"],
+            2,
+        ),
+        (
+            vec!["9999-12-31T00:00:00.000Z", "9999-12-31T23:00:00.000Z"],
+            1,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let sid = SessionId::from(format!("solo-past-range-{n}").as_str());
+        let (concept, _) = planted_event_times(&store, &sid, &texts).await;
+        let graph = load_session_async(&store, &sid).await.unwrap().graph;
+        let Some(NodeKind::Concept(c)) = graph.node(concept) else {
+            panic!("the concept");
+        };
+        // A Constraint scores 1.5 for each session: two are the 3.0 the
+        // candidate bar asks for, one is not.
+        let solo = solo_breakdown(&graph, c, 0);
+        assert_eq!(solo.sessions, sessions, "{texts:?}");
+        assert_eq!(solo.score, sessions as f64 * 1.5, "{texts:?}");
+    }
 }
 
 /// #362: a lease whose stored expiry is past the timestamp range (the erasure

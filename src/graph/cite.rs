@@ -83,7 +83,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 
 use crate::graph::canonical::CanonicalizeResult;
 use crate::graph::derive::DeriveOutcome;
@@ -501,7 +501,7 @@ pub(crate) fn recheck(
 #[derive(Clone, Copy)]
 pub(crate) struct Stamp {
     pub(crate) created_at: Timestamp,
-    pub(crate) event_time: Option<Timestamp>,
+    pub(crate) event_time: Option<EventTime>,
 }
 
 /// What a derive's commit knows about the concepts it wrote, for

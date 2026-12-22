@@ -307,7 +307,7 @@ fn temporal_context_is_bounded_and_does_not_cascade_or_cross_the_clock() {
     assert!(row(&p, 4).signals.iter().any(|s| s.contains("neighbours")));
     assert_eq!(row(&p, 4).confidence, Confidence::Low);
     source.interactions[3].event_time =
-        Some(source.interactions[0].created_at + crate::time::days(2));
+        Some((source.interactions[0].created_at + crate::time::days(2)).into());
     let p = classify(&source, &rules, &[]).unwrap();
     assert!(row(&p, 4).candidates.is_empty() || row(&p, 4).candidates.len() == 2);
 }
@@ -420,8 +420,9 @@ fn strict_second_pass_resolves_only_three_agreeing_signals_inside_two_hours() {
     let (mut source, rules) = fixture();
     source.interactions[3].agent_id = AgentId::from("alpha-build");
     source.interactions[3].prompt_text = Some("alpha".into());
-    source.interactions[3].event_time =
-        Some(source.interactions[0].created_at + crate::time::SignedDuration::from_mins(1));
+    source.interactions[3].event_time = Some(
+        (source.interactions[0].created_at + crate::time::SignedDuration::from_mins(1)).into(),
+    );
     let plan = classify(&source, &rules, &[]).unwrap();
     assert_eq!(row(&plan, 4).session, "alpha");
     assert_eq!(row(&plan, 4).confidence, Confidence::Medium);
@@ -430,7 +431,7 @@ fn strict_second_pass_resolves_only_three_agreeing_signals_inside_two_hours() {
         .iter()
         .any(|s| s == "pass2:three-independent-signals-agree"));
     source.interactions[3].event_time =
-        Some(source.interactions[0].created_at + crate::time::days(2));
+        Some((source.interactions[0].created_at + crate::time::days(2)).into());
     let plan = classify(&source, &rules, &[]).unwrap();
     assert_eq!(row(&plan, 4).confidence, Confidence::Low);
 }

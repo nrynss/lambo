@@ -17,11 +17,12 @@
 //! - **Leap second**: a second written `:60` is read as `:59` with the same
 //!   fraction. chrono kept the extra second. Three rows.
 //! - **Range ends**: input after `9999-12-30T22:00:00.999999999Z`
-//!   (`9999-12-30T22:00:01Z`, both `9999-12-31` rows and `+010000-01-01`) or
+//!   (`9999-12-30T22:00:01Z`, both `9999-12-31` rows, `+010000-01-01` and
+//!   `+262142-12-31`) or
 //!   before `-009999-01-02T01:59:59Z` (`-9999-01-01`) is refused, with an
-//!   error that names the limit. Five rows. **Stored** text past an end is
-//!   read as that end instead ([`STORED_PINS`]), so a store written before the
-//!   switch still opens.
+//!   error that names the limit. Six rows. A **stored** `event_time` past an
+//!   end is read as the instant it names, and any other stored text as that end
+//!   ([`STORED_PINS`]), so a store written before the switch still opens.
 //! - **The erasure tombstone**: its expiry, `9999-12-31T23:59:59Z`
 //!   ([`YEAR_9999_END_SECS`]), is past the same end. It is still written and
 //!   read as that text, as `LeaseExpiry::Never`
@@ -49,7 +50,7 @@
 //! `.5`, and 120 ms is `.120`. A cut fraction is cut, never rounded, and a cut
 //! before 1970 still moves toward the earlier second.
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 
 /// The instant `secs` whole seconds and `nanos` nanoseconds after the Unix
 /// epoch (`nanos` below one second; `secs` may be negative).
@@ -60,12 +61,12 @@ pub fn instant(secs: i64, nanos: u32) -> Timestamp {
 /// The inverse of [`instant`]: whole seconds since the Unix epoch, rounded
 /// toward the past, and the nanoseconds after that second (always below one
 /// second: a leap second read from text is second `:59`).
-pub fn epoch_parts(at: Timestamp) -> (i64, u32) {
-    at.epoch_parts()
+pub fn epoch_parts(at: impl Into<EventTime>) -> (i64, u32) {
+    at.into().epoch_parts()
 }
 
 /// What a reader made of one input, as a [`Read`].
-pub fn read_of<E>(read: Result<Timestamp, E>) -> Read {
+pub fn read_of<T: Into<EventTime>, E>(read: Result<T, E>) -> Read {
     match read {
         Ok(at) => {
             let (secs, nanos) = epoch_parts(at);
@@ -210,7 +211,9 @@ pub enum Read {
 ///
 /// Both columns are the answer for **input**. Stored text is read the same
 /// way, except where it names an instant outside the timestamp range
-/// ([`STORED_PINS`], [`ReadPin::stored_strict`], [`ReadPin::stored_lenient`]).
+/// ([`STORED_PINS`], [`ReadPin::stored_strict`], [`ReadPin::stored_lenient`]),
+/// and that an `event_time` column takes a signed year
+/// ([`ReadPin::event_strict`], [`ReadPin::event_lenient`]).
 #[derive(Clone, Copy, Debug)]
 pub struct ReadPin {
     /// The text.
@@ -228,7 +231,7 @@ impl ReadPin {
     /// this input.
     pub fn stored_strict(&self) -> Read {
         match stored(self.input) {
-            Some(end) if self.input.as_bytes()[0].is_ascii_digit() => end,
+            Some(pin) if !self.signed() => pin.clamped,
             _ => self.strict,
         }
     }
@@ -236,7 +239,28 @@ impl ReadPin {
     /// What the lenient reader of stored text (a serde field of a stored
     /// type) makes of this input.
     pub fn stored_lenient(&self) -> Read {
-        stored(self.input).unwrap_or(self.lenient)
+        stored(self.input).map_or(self.lenient, |pin| pin.clamped)
+    }
+
+    /// What the reader of a stored `event_time` column (SQLite TEXT) makes of
+    /// this input: the strict grammar and the signed years, and never an end of
+    /// the range for an instant past it.
+    pub fn event_strict(&self) -> Read {
+        match stored(self.input) {
+            Some(pin) => pin.event,
+            None if self.signed() => self.lenient,
+            None => self.strict,
+        }
+    }
+
+    /// What the reader of a stored type's `event_time` JSON field makes of this
+    /// input.
+    pub fn event_lenient(&self) -> Read {
+        stored(self.input).map_or(self.lenient, |pin| pin.event)
+    }
+
+    fn signed(&self) -> bool {
+        self.input.starts_with(['+', '-'])
     }
 }
 
@@ -245,23 +269,45 @@ pub const RANGE_END: Read = Read::At(253_402_207_200, 999_999_999);
 /// The first instant a timestamp holds, `-009999-01-02T01:59:59Z`.
 pub const RANGE_START: Read = Read::At(-377_705_023_201, 0);
 
-/// Text that names an instant outside the timestamp range, and what a reader
-/// of **stored** text makes of it: the nearest end of the range. As input each
-/// is refused (its row in [`READ_PINS`]). The signed years are not in the
-/// strict grammar, so only the lenient reader takes those.
-pub const STORED_PINS: &[(&str, Read)] = &[
-    ("9999-12-30T22:00:01Z", RANGE_END),
-    ("9999-12-31T23:59:59Z", RANGE_END),
-    ("9999-12-31T23:59:59.999999999Z", RANGE_END),
-    ("+010000-01-01T00:00:00Z", RANGE_END),
-    ("-9999-01-01T00:00:00Z", RANGE_START),
+/// Text that names an instant outside the timestamp range, and what the two
+/// readers of **stored** text make of it.
+#[derive(Clone, Copy, Debug)]
+pub struct StoredPin {
+    /// The text. As input it is refused (its row in [`READ_PINS`]).
+    pub input: &'static str,
+    /// In a column Lambo's clock stamps: the nearest end of the range. The
+    /// signed years are not in the strict grammar, so only the lenient reader
+    /// takes those.
+    pub clamped: Read,
+    /// In an `event_time`: the instant itself, as chrono read it.
+    pub event: Read,
+}
+
+/// Every row of [`READ_PINS`] that names an instant outside the range.
+pub const STORED_PINS: &[StoredPin] = &[
+    stored_pin("9999-12-30T22:00:01Z", RANGE_END, 253_402_207_201, 0),
+    stored_pin("9999-12-31T23:59:59Z", RANGE_END, YEAR_9999_END_SECS, 0),
+    stored_pin(
+        "9999-12-31T23:59:59.999999999Z",
+        RANGE_END,
+        YEAR_9999_END_SECS,
+        999_999_999,
+    ),
+    stored_pin("+010000-01-01T00:00:00Z", RANGE_END, 253_402_300_800, 0),
+    stored_pin("+262142-12-31T23:59:59Z", RANGE_END, 8_210_266_876_799, 0),
+    stored_pin("-9999-01-01T00:00:00Z", RANGE_START, -377_705_116_800, 0),
 ];
 
-fn stored(input: &str) -> Option<Read> {
-    STORED_PINS
-        .iter()
-        .find(|(text, _)| *text == input)
-        .map(|(_, read)| *read)
+const fn stored_pin(input: &'static str, clamped: Read, secs: i64, nanos: u32) -> StoredPin {
+    StoredPin {
+        input,
+        clamped,
+        event: Read::At(secs, nanos),
+    }
+}
+
+fn stored(input: &str) -> Option<&'static StoredPin> {
+    STORED_PINS.iter().find(|pin| pin.input == input)
 }
 
 const fn both(input: &'static str, read: Read) -> ReadPin {
@@ -391,6 +437,13 @@ pub const READ_PINS: &[ReadPin] = &[
     lenient_only("-9999-01-02T01:59:59Z", Read::At(-377_705_023_201, 0)),
     both("-9999-01-01T00:00:00Z", Read::Refused),
     both("+010000-01-01T00:00:00Z", Read::Refused),
+    // chrono's own last second, and years past its range, which it refused
+    // whatever the text was for ("input is out of range"). Stored text in such
+    // a year is refused too: Lambo could never have written it.
+    both("+262142-12-31T23:59:59Z", Read::Refused),
+    both("+262143-01-01T00:00:00Z", Read::Refused),
+    both("+300000-01-01T00:00:00Z", Read::Refused),
+    both("-262144-12-31T23:59:59Z", Read::Refused),
 ];
 
 /// A session to seed a store with, where every timestamp is `at`: one
@@ -542,7 +595,7 @@ pub fn full_snapshot(at: Timestamp) -> crate::types::GraphSnapshot {
         reinforcements: 0,
         created_at: at,
         last_reinforced: at,
-        event_time: Some(at),
+        event_time: Some(at.into()),
     };
     GraphSnapshot {
         names: Vec::new(),
@@ -564,7 +617,7 @@ pub fn full_snapshot(at: Timestamp) -> crate::types::GraphSnapshot {
             prompt_text: None,
             previous_id: None,
             created_at: at,
-            event_time: Some(at),
+            event_time: Some(at.into()),
         }],
         concepts: vec![concept(cid(901), "pinned ruling")],
         edges: vec![edge(cid(910), cid(901))],

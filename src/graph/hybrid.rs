@@ -211,7 +211,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, LazyLock, Mutex};
 use std::time::Duration;
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 use parking_lot::RwLock;
 
 use crate::embed::Embedder;
@@ -2072,7 +2072,7 @@ struct PlanRead<'p, 'a> {
     /// The interaction's prompt text (every embed's framing), creation time
     /// and event time (every written row's timestamps), as the plan read
     /// them.
-    interaction_read: (Option<&'p str>, Timestamp, Option<Timestamp>),
+    interaction_read: (Option<&'p str>, Timestamp, Option<EventTime>),
     stamped: Option<&'p EmbeddingContract>,
     concepts: &'p [(&'a str, ConceptType)],
     parent_of: &'p ParentOf<'a>,

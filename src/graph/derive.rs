@@ -87,7 +87,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::time::Timestamp;
+use crate::time::{EventTime, Timestamp};
 
 use crate::graph::canonical::CanonicalizeResult;
 use crate::graph::cite::PinnedCitations;
@@ -586,7 +586,7 @@ fn derive_after_validation(
     parent_of: &ParentOf,
     max_cooccurrence_per_derive: usize,
     interaction_created_at: Timestamp,
-    interaction_event_time: Option<Timestamp>,
+    interaction_event_time: Option<EventTime>,
     session_id: SessionId,
     by_content: &mut HashMap<String, NodeId>,
 ) -> Result<DeriveOutcome, LamboError> {

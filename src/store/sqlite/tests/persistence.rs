@@ -1589,7 +1589,7 @@ async fn event_time_survives_the_flush_load_round_trip() {
     let interaction =
         |id: NodeId, prev: Option<NodeId>, et: Option<Timestamp>| Mutation::UpsertNode {
             node: NodeKind::Interaction(Interaction {
-                event_time: et,
+                event_time: et.map(Into::into),
                 id,
                 session_id: sid.clone(),
                 agent_id: AgentId::from("a"),
@@ -1600,7 +1600,7 @@ async fn event_time_survives_the_flush_load_round_trip() {
         };
     let edge = |id: NodeId, et: Option<Timestamp>| Mutation::UpsertEdge {
         edge: Edge {
-            event_time: et,
+            event_time: et.map(Into::into),
             id,
             session_id: sid.clone(),
             source: NodeId::new(),
@@ -1636,7 +1636,7 @@ async fn event_time_survives_the_flush_load_round_trip() {
         .iter()
         .find(|i| i.id == i_stamped)
         .expect("stamped interaction loaded");
-    assert_eq!(stamped_i.event_time, Some(about));
+    assert_eq!(stamped_i.event_time, Some(about.into()));
     // Distinct from created_at by construction: a bind that swaps them fails.
     assert_eq!(stamped_i.created_at, flushed);
     let plain_i = loaded
@@ -1647,7 +1647,7 @@ async fn event_time_survives_the_flush_load_round_trip() {
     assert_eq!(plain_i.event_time, None);
 
     let stamped_e = loaded.edges.iter().find(|e| e.id == e_stamped).unwrap();
-    assert_eq!(stamped_e.event_time, Some(about));
+    assert_eq!(stamped_e.event_time, Some(about.into()));
     assert_eq!(stamped_e.created_at, flushed);
     let plain_e = loaded.edges.iter().find(|e| e.id == e_plain).unwrap();
     assert_eq!(plain_e.event_time, None);
