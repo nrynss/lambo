@@ -144,7 +144,7 @@ impl Graph {
     /// 2. its order sequence is the target's content's: a restatement of
     ///    the target in the target's order;
     /// 3. it has a legacy synonym row and the row leads to the target
-    ///    ([`row_leads_to`]), asked only when the first two fail.
+    ///    (`row_leads_to`), asked only when the first two fail.
     ///
     /// Any other sentence is refused by the caller with
     /// [`ReferenceRefusalKind::NameOrder`] ([`Graph::name_order_refusal`]):

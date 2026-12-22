@@ -839,7 +839,7 @@ pub fn validate_limits(
 
 /// [`derive`](fn@derive)'s graph-dependent pre-pass with no declared
 /// concepts: `parent_of` reflexivity, empty canonical keys and cycles,
-/// resolved against the graph. See [`validate_graph_inputs_scoped`].
+/// resolved against the graph. See `validate_graph_inputs_scoped`.
 pub fn validate_graph_inputs(graph: &Graph, parent_of: &ParentOf<'_>) -> Result<(), LamboError> {
     validate_graph_inputs_scoped(graph, parent_of, &[]).map(|_| ())
 }
