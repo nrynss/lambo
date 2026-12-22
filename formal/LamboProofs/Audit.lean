@@ -951,12 +951,14 @@ open Lambo
 #print axioms Lambo.Statement.labels_ignore_order
 #print axioms Lambo.Statement.order_rule_merges
 #print axioms Lambo.Statement.order_rule_splits
-#print axioms Lambo.Statement.entity_text_merges_reversed
+#print axioms Lambo.Statement.label_text_merges_reversed
+#print axioms Lambo.Statement.name_folds_reversed
 #print axioms Lambo.Statement.synonym_joins_labels_only
 #print axioms Lambo.Statement.synonym_order_breaks_uniq
 #print axioms Lambo.Statement.same_not_transitive
 #print axioms Lambo.Statement.label_has_two_matches
 #print axioms Lambo.Statement.label_fallback_not_stable
 #print axioms Lambo.Statement.reference_ambiguous
+#print axioms Lambo.Statement.call_holds_created_only
 #print axioms Lambo.Statement.rekey_plan_cases
 #print axioms Lambo.Statement.order_rule_change_breaks_uniq

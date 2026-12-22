@@ -32,8 +32,9 @@ Rust this is to become, every place that decides identity by key:
 
 Results:
 * `same_order`, `find_same`: a match with a sentence on either side has that sentence's word
-  order, so a reordered statement is never merged; `label_same_iff`, `label_find_by_key`: labels
-  match by key alone, as today, unless a sentence holds the same key.
+  order, so a reordered statement is never merged unless a durable name holds its key
+  (`named_match`); `label_same_iff`, `label_find_by_key`: labels match by key alone, as today,
+  unless a sentence holds the same key.
 * `find_iff`: under the invariant the match is decided by which concepts exist, not by their
   order or ids; `restatement_matches`: a restatement in the same order matches;
   `created_match_iff`: exactly which later text of a call is a concept the call has created.
@@ -42,7 +43,9 @@ Results:
   re-key plan.
 * `sentence_match_unique`, `two_matches`: a sentence has at most one match; a label can have
   two, a label in another order and a concept in its own order, and `find` takes the second.
-* `named_match`: a durable name's key still captures every order and kind.
+* `named_match`: a durable name's key still captures every order and kind, before `find` is
+  asked. So the reverse of a statement whose own key is a name's is still folded into it, #375's
+  loss (`name_folds_reversed` in `Examples.lean`).
 * `repeatsObservation_iff`: the repeat refusal; `resolveRef_iff`, `ref_two_candidates`: what a
   content reference resolves to, and its one ambiguity; `dedupe_same`, `dedupe_joins`: the
   cross-layer key dedupe groups same concepts and only those.
@@ -130,7 +133,10 @@ def same (ord : τ → ω) (a b : Item κ τ) : Bool :=
     ((a.kind.isLabel && b.kind.isLabel) || decide (ord a.content = ord b.content))
 
 /-- The concepts a write may match: every non-Observation, and whatever this call created
-(`written_this_call`, `call_by_key`). -/
+(derive's `call_by_key`). `call` must not hold what the call only matched, as derive's
+`written_this_call` and the hybrid commit's `call_by_key` do: a stored Observation matched through
+its durable name would become matchable, and `Uniq` over the call would no longer follow from the
+load check (`call_holds_created_only` in `Examples.lean`). -/
 def eligible (call : List ι) (c : Concept ι κ τ) : Bool :=
   decide (c.kind ≠ .observation) || decide (c.id ∈ call)
 
@@ -342,7 +348,8 @@ abbrev Spec.rekey_plan_uniq : Prop :=
     LoadOk ord (rows.map (rekeyed new refused))
 
 /-- A text whose key is a durable name's is that name's target, whatever its type or word
-order, and nothing is created: names keep today's key-only rule. -/
+order, and nothing is created: names keep today's key-only rule. A reversed statement is no
+exception, so `same_order` does not reach it. -/
 abbrev Spec.named_match : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option ι) (s : St ι κ τ) (a : Item κ τ) (fresh t : ι),
@@ -421,7 +428,8 @@ abbrev Spec.repeatsObservation_iff : Prop :=
 when that concept is a non-Observation with its key and either has its order and no other label
 holds the key, or is a label and no other concept has its order. So a stored Logic or Constraint
 is found by its own order unless a label holds its key too, and is never found by a reordered
-reference; a label is found by any order of its words. -/
+reference; a label is found by any order of its words. This is the key leg only: a reference whose
+key is a durable name's reaches the name's target first, in any order. -/
 abbrev Spec.resolveRef_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (g : List (Concept ι κ τ)) (key : κ) (text : τ) (i : ι),

@@ -22,14 +22,18 @@ cases depend only on which words share a stem, never on the stem's spelling.
 * `order_rule_merges`: what the order rule still merges.
 * `order_rule_splits`: what it newly splits, where today's key merges, and what that does to a
   reference and to a repeated Observation.
-* `entity_text_merges_reversed`: reversed sentences that both arrive as labels still merge, and a
-  content reference reaches a reversed sentence stored as a label.
+* `label_text_merges_reversed`: reversed sentences that both arrive as labels still merge, two
+  `record_action` action texts among them, and a content reference reaches a reversed sentence
+  stored as a label.
+* `name_folds_reversed`: a statement whose key is a durable name's is still folded into the name's
+  target, in any order.
 * `synonym_joins_labels_only`, `synonym_order_breaks_uniq`: a synonym no longer joins two
   sentences, and why the order sequence must not read the synonym table.
 * `same_not_transitive`, `label_has_two_matches`, `label_fallback_not_stable`,
   `reference_ambiguous`: `same` is not transitive across kinds, so a label can match two stored
   concepts, its match can change when a statement is created, and a content reference can be
   ambiguous.
+* `call_holds_created_only`: a call may match the Observations it created, not those it matched.
 * `rekey_plan_cases`: rows may trade keys, and two statements in different orders may take one
   new key.
 * `order_rule_change_breaks_uniq`: `Uniq` depends on the order function, so a tokenizer change
@@ -156,17 +160,44 @@ theorem order_rule_splits :
       (item .observation "It fails. The retry follows") = false := by
   decide
 
-/-- **Reversed sentences that both arrive as labels still merge.** `record_action` creates its
-`depends_on` text as an Entity, and derive an undeclared `parent_of` end, so two reversed
-sentences given only there are one concept, as today; and a content reference to the reverse of a
-sentence stored as an Entity resolves to it, as it does not when the sentence is a Logic. -/
-theorem entity_text_merges_reversed :
-    same1 (item .entity "the store depends on the embedder")
+/-- **Reversed sentences that both arrive as labels still merge.** The commonest case is the
+action text of `record_action`, always a sentence and always stored as a Resource: a second action
+that differs only in direction is folded into the first, its edges are written on the opposite
+action, and the call reports success, as today. `produces` and `modifies` texts are Resources too,
+`depends_on` text and an undeclared `parent_of` end are Entities, so two reversed sentences given
+only there are also one concept. And a content reference to the reverse of a sentence stored as a
+label resolves to it, as it does not when the sentence is a Logic. -/
+theorem label_text_merges_reversed :
+    lookup ord1 (fun _ => none) ⟨[stored 1 .resource "moved lease from store to graph"], []⟩
+        (item .resource "moved lease from graph to store") = some 1 ∧
+      same1 (item .entity "the store depends on the embedder")
         (item .entity "the embedder depends on the store") = true ∧
       ref1 [stored 1 .entity "the embedder depends on the store"]
         "the store depends on the embedder" = .concept 1 ∧
       ref1 [stored 1 .logic "the embedder depends on the store"]
         "the store depends on the embedder" = .missing := by
+  decide
+
+/-- A registry with one durable name, bound to concept 1. -/
+def named1 (name : String) (k : Text) : Option Nat :=
+  if k = keyF stop0 stem1 name.toList then some 1 else none
+
+/-- **A durable name still folds a reversed statement: a counterexample to keeping names
+key-only.** With the Logic `the store depends on the embedder` stored, its reverse is a new
+concept; once that Logic is named `store-depends-embedder`, the reverse is the named Logic again,
+which is #375's loss: the fact is dropped and the call reports success. The same holds when the
+name's target says something else (`embedder ruling`). In the Rust the reverse cannot be stored at
+all then (`insert_concept` refuses a key a name holds for another concept), a reversed content
+reference reaches the target through the name leg, and deriving the reverse `against` the named
+Logic is refused as a self reference. -/
+theorem name_folds_reversed :
+    lookup ord1 (fun _ => none) ⟨[stored 1 .logic "the store depends on the embedder"], []⟩
+        (item .logic "the embedder depends on the store") = none ∧
+      lookup ord1 (named1 "store-depends-embedder")
+        ⟨[stored 1 .logic "the store depends on the embedder"], []⟩
+        (item .logic "the embedder depends on the store") = some 1 ∧
+      lookup ord1 (named1 "store-depends-embedder") ⟨[stored 1 .logic "embedder ruling"], []⟩
+        (item .logic "the embedder depends on the store") = some 1 := by
   decide
 
 /-! ## Synonyms -/
@@ -254,6 +285,21 @@ theorem reference_ambiguous :
     LoadOk id [labelBA, stmtAB] ∧
       (refCands id [labelBA, stmtAB] 7 [1, 2]).map (·.id) = [1, 2] ∧
       (refCands id [labelBA, stmtAB] 7 [2, 1]).map (·.id) = [1] := by
+  decide
+
+/-- The Observation `user schema`, stored beside the Logic `stmtAB`: Observations may share keys. -/
+def obsAB : Concept Nat Nat (List Nat) := mk 3 .observation 7 [1, 2]
+
+/-- **The call's set holds what it created, not what it matched.** A graph with a Logic and an
+Observation of one text passes the load check, and the text matches the Logic. If a call that
+reached the Observation through its durable name counted it as its own, the invariant would fail
+over the call and the match would follow the order in which the concepts are visited. -/
+theorem call_holds_created_only :
+    LoadOk id [stmtAB, obsAB] ∧
+      find id [] [obsAB, stmtAB] probeAB = some stmtAB ∧
+      ¬ Uniq id [3] [stmtAB, obsAB] ∧
+      find id [3] [stmtAB, obsAB] probeAB = some stmtAB ∧
+      find id [3] [obsAB, stmtAB] probeAB = some obsAB := by
   decide
 
 /-- **What a re-key round accepts.** Two labels may trade keys, which a check of each new key
