@@ -218,7 +218,7 @@ use crate::embed::Embedder;
 use crate::graph::canonical::CanonicalizeResult;
 use crate::graph::cite::PinnedCitations;
 use crate::graph::derive::{
-    DeriveOutcome, MergeGuarded, ParentOf, COOCCURRENCE_WEIGHT, HIERARCHICAL_WEIGHT,
+    CallPlan, DeriveOutcome, MergeGuarded, ParentOf, COOCCURRENCE_WEIGHT, HIERARCHICAL_WEIGHT,
 };
 use crate::graph::resource::{canonicalize_keyed, RESOURCE_KEY_PREFIX};
 use crate::graph::Graph;
@@ -837,8 +837,31 @@ pub fn validate_limits(
     Ok(())
 }
 
-/// [`derive`](fn@derive)'s graph-dependent pre-pass: `parent_of` reflexivity
-/// and empty canonical keys, resolved against the graph.
+/// [`derive`](fn@derive)'s graph-dependent pre-pass with no declared
+/// concepts: `parent_of` reflexivity, empty canonical keys and cycles,
+/// resolved against the graph. See [`validate_graph_inputs_scoped`].
+pub fn validate_graph_inputs(graph: &Graph, parent_of: &ParentOf<'_>) -> Result<(), LamboError> {
+    validate_graph_inputs_scoped(graph, parent_of, &[]).map(|_| ())
+}
+
+/// [`derive`](fn@derive)'s graph-dependent pre-pass, at the ack and at the
+/// plan: the dry run of the call's identities
+/// ([`crate::graph::derive::plan_ends`]) over its **declared concepts** and
+/// its `parent_of` ends, then empty canonical keys, `parent_of` reflexivity
+/// and cycles on what the dry run planned. It returns the dry run, for the
+/// ack's citation and name checks
+/// ([`crate::graph::cite::validate_planned`]).
+///
+/// It resolves every declared concept on every call (#375), with or without
+/// `parent_of`, citations or names, and on a store without vector search.
+/// Before, it resolved only `parent_of` ends, the embed budget returned
+/// early without vector search and the citation pre-pass canonicalized only
+/// a named concept, so a declared concept could reach the ack unlooked at.
+/// What the dry run refuses is therefore refused here, before a receipt
+/// exists: a sentence that reaches a durable name in a word order that is
+/// neither the name's nor its target's
+/// ([`crate::types::ReferenceRefusalKind::NameOrder`]), a text that reaches
+/// a name whose target is gone, and a declared concept with an empty key.
 ///
 /// **Hybrid's pre-pass is not the synchronous path's.** It deliberately omits
 /// `graph::derive`'s repeated-`Observation` and single-`Hierarchical`-parent
@@ -849,58 +872,57 @@ pub fn validate_limits(
 /// on the first attempt: a concurrent re-derive of one content started failing
 /// with a `store error` at ack time.
 ///
-/// Read-only: [`canonicalize`](crate::graph::canonical::canonicalize) writes
-/// nothing.
-pub fn validate_graph_inputs(graph: &Graph, parent_of: &ParentOf<'_>) -> Result<(), LamboError> {
-    validate_graph_inputs_scoped(graph, parent_of, &[])
-}
-
-pub(crate) fn validate_graph_inputs_scoped(
+/// Read-only: the dry run writes nothing.
+pub(crate) fn validate_graph_inputs_scoped<'a>(
     graph: &Graph,
-    parent_of: &ParentOf<'_>,
-    concepts: &[(&str, ConceptType)],
-) -> Result<(), LamboError> {
-    validate_pairs(graph, parent_of, concepts)?;
+    parent_of: &ParentOf<'a>,
+    concepts: &[(&'a str, ConceptType)],
+) -> Result<CallPlan<'a>, LamboError> {
+    let plan = validate_pairs(graph, parent_of, concepts)?;
     // A pair that would close a longer Hierarchical cycle (spec §5.7), with
     // the graph's edges or the call's other pairs; see `derive::cycles`.
-    crate::graph::derive::reject_parent_of_cycles(graph, parent_of, concepts)
+    crate::graph::derive::reject_parent_of_cycles(graph, parent_of, &plan)?;
+    Ok(plan)
 }
 
-/// [`validate_graph_inputs`] without the cycle walk: reflexive pairs and
-/// empty keys only. The commit's revalidation (`plan_still_holds`) uses this
-/// one, under the write lock: the cycle check that counts there is
-/// `reject_closing_edge` at each edge write, inside the transaction, so
-/// walking the hierarchy a second time under the lock buys nothing.
-fn validate_pairs(
+/// [`validate_graph_inputs_scoped`] without the cycle walk: the dry run,
+/// empty keys and reflexive pairs only. The commit's revalidation
+/// (`plan_still_holds`) uses this one, under the write lock: the cycle check
+/// that counts there is `reject_closing_edge` at each edge write, inside the
+/// transaction, so walking the hierarchy a second time under the lock buys
+/// nothing.
+fn validate_pairs<'a>(
     graph: &Graph,
-    parent_of: &ParentOf<'_>,
-    concepts: &[(&str, ConceptType)],
-) -> Result<(), LamboError> {
+    parent_of: &ParentOf<'a>,
+    concepts: &[(&'a str, ConceptType)],
+) -> Result<CallPlan<'a>, LamboError> {
     crate::graph::resource::require_repo_scope(parent_of.repo_scope())?;
-    for &(parent, child) in parent_of.pairs() {
+    let plan = crate::graph::derive::plan_ends(graph, concepts, parent_of)?;
+    for (&(content, _), planned) in concepts.iter().zip(&plan.concepts) {
+        reject_empty_key(content, &planned.key)?;
+    }
+    for (&(parent, child), [p, c]) in parent_of.pairs().iter().zip(&plan.pairs) {
         if parent == child {
             return Err(LamboError::Store(StoreError::Invariant(format!(
                 "hybrid derive: parent_of pair ({parent}, {child}) is reflexive — a \
                  Hierarchical self-loop is a cycle (spec §5.7)"
             ))));
         }
-        let pk = match parent_of.canonicalize_end(parent, concepts, graph)? {
-            CanonicalizeResult::Matched { key, .. } | CanonicalizeResult::Unmatched { key } => key,
-        };
-        let ck = match parent_of.canonicalize_end(child, concepts, graph)? {
-            CanonicalizeResult::Matched { key, .. } | CanonicalizeResult::Unmatched { key } => key,
-        };
-        reject_empty_key(parent, &pk)?;
-        reject_empty_key(child, &ck)?;
-        if pk == ck {
+        reject_empty_key(parent, &p.key)?;
+        reject_empty_key(child, &c.key)?;
+        // The two ends as the dry run planned them, never their keys (#375):
+        // a pair of two statements with the same words in another order is
+        // two concepts and is accepted.
+        if p.end == c.end {
             // An input refusal (#294): see `derive::validate`'s twin.
             return Err(LamboError::Store(StoreError::input_refusal(format!(
                 "hybrid derive: parent_of pair ({parent}, {child}) resolves to the same \
-                 canonical key ({pk:?}) — a Hierarchical self-loop is a cycle (spec §5.7)"
+                 concept (canonical key {:?}) — a Hierarchical self-loop is a cycle (spec §5.7)",
+                p.key
             ))));
         }
     }
-    Ok(())
+    Ok(plan)
 }
 
 /// A call's unique concepts with their canonical key and match so far, in
@@ -916,42 +938,48 @@ fn plan_inputs<'a>(
     concepts: &[(&'a str, ConceptType)],
     parent_of: &ParentOf<'a>,
 ) -> Result<(PlannedItems<'a>, PlannedEnds<'a>), LamboError> {
-    // Step 2 — dedup by content + canonicalize. Items are the unique concepts
-    // of this call with their resolution so far (canonical match id if any).
+    let plan = crate::graph::derive::plan_ends(g, concepts, parent_of)?;
+    plan_inputs_from(&plan, concepts)
+}
+
+/// [`plan_inputs`] from a dry run already made.
+fn plan_inputs_from<'a>(
+    plan: &CallPlan<'a>,
+    concepts: &[(&'a str, ConceptType)],
+) -> Result<(PlannedItems<'a>, PlannedEnds<'a>), LamboError> {
+    // Step 2 — dedup by content. Items are the unique concepts of this call
+    // with their resolution so far: the stored concept the dry run matched,
+    // if any. An item the dry run folded into a concept the call plans
+    // earlier (a second spelling) has no match yet; the commit's in-call
+    // lookup finds the created node and collapses it.
     let mut seen: HashSet<&str> = HashSet::with_capacity(concepts.len());
     let mut items: PlannedItems<'a> = Vec::with_capacity(concepts.len());
-    for &(content, concept_type) in concepts {
+    for (&(content, concept_type), planned) in concepts.iter().zip(&plan.concepts) {
         if !seen.insert(content) {
             continue;
         }
-        let (key, matched) =
-            match parent_of.canonicalize_concept(content, concept_type, concepts, g)? {
-                CanonicalizeResult::Matched { key, node } => (key, Some(node)),
-                CanonicalizeResult::Unmatched { key } => (key, None),
-            };
-        reject_empty_key(content, &key)?;
-        items.push((content, concept_type, key, matched));
+        reject_empty_key(content, &planned.key)?;
+        items.push((
+            content,
+            concept_type,
+            planned.key.clone(),
+            planned.end.node(),
+        ));
     }
 
     // Issue #16 §2: the `parent_of` ends this call will CREATE — not matched
     // in the graph, and not one of this call's own `concepts` (those resolve
-    // to the item at commit) — one per canonical key, first spelling wins, as
-    // commit's re-canonicalization does. Before this they were created with
-    // `embedding: None` and stayed invisible to recall's vector leg.
-    let item_keys: HashSet<&str> = items.iter().map(|(_, _, k, _)| k.as_str()).collect();
-    let mut end_keys: HashSet<String> = HashSet::new();
-    let mut parent_ends: PlannedEnds<'a> = Vec::new();
-    for &(parent, child) in parent_of.pairs() {
-        for content in [parent, child] {
-            if let CanonicalizeResult::Unmatched { key } =
-                parent_of.canonicalize_end(content, concepts, g)?
-                && !item_keys.contains(key.as_str())
-                && end_keys.insert(key.clone())
-            {
-                parent_ends.push((content, key));
-            }
-        }
-    }
+    // to the item at commit) — one per planned concept (#375: by the dry
+    // run's `End`, not by canonical key, so two ends that are reversed
+    // statements are two), first spelling wins, as the commit's in-call
+    // lookup does. Before #16 they were created with `embedding: None` and
+    // stayed invisible to recall's vector leg.
+    let parent_ends: PlannedEnds<'a> = plan
+        .new
+        .iter()
+        .filter(|p| !p.declared)
+        .map(|p| (p.content, p.key.clone()))
+        .collect();
     Ok((items, parent_ends))
 }
 
@@ -1003,6 +1031,20 @@ pub fn validate_embed_budget(
         return Ok(());
     }
     let (items, parent_ends) = plan_inputs(graph, concepts, parent_of)?;
+    check_embed_budget(&items, &parent_ends)
+}
+
+/// [`validate_embed_budget`] from the dry run the ack already made
+/// ([`validate_graph_inputs_scoped`]), so the ack plans the call once.
+pub(crate) fn validate_embed_budget_planned<'a>(
+    plan: &CallPlan<'a>,
+    concepts: &[(&'a str, ConceptType)],
+    vector_search: bool,
+) -> Result<(), LamboError> {
+    if !vector_search {
+        return Ok(());
+    }
+    let (items, parent_ends) = plan_inputs_from(plan, concepts)?;
     check_embed_budget(&items, &parent_ends)
 }
 
@@ -1080,9 +1122,9 @@ async fn derive_planned(
             };
             let stamped = g.embedding().cloned();
 
-            validate_graph_inputs_scoped(&g, parent_of, concepts)?;
+            let planned = validate_graph_inputs_scoped(&g, parent_of, concepts)?;
 
-            let (items, parent_ends) = plan_inputs(&g, concepts, parent_of)?;
+            let (items, parent_ends) = plan_inputs_from(&planned, concepts)?;
             // Bound the embed work before any I/O (see MAX_HYBRID_EMBEDS).
             if vector_ok {
                 check_embed_budget(&items, &parent_ends)?;
@@ -1303,7 +1345,8 @@ async fn derive_planned(
                             {
                                 let g = graph.read();
                                 hits.retain(|hit| {
-                                    let Some(why) = merge_guard(&g, content, pinned, hit.item)
+                                    let Some(why) =
+                                        merge_guard(&g, content, *concept_type, pinned, hit.item)
                                     else {
                                         return true;
                                     };
@@ -1386,12 +1429,14 @@ async fn derive_planned(
         // timeout, and nothing at all when the store cannot serve
         // vectors. They are embedded, not merged: a `parent_of` end is a
         // structural label the caller named, and sending it through the merge
-        // leg would be a new matching behaviour, not this fix. Keyed by
-        // canonical key, which is what `resolve_concept` sees at commit.
+        // leg would be a new matching behaviour, not this fix. Keyed by the
+        // end's content: the first spelling, which is the one the commit
+        // creates. Not by canonical key (#375), which two ends that are
+        // reversed statements share.
         let mut parent_vectors: HashMap<String, Vec<f32>> =
             HashMap::with_capacity(parent_ends.len());
         if vector_ok && !store_refused_vectors {
-            for (content, key) in &parent_ends {
+            for (content, _key) in &parent_ends {
                 let context = context_text(content, origin_text.as_deref());
                 let emb = embeds.embed(embedder, context, io_deadline).await?;
                 attempted_embed = true;
@@ -1415,7 +1460,7 @@ async fn derive_planned(
                         break;
                     }
                 }
-                parent_vectors.insert(key.clone(), emb);
+                parent_vectors.insert((*content).to_string(), emb);
             }
         }
 
@@ -1538,25 +1583,33 @@ async fn derive_planned(
             };
             let mut written: HashSet<NodeId> = HashSet::new();
             let mut call_nodes: Vec<NodeId> = Vec::with_capacity(items.len());
-            // The concepts THIS call wrote, by canonical key, so step 6's
-            // `parent_of` resolution can find them.
+            // The concepts THIS call CREATED, never one it only matched:
+            // what the in-call lookup may match beside the stored
+            // non-Observations (#375), for the declared concepts below and
+            // for step 6's `parent_of` ends.
             //
-            // `canonicalize` deliberately never matches an `Observation`
-            // (agent-declared content must not attach to a *demoted*
-            // context-overflow record, spec section 7 demote semantics). That rule is
-            // about Observations the graph already held; it was never meant to
-            // hide a concept the same derive just declared. Without this index a
-            // call carrying `concepts: [(X, Observation)]` and
-            // `parent_of: [(doc, X)]` resolves the pair's child to Unmatched and
-            // creates X a SECOND time as a bare `Entity` -- unembedded, untyped,
-            // and splitting X's supporting interactions across two nodes. That is
-            // exactly what held Mooshik's bootstrap graph at ~50% embedding
-            // coverage across 170 contents.
+            // `canonicalize` deliberately never matches a stored
+            // `Observation` by its text (agent-declared content must not
+            // attach to a *demoted* context-overflow record, spec section 7
+            // demote semantics). That rule is about Observations the graph
+            // already held; it was never meant to hide a concept the same
+            // derive just declared. Without this set a call carrying
+            // `concepts: [(X, Observation)]` and `parent_of: [(doc, X)]`
+            // resolves the pair's child to Unmatched and creates X a SECOND
+            // time as a bare `Entity` -- unembedded, untyped, and splitting
+            // X's supporting interactions across two nodes. That is exactly
+            // what held Mooshik's bootstrap graph at ~50% embedding coverage
+            // across 170 contents. And without it in the per-item loop, a
+            // call that declares one Observation in two spellings created
+            // two nodes.
             //
-            // Keyed by canonical key rather than raw content so two spellings that
-            // normalize together ("UserSchema" / "user schema") resolve to one
-            // node, matching what the non-Observation path already does.
-            let mut call_by_key: HashMap<String, NodeId> = HashMap::with_capacity(items.len());
+            // Kept apart from `written`, which also holds matched nodes: a
+            // stored Observation the call reached through its durable name
+            // must not become matchable by its own text (Lean
+            // `Statement.call_holds_created_only`). Every created node is in
+            // both. Sync derive keeps the same two sets, so the strategies
+            // agree on what a call may match among its own writes.
+            let mut created_this_call: HashSet<NodeId> = HashSet::new();
             // #198: the concepts this call created, with the hits the
             // identifier guard refused for them, judged after step 7.
             let mut suspects: Vec<(NodeId, &[NodeId])> = Vec::new();
@@ -1572,28 +1625,40 @@ async fn derive_planned(
                 .zip(refused_by_identifiers.iter())
                 .zip(near_by_item.iter())
             {
-                // Re-canonicalize `content` against the graph
-                // AS WRITTEN THIS CALL. Phase-1 canonicalization ran under the read
-                // lock before ANY node was written, so two distinct contents that
-                // collide on one canonical key (e.g. "user schema" + "schema user" ->
-                // "schema user") both resolved `Unmatched`. The first created its node
-                // above; the second must now collapse to it — mirroring sync derive's
-                // `resolve_concept` (canonicalize -> insert -> written_this_call dedup)
-                // — instead of re-inserting the same key and tripping
-                // `insert_concept`'s UNIQUE (session_id, canonical_key) invariant
-                // (hard error + partial write). `plan_still_holds` proved every
-                // item's canonical match is what it was at plan, so the only newly
-                // Matched node here is one written earlier in THIS call.
-                if let CanonicalizeResult::Matched { node, .. } =
-                    parent_of.canonicalize_concept(content, *concept_type, concepts, g)?
-                    && written.contains(&node)
+                // Re-canonicalize `content` against the graph AS WRITTEN
+                // THIS CALL, with the concepts the call has created so far.
+                // Phase-1 planned every item before ANY node was written, so
+                // an item the dry run folded into an earlier item of the same
+                // call (two labels "user schema" + "schema user"; two
+                // spellings of one statement in one word order, an
+                // Observation included, which only the created set finds)
+                // carries no match. The first created its node above; the
+                // second must now collapse to it — mirroring sync derive's
+                // `resolve_concept` — instead of becoming a second node (for
+                // an Observation, silently: `insert_concept`'s gate exempts
+                // Observations; for any other type a hard error and a
+                // partial write). This must run before a planned
+                // `Resolution::CanonicalMatch` is used: a label the plan
+                // matched to a stored label in another order is, by now, the
+                // statement this call created in its own words (Lean
+                // `Statement.label_fallback_not_stable`). `plan_still_holds`
+                // proved every item's match against the stored graph is what
+                // it was at plan, so the only newly Matched node here is one
+                // written earlier in THIS call. The folded item's plan-time
+                // resolution (its vector and near hits) is dropped.
+                if let CanonicalizeResult::Matched { node, .. } = parent_of.canonicalize_concept(
+                    content,
+                    *concept_type,
+                    concepts,
+                    &created_this_call,
+                    g,
+                )? && written.contains(&node)
                 {
                     cited.by_content.insert((*content).to_string(), node);
                     outcome.matched.push(node);
                     if !call_nodes.contains(&node) {
                         call_nodes.push(node);
                     }
-                    call_by_key.entry(_key.clone()).or_insert(node);
                     continue;
                 }
                 let this_node: NodeId;
@@ -1652,6 +1717,7 @@ async fn derive_planned(
                         let id = concept.id;
                         g.insert_concept(concept, interaction)?;
                         written.insert(id);
+                        created_this_call.insert(id);
                         outcome.created.push(id);
                         if embedding.is_some() {
                             // The below-threshold arm: the row carries its
@@ -1705,6 +1771,7 @@ async fn derive_planned(
                         let id = concept.id;
                         g.insert_concept(concept, interaction)?;
                         written.insert(id);
+                        created_this_call.insert(id);
                         outcome.created.push(id);
                         if can_merge {
                             // The merge arm persists its vector (`embedding` above
@@ -1777,9 +1844,6 @@ async fn derive_planned(
                 if !call_nodes.contains(&this_node) {
                     call_nodes.push(this_node);
                 }
-                // First writer of a key wins, mirroring `call_nodes`' dedup: a
-                // later item that collapsed onto it must not repoint the index.
-                call_by_key.entry(_key.clone()).or_insert(this_node);
             }
 
             // Step 5 — pairwise CoOccurrence (mirror derive: earlier-in-call -> later,
@@ -1834,7 +1898,7 @@ async fn derive_planned(
                     &session_id,
                     &mut written,
                     &mut outcome,
-                    &call_by_key,
+                    &mut created_this_call,
                     &parent_vectors,
                     parent_key,
                 )?;
@@ -1849,7 +1913,7 @@ async fn derive_planned(
                     &session_id,
                     &mut written,
                     &mut outcome,
-                    &call_by_key,
+                    &mut created_this_call,
                     &parent_vectors,
                     child_key,
                 )?;
@@ -2032,19 +2096,28 @@ pub(crate) enum MergeGuard {
     Identifiers,
     /// The content is declared `against` the hit.
     Contradicts,
+    /// The two texts have one canonical key and different word orders, and
+    /// at least one is a sentence (#375): two statements, not one.
+    WordOrder,
 }
 
-/// The merge guards (#193): whether `content` may not merge into the
-/// concept `target` by similarity, and why. A concept the content's own
-/// `against` names is two claims, one refuting the other (#19); a concept
-/// whose text names other identifiers (a version, hash, path, port or issue
-/// number) is another fact however close the vectors (#148, the same guard
-/// as `canon alias-preview --similar`, #178). `None` when neither applies,
-/// and for a target that is not a concept of `g` (the commit validates it).
-/// Only ever refuses a merge, never forces one.
+/// The merge guards (#193): whether `content`, declared as `kind`, may not
+/// merge into the concept `target` by similarity, and why. A concept the
+/// content's own `against` names is two claims, one refuting the other
+/// (#19); a concept whose text names other identifiers (a version, hash,
+/// path, port or issue number) is another fact however close the vectors
+/// (#148, the same guard as `canon alias-preview --similar`, #178). And a
+/// concept with the content's canonical key in another word order, when
+/// either of the two is a sentence, is another statement (#375): the
+/// canonical lookup just told them apart, so the vectors, which are close
+/// for the same words, must not tie them back together with a `Semantic`
+/// edge, nor drop a citation of the one by the other as a reinforcement.
+/// `None` when none applies, and for a target that is not a concept of `g`
+/// (the commit validates it). Only ever refuses a merge, never forces one.
 pub(crate) fn merge_guard(
     g: &Graph,
     content: &str,
+    kind: ConceptType,
     pinned: &PinnedCitations,
     target: NodeId,
 ) -> Option<MergeGuard> {
@@ -2060,6 +2133,17 @@ pub(crate) fn merge_guard(
             if !crate::graph::canonical::same_identifiers(content, &c.content) =>
         {
             Some(MergeGuard::Identifiers)
+        }
+        Some(Node::Concept(c))
+            if c.canonical_key == crate::graph::canonical::text_key(content, g)
+                && !crate::graph::canonical::same_concept(
+                    kind,
+                    &c.canonical_key,
+                    &crate::graph::canonical::ordered_stems(content),
+                    c,
+                ) =>
+        {
+            Some(MergeGuard::WordOrder)
         }
         _ => None,
     }
@@ -2112,7 +2196,8 @@ struct PlanRead<'p, 'a> {
 ///    concept upserted or deleted since the plan, from the graph's
 ///    node-write window, is checked against the plan's ranked text items.
 ///    The window holds only changes a plan reads (a concept created or
-///    deleted, or its vector, vector source, canonical key or type changed),
+///    deleted, or its vector, vector source, canonical key, type or content
+///    changed),
 ///    so a counter or status write to a target (a GC survivor bump, a human
 ///    confirmation, a canonical re-derive) does not make the plan stale.
 ///    * A change to any merge target (a member of a merge's tied top tier)
@@ -2156,8 +2241,11 @@ fn plan_still_holds(g: &Graph, plan: &PlanRead<'_, '_>) -> Result<Verdict, Lambo
     let Some(written) = g.nodes_written_since(plan.planned_epoch) else {
         return Ok(Verdict::OverBudget);
     };
-    validate_pairs(g, plan.parent_of, plan.concepts)?;
-    let (items, parent_ends) = plan_inputs(g, plan.concepts, plan.parent_of)?;
+    // The dry run again, against the graph as it is now and with nothing
+    // created yet: the name rule's refusal, should a name have been bound
+    // since the plan, is returned here as a replan would return it.
+    let planned = validate_pairs(g, plan.parent_of, plan.concepts)?;
+    let (items, parent_ends) = plan_inputs_from(&planned, plan.concepts)?;
     if &items != plan.items || &parent_ends != plan.parent_ends {
         return Ok(Verdict::Stale);
     }
@@ -2167,8 +2255,8 @@ fn plan_still_holds(g: &Graph, plan: &PlanRead<'_, '_>) -> Result<Verdict, Lambo
     let mut targets: HashSet<NodeId> = HashSet::new();
     // Each ranked item's content and vector, with its planned merge score
     // (`None`: it planned a fresh concept, below the threshold).
-    let mut ranked: Vec<(&str, &[f32], Option<f64>)> = Vec::new();
-    for ((content, ..), res) in plan.items.iter().zip(plan.resolutions) {
+    let mut ranked: Vec<(&str, ConceptType, &[f32], Option<f64>)> = Vec::new();
+    for ((content, kind, ..), res) in plan.items.iter().zip(plan.resolutions) {
         match res {
             Resolution::HybridMerge {
                 targets: tier,
@@ -2177,7 +2265,7 @@ fn plan_still_holds(g: &Graph, plan: &PlanRead<'_, '_>) -> Result<Verdict, Lambo
                 ..
             } => {
                 targets.extend(tier.iter().copied());
-                ranked.push((content, embedding, Some(*score)));
+                ranked.push((content, *kind, embedding, Some(*score)));
             }
             Resolution::Fresh {
                 key,
@@ -2185,7 +2273,9 @@ fn plan_still_holds(g: &Graph, plan: &PlanRead<'_, '_>) -> Result<Verdict, Lambo
                 source: None,
                 // #129: a scoped path never merges, so no rival can
                 // change its plan.
-            } if !key.starts_with(RESOURCE_KEY_PREFIX) => ranked.push((content, embedding, None)),
+            } if !key.starts_with(RESOURCE_KEY_PREFIX) => {
+                ranked.push((content, *kind, embedding, None))
+            }
             _ => {}
         }
     }
@@ -2219,7 +2309,7 @@ fn plan_still_holds(g: &Graph, plan: &PlanRead<'_, '_>) -> Result<Verdict, Lambo
         return Ok(Verdict::OverBudget);
     }
     for (rival, vector) in rivals {
-        for (content, probe, planned) in &ranked {
+        for (content, kind, probe, planned) in &ranked {
             if vector.len() != probe.len() {
                 continue;
             }
@@ -2233,7 +2323,7 @@ fn plan_still_holds(g: &Graph, plan: &PlanRead<'_, '_>) -> Result<Verdict, Lambo
             {
                 continue;
             }
-            if merge_guard(g, content, plan.pinned, rival).is_some() {
+            if merge_guard(g, content, *kind, plan.pinned, rival).is_some() {
                 continue;
             }
             match planned {
@@ -2540,11 +2630,19 @@ async fn embed_or_refuse(
 /// concepts with the generic `Entity` type and a Hierarchical edge, exactly as
 /// sync derive's step 6 does).
 ///
+/// The lookup takes `created_this_call`, the concepts this call created (the
+/// declared ones and earlier ends), so an `Observation` the call declared is
+/// found by its key and word order instead of being created a second time;
+/// an end this creates joins the set. A stored Observation is still never
+/// matched by its text, and neither is one the call only matched through a
+/// durable name (#375).
+///
 /// A content this call creates takes its vector from `parent_vectors`, keyed
-/// by canonical key and filled by the gather phase (issue #16 §2: before that,
-/// every such end was written with `embedding: None` and counted as created
-/// but never as embedded). A content that resolves to an existing concept is
-/// left as it is — its vector belongs to the write that created it.
+/// by the end's content and filled by the gather phase (issue #16 §2: before
+/// that, every such end was written with `embedding: None` and counted as
+/// created but never as embedded). A content that resolves to an existing
+/// concept is left as it is — its vector belongs to the write that created
+/// it.
 #[allow(clippy::too_many_arguments)]
 fn resolve_concept(
     graph: &mut Graph,
@@ -2556,26 +2654,13 @@ fn resolve_concept(
     session_id: &SessionId,
     written: &mut HashSet<NodeId>,
     outcome: &mut DeriveOutcome,
-    call_by_key: &HashMap<String, NodeId>,
+    created_this_call: &mut HashSet<NodeId>,
     parent_vectors: &HashMap<String, Vec<f32>>,
     scoped_key: Option<String>,
 ) -> Result<NodeId, LamboError> {
-    match canonicalize_keyed(content, graph, scoped_key)? {
+    match canonicalize_keyed(content, graph, concept_type, created_this_call, scoped_key)? {
         CanonicalizeResult::Unmatched { key } => {
-            // `canonicalize` returns Unmatched for a key whose only holder
-            // is an `Observation`. When that holder is a concept
-            // THIS call just declared, creating a second node for the same
-            // content is a duplicate, not a fresh end -- so consult the
-            // call's own index before creating. Scoped to `call_by_key`, so a
-            // pre-existing *demoted* Observation from an earlier interaction
-            // is still never matched and that rule stands.
-            if let Some(&node) = call_by_key.get(&key)
-                && written.contains(&node)
-            {
-                outcome.matched.push(node);
-                return Ok(node);
-            }
-            let embedding = parent_vectors.get(&key).cloned();
+            let embedding = parent_vectors.get(content).cloned();
             let embedded = embedding.is_some();
             let concept = new_concept(
                 session_id,
@@ -2591,6 +2676,7 @@ fn resolve_concept(
             let id = concept.id;
             graph.insert_concept(concept, interaction)?;
             written.insert(id);
+            created_this_call.insert(id);
             outcome.created.push(id);
             if embedded {
                 // Applied ≠ embedded: the receipt's "(M embedded)"
@@ -2621,6 +2707,7 @@ fn resolve_concept(
                 outcome.reinforced += 1;
             }
             graph.insert_concept(existing, interaction)?;
+            // Matched, not created: into `written` only.
             written.insert(node);
             outcome.matched.push(node);
             Ok(node)

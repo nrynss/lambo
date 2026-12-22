@@ -34,7 +34,8 @@ fn names_normalize_survive_restart_and_remain_reserved_after_collection() {
     let mut g = Graph::from_snapshot(g.snapshot()).unwrap();
     assert_eq!(g.name_target("cafe\u{301} lease rule"), Some(target));
     assert_eq!(
-        crate::graph::canonical::canonicalize("Caf\u{e9} lease rule", &g).unwrap(),
+        crate::graph::canonical::canonicalize("Caf\u{e9} lease rule", ConceptType::Constraint, &g)
+            .unwrap(),
         crate::graph::canonical::CanonicalizeResult::Matched {
             key: crate::graph::canonical::canonical_key("the writer keeps its lease", |_| None),
             node: target
@@ -44,7 +45,12 @@ fn names_normalize_survive_restart_and_remain_reserved_after_collection() {
     let mut g = Graph::from_snapshot(g.snapshot()).unwrap();
     let other = concept(&mut g, i, "some other constraint", ConceptType::Constraint);
     assert!(g.declare_name("Caf\u{e9} lease rule", other).is_err());
-    assert!(crate::graph::canonical::canonicalize("Caf\u{e9} lease rule", &g).is_err());
+    assert!(crate::graph::canonical::canonicalize(
+        "Caf\u{e9} lease rule",
+        ConceptType::Constraint,
+        &g
+    )
+    .is_err());
     assert_eq!(g.name_target("Caf\u{e9} lease rule"), Some(target));
 }
 

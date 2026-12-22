@@ -200,17 +200,56 @@ pub(crate) fn validate(
 /// its legacy key), never an unscoped path Resource; each citing concept is
 /// keyed as the derive writes it ([`ParentOf::identity`]).
 ///
+/// It makes the call's dry run itself
+/// ([`crate::graph::derive::plan_ends`]), on every call, so a caller that
+/// runs no other pre-pass (the synchronous derive, before it opens its
+/// interaction) still learns here that a declared sentence reaches a durable
+/// name in another word order (#375). A caller whose pre-pass already made
+/// the dry run hands it to [`validate_planned`].
+///
 /// [`ParentOf::identity`]: crate::graph::derive::ParentOf::identity
-pub(crate) fn validate_scoped(
+pub(crate) fn validate_scoped<'a>(
+    g: &Graph,
+    concepts: &[(&'a str, ConceptType)],
+    citations: &[ConceptCitations],
+    parent_of: &crate::graph::derive::ParentOf<'a>,
+) -> Result<PinnedCitations, LamboError> {
+    crate::graph::resource::require_repo_scope(parent_of.repo_scope())?;
+    let plan = crate::graph::derive::plan_ends(g, concepts, parent_of)?;
+    validate_planned(g, concepts, citations, parent_of, &plan)
+}
+
+/// [`validate_scoped`] over a dry run already made against `g` under the
+/// same lock (`plan`): every citing concept's identity, and both name
+/// checks, read the dry run's [`End`](crate::graph::derive::End)s, never a
+/// canonical key, which two statements in different word orders share.
+pub(crate) fn validate_planned(
     g: &Graph,
     concepts: &[(&str, ConceptType)],
     citations: &[ConceptCitations],
     parent_of: &crate::graph::derive::ParentOf<'_>,
+    plan: &crate::graph::derive::CallPlan<'_>,
 ) -> Result<PinnedCitations, LamboError> {
+    use crate::graph::derive::End;
     let repo_scope = parent_of.repo_scope();
     crate::graph::resource::require_repo_scope(repo_scope)?;
-    let canon = |content: &str, kind: ConceptType| {
-        parent_of.canonicalize_concept(content, kind, concepts, g)
+    // Each citing concept as the dry run planned it: the stored concept it
+    // is, or unmatched when the call creates it.
+    let canon = |content: &str, _kind: ConceptType| {
+        let planned = plan.concept(concepts, content).ok_or_else(|| {
+            LamboError::Store(crate::types::StoreError::Invariant(format!(
+                "derive: concept {content:?} is not in the call's dry run"
+            )))
+        })?;
+        Ok(match planned.end {
+            End::Node(node) => CanonicalizeResult::Matched {
+                key: planned.key.clone(),
+                node,
+            },
+            End::New(_) => CanonicalizeResult::Unmatched {
+                key: planned.key.clone(),
+            },
+        })
     };
     let depends_on: Vec<(&str, &[String])> = citations
         .iter()
@@ -223,29 +262,54 @@ pub(crate) fn validate_scoped(
     let pinned = PinnedCitations {
         names: {
             let mut names = Vec::new();
-            let mut declared = HashMap::new();
+            let mut declared: HashMap<String, End> = HashMap::new();
             for c in citations {
                 let Some(name) = &c.name else {
                     continue;
                 };
-                let Some(&(_, kind)) = concepts.iter().find(|(content, _)| *content == c.content)
-                else {
+                let Some(source) = plan.concept(concepts, &c.content) else {
                     return Err(crate::graph::names::invalid_name(
                         name,
                         "a name must belong to a concept in this derive",
                     ));
                 };
-                let (source_key, target) = match canon(&c.content, kind)? {
-                    CanonicalizeResult::Matched { key, node } => (key, Some(node)),
-                    CanonicalizeResult::Unmatched { key } => (key, None),
-                };
-                let name_key = g.validate_name(name, target)?;
-                if let Some(prior) = declared.insert(name_key, source_key.clone())
-                    && prior != source_key
+                let name_key = g.validate_name(name, source.end.node())?;
+                // One name for two concepts: compared as the dry run's ends.
+                // By key, two reversed statements with one name would pass
+                // here and fail with `NameTaken` at apply.
+                if let Some(prior) = declared.insert(name_key.clone(), source.end)
+                    && prior != source.end
                 {
                     return Err(crate::graph::names::invalid_name(
                         name,
                         "one name cannot name two concepts in a derive",
+                    ));
+                }
+                // A name's key must not be the key of any OTHER concept the
+                // call creates (a declared concept or a `parent_of` end, an
+                // Observation included). `validate_name` above sees only
+                // stored concepts, and names are bound last
+                // (`write_all_edges`), so a call holding a statement named
+                // by its own words plus its reverse would pass the ack,
+                // create the reverse, and fail with `NameTaken` at apply.
+                // The same holds for a second concept whose text is the
+                // name itself. A planned concept has no id yet, so the
+                // refusal names its content.
+                if let Some(other) = plan
+                    .new
+                    .iter()
+                    .enumerate()
+                    .find(|(at, p)| p.key == name_key && source.end != End::New(*at))
+                    .map(|(_, p)| p)
+                {
+                    return Err(crate::graph::names::invalid_name(
+                        name,
+                        format!(
+                            "this derive also creates another concept, {}, whose canonical key \
+                             is the name's; a name's key can belong to one concept only, so \
+                             write that concept in a separate call first or reword it",
+                            crate::types::shown(other.content)
+                        ),
                     ));
                 }
                 names.push(crate::types::ConceptNaming {

@@ -212,8 +212,11 @@ impl Memory {
             };
             hybrid::validate_limits(&concepts, &parent_of, self.config.semantic_match_threshold)?;
             let g = self.graph.read();
-            hybrid::validate_graph_inputs(&g, &parent_of)?;
-            hybrid::validate_embed_budget(&g, &concepts, &parent_of, true)?;
+            // The image's concept goes through the dry run with its pairs
+            // (#375), so a caption that reaches a durable name in another
+            // word order, or has an empty key, is refused here.
+            let plan = hybrid::validate_graph_inputs_scoped(&g, &parent_of, &concepts)?;
+            hybrid::validate_embed_budget_planned(&plan, &concepts, true)?;
         }
         let prompt = hybrid::derive_prompt([content.as_str()]);
         let interaction = self.begin_interaction_full(agent, Some(prompt), event_time)?;

@@ -1,8 +1,10 @@
 //! Repository-scoped local path identity (#129). No filesystem access.
 
+use std::collections::HashSet;
+
 use unicode_normalization::UnicodeNormalization;
 
-use crate::graph::canonical::{canonicalize, CanonicalizeResult};
+use crate::graph::canonical::{canonicalize, canonicalize_in_call, CanonicalizeResult};
 use crate::graph::Graph;
 use crate::types::{ConceptType, LamboError, Node, NodeId};
 
@@ -236,11 +238,16 @@ pub const KEYWORD_KEY_GUARD_SQL: &str = "substr(canonical_key, 1, 16) <> 'RepoRe
 /// not a Resource: a Logic `config.toml` or an Entity `TCP/IP` stays
 /// reachable by text under a scope, while an unscoped path Resource (a hub
 /// several repositories may have joined) does not.
+///
+/// Inferred text is a label, so it is asked as an `Entity` (#375): a durable
+/// name takes it in any word order, and by text it is the statement written
+/// in its own words, else the label with its key. The match may therefore
+/// still be a Logic in the text's own order.
 pub(crate) fn legacy_non_resource(
     content: &str,
     graph: &Graph,
 ) -> Result<Option<NodeId>, LamboError> {
-    Ok(match canonicalize(content, graph)? {
+    Ok(match canonicalize(content, ConceptType::Entity, graph)? {
         CanonicalizeResult::Matched { node, .. } => match graph.node(node) {
             Some(Node::Concept(c)) if c.concept_type != ConceptType::Resource => Some(node),
             _ => None,
@@ -288,12 +295,18 @@ pub(crate) fn infer_identity(
     })
 }
 
-/// Canonicalize `content` under an already decided identity: the scoped key
-/// when `scoped_key` is given (exact lookup, no synonyms), else the legacy
-/// canonicalizer.
+/// Canonicalize `content`, declared as `kind`, under an already decided
+/// identity: the scoped key when `scoped_key` is given (an exact key lookup,
+/// no synonyms, no durable name and no word order: a scoped key belongs to
+/// one path Resource), else the legacy canonicalizer
+/// ([`canonicalize_in_call`]) with the concepts this call has created so
+/// far. A caller that has written nothing (an ack, a plan) passes an empty
+/// set.
 pub(crate) fn canonicalize_keyed(
     content: &str,
     graph: &Graph,
+    kind: ConceptType,
+    created_this_call: &HashSet<NodeId>,
     scoped_key: Option<String>,
 ) -> Result<CanonicalizeResult, LamboError> {
     match scoped_key {
@@ -301,7 +314,7 @@ pub(crate) fn canonicalize_keyed(
             Some(node) => CanonicalizeResult::Matched { key, node },
             None => CanonicalizeResult::Unmatched { key },
         }),
-        None => canonicalize(content, graph),
+        None => canonicalize_in_call(content, kind, created_this_call, graph),
     }
 }
 
@@ -326,7 +339,9 @@ pub(crate) fn canonicalize_resource(
     } else {
         None
     };
-    canonicalize_keyed(content, graph, key)
+    // `record_action` plans against the graph and writes afterwards, so no
+    // concept of the call exists yet when this runs.
+    canonicalize_keyed(content, graph, kind, &HashSet::new(), key)
 }
 
 #[cfg(test)]

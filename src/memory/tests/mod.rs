@@ -49,6 +49,7 @@ mod replay;
 mod repo_scope;
 mod shutdown;
 mod stale_dependency;
+mod statement_order;
 mod supersession;
 mod suspected;
 mod top_legs;

@@ -110,7 +110,8 @@ async fn differing_identifiers_never_merge() {
             out.merge_guarded,
             MergeGuarded {
                 identifiers: 1,
-                contradicts: 0
+                contradicts: 0,
+                word_order: 0
             },
             "{new}"
         );
@@ -183,7 +184,8 @@ async fn a_write_never_merges_into_what_it_is_against() {
         out.merge_guarded,
         MergeGuarded {
             identifiers: 0,
-            contradicts: 1
+            contradicts: 1,
+            word_order: 0
         }
     );
     graph.read().assert_invariants().unwrap();
@@ -343,25 +345,44 @@ async fn the_veto_is_per_content() {
     let (graph, _, ids) = seeded(&["release v0.5.0 is current"]).await;
     let g = graph.read();
     assert_eq!(
-        merge_guard(&g, "v0.5.0 is the latest release", &pinned, ids[0]),
+        merge_guard(
+            &g,
+            "v0.5.0 is the latest release",
+            ConceptType::Logic,
+            &pinned,
+            ids[0]
+        ),
         None
     );
     assert_eq!(
         merge_guard(
             &g,
             "v0.5.0 is the latest release",
+            ConceptType::Logic,
             &against("v0.5.0 is the latest release", ids[0]),
             ids[0]
         ),
         Some(MergeGuard::Contradicts)
     );
     assert_eq!(
-        merge_guard(&g, "release v0.6.0 is current", &pinned, ids[0]),
+        merge_guard(
+            &g,
+            "release v0.6.0 is current",
+            ConceptType::Logic,
+            &pinned,
+            ids[0]
+        ),
         Some(MergeGuard::Identifiers)
     );
     // Not a concept of the graph: left to the commit's own validation.
     assert_eq!(
-        merge_guard(&g, "anything", &pinned, NodeId(Uuid::from_u64_pair(7, 7))),
+        merge_guard(
+            &g,
+            "anything",
+            ConceptType::Logic,
+            &pinned,
+            NodeId(Uuid::from_u64_pair(7, 7))
+        ),
         None
     );
 }
@@ -438,4 +459,69 @@ fn a_guarded_rival_does_not_make_a_plan_stale() {
             "{rival} (against: {pinned_against})"
         );
     }
+}
+
+/// #375: a near hit that is the written statement in another word order is
+/// not a merge candidate. The reverse is a fresh concept with its vector and
+/// no `Semantic` edge, counted on its own; a label and a restatement in the
+/// same order are the stored concept before any vector is asked.
+#[tokio::test]
+async fn a_statement_in_another_word_order_never_merges() {
+    const FORWARD: &str = "the store depends on the embedder";
+    const REVERSE: &str = "the embedder depends on the store";
+    let (graph, interaction, ids) = seeded(&[FORWARD]).await;
+    let out = derive_one(
+        &graph,
+        interaction,
+        REVERSE,
+        vec![hit(ids[0], 0.99)],
+        &PinnedCitations::default(),
+    )
+    .await;
+    assert_eq!(out.created.len(), 1);
+    assert!(out.semantic_merged.is_empty(), "merged");
+    assert!(!semantic(&graph, ids[0], out.created[0]));
+    assert_eq!(
+        out.merge_guarded,
+        MergeGuarded {
+            identifiers: 0,
+            contradicts: 0,
+            word_order: 1
+        }
+    );
+    assert_eq!(out.embedded, 1, "the fresh arm keeps its vector");
+
+    // Declared `against` the stored statement: its edge is written, on the
+    // new concept, and the guard that fired first is the one counted.
+    let (graph, interaction, ids) = seeded(&[FORWARD]).await;
+    let out = derive_one(
+        &graph,
+        interaction,
+        REVERSE,
+        vec![hit(ids[0], 0.99)],
+        &against(REVERSE, ids[0]),
+    )
+    .await;
+    assert_eq!(out.created.len(), 1);
+    assert!(graph
+        .read()
+        .edge_between(out.created[0], ids[0], EdgeType::Contradicts)
+        .is_some());
+    assert_eq!(
+        out.merge_guarded.word_order + out.merge_guarded.contradicts,
+        1
+    );
+
+    // The same statement in its order is the stored concept, with no guard.
+    let out = derive_one(
+        &graph,
+        interaction,
+        "Store depending on embedders",
+        vec![hit(ids[0], 0.99)],
+        &PinnedCitations::default(),
+    )
+    .await;
+    assert!(out.created.is_empty());
+    assert!(out.merge_guarded.is_empty());
+    graph.read().assert_invariants().unwrap();
 }

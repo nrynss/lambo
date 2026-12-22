@@ -87,32 +87,54 @@ impl Graph {
         order: &[String],
         created_this_call: &HashSet<NodeId>,
     ) -> Option<NodeId> {
-        let indexed = self.concepts_by_key(key);
+        self.match_exact(key, order, created_this_call)
+            .or_else(|| is_label(kind).then(|| self.match_label(key)).flatten())
+    }
+
+    /// The first leg of [`Graph::match_concept`]: the concept, of any type,
+    /// with this key and this word order, among the non-`Observation`
+    /// concepts and the Observations in `created_this_call`. On its own for
+    /// the write path's dry run (`plan_ends`), which interleaves it with the
+    /// concepts a call has only planned.
+    pub(crate) fn match_exact(
+        &self,
+        key: &str,
+        order: &[String],
+        created_this_call: &HashSet<NodeId>,
+    ) -> Option<NodeId> {
         let concept = |id: &NodeId| match self.nodes.get(id) {
             Some(Node::Concept(c)) => Some(c),
             _ => None,
         };
         let exact = |c: &&Concept| ordered_stems(&c.content).as_slice() == order;
-        if let Some(c) = indexed.iter().filter_map(concept).find(exact) {
+        if let Some(c) = self
+            .concepts_by_key(key)
+            .iter()
+            .filter_map(concept)
+            .find(exact)
+        {
             return Some(c.id);
         }
         // Observations the call created: not in the index, so read from the
         // set. A non-Observation it created is in the index already.
-        if let Some(c) = created_this_call
+        created_this_call
             .iter()
             .filter_map(concept)
             .filter(|c| c.concept_type == ConceptType::Observation && c.canonical_key == key)
             .filter(exact)
             .min_by_key(|c| c.id.0)
-        {
-            return Some(c.id);
-        }
-        if !is_label(kind) {
-            return None;
-        }
-        indexed
+            .map(|c| c.id)
+    }
+
+    /// The fallback leg of [`Graph::match_concept`], for a label: the label
+    /// (`Entity`, `Resource`) with this key, in any word order.
+    pub(crate) fn match_label(&self, key: &str) -> Option<NodeId> {
+        self.concepts_by_key(key)
             .iter()
-            .filter_map(concept)
+            .filter_map(|id| match self.nodes.get(id) {
+                Some(Node::Concept(c)) => Some(c),
+                _ => None,
+            })
             .find(|c| is_label(c.concept_type))
             .map(|c| c.id)
     }

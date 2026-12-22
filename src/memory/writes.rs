@@ -77,7 +77,11 @@ pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, Lam
     {
         return Ok(id);
     }
-    let keyed = match canonicalize(target, graph)? {
+    // A retract target is asked as a label (`Entity`), so the durable-name
+    // rule never refuses it (#375): a name takes it in any word order, and
+    // by text it is the concept written in its own words, else the label
+    // with its key.
+    let keyed = match canonicalize(target, ConceptType::Entity, graph)? {
         CanonicalizeResult::Matched { node, .. } => Some(node),
         CanonicalizeResult::Unmatched { .. } => None,
     };
@@ -675,15 +679,17 @@ impl Memory {
         hybrid::validate_limits(concepts, parent_of, self.config.semantic_match_threshold)?;
         let pinned = {
             let g = self.graph.read();
-            match self.config.match_strategy {
+            let plan = match self.config.match_strategy {
                 MatchStrategy::Hybrid => {
-                    hybrid::validate_graph_inputs_scoped(&g, parent_of, concepts)?;
+                    // The call's dry run, on every call (#375): each
+                    // declared concept and `parent_of` end resolved once,
+                    // for this pre-pass, the embed budget and the citations.
+                    let plan = hybrid::validate_graph_inputs_scoped(&g, parent_of, concepts)?;
                     // The embed budget too: an over-budget call is refused
                     // here, not after the ack as a timeout at apply.
-                    hybrid::validate_embed_budget(
-                        &g,
+                    hybrid::validate_embed_budget_planned(
+                        &plan,
                         concepts,
-                        parent_of,
                         self.vector_candidates().available(),
                     )?;
                     // #74: and the embedding-context limits, so an
@@ -694,14 +700,16 @@ impl Memory {
                         None,
                         self.derive_embeds(),
                     )?;
+                    plan
                 }
                 MatchStrategy::Canonical => {
-                    crate::graph::derive::validate(&g, concepts, parent_of)?
+                    crate::graph::derive::validate_planned(&g, concepts, parent_of)?
                 }
-            }
-            // #36 PR 4: the citations, against the same graph read. The
-            // background commit re-resolves them (`cite::recheck`).
-            cite::validate_scoped(&g, concepts, citations, parent_of)
+            };
+            // #36 PR 4: the citations, against the same graph read and the
+            // same dry run. The background commit re-resolves them
+            // (`cite::recheck`).
+            cite::validate_planned(&g, concepts, citations, parent_of, &plan)
         };
         // This session's guard is gone: only now may another session's be
         // read for the foreign-scope label.

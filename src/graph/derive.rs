@@ -94,11 +94,13 @@ use crate::graph::cite::PinnedCitations;
 use crate::graph::Graph;
 
 mod cycles;
+mod plan;
 use crate::types::{
     AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, LamboError, Node, NodeId,
     SessionId, StoreError,
 };
 pub(crate) use cycles::{reject_closing_edge, reject_parent_of_cycles};
+pub(crate) use plan::{plan_ends, CallPlan, End, PlannedEnd};
 
 /// Initial weight of `CoOccurrence` edges written by [`derive`](fn@derive) (module
 /// constant per task contract; `Derives`/`Temporal` are Graph-owned at 0.9/1.0).
@@ -261,27 +263,19 @@ impl<'a> ParentOf<'a> {
         Ok(self.identity(content, Some(kind), concepts, graph)?.1)
     }
 
-    /// Canonicalize a concept the call declares, under [`Self::identity`].
+    /// Canonicalize a concept the call declares, under [`Self::identity`],
+    /// against the graph and the concepts this call has created so far
+    /// (`created_this_call`; empty where nothing has been written).
     pub(crate) fn canonicalize_concept(
         &self,
         content: &str,
         kind: ConceptType,
         concepts: &[(&str, ConceptType)],
+        created_this_call: &HashSet<NodeId>,
         graph: &Graph,
     ) -> Result<crate::graph::canonical::CanonicalizeResult, LamboError> {
         let key = self.concept_identity(content, kind, concepts, graph)?;
-        crate::graph::resource::canonicalize_keyed(content, graph, key)
-    }
-
-    /// Canonicalize a `parent_of` end, under [`Self::identity`].
-    pub(crate) fn canonicalize_end(
-        &self,
-        content: &str,
-        concepts: &[(&str, ConceptType)],
-        graph: &Graph,
-    ) -> Result<crate::graph::canonical::CanonicalizeResult, LamboError> {
-        let (_, key) = self.identity(content, None, concepts, graph)?;
-        crate::graph::resource::canonicalize_keyed(content, graph, key)
+        crate::graph::resource::canonicalize_keyed(content, graph, kind, created_this_call, key)
     }
 
     /// Raw `(parent, child)` pairs in declaration order (read-only accessor so
@@ -354,6 +348,9 @@ pub struct MergeGuarded {
     pub identifiers: usize,
     /// The written content is declared `against` the hit.
     pub contradicts: usize,
+    /// The hit has the written content's canonical key in another word
+    /// order, and one of the two is a sentence (#375): another statement.
+    pub word_order: usize,
 }
 
 impl MergeGuarded {
@@ -361,12 +358,13 @@ impl MergeGuarded {
         match why {
             crate::graph::hybrid::MergeGuard::Identifiers => self.identifiers += 1,
             crate::graph::hybrid::MergeGuard::Contradicts => self.contradicts += 1,
+            crate::graph::hybrid::MergeGuard::WordOrder => self.word_order += 1,
         }
     }
 
     /// Whether nothing was refused.
     pub fn is_empty(&self) -> bool {
-        self.identifiers == 0 && self.contradicts == 0
+        self.identifiers == 0 && self.contradicts == 0 && self.word_order == 0
     }
 }
 
@@ -501,75 +499,75 @@ pub fn validate(
     concepts: &[(&str, ConceptType)],
     parent_of: &ParentOf,
 ) -> Result<(), LamboError> {
+    validate_planned(graph, concepts, parent_of).map(|_| ())
+}
+
+/// [`validate`], returning the dry run it checked ([`plan_ends`]), so the
+/// ack's citation and name checks read the same identities
+/// ([`crate::graph::cite::validate_planned`]).
+pub(crate) fn validate_planned<'a>(
+    graph: &Graph,
+    concepts: &[(&'a str, ConceptType)],
+    parent_of: &ParentOf<'a>,
+) -> Result<CallPlan<'a>, LamboError> {
     crate::graph::resource::require_repo_scope(parent_of.repo_scope())?;
     // Pre-pass (read-only): hoist every fallible input check here so the write
     // loop below cannot fail mid-call — derive is validate-then-mutate, never
-    // partially applied. canonicalize is read-only, so nothing
-    // is written by this pass. Raw-reflexive AND resolved-reflexive parent_of
-    // pairs (both ends canonicalize to the same key -> same node) are rejected
-    // before any concept or edge exists.
+    // partially applied. The dry run writes nothing. It refuses a sentence
+    // that reaches a durable name in another word order (#375), and it gives
+    // every text its planned identity, an [`End`], which the checks below
+    // compare instead of canonical keys: two reversed statements share a key
+    // and are two concepts.
+    let plan = plan_ends(graph, concepts, parent_of)?;
     // Content that canonicalizes to an empty key (empty, whitespace-
     // only, or stopword-only input) would collapse onto one key-"" concept with
     // a frozen arbitrary type — rejected up front, before any write.
-    // Observations never match a canonical key (the step-5
-    // matcher filters them out), so re-deriving an Observation whose canonical
-    // key ALREADY exists as an Observation would create a brand-new node on
+    // A stored Observation is never matched by its text, so re-deriving an
+    // Observation that ALREADY exists as one would create a brand-new node on
     // every reference — splitting one concept in two with nothing logged. That
     // silent identity loss is refused here, up front, before any write. A
-    // FIRST-time Observation (key not yet present) still derives normally: it
-    // is a fresh context-overflow record, exactly what demote produces.
-    for &(content, concept_type) in concepts {
-        let key = match parent_of.canonicalize_concept(content, concept_type, concepts, graph)? {
-            CanonicalizeResult::Matched { key, .. } | CanonicalizeResult::Unmatched { key } => key,
-        };
-        reject_empty_key(content, &key)?;
-        reject_repeated_observation(content, concept_type, &key, graph)?;
+    // FIRST-time Observation still derives normally: it is a fresh
+    // context-overflow record, exactly what demote produces.
+    for (&(content, concept_type), planned) in concepts.iter().zip(&plan.concepts) {
+        reject_empty_key(content, &planned.key)?;
+        reject_repeated_observation(content, concept_type, planned, graph)?;
     }
     // A child may have at most ONE Hierarchical parent: the
     // hierarchy is a tree (see `reject_second_hierarchical_parent`;
     // `scripts/cloudops/_lambo.py::check_single_source` used to guard this
     // client-side — the engine now owns it). Checked here, up front, across
     // both this call and any Hierarchical parent already in the graph.
-    let mut pending_hier_parents: HashMap<String, String> = HashMap::new();
-    for &(parent, child) in parent_of.pairs {
+    let mut pending_hier_parents: HashMap<End, &PlannedEnd> = HashMap::new();
+    for (&(parent, child), [p, c]) in parent_of.pairs.iter().zip(&plan.pairs) {
         if parent == child {
             return Err(LamboError::Store(StoreError::Invariant(format!(
                 "derive: parent_of pair ({parent}, {child}) is reflexive — a Hierarchical \
                  self-loop is a cycle (spec §5.7)"
             ))));
         }
-        let parent_key = match parent_of.canonicalize_end(parent, concepts, graph)? {
-            CanonicalizeResult::Matched { key, .. } | CanonicalizeResult::Unmatched { key } => key,
-        };
-        let child_key = match parent_of.canonicalize_end(child, concepts, graph)? {
-            CanonicalizeResult::Matched { key, .. } | CanonicalizeResult::Unmatched { key } => key,
-        };
-        reject_empty_key(parent, &parent_key)?;
-        reject_empty_key(child, &child_key)?;
-        if parent_key == child_key {
+        reject_empty_key(parent, &p.key)?;
+        reject_empty_key(child, &c.key)?;
+        if p.end == c.end {
             // An input refusal (#294): a fact about this pair against this
-            // graph. Spellings that collide on any graph ("user schema",
-            // "schema user") are refused at the ack already; a synonym
-            // declared since the ack can make two ends collide only at apply,
-            // and a replay then settles the write `failed` rather than
-            // stopping.
+            // graph. Spellings that are one concept on any graph (two labels
+            // "user schema" and "schema user") are refused at the ack
+            // already; a synonym or name declared since the ack can make two
+            // ends one concept only at apply, and a replay then settles the
+            // write `failed` rather than stopping. Two statements in
+            // different word orders are two concepts, so a pair of them is
+            // accepted (#375).
             return Err(LamboError::Store(StoreError::input_refusal(format!(
-                "derive: parent_of pair ({parent}, {child}) resolves to the same canonical \
-                 key ({parent_key:?}) — a Hierarchical self-loop is a cycle (spec §5.7)"
+                "derive: parent_of pair ({parent}, {child}) resolves to the same concept \
+                 (canonical key {:?}) — a Hierarchical self-loop is a cycle (spec §5.7)",
+                p.key
             ))));
         }
-        reject_second_hierarchical_parent(
-            child,
-            &child_key,
-            &parent_key,
-            graph,
-            &mut pending_hier_parents,
-        )?;
+        reject_second_hierarchical_parent(child, c, p, graph, &mut pending_hier_parents)?;
     }
     // A pair that would close a Hierarchical cycle with the graph's existing
     // edges or the call's other pairs (spec §5.7); see `cycles`.
-    reject_parent_of_cycles(graph, parent_of, concepts)?;
-    Ok(())
+    reject_parent_of_cycles(graph, parent_of, &plan)?;
+    Ok(plan)
 }
 
 /// [`derive`](fn@derive)'s write half, after [`validate`] has passed.
@@ -602,9 +600,10 @@ fn derive_after_validation(
     // the Derives edge (via insert_concept's structural edge; see module docs).
     let mut seen_contents: HashSet<&str> = HashSet::with_capacity(concepts.len());
     let mut call_nodes: Vec<NodeId> = Vec::with_capacity(concepts.len());
-    // The concepts THIS call wrote, by canonical key — see
-    // `resolve_concept`'s Unmatched arm for why step 6 needs it.
-    let mut call_by_key: HashMap<String, NodeId> = HashMap::with_capacity(concepts.len());
+    // The concepts THIS call CREATED, never one it only matched: what the
+    // in-call lookup may match beside the stored non-Observations (#375). See
+    // `resolve_concept` for why every step that may create needs it.
+    let mut created_this_call: HashSet<NodeId> = HashSet::new();
     for &(content, concept_type) in concepts {
         if !seen_contents.insert(content) {
             continue;
@@ -620,7 +619,7 @@ fn derive_after_validation(
             &session_id,
             &mut written_this_call,
             &mut outcome,
-            &mut call_by_key,
+            &mut created_this_call,
             key,
         )?;
         // #36 PR 4: what each content was written as, for its citations.
@@ -699,7 +698,7 @@ fn derive_after_validation(
             &session_id,
             &mut written_this_call,
             &mut outcome,
-            &mut call_by_key,
+            &mut created_this_call,
             parent_key,
         )?;
         let (child_type, child_key) = parent_of.identity(child, None, concepts, graph)?;
@@ -713,7 +712,7 @@ fn derive_after_validation(
             &session_id,
             &mut written_this_call,
             &mut outcome,
-            &mut call_by_key,
+            &mut created_this_call,
             child_key,
         )?;
         if parent_node == child_node {
@@ -754,16 +753,29 @@ fn derive_after_validation(
     Ok(outcome)
 }
 
-/// Canonicalize `content` and either create the concept (unmatched key) or
-/// reuse the existing node (matched key), guaranteeing a `Derives` edge from
+/// Canonicalize `content` and either create the concept (unmatched) or
+/// reuse the existing node (matched), guaranteeing a `Derives` edge from
 /// `interaction` in both cases (created by [`Graph::insert_concept`]'s
 /// structural edge; reinforced when the natural key already exists). Records
 /// the node in `outcome.created` / `outcome.matched` and counts Derives
 /// reinforcements in `outcome.reinforced`. Every node written this call
 /// (created, or matched and re-upserted) is tracked in `written_this_call`; a
-/// later resolution to the same node (canonical-key collision) skips the write
-/// and the reinforcement entirely — one call never self-reinforces — but still
-/// records the match.
+/// later resolution to the same node skips the write and the reinforcement
+/// entirely — one call never self-reinforces — but still records the match.
+///
+/// `created_this_call` holds only the nodes this call **created**, and is
+/// what the lookup may match beside the stored non-Observations (#375):
+/// a stored `Observation` is never matched by its text (agent-declared
+/// content must not attach to a *demoted* context-overflow record), but that
+/// rule was never meant to hide one this same derive just declared. Without
+/// the set, a call carrying `concepts: [(X, Observation)]` and
+/// `parent_of: [(doc, X)]` creates X twice — once as the declared
+/// Observation, once as a bare `Entity` — splitting X's supporting
+/// interactions in two. It is kept apart from `written_this_call`, which
+/// also holds matched nodes: a stored Observation the call reached through
+/// its durable name must not become matchable by its own text (Lean
+/// `Statement.call_holds_created_only`). Every step that may create a
+/// concept passes it, the declared concepts and the `parent_of` ends alike.
 // Private helper: every parameter is a distinct input with no natural grouping
 // (a params struct would obscure the call sites); kept under review by tests.
 #[allow(clippy::too_many_arguments)]
@@ -777,28 +789,17 @@ fn resolve_concept(
     session_id: &SessionId,
     written_this_call: &mut HashSet<NodeId>,
     outcome: &mut DeriveOutcome,
-    call_by_key: &mut HashMap<String, NodeId>,
+    created_this_call: &mut HashSet<NodeId>,
     scoped_key: Option<String>,
 ) -> Result<NodeId, LamboError> {
-    match crate::graph::resource::canonicalize_keyed(content, graph, scoped_key)? {
+    match crate::graph::resource::canonicalize_keyed(
+        content,
+        graph,
+        concept_type,
+        created_this_call,
+        scoped_key,
+    )? {
         CanonicalizeResult::Unmatched { key } => {
-            // `canonicalize` never matches an `Observation` (agent-declared
-            // content must not attach to a *demoted* context-overflow record).
-            // That rule is about Observations the graph already held; it was
-            // never meant to hide one this same derive just declared. Without
-            // this lookup, a call carrying `concepts: [(X, Observation)]` and
-            // `parent_of: [(doc, X)]` creates X twice — once as the declared
-            // Observation, once as a bare `Entity` — splitting X's supporting
-            // interactions in two. Scoped to this call's own writes, so a
-            // pre-existing demoted Observation is still never matched and that
-            // rule stands.
-            if let Some(&node) = call_by_key.get(&key)
-                && written_this_call.contains(&node)
-            {
-                outcome.matched.push(node);
-                return Ok(node);
-            }
-            let recorded_key = key.clone();
             let concept = Concept {
                 id: NodeId::new(),
                 session_id: session_id.clone(),
@@ -823,15 +824,16 @@ fn resolve_concept(
             // Writes UpsertNode + the structural Derives edge (weight 0.9).
             graph.insert_concept(concept, interaction)?;
             written_this_call.insert(id);
+            // The only arm that adds to the created set.
+            created_this_call.insert(id);
             outcome.created.push(id);
-            call_by_key.entry(recorded_key).or_insert(id);
             Ok(id)
         }
         CanonicalizeResult::Matched { node, .. } => {
             if written_this_call.contains(&node) {
                 // Node + Derives edge already written earlier in this call
-                // (created, or matched and re-upserted). A canonical-key
-                // collision resolving to it again must not re-upsert — that
+                // (created, or matched and re-upserted). A second text
+                // resolving to it again must not re-upsert — that
                 // would self-reinforce the just-written Derives edge. Record
                 // the match and return.
                 outcome.matched.push(node);
@@ -856,6 +858,7 @@ fn resolve_concept(
                 outcome.reinforced += 1;
             }
             graph.insert_concept(existing, interaction)?;
+            // Matched, not created: into `written_this_call` only.
             written_this_call.insert(node);
             outcome.matched.push(node);
             Ok(node)
@@ -896,17 +899,32 @@ fn reject_empty_key(content: &str, key: &str) -> Result<(), LamboError> {
     Ok(())
 }
 
-/// Refuse re-deriving an Observation whose canonical key already
-/// exists as an Observation in the graph.
+/// Refuse re-deriving an Observation that already exists as an
+/// Observation in the graph.
 ///
-/// Observations are deliberately excluded from the step-5 matcher
-/// (`canonical::canonicalize` filters them out), so an Observation never wins
-/// a canonical-key match: re-referencing the same Observation content therefore
-/// used to create a **brand-new node every time**, silently splitting one
-/// concept in two. Deriving a fresh Observation (key not yet present) is still
-/// legitimate — a context-overflow record, the same thing `demote` writes — so
-/// this refuses only the identity-losing re-reference, up front, before any
-/// write (validate-then-mutate).
+/// A stored Observation is deliberately never matched by its text
+/// (`canonical::canonicalize`), so re-referencing the same Observation
+/// content used to create a **brand-new node every time**, silently
+/// splitting one concept in two. Deriving a fresh Observation is still
+/// legitimate — a context-overflow record, the same thing `demote` writes —
+/// so this refuses only the identity-losing re-reference, up front, before
+/// any write (validate-then-mutate).
+///
+/// What counts as "already exists" has two legs (#375; Lean
+/// `Statement.repeatsObservation_iff`):
+///
+/// * **No durable name answered.** A stored Observation with the text's
+///   canonical key **and word order** is a repeat. An Observation with the
+///   same words in another order is another statement, and derives.
+/// * **A durable name answered and took the text.** Any stored Observation
+///   whose key is the name's target's canonical key (the key the name leg
+///   returns) is a repeat, **in any word order**. This leg is still needed
+///   under the name rule: the name's own words, and a text whose synonym row
+///   leads to the target, pass that rule without having the target's word
+///   order, and when the target is an Observation each of them would fold
+///   into it. So the `Canonical` strategy never folds a declared Observation
+///   into a named Observation. A text the name rule refuses never reaches
+///   this check.
 ///
 /// Two limits are deliberate anti-false-refusal choices, not gaps:
 /// (a) a **first** Observation derive is unguarded — the guard only stops
@@ -914,7 +932,7 @@ fn reject_empty_key(content: &str, key: &str) -> Result<(), LamboError> {
 /// identifier as Observation once still gets that node; (b) Observation-over-
 /// Entity is intentionally permitted, so an Observation whose key matches an
 /// existing non-Observation concept still derives (it is "a note about an
-/// existing concept", not a second identity record). Only a second same-key
+/// existing concept", not a second identity record). Only a second
 /// **Observation** is refused here.
 ///
 /// `demote` is NOT subject to this refusal: demote may still produce
@@ -928,15 +946,22 @@ fn reject_empty_key(content: &str, key: &str) -> Result<(), LamboError> {
 fn reject_repeated_observation(
     content: &str,
     concept_type: ConceptType,
-    key: &str,
+    planned: &PlannedEnd,
     graph: &Graph,
 ) -> Result<(), LamboError> {
     if concept_type != ConceptType::Observation {
         return Ok(());
     }
-    let exists = graph
+    let key = planned.key.as_str();
+    let mut observations = graph
         .concepts()
-        .any(|c| c.concept_type == ConceptType::Observation && c.canonical_key == key);
+        .filter(|c| c.concept_type == ConceptType::Observation && c.canonical_key == key);
+    let exists = if planned.named {
+        observations.next().is_some()
+    } else {
+        let order = crate::graph::canonical::ordered_stems(content);
+        observations.any(|c| crate::graph::canonical::ordered_stems(&c.content) == order)
+    };
     if exists {
         return Err(LamboError::Store(StoreError::input_refusal(format!(
             "derive: content {content:?} is declared as an Observation, but an Observation with \
@@ -960,6 +985,12 @@ fn reject_repeated_observation(
 /// SAME containment (same parent) is fine — it reinforces, it does not add a
 /// second parent.
 ///
+/// Child and parent are the dry run's [`End`]s, never canonical keys (#375):
+/// two reversed statements share a key and are two concepts, so one may be
+/// the parent of a child the other is not, and a child's existing parents
+/// are read from the child's own node (only when the child is a stored
+/// concept) and compared by node id.
+///
 /// Scope is deliberately limited to a second **Hierarchical** parent: a child
 /// that also depends on something through `Dependency`/`Causal` edges is the
 /// designed multi-source case (`record-action` fans
@@ -968,13 +999,14 @@ fn reject_repeated_observation(
 ///
 /// The refusal is an [input refusal](StoreError::is_input_refusal) (#294),
 /// for the same reason as [`reject_repeated_observation`]'s.
-fn reject_second_hierarchical_parent(
+fn reject_second_hierarchical_parent<'p>(
     child: &str,
-    child_key: &str,
-    parent_key: &str,
+    child_end: &PlannedEnd,
+    parent_end: &'p PlannedEnd,
     graph: &Graph,
-    pending: &mut HashMap<String, String>,
+    pending: &mut HashMap<End, &'p PlannedEnd>,
 ) -> Result<(), LamboError> {
+    let parent_key = parent_end.key.as_str();
     let second_parent = |prev_key: &str| {
         LamboError::Store(StoreError::input_refusal(format!(
             "derive: child {child:?} already has Hierarchical parent '{prev_key}'; declaring \
@@ -984,31 +1016,32 @@ fn reject_second_hierarchical_parent(
         )))
     };
     // In-batch: the child was already assigned a (different) parent this call.
-    if let Some(prev) = pending.get(child_key) {
-        if prev == parent_key {
+    if let Some(prev) = pending.get(&child_end.end) {
+        if prev.end == parent_end.end {
             return Ok(()); // same containment re-declared — deduped later, fine
         }
-        return Err(second_parent(prev));
+        return Err(second_parent(&prev.key));
     }
-    // Cross-call: the child's existing concept already has a Hierarchical
-    // parent from a parent node whose canonical key differs from the new one.
-    if let Some(child_concept) = graph.concepts().find(|c| c.canonical_key == child_key) {
+    // Cross-call: the child's stored concept already has a Hierarchical
+    // parent that is not the declared one. A child the call creates has none.
+    if let End::Node(child_node) = child_end.end {
         let other = graph
-            .edges()
-            .filter(|e| {
-                e.edge_type == EdgeType::Hierarchical
-                    && e.target == child_concept.id
-                    && e.source != child_concept.id
-            })
-            .filter_map(|e| graph.concepts().find(|c| c.id == e.source))
-            .find(|pc| pc.canonical_key != parent_key);
+            .hierarchical_parents(child_node)
+            .filter(|parent| *parent != child_node && Some(*parent) != parent_end.end.node())
+            .find_map(|parent| match graph.node(parent) {
+                Some(Node::Concept(pc)) => Some(pc),
+                _ => None,
+            });
         if let Some(prev) = other {
             return Err(second_parent(&prev.canonical_key));
         }
     }
-    pending.insert(child_key.to_string(), parent_key.to_string());
+    pending.insert(child_end.end, parent_end);
     Ok(())
 }
+
+#[cfg(test)]
+mod statement_tests;
 
 #[cfg(test)]
 mod tests {
@@ -1521,13 +1554,22 @@ mod tests {
         })
         .unwrap();
 
-        // Re-declaring the SAME parent (by its actual canonical key, which is
-        // what the cross-call edge filter compares) must not refuse.
+        // Re-declaring the SAME parent (by its node, which is what the
+        // cross-call edge filter compares) must not refuse.
+        let planned = |id: NodeId, key: &str| PlannedEnd {
+            end: End::Node(id),
+            key: key.to_string(),
+            named: false,
+        };
+        let (child_end, parent_end) = (
+            planned(child_id, &child_key),
+            planned(parent_id, &parent_key),
+        );
         let mut pending = HashMap::new();
         let res = reject_second_hierarchical_parent(
             "api layer",
-            &child_key,
-            &parent_key,
+            &child_end,
+            &parent_end,
             &g,
             &mut pending,
         );
@@ -1536,8 +1578,8 @@ mod tests {
             "re-deriving the same Hierarchical parent must not refuse: {res:?}"
         );
         assert_eq!(
-            pending.get(&child_key),
-            Some(&parent_key),
+            pending.get(&child_end.end),
+            Some(&&parent_end),
             "the (child, parent) still tracks the containment"
         );
     }

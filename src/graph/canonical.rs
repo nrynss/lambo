@@ -34,6 +34,7 @@
 //! through `Graph::synonym` (the graph's own storage — no new synonym storage
 //! here).
 
+use std::collections::HashSet;
 use std::sync::LazyLock;
 
 use rust_stemmers::{Algorithm, Stemmer};
@@ -496,48 +497,115 @@ pub enum CanonicalizeResult {
     Unmatched { key: String },
 }
 
-/// Spec §7.1 step 5 — match against existing `canonical_key`.
+/// Spec §7.1 step 5 — which stored concept a text of type `kind` is.
 ///
-/// Step 4 reads `Graph::synonym` (the graph's storage; `declare_synonym` lives on
-/// `Graph`). `Result` is part of the pinned contract; this step itself cannot
-/// fail — the hybrid step 6 is deliberately left to the caller.
+/// Three answers (#375; Lean `Statement.lookup`, `Statement.Answer`):
 ///
-/// **Observations are never matched**: demoted
-/// context-overflow records skip the match step per spec §7 demote semantics,
-/// so `derive`/`record_action` must not attach agent-declared content to an
-/// Observation — even when one carries the same canonical key (legal for
-/// Observations under the partial-UNIQUE errata). The remaining candidates are
-/// unique by key (schema §4 partial `UNIQUE`), and the lowest-`NodeId`
-/// tie-break makes the match deterministic by construction even if duplicates
-/// ever slip through — never HashMap iteration order.
-pub fn canonicalize(content: &str, graph: &Graph) -> Result<CanonicalizeResult, LamboError> {
-    if let Some(id) = graph.name_target(content) {
-        return match graph.node(id) {
-            Some(crate::types::Node::Concept(c)) => Ok(CanonicalizeResult::Matched {
-                key: c.canonical_key.clone(),
-                node: id,
-            }),
-            _ => Err(crate::surface::resolve::refusal(
-                crate::types::ReferenceField::Name,
-                None,
-                content,
-                crate::types::ReferenceRefusalKind::Retired { target: None },
-            )),
-        };
+/// * **Matched through a durable name.** The name registry is asked first
+///   ([`Graph::name_for_text`]: the text's synonym-free key, then the key its
+///   legacy synonym gives). A label (`Entity`, `Resource`) is the name's
+///   target on the key alone. A sentence (`Logic`, `Constraint`,
+///   `Observation`) is the target only when [`Graph::name_accepts`] holds:
+///   it has the name's word order, or the target's, or a synonym row that
+///   leads to the target.
+/// * **Refused.** Any other sentence that reaches a name is an `Err`, a
+///   typed [`crate::types::ReferenceRefusalKind::NameOrder`] that names the
+///   target, never `Unmatched`: it is not folded into a concept in another
+///   word order, and it cannot be created while the name holds its key. A
+///   name whose target is gone refuses with `Retired`.
+/// * **Matched or unmatched by text** ([`Graph::match_concept`]): the
+///   concept with the text's canonical key and word order; otherwise, for a
+///   label, the label with that key. Two statements with the same words in
+///   another order are two concepts. A graph that passes
+///   [`Graph::assert_invariants`] holds at most one candidate, so no
+///   tie-break decides.
+///
+/// The key is read through [`Graph::synonym`] (raw lookup before
+/// normalization, as [`canonical_key`]); the word order never is
+/// ([`ordered_stems`]).
+///
+/// **A stored Observation is never matched by its text**: demoted
+/// context-overflow records skip the match step per spec §7 demote
+/// semantics, so `derive`/`record_action` must not attach agent-declared
+/// content to one, even when it carries the same canonical key. It is
+/// reached only through a durable name bound to it. This form looks at the
+/// graph alone; a write step that has created concepts in the same call
+/// asks through `canonicalize_in_call`, which also finds an Observation the
+/// call itself created.
+pub fn canonicalize(
+    content: &str,
+    kind: ConceptType,
+    graph: &Graph,
+) -> Result<CanonicalizeResult, LamboError> {
+    canonicalize_in_call(content, kind, &HashSet::new(), graph)
+}
+
+/// [`canonicalize`] for a write step, which passes the concepts this call
+/// has **created** so far (`created_this_call`), so an `Observation` the
+/// call created is matched by its key and word order like any other
+/// concept (the key index leaves Observations out). The set must never hold
+/// a node the call only matched: see [`Graph::match_concept`]. Acks, plans,
+/// references and retract have created nothing and use [`canonicalize`].
+pub(crate) fn canonicalize_in_call(
+    content: &str,
+    kind: ConceptType,
+    created_this_call: &HashSet<NodeId>,
+    graph: &Graph,
+) -> Result<CanonicalizeResult, LamboError> {
+    if let Some(named) = name_leg(content, kind, graph)? {
+        return Ok(named);
     }
-    // Raw-lookup-before-normalization, identical to `canonical_key`'s pinned
-    // ordering, but reading the graph's storage directly (the public synonym
-    // callback signature cannot borrow from the graph — see `canonical_key`).
+    let key = text_key(content, graph);
+    let order = ordered_stems(content);
+    Ok(
+        match graph.match_concept(kind, &key, &order, created_this_call) {
+            Some(node) => CanonicalizeResult::Matched { key, node },
+            None => CanonicalizeResult::Unmatched { key },
+        },
+    )
+}
+
+/// The durable-name leg of [`canonicalize`]: `Some(Matched)` when `content`
+/// reaches a name that takes it, `None` when it reaches no name, and the
+/// typed refusal otherwise. The matched key is the **target's** canonical
+/// key. Reads the graph alone and depends only on the name's target, so an
+/// ack and its commit agree whatever the call creates (Lean
+/// `Statement.named_answer_stable`).
+pub(crate) fn name_leg(
+    content: &str,
+    kind: ConceptType,
+    graph: &Graph,
+) -> Result<Option<CanonicalizeResult>, LamboError> {
+    let Some(entry) = graph.name_for_text(content) else {
+        return Ok(None);
+    };
+    let Some(crate::types::Node::Concept(target)) = graph.node(entry.node_id) else {
+        return Err(crate::surface::resolve::refusal(
+            crate::types::ReferenceField::Name,
+            None,
+            content,
+            crate::types::ReferenceRefusalKind::Retired { target: None },
+        ));
+    };
+    // A label never reads the word order; a sentence does (rules 1 to 3).
+    if !is_label(kind) && !graph.name_accepts(kind, &ordered_stems(content), entry, content) {
+        return Err(graph.name_order_refusal(kind, content, entry));
+    }
+    Ok(Some(CanonicalizeResult::Matched {
+        key: target.canonical_key.clone(),
+        node: entry.node_id,
+    }))
+}
+
+/// The canonical key of `content` as the write path reads it: through the
+/// graph's synonym table, raw lookup before normalization, identical to
+/// [`canonical_key`]'s pinned ordering but reading the graph's storage
+/// directly (the public synonym callback cannot borrow from the graph).
+pub(crate) fn text_key(content: &str, graph: &Graph) -> String {
     let raw = content.trim();
-    let key = match graph.synonym(raw) {
+    match graph.synonym(raw) {
         Some(mapped) => tokens_to_key(&mut normalize_tokens(mapped)),
         None => tokens_to_key(&mut normalize_tokens(raw)),
-    };
-    // The canonical-key index (#102) holds exactly the non-Observation
-    // concepts, lowest id first: the scan this replaced, in O(1).
-    match graph.concept_by_key(&key) {
-        Some(node) => Ok(CanonicalizeResult::Matched { key, node }),
-        None => Ok(CanonicalizeResult::Unmatched { key }),
     }
 }
 #[cfg(test)]
@@ -827,7 +895,7 @@ mod tests {
         // from the composed one. Pre-fix this was Unmatched — a duplicate.
         let g = graph_with_concept(&canonical_key(nfc, no_synonym));
         let expected = g.concepts().next().unwrap().id;
-        match canonicalize(nfd, &g).unwrap() {
+        match canonicalize(nfd, ConceptType::Entity, &g).unwrap() {
             CanonicalizeResult::Matched { node, .. } => assert_eq!(node, expected),
             other => panic!("decomposed spelling must match the composed concept: {other:?}"),
         }
@@ -913,7 +981,7 @@ mod tests {
         // the plain one, so it reinforces rather than forking a duplicate.
         let g = graph_with_concept(&expected);
         let target = g.concepts().next().unwrap().id;
-        match canonicalize("billing\u{200D} retries change", &g).unwrap() {
+        match canonicalize("billing\u{200D} retries change", ConceptType::Entity, &g).unwrap() {
             CanonicalizeResult::Matched { node, .. } => assert_eq!(node, target),
             other => panic!("the joiner spelling must match the plain concept: {other:?}"),
         }
@@ -1073,7 +1141,7 @@ mod tests {
     fn canonicalize_matches_existing_concept() {
         let g = graph_with_concept("schema user");
         let expected = g.concepts().next().unwrap().id;
-        match canonicalize("UserSchema", &g).unwrap() {
+        match canonicalize("UserSchema", ConceptType::Entity, &g).unwrap() {
             CanonicalizeResult::Matched { key, node } => {
                 assert_eq!(key, "schema user");
                 assert_eq!(node, expected);
@@ -1085,7 +1153,7 @@ mod tests {
     #[test]
     fn canonicalize_returns_unmatched_for_unknown_key() {
         let g = graph_with_concept("schema user");
-        let res = canonicalize("create account", &g).unwrap();
+        let res = canonicalize("create account", ConceptType::Entity, &g).unwrap();
         assert_eq!(
             res,
             CanonicalizeResult::Unmatched {
@@ -1099,7 +1167,7 @@ mod tests {
         // Concept carries the mapped key -> Matched with the mapped key.
         let mut g = graph_with_concept("creat user");
         g.declare_synonym("register_user", "create_user");
-        match canonicalize("register_user", &g).unwrap() {
+        match canonicalize("register_user", ConceptType::Entity, &g).unwrap() {
             CanonicalizeResult::Matched { key, .. } => assert_eq!(key, "creat user"),
             CanonicalizeResult::Unmatched { .. } => panic!("expected Matched"),
         }
@@ -1107,7 +1175,7 @@ mod tests {
         // the direct mapping (raw lookup before normalization).
         let mut g = graph_with_concept("schema user");
         g.declare_synonym("register_user", "create_user");
-        let res = canonicalize("register_user", &g).unwrap();
+        let res = canonicalize("register_user", ConceptType::Entity, &g).unwrap();
         assert_eq!(
             res,
             CanonicalizeResult::Unmatched {
@@ -1127,7 +1195,7 @@ mod tests {
         // The step-5 matcher must skip them — new agent content must never
         // attach to a context-overflow record (spec §7 demote semantics).
         let g = graph_with_concept_typed("schema user", "Observation");
-        match canonicalize("UserSchema", &g).unwrap() {
+        match canonicalize("UserSchema", ConceptType::Entity, &g).unwrap() {
             CanonicalizeResult::Matched { .. } => panic!("Observation must not match"),
             CanonicalizeResult::Unmatched { key } => assert_eq!(key, "schema user"),
         }
@@ -1135,7 +1203,7 @@ mod tests {
         // An Entity carrying the key still matches (the filter is type-based).
         let g = graph_with_concept("schema user");
         assert!(matches!(
-            canonicalize("UserSchema", &g).unwrap(),
+            canonicalize("UserSchema", ConceptType::Entity, &g).unwrap(),
             CanonicalizeResult::Matched { .. }
         ));
 
@@ -1222,7 +1290,7 @@ mod tests {
         }))
         .unwrap();
         let g = Graph::from_snapshot(snap).unwrap();
-        match canonicalize("UserSchema", &g).unwrap() {
+        match canonicalize("UserSchema", ConceptType::Entity, &g).unwrap() {
             CanonicalizeResult::Matched { node, .. } => {
                 assert_eq!(node.0.to_string(), "f0000000-0000-4000-8000-000000000004")
             }

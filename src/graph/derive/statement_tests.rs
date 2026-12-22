@@ -1,0 +1,412 @@
+//! #375 on the graph-level write path: the dry run ([`plan_ends`]), the
+//! synchronous derive, `record_action`, and the legacy synonym rows a
+//! durable name may sit beside. The `Memory`-level cases, over both match
+//! strategies and the asynchronous ack, are in
+//! `memory::tests::statement_order`.
+
+use super::*;
+use crate::graph::action::{record_action, Action};
+use crate::graph::canonical::canonical_key;
+use crate::graph::names::upgrade;
+use crate::test_util::citations::{concept, graph};
+use crate::types::{EdgeType, Node, ReferenceField, ReferenceRefusalKind};
+use ConceptType::{Constraint, Entity, Logic, Observation, Resource};
+
+const FORWARD: &str = "the store depends on the embedder";
+const REVERSE: &str = "the embedder depends on the store";
+
+fn agent() -> AgentId {
+    AgentId::new("agent-a")
+}
+
+/// What one text, declared alone as `kind`, is: the dry run's answer, then
+/// the write's. They must agree: the ack is the first and the commit the
+/// second.
+#[derive(Debug, PartialEq, Eq)]
+enum Is {
+    Matched(NodeId),
+    New,
+    /// Refused by the name rule: the name's target and `stored_as`.
+    NameOrder(NodeId, Option<NodeId>),
+    Retired,
+}
+
+fn refused(err: &LamboError) -> Is {
+    let LamboError::Reference(r) = err else {
+        panic!("not a reference refusal: {err}")
+    };
+    assert_eq!(r.field, ReferenceField::Name, "{err}");
+    match &r.kind {
+        ReferenceRefusalKind::NameOrder {
+            target, stored_as, ..
+        } => Is::NameOrder(target.node, *stored_as),
+        ReferenceRefusalKind::Retired { .. } => Is::Retired,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// The dry run's answer and the write's, on a copy of `g`, asserted equal.
+fn asked(g: &Graph, i: NodeId, kind: ConceptType, text: &str) -> Is {
+    let none = ParentOf::none();
+    let planned = match plan_ends(g, &[(text, kind)], &none) {
+        Ok(plan) => match plan.concepts[0].end {
+            End::Node(id) => Is::Matched(id),
+            End::New(_) => Is::New,
+        },
+        Err(e) => refused(&e),
+    };
+    let mut copy = g.clone();
+    let before = copy.snapshot();
+    let written = match derive(&mut copy, i, &agent(), &[(text, kind)], &none, 10) {
+        Ok(out) if out.created.is_empty() => Is::Matched(out.matched[0]),
+        Ok(_) => Is::New,
+        // A repeated Observation is not the name rule's refusal: the text
+        // is the stored Observation, and the write refuses to repeat it.
+        Err(LamboError::Store(e)) if e.is_input_refusal() => {
+            assert_eq!(copy.snapshot(), before);
+            return planned;
+        }
+        Err(e) => {
+            assert_eq!(copy.snapshot(), before, "a refusal writes nothing");
+            refused(&e)
+        }
+    };
+    assert_eq!(
+        planned, written,
+        "ack and commit disagree on {text:?} {kind:?}"
+    );
+    planned
+}
+
+fn nodes_with_key(g: &Graph, text: &str) -> usize {
+    let key = canonical_key(text, |_| None);
+    g.concepts().filter(|c| c.canonical_key == key).count()
+}
+
+/// The dry run folds two spellings of one new concept into one entry and
+/// keeps two word orders apart, for declared concepts and `parent_of` ends
+/// alike, and reports which entries the call declares.
+#[test]
+fn the_dry_run_plans_one_new_concept_per_statement() {
+    let (g, _) = graph("plan-ends");
+    let pairs = ParentOf::from_pairs(&[
+        ("a doc", "Store depending on embedders"),
+        ("a doc", REVERSE),
+    ]);
+    let plan = plan_ends(&g, &[(FORWARD, Observation), (FORWARD, Logic)], &pairs).unwrap();
+    assert_eq!(plan.concepts[0].end, plan.concepts[1].end);
+    assert_eq!(plan.new.len(), 3, "the statement, the doc, the reverse");
+    assert_eq!(
+        plan.new[0].kind, Observation,
+        "the first declaration creates it"
+    );
+    let ends: Vec<End> = plan.pairs.iter().map(|[_, child]| child.end).collect();
+    // A restatement as an end is the declared concept. The reverse is a
+    // label here (the call does not declare it), and a label in another
+    // order is not a statement: a third new concept.
+    assert_eq!(ends[0], plan.concepts[0].end);
+    assert_ne!(ends[1], plan.concepts[0].end);
+    assert!(matches!(ends[1], End::New(_)));
+    assert_eq!(plan.pairs[0][0].end, plan.pairs[1][0].end, "one doc");
+    let declared: Vec<bool> = plan.new.iter().map(|n| n.declared).collect();
+    assert_eq!(declared.iter().filter(|d| **d).count(), 1);
+
+    // Declared in both orders, each end takes its own.
+    let plan = plan_ends(
+        &g,
+        &[(FORWARD, Logic), (REVERSE, Logic)],
+        &ParentOf::from_pairs(&[(FORWARD, REVERSE)]),
+    )
+    .unwrap();
+    assert_ne!(plan.concepts[0].end, plan.concepts[1].end);
+    assert_eq!(plan.pairs[0][0].end, plan.concepts[0].end);
+    assert_eq!(plan.pairs[0][1].end, plan.concepts[1].end);
+    assert_eq!(plan.new.len(), 2);
+    assert!(plan.concepts.iter().all(|c| !c.named));
+}
+
+/// The dry run and the write agree on stored concepts: a statement in its
+/// order, a label by key, a stored Observation never, and a named target
+/// through its name, with `named` set.
+#[test]
+fn the_dry_run_and_the_write_agree_on_stored_concepts() {
+    let (mut g, i) = graph("plan-agree");
+    let forward = concept(&mut g, i, FORWARD, Logic);
+    let noted = concept(&mut g, i, "the disk filled at noon", Observation);
+    assert_eq!(
+        asked(&g, i, Logic, "Store depending on embedders"),
+        Is::Matched(forward)
+    );
+    assert_eq!(asked(&g, i, Constraint, FORWARD), Is::Matched(forward));
+    assert_eq!(asked(&g, i, Logic, REVERSE), Is::New);
+    // A label is a statement only in the statement's own order.
+    assert_eq!(asked(&g, i, Entity, FORWARD), Is::Matched(forward));
+    assert_eq!(asked(&g, i, Entity, REVERSE), Is::New);
+    assert_eq!(asked(&g, i, Logic, "the disk filled at noon"), Is::New);
+    assert_eq!(asked(&g, i, Entity, "the disk filled at noon"), Is::New);
+
+    g.declare_name("noon disk note", noted).unwrap();
+    let plan = plan_ends(&g, &[("noon disk note", Logic)], &ParentOf::none()).unwrap();
+    assert_eq!(plan.concepts[0].end, End::Node(noted));
+    assert!(plan.concepts[0].named);
+    assert_eq!(asked(&g, i, Logic, "noon disk note"), Is::Matched(noted));
+    assert_eq!(
+        asked(&g, i, Logic, "disk note noon"),
+        Is::NameOrder(noted, None)
+    );
+    assert_eq!(asked(&g, i, Resource, "disk note noon"), Is::Matched(noted));
+}
+
+/// A synonym row (whole text onto whole text) joins two labels. It does not
+/// make two statements one: the row gives them one key, and the word orders
+/// are compared on the words as written.
+#[test]
+fn a_synonym_joins_labels_and_not_statements() {
+    let (mut g, i) = graph("synonym-labels");
+    g.declare_synonym("signup flow", "registration flow");
+    let label = concept(&mut g, i, "registration flow", Entity);
+    assert_eq!(asked(&g, i, Entity, "signup flow"), Is::Matched(label));
+    assert_eq!(asked(&g, i, Resource, "signup flow"), Is::Matched(label));
+
+    let (mut g, i) = graph("synonym-statements");
+    g.declare_synonym("signup needs email", "registration needs email");
+    let ruling = concept(&mut g, i, "registration needs email", Logic);
+    assert_eq!(asked(&g, i, Logic, "signup needs email"), Is::New);
+    assert_eq!(asked(&g, i, Entity, "signup needs email"), Is::New);
+    assert_eq!(
+        asked(&g, i, Logic, "Registration needs emails"),
+        Is::Matched(ruling)
+    );
+}
+
+/// A synonym onto a named statement: the text reaches the name through the
+/// row and is the name's target, on a derive, as `record_action` text and
+/// as a `depends_on` text. With the target removed it is refused as
+/// retired, and creates nothing.
+#[test]
+fn a_synonym_onto_a_named_statement_is_its_target_until_it_is_removed() {
+    for target_text in ["create_user", "signup ruling"] {
+        let (mut g, i) = graph("synonym-named");
+        let t = concept(&mut g, i, target_text, Logic);
+        g.declare_name("create-user", t).unwrap();
+        g.declare_synonym("register_user", "create_user");
+        for kind in [Logic, Constraint, Entity] {
+            assert_eq!(
+                asked(&g, i, kind, "register_user"),
+                Is::Matched(t),
+                "{kind:?}"
+            );
+        }
+        let mut acted = g.clone();
+        let out = record_action(
+            &mut acted,
+            i,
+            &agent(),
+            &Action {
+                repo_scope: None,
+                event_time: None,
+                action: "shipped the signup form",
+                produces: &[],
+                modifies: &[],
+                depends_on: &["register_user"],
+            },
+        )
+        .unwrap();
+        assert!(acted
+            .edge_between(out.action_node, t, EdgeType::Dependency)
+            .is_some());
+        assert_eq!(out.created, vec![out.action_node], "{target_text}");
+        let mut acted = g.clone();
+        let out = record_action(
+            &mut acted,
+            i,
+            &agent(),
+            &Action {
+                repo_scope: None,
+                event_time: None,
+                action: "register_user",
+                produces: &["a signup form"],
+                modifies: &[],
+                depends_on: &[],
+            },
+        )
+        .unwrap();
+        assert_eq!(out.action_node, t, "{target_text}: action text is a label");
+
+        g.remove_node(t).unwrap();
+        for kind in [Logic, Entity] {
+            assert_eq!(asked(&g, i, kind, "register_user"), Is::Retired, "{kind:?}");
+        }
+    }
+}
+
+/// Imported synonym rows. A row that led to a named statement keeps
+/// answering for its spelling, in both the dry run and the write, whatever
+/// is written afterwards: the reverse statement, which #375 lets be stored
+/// when no name holds the key, must not turn a match into a refusal.
+#[test]
+fn an_imported_row_keeps_answering_after_the_reverse_is_stored() {
+    for swapped in [false, true] {
+        let (mut g, i) = graph("rows-import");
+        let t = concept(&mut g, i, FORWARD, Logic);
+        g.declare_synonym("lease rule", FORWARD);
+        g.declare_synonym("RULE LEASE", FORWARD);
+        assert_eq!(upgrade(&mut g, &[]).unwrap().names_migrated, 1);
+        let spellings = if swapped {
+            ["RULE LEASE", "lease rule"]
+        } else {
+            ["lease rule", "RULE LEASE"]
+        };
+        for text in spellings {
+            assert_eq!(asked(&g, i, Logic, text), Is::Matched(t), "{text}");
+        }
+        // The name is `lease rule`, not the statement's key: the reverse is
+        // free to be stored, and is.
+        assert_eq!(asked(&g, i, Logic, REVERSE), Is::New);
+        let out = derive(
+            &mut g,
+            i,
+            &agent(),
+            &[(REVERSE, Logic)],
+            &ParentOf::none(),
+            10,
+        )
+        .unwrap();
+        let reverse = out.created[0];
+        assert_ne!(reverse, t);
+        for text in spellings {
+            assert_eq!(asked(&g, i, Logic, text), Is::Matched(t), "{text} after");
+            assert_eq!(
+                asked(&g, i, Observation, text),
+                Is::Matched(t),
+                "{text} after"
+            );
+        }
+        assert_eq!(asked(&g, i, Logic, FORWARD), Is::Matched(t));
+        assert_eq!(asked(&g, i, Logic, REVERSE), Is::Matched(reverse));
+        g.assert_invariants().unwrap();
+
+        // An import after the write has to choose between the two, cannot,
+        // and changes nothing.
+        g.declare_synonym("embedder rule", FORWARD);
+        let before = g.snapshot();
+        let err = upgrade(&mut g, &[]).unwrap_err().to_string();
+        assert!(err.contains("ambiguous"), "{err}");
+        assert_eq!(g.snapshot(), before);
+    }
+}
+
+/// The costs of the name rule, pinned: a harmless reordering of a name on a
+/// concept with other text is refused, and so is a restatement that differs
+/// in a later capital `A` when the name's words are in another order.
+#[test]
+fn the_costs_of_the_name_rule() {
+    let (mut g, i) = graph("name-costs");
+    let lease = concept(&mut g, i, "writes go through the holder", Logic);
+    g.declare_name("writer-lease", lease).unwrap();
+    assert_eq!(asked(&g, i, Logic, "writer lease"), Is::Matched(lease));
+    assert_eq!(
+        asked(&g, i, Logic, "lease of the writer"),
+        Is::NameOrder(lease, None)
+    );
+    assert_eq!(
+        asked(&g, i, Entity, "lease of the writer"),
+        Is::Matched(lease)
+    );
+
+    // A restatement that differs in a later capital `A`, which the order
+    // sequence keeps: taken when the name is the statement's words in
+    // order, refused when the name's order differs too.
+    for (name, accepted) in [("store-holds-lease", true), ("lease-store-holds", false)] {
+        let (mut g, i) = graph("name-costs-case");
+        let t = concept(&mut g, i, "STORE HOLDS A LEASE", Logic);
+        g.declare_name(name, t).unwrap();
+        assert_eq!(asked(&g, i, Logic, "STORE HOLDS A LEASE"), Is::Matched(t));
+        let lower = asked(&g, i, Logic, "store holds a lease");
+        if accepted {
+            assert_eq!(lower, Is::Matched(t), "{name}");
+        } else {
+            assert_eq!(lower, Is::NameOrder(t, None), "{name}");
+        }
+        assert_eq!(nodes_with_key(&g, "store holds a lease"), 1);
+    }
+    // The pinned gap: a name in the reverse order of its statement takes the
+    // reversed sentence as the statement.
+    let (mut g, i) = graph("name-costs-gap");
+    let t = concept(&mut g, i, FORWARD, Logic);
+    g.declare_name("embedder-depends-store", t).unwrap();
+    assert_eq!(asked(&g, i, Logic, REVERSE), Is::Matched(t));
+}
+
+/// The legacy-row cost: a stored statement whose row keys it apart from its
+/// own words is refused under a name that holds those words' key, and the
+/// refusal points at the stored concept.
+#[test]
+fn a_statement_keyed_apart_by_a_row_is_refused_with_where_it_is_stored() {
+    let (mut g, i) = graph("rows-stored-as");
+    g.declare_synonym("register_user", "create_user");
+    // Derived while the row was in force: stored under the row's key.
+    let first = concept(&mut g, i, "register_user", Logic);
+    let other = concept(&mut g, i, "signup ruling", Logic);
+    g.declare_name("user-register", other).unwrap();
+    g.assert_invariants().unwrap();
+    assert_eq!(
+        asked(&g, i, Logic, "register_user"),
+        Is::NameOrder(other, Some(first))
+    );
+    let err = derive(
+        &mut g.clone(),
+        i,
+        &agent(),
+        &[("register_user", Logic)],
+        &ParentOf::none(),
+        10,
+    )
+    .unwrap_err()
+    .to_string();
+    assert!(err.contains("already stored as concept"), "{err}");
+    assert!(!err.contains("cannot be stored"), "{err}");
+}
+
+/// A call's own writes: a concept it created is found again by a later
+/// spelling, with the type it was created with, and a second declaration
+/// does not retype it or write a second `Derives` edge.
+#[test]
+fn a_call_finds_what_it_created_and_only_that() {
+    let (mut g, i) = graph("call-set");
+    let out = derive(
+        &mut g,
+        i,
+        &agent(),
+        &[
+            ("retry before failover", Observation),
+            ("Retry before the failover", Logic),
+            ("failover before retry", Observation),
+        ],
+        &ParentOf::from_pairs(&[("runbook", "RETRY BEFORE FAILOVER")]),
+        10,
+    )
+    .unwrap();
+    assert_eq!(out.created.len(), 3, "two Observations and the runbook");
+    assert_eq!(nodes_with_key(&g, "retry before failover"), 2);
+    let first = out.created[0];
+    let Some(Node::Concept(c)) = g.node(first) else {
+        unreachable!()
+    };
+    assert_eq!(
+        (c.content.as_str(), c.concept_type),
+        ("retry before failover", Observation)
+    );
+    let derives = g
+        .edges()
+        .filter(|e| e.edge_type == EdgeType::Derives && e.target == first)
+        .count();
+    assert_eq!(derives, 1);
+    let runbook = g.concepts().find(|c| c.content == "runbook").unwrap().id;
+    assert!(g
+        .edge_between(runbook, first, EdgeType::Hierarchical)
+        .is_some());
+    g.assert_invariants().unwrap();
+    // The next call creates nothing it can find here: both are Observations.
+    assert_eq!(asked(&g, i, Logic, "retry before failover"), Is::New);
+}

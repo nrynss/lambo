@@ -342,12 +342,14 @@ fn a_changed_against_target_refuses_at_the_commit() {
 }
 
 /// The commit runs the self check again on the source as written: a
-/// synonym declared (through the library) between the ack and the commit
-/// makes the contradicting content canonical-match its own target.
+/// durable name bound between the ack and the commit makes the
+/// contradicting content its own target (the text is the name's own words,
+/// so the name takes it; a graph synonym no longer joins a sentence to a
+/// stored statement, #375).
 #[test]
 fn the_commit_refuses_a_self_contradiction_it_could_not_see_at_the_ack() {
     let (mut g, i) = graph("against-commit-self");
-    concept(&mut g, i, BELIEF, ConceptType::Logic);
+    let belief = concept(&mut g, i, BELIEF, ConceptType::Logic);
     let concepts = [("an alias of the belief", ConceptType::Logic)];
     let pinned = validate(
         &g,
@@ -355,7 +357,7 @@ fn the_commit_refuses_a_self_contradiction_it_could_not_see_at_the_ack() {
         &[against("an alias of the belief", &[BELIEF])],
     )
     .unwrap();
-    g.declare_synonym("an alias of the belief", BELIEF);
+    assert!(g.declare_name("an alias of the belief", belief).unwrap());
     let before = g.snapshot();
     let err = derive_cited(
         &mut g,
@@ -507,7 +509,8 @@ fn record_action_against_writes_from_the_action_node_and_refuses_bad_targets() {
 /// An action's contradiction is pinned at the ack and re-resolved in the
 /// apply's transaction: a target removed in between refuses the call and
 /// rolls back the action itself; a self-contradiction only the commit can
-/// see (a synonym makes the action match its target) rolls back too.
+/// see (a name bound since the ack makes the action its target) rolls back
+/// too.
 #[test]
 fn record_action_against_rolls_back_on_a_changed_target() {
     let (mut g, i) = graph("against-action-changed");
@@ -541,7 +544,9 @@ fn record_action_against_rolls_back_on_a_changed_target() {
     assert_eq!((gone.epoch(), gone.log_len()), (epoch, log));
 
     let mut aliased = g.clone();
-    aliased.declare_synonym(act.action, "brand y chargers are fine");
+    // A name bound since the ack, spelled as the action text: the action
+    // (a label) is then the name's target, the concept it contradicts.
+    assert!(aliased.declare_name(act.action, belief).unwrap());
     let before = aliased.snapshot();
     let err = record_action_against(
         &mut aliased,
@@ -658,7 +663,10 @@ fn citing_and_contradicting_one_concept_in_one_call_is_refused() {
 #[test]
 fn an_action_that_depends_on_and_contradicts_one_concept_is_refused() {
     let (mut g, i) = graph("against-action-both");
-    let belief = concept(&mut g, i, BELIEF, ConceptType::Logic);
+    // An Entity, so the synonym below still reaches it: a graph synonym
+    // joins two labels (`depends_on` text is one), never a label and a
+    // statement (#375). This is the test that keeps the label join covered.
+    let belief = concept(&mut g, i, BELIEF, ConceptType::Entity);
     let refs = vec![format::short_id(belief)];
     let short = format::short_id(belief);
     for deps in [[short.as_str()], [BELIEF]] {

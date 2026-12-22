@@ -15,7 +15,10 @@
 //!   (sync `validate`, hybrid `validate_graph_inputs`), so the common case is
 //!   refused at call time, including on J3's asynchronous ack. It sees the
 //!   graph's existing `Hierarchical` edges plus every pair of the call, with
-//!   an end the call will create identified by its canonical key.
+//!   each end as the call's dry run planned it ([`super::plan::plan_ends`]):
+//!   an existing concept, or the index of one the call will create. Not its
+//!   canonical key (#375): two reversed statements share a key and are two
+//!   ends, and joining them would report a cycle that does not exist.
 //! * [`reject_closing_edge`], at the edge write, under the write lock,
 //!   against the live graph with the call's own earlier edges in it. It is
 //!   the authority: it catches what changed after the pre-pass (a concurrent
@@ -27,17 +30,9 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::graph::canonical::CanonicalizeResult;
+use super::plan::{CallPlan, End};
 use crate::graph::Graph;
 use crate::types::{EdgeType, LamboError, NodeId, StoreError};
-
-/// One end of a planned edge: an existing concept, or one the call creates,
-/// named by its canonical key (borrowed: the walk allocates no end).
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-enum End<'k> {
-    Node(NodeId),
-    New(&'k str),
-}
 
 fn cycle_error(parent: &str, child: &str) -> LamboError {
     LamboError::Store(StoreError::cycle_refusal(
@@ -48,14 +43,6 @@ fn cycle_error(parent: &str, child: &str) -> LamboError {
              nothing was written"
         ),
     ))
-}
-
-/// The planned end for a resolved `(match, key)`.
-fn end((node, key): &(Option<NodeId>, String)) -> End<'_> {
-    match node {
-        Some(id) => End::Node(*id),
-        None => End::New(key.as_str()),
-    }
 }
 
 /// Refuse a call whose `parent_of` pairs, together with the graph's
@@ -71,35 +58,22 @@ fn end((node, key): &(Option<NodeId>, String)) -> End<'_> {
 pub(crate) fn reject_parent_of_cycles(
     graph: &Graph,
     parent_of: &super::ParentOf<'_>,
-    concepts: &[(&str, crate::types::ConceptType)],
+    plan: &CallPlan<'_>,
 ) -> Result<(), LamboError> {
     let pairs = parent_of.pairs();
     if pairs.is_empty() {
         return Ok(());
     }
-    let resolve = |content: &str| -> Result<(Option<NodeId>, String), LamboError> {
-        Ok(
-            match parent_of.canonicalize_end(content, concepts, graph)? {
-                CanonicalizeResult::Matched { node, key } => (Some(node), key),
-                CanonicalizeResult::Unmatched { key } => (None, key),
-            },
-        )
-    };
-    let mut resolved: Vec<[(Option<NodeId>, String); 2]> = Vec::with_capacity(pairs.len());
-    for &(parent, child) in pairs {
-        resolved.push([resolve(parent)?, resolve(child)?]);
-    }
-
     // Child -> its planned parents: the walk goes up, from a pair's parent
     // through its ancestors, looking for the pair's child.
-    let mut planned_parents: HashMap<End<'_>, Vec<End<'_>>> = HashMap::new();
-    for [p, c] in &resolved {
-        planned_parents.entry(end(c)).or_default().push(end(p));
+    let mut planned_parents: HashMap<End, Vec<End>> = HashMap::new();
+    for [p, c] in &plan.pairs {
+        planned_parents.entry(c.end).or_default().push(p.end);
     }
-    let mut seen: HashSet<End<'_>> = HashSet::new();
-    let mut stack: Vec<End<'_>> = Vec::new();
-    for (i, [p, c]) in resolved.iter().enumerate() {
-        let (p, c) = (end(p), end(c));
+    let mut seen: HashSet<End> = HashSet::new();
+    let mut stack: Vec<End> = Vec::new();
+    for (i, [p, c]) in plan.pairs.iter().enumerate() {
+        let (p, c) = (p.end, c.end);
         if p == c {
             // A reflexive pair; the pre-pass refuses it with its own message.
             continue;
@@ -120,13 +94,13 @@ pub(crate) fn reject_parent_of_cycles(
 /// Whether `ancestor` is `node` or one of its ancestors over existing
 /// `Hierarchical` edges and the planned ones, walking up from `node`.
 /// `seen` and `stack` are scratch space reused across a call's pairs.
-fn is_ancestor<'k>(
+fn is_ancestor(
     graph: &Graph,
-    planned_parents: &HashMap<End<'k>, Vec<End<'k>>>,
-    ancestor: End<'k>,
-    node: End<'k>,
-    seen: &mut HashSet<End<'k>>,
-    stack: &mut Vec<End<'k>>,
+    planned_parents: &HashMap<End, Vec<End>>,
+    ancestor: End,
+    node: End,
+    seen: &mut HashSet<End>,
+    stack: &mut Vec<End>,
 ) -> bool {
     seen.clear();
     stack.clear();
@@ -322,25 +296,21 @@ mod tests {
         })
         .unwrap();
         let leaf = format!("chain node {}", N - 1);
+        let closing = [(leaf.as_str(), "chain node 0")];
+        let closing = crate::graph::derive::ParentOf::from_pairs(&closing);
+        let plan = crate::graph::derive::plan_ends(&g, &[], &closing).unwrap();
         let started = std::time::Instant::now();
-        let err = reject_parent_of_cycles(
-            &g,
-            &crate::graph::derive::ParentOf::from_pairs(&[(leaf.as_str(), "chain node 0")]),
-            &[],
-        )
-        .unwrap_err();
+        let err = reject_parent_of_cycles(&g, &closing, &plan).unwrap_err();
         let prepass = started.elapsed();
         assert!(err.to_string().contains("Hierarchical cycle"));
         let started = std::time::Instant::now();
         assert!(reject_closing_edge(&g, "leaf", "root", ids[N as usize - 1], ids[0]).is_err());
         let write_time = started.elapsed();
+        let over_root = [("a new parent", "chain node 0")];
+        let over_root = crate::graph::derive::ParentOf::from_pairs(&over_root);
+        let plan = crate::graph::derive::plan_ends(&g, &[], &over_root).unwrap();
         let started = std::time::Instant::now();
-        reject_parent_of_cycles(
-            &g,
-            &crate::graph::derive::ParentOf::from_pairs(&[("a new parent", "chain node 0")]),
-            &[],
-        )
-        .unwrap();
+        reject_parent_of_cycles(&g, &over_root, &plan).unwrap();
         let no_cycle = started.elapsed();
         println!(
             "cycle walk over a {N}-node chain: pre-pass {prepass:?}, write-time {write_time:?}, \

@@ -31,7 +31,7 @@
 //! Every concept write a hybrid plan could have read is recorded here with
 //! its epoch, in a bounded ring of the most recent [`NODE_WRITE_WINDOW`]
 //! such writes: a concept created or deleted, or one whose vector, vector
-//! source, canonical key or type changed ([`plan_relevant_change`]).
+//! source, canonical key, type or content changed ([`plan_relevant_change`]).
 //! `insert_concept` compares against the value it replaces, `remove_node`
 //! and the vector rewrites in `embeddings.rs` always record. Counter-only
 //! and status-only writers (GC survivor bumps, human confirmation,
@@ -58,13 +58,17 @@ use crate::types::{
 /// Whether replacing `previous` with `next` changes anything a hybrid plan
 /// reads about a concept that already exists: its vector or the vector's
 /// source (merge ranking, the image exclusion), its canonical key (matching,
-/// the tie-break) or its type (Observations are never matched). Counters,
-/// status, content and timestamps are not read by a plan.
+/// the tie-break), its type (a stored Observation is never matched by its
+/// text, and a label matches on the key alone) or its content (#375: which
+/// concept a text is depends on the stored concept's word order, and the
+/// merge guards read its text). Counters, status and timestamps are not
+/// read by a plan.
 pub(super) fn plan_relevant_change(previous: &Concept, next: &Concept) -> bool {
     previous.embedding != next.embedding
         || previous.embedding_source != next.embedding_source
         || previous.canonical_key != next.canonical_key
         || previous.concept_type != next.concept_type
+        || previous.content != next.content
 }
 
 /// How many recent node writes [`Graph::nodes_written_since`] can answer

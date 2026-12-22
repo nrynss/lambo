@@ -235,10 +235,17 @@ pub(super) fn derive_sentence_of(
     // merged (or had nothing near) reads as before.
     let guarded = outcome.merge_guarded;
     if !guarded.is_empty() {
+        // #375: the word-order guard is named only when it refused a hit,
+        // so every other receipt reads as before.
+        let word_order = if guarded.word_order > 0 {
+            format!(", {} for another word order", guarded.word_order)
+        } else {
+            String::new()
+        };
         sentence = format!(
             "{sentence}; {} similarity merge(s) refused ({} for differing identifiers, {} for \
-             `against`)",
-            guarded.identifiers + guarded.contradicts,
+             `against`{word_order})",
+            guarded.identifiers + guarded.contradicts + guarded.word_order,
             guarded.identifiers,
             guarded.contradicts
         );
