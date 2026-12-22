@@ -11,8 +11,8 @@ to understand the modeled guarantees and run the local checks.
 
 `lake build` passes on Lean `v4.36.0` with no errors, no warnings and no
 `sorry`, and the axiom audit in `LamboProofs/Audit.lean` reports only Lean's
-standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for 334
-theorems); 32 of the 798 audited theorems use no axioms at all.
+standard axioms (`propext`, `Quot.sound`, and `Classical.choice` for 341
+theorems); 32 of the 829 audited theorems use no axioms at all.
 
 What the models prove is in the table below, file by file, led by each model's
 end results: the theorems that state a property of the Rust, or, for a
@@ -49,7 +49,7 @@ oracle" below). It keeps
 module is not rebuilt. Besides the checkout pin `ci.yml` already uses, the only
 action is `actions/cache`, pinned by commit.
 
-[^count]: For the record: 2,351 theorems across 59 model files, and 18 shared
+[^count]: For the record: 2,394 theorems across 62 model files, and 18 shared
     lemmas about lists in `LamboProofs/Lib/List.lean`. The count is of `theorem`
     declarations in the model files (every `.lean` file under `LamboProofs/`,
     subdirectories included, other than `Audit.lean` and the shared lemmas under
@@ -134,7 +134,7 @@ theorem stepQ_sessionWide : Spec.stepQ_sessionWide := by
   ...
 ```
 
-The layout, for a model `M` in the namespace `Lambo.M`: the specification is `LamboProofs/M/Spec.lean`, or one file per subsystem under `LamboProofs/M/Spec/`, and the proofs are `LamboProofs/M/Proofs.lean` or the files of the same names under `LamboProofs/M/Proofs/`. Definitions and theorems keep their names in `Lambo.M`; the proposition of `Lambo.M.name` is `Lambo.M.Spec.name`. A history layer or an examples file (`Drain/History.lean`, `Drain/Examples.lean`) is in neither layer and is not specification.
+The layout, for a model `M` in the namespace `Lambo.M`: the specification is `LamboProofs/M/Spec.lean`, or one file per subsystem under `LamboProofs/M/Spec/`, and the proofs are `LamboProofs/M/Proofs.lean` or the files of the same names under `LamboProofs/M/Proofs/`. Definitions and theorems keep their names in `Lambo.M`; the proposition of `Lambo.M.name` is `Lambo.M.Spec.name`. A history layer or an examples file (`Drain/History.lean`, `Drain/Examples.lean`, `Statement/Examples.lean`) is in neither layer and is not specification.
 
 To read a `Spec` file:
 
@@ -213,6 +213,8 @@ the lemmas they rest on are in the files and not listed here.
 | `Tiered/Runs.lean` | Since #319 a re-embed migration ends with the new contract's index matching the store (`reembed_migration_held_back`, `reembed_migration_repaired`). Shown about the Rust: an in-place re-embed briefly mixes builds (`inplace_reembed_mixes_builds`); an in-sync reader never re-checks (`reader_never_rechecks`); before #320, a stalled mirror could write both vectors and the marker after an erase (`mirror_lands_after_erase`); since #320, a lease check gates the modeled bulk and marker and a previously submitted bulk can still land (`mirror_does_not_submit_after_erase`, `mirror_bulk_in_flight_does_not_recreate_marker`); since #321, a repair reconciles from the snapshot used for its recheck (`repair_uses_rechecked_snapshot`); an edge-only batch leaves the marker behind (`edge_only_batch_leaves_marker_behind`); a stale repair pass leaves the newer holder's version counter intact (`stale_pass_keeps_newer_version`). | runs of `src/store/tiered/` from its tests |
 | `Tiered/History.lean` | Not current Rust, and not citable from the docs. Before #319 a re-embed migration was mirrored into the old contract's index (`reembed_migration_misindexed`) and a relabel left the new contract's index empty in sync (`relabel_leaves_new_index_empty`), both on the previous mirror (`Pprev`); the fixes #319 did not take miss the relabel or index quarantined vectors (`projectFinal_misses_relabel`, `projectFinal_ahead_of_durable`), or change what the durable store keeps (`reorder_changes_durable`). | `src/store/tiered/` before #319 |
 | `Discovery.lean` | Shown about #287's first rule (join any read that finished since arrival): a request arriving during a read that already saw a session lists it after it was erased (`old_lists_erased`, `old_not_fresh`, `old_violates`). Under either rule no listing names a session erased before its read began (`listing_safe`), and the portal issues at most one read at a time (`one_read_at_a_time`; an abandoned read's query may still run in the backend, which is not modelled). With the fix (join only a read numbered above the `started` count seen on arrival): every listing comes from a read that began after its request arrived (`fixed_fresh`), so no request lists a session erased before it arrived (`fixed_no_erased_listed`, `fixed_coderabbit`); requests arriving during a read share the next one (`fixed_shares`: three requests, two reads). The model is an event model of requests queueing on the gate (taken in any order), reads that observe the live set when they start and then finish or are abandoned (timed out or dropped), and erases. | `Discovery::sessions`, `Discovery::new` and `Last` in `src/cli/serve_web/discovery.rs` (the `/api/sessions` store-wide read with `[web] discover_sessions`, #276) |
+| `Statement/Spec.lean`, proved in `Statement/Proofs.lean` | **The rule #375's Rust will implement, written before the Rust; today every canonical-key hit is a match.** A text and a stored concept are the same concept when their keys are equal and, unless both are labels (Entity, Resource), their order sequences are equal: the stems in the order written, stopwords dropped, except that `a` counts as a word unless it is the first word (`same`, `orderF`). A match with a sentence (Logic, Constraint, Observation) on either side has its word order, so a reordered statement is never merged (`same_order`, `find_same`); a restatement in the same order matches, also one the same call created (`restatement_matches`, `created_then_matched`); labels behave as today (`label_same_iff`, `label_find_by_key`), and so does a durable name's key (`named_match`). The uniqueness invariant that replaces key uniqueness, which a load can check (`Uniq`, `LoadOk`: no two matchable concepts are the same concept), is kept by the insert gate, by match-or-create, by removal and by a guarded re-key (`insert_uniq`, `create_uniq`, `uniq_mono`, `rekey_uniq`). Under it the match is decided by which concepts exist, not their order or ids (`find_iff`); a sentence has at most one match (`sentence_match_unique`), and a label can have two, a label in another order and a sentence in its own, of which `find` takes the second (`two_matches`). The Observation repeat refusal, a content reference and the cross-layer key dedupe never join a statement to a reordered one (`repeatsObservation_iff`, `resolveRef_sound`, `ref_two_candidates`, `dedupe_same`). Without an `a` after the first word the order sequence is `normalize_tokens` (`orderF_eq_tokensF`). The order sequence is a parameter of the graph results, so nothing here says the invariant survives a tokenizer change (#374). | to change with #375: `canonicalize` (`src/graph/canonical.rs`), `Graph::insert_concept`, `concept_by_key` and the load check, `resolve_concept` and `reject_repeated_observation` (`src/graph/derive.rs`), the plan and commit of `src/graph/hybrid.rs`, `resolve` and `resolve_dependency` (`src/graph/action.rs`), `resolve_reference_scoped`, the retract target, the key leg of `src/recall/layered.rs`, `plan_rekey`; to add: `ordered_stems`, `same_concept` |
+| `Statement/Examples.lean` | Every theorem here is a finding about the #375 rule, on concrete cases, so docs anchors may not cite this file. The issue's four pairs share a key and are not the same Logic concept (`issue375_pairs`), `migrate A to B` / `migrate B to A` included, which the plain stopword-free sequence merges (`plain_order_merges_migrate`); restatements and labels behave as intended (`restatements_match`, `labels_ignore_order`). What the order rule still merges: a stopword other than `a` used as a term, statements that differ only in stopwords, a first-word `A` that is a name (`order_rule_merges`), and reversed sentences that both arrive as labels (`entity_text_merges_reversed`); what it newly splits: an article `a` after the first word (`order_rule_splits`). `same` is not transitive across kinds (`same_not_transitive`), so a label can match two stored concepts on a graph that passes the load check (`label_has_two_matches`), its match by key can change when a statement is created (`label_fallback_not_stable`), and a content reference can be ambiguous (`reference_ambiguous`). The load check depends on the order function, so a tokenizer change can fail it with no key changed (`order_rule_change_breaks_uniq`). | (concrete cases over `Statement/Spec.lean`; no Rust of its own, so no drift entry) |
 | `Lib/List.lean` | Facts about lists that mention no Lambo type (filters, duplicate-free lists, permutations, prefixes, `getD`, folds), moved here from the models that first proved them so every model can import them. Each kept its statement; `formal/audit/moved-helpers.tsv` maps old names to new. | (none: generic lemmas, not a model) |
 | `Audit.lean` | `#print axioms` for the headline theorems. | |
 
@@ -245,7 +247,7 @@ gives the model's outputs on a fixed set of generated inputs.
 `LamboProofs/`, subdirectories included, except `Audit.lean`, the shared
 lemmas under `Lib/`, the history layers `Drain/History.lean`,
 `Drain/Examples.lean` and `Tiered/History.lean`, which describe no current
-Rust, and the proofs layer of a model in Spec and Proofs form, whose `Spec`
+Rust, the concrete cases of `Statement/Examples.lean`, and the proofs layer of a model in Spec and Proofs form, whose `Spec`
 files have the entries), the Rust it
 models and `read_digest`, a fingerprint of that Rust as it was when the model
 was last read against it. A Rust ref is a whole file (`src/recall/expand.rs`)
@@ -466,6 +468,11 @@ Not covered, and why:
   `Registry`, `Tiered`, `Resolve`): their Rust runs against a store, a
   queue, a clock or the serve process, so a replay needs a harness per
   model; the property tests and constant pins cover what they can.
+* `Statement` (#375): the Rust it describes is not written yet, and the
+  Rust test requires a replay for every file in `oracle/`, so its vectors
+  (`orderF` against `ordered_stems`, `same` against `same_concept`, over the
+  `Canonical` vocabulary plus `a` in first and later positions) are to be
+  added with the Rust.
 * Not attempted yet: `Cite`, `Confidence`, `Conflict`, `Contract`,
   `Dispatch`, `Gc`, `Hotlist`, `Names`, `Policy`, `Reserve`,
   `Supersession`. Their definitions compute, but the Rust they model reads

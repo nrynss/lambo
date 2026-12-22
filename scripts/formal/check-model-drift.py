@@ -80,7 +80,8 @@ The manifest itself is checked on every run, and a broken manifest fails
 (exit 3) even without `--strict`: every `.lean` file under
 `formal/LamboProofs/` (subdirectories included) other than the top-level
 `Audit.lean`, the history layers and concrete cases (`Drain/History.lean`,
-`Drain/Examples.lean`, `Tiered/History.lean`), the proofs layer of a model in
+`Drain/Examples.lean`, `Tiered/History.lean`, `Statement/Examples.lean`), the
+proofs layer of a model in
 Spec and Proofs form (`<Model>/Proofs.lean` beside a `<Model>/Spec.lean` or
 `<Model>/Spec/`, or `<Model>/Proofs/<X>.lean` beside `<Model>/Spec/<X>.lean`:
 its `Spec` files carry the entries) and the shared lemma libraries
@@ -122,9 +123,15 @@ MODEL_DIR = "formal/LamboProofs"
 # have no entry: the audit index; the history layers (the drain worker before
 # #295 and the replay before #294; the tiered mirror before #319 and the fixes
 # it did not take), kept as the evidence for their findings, which docs do not
-# cite; and the drain model's concrete cases, evaluated by `decide` over the
-# definitions of the other drain files, which have entries.
-SKIP_MODELS = {"Audit.lean", "Drain/History.lean", "Drain/Examples.lean", "Tiered/History.lean"}
+# cite; and the drain and statement models' concrete cases, evaluated by
+# `decide` over the definitions of their Spec files, which have entries.
+SKIP_MODELS = {
+    "Audit.lean",
+    "Drain/History.lean",
+    "Drain/Examples.lean",
+    "Tiered/History.lean",
+    "Statement/Examples.lean",
+}
 # Relative to MODEL_DIR, directories of shared lemma libraries: generic facts
 # about lists and the like, which describe no Rust.
 SKIP_DIRS = ("Lib/",)

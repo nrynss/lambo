@@ -4,6 +4,28 @@
 
 ### Changes
 
+- Formal models: a model of statement identity, written before the Rust
+  for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
+  states the rule the fix is to implement and changes no behaviour: today
+  every canonical-key hit is still a match. Under the rule a text and a
+  stored concept are the same concept when their keys are equal and, unless
+  both are labels (Entity, Resource), their order sequences are equal: the
+  stems in the order written, stopwords dropped, except that `a` counts as a
+  word unless it is the first word, which separates `migrate A to B` from
+  `migrate B to A`. 19 propositions: a match with a sentence on either side
+  has its word order (`same_order`, `find_same`); a restatement in the same
+  order matches, labels and durable names behave as today; the invariant
+  that replaces key uniqueness (`Uniq`, checkable at a load) is kept by the
+  insert gate, match-or-create, removal and a guarded re-key; a sentence has
+  at most one match and a label at most two (`sentence_match_unique`,
+  `two_matches`); the Observation repeat refusal, a content reference and
+  the cross-layer key dedupe never join a statement to a reordered one.
+  `Statement/Examples.lean` holds the findings: the issue's pairs under the
+  rule, what the order rule still merges and newly splits, and that the
+  match is not transitive across kinds, so a label can match two stored
+  concepts and a content reference can be ambiguous. The models now have
+  2,394 theorems in 62 files. No oracle vectors yet: the Rust test requires
+  a replay per vector file, so they come with the Rust.
 - Formal models: the drain model is in Spec and Proofs form (#350). Each
   subsystem file under `formal/LamboProofs/Drain/` is now two:
   `Drain/Spec/<File>.lean` holds the definitions and each guarantee about the

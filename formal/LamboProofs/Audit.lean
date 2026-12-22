@@ -57,6 +57,9 @@ import LamboProofs.Tiered.Machine
 import LamboProofs.Tiered.Runs
 import LamboProofs.Tiered.History
 import LamboProofs.Discovery
+import LamboProofs.Statement.Spec
+import LamboProofs.Statement.Proofs
+import LamboProofs.Statement.Examples
 
 /-
 # Axiom audit
@@ -920,3 +923,36 @@ open Lambo
 #print axioms Lambo.Discovery.listing_safe
 #print axioms Lambo.Discovery.fixed_no_erased_listed
 #print axioms Lambo.Discovery.one_read_at_a_time
+
+-- Statement identity (#375): the rule the Rust will implement, and its findings
+#print axioms Lambo.Statement.same_order
+#print axioms Lambo.Statement.label_same_iff
+#print axioms Lambo.Statement.find_same
+#print axioms Lambo.Statement.find_iff
+#print axioms Lambo.Statement.label_find_by_key
+#print axioms Lambo.Statement.insert_uniq
+#print axioms Lambo.Statement.create_uniq
+#print axioms Lambo.Statement.uniq_mono
+#print axioms Lambo.Statement.rekey_uniq
+#print axioms Lambo.Statement.named_match
+#print axioms Lambo.Statement.restatement_matches
+#print axioms Lambo.Statement.created_then_matched
+#print axioms Lambo.Statement.sentence_match_unique
+#print axioms Lambo.Statement.two_matches
+#print axioms Lambo.Statement.repeatsObservation_iff
+#print axioms Lambo.Statement.resolveRef_sound
+#print axioms Lambo.Statement.ref_two_candidates
+#print axioms Lambo.Statement.dedupe_same
+#print axioms Lambo.Statement.orderF_eq_tokensF
+#print axioms Lambo.Statement.issue375_pairs
+#print axioms Lambo.Statement.plain_order_merges_migrate
+#print axioms Lambo.Statement.restatements_match
+#print axioms Lambo.Statement.labels_ignore_order
+#print axioms Lambo.Statement.order_rule_merges
+#print axioms Lambo.Statement.order_rule_splits
+#print axioms Lambo.Statement.entity_text_merges_reversed
+#print axioms Lambo.Statement.same_not_transitive
+#print axioms Lambo.Statement.label_has_two_matches
+#print axioms Lambo.Statement.label_fallback_not_stable
+#print axioms Lambo.Statement.reference_ambiguous
+#print axioms Lambo.Statement.order_rule_change_breaks_uniq
