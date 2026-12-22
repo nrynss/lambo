@@ -54,7 +54,8 @@ rmcp = { version = "=3.11.0", default-features = false, features = [
 schemars = "1"
 rust-stemmers = "1"
 serde = { version = "1", features = ["derive"] }
-serde_json = "1"
+# Floor at 1.0.157: RUSTSEC-2026-0649, -0650 and -0659 are fixed there.
+serde_json = "1.0.157"
 tokio = { version = "1", features = ["full"] }
 toml = "0.9"
 tracing = "0.1"
@@ -81,6 +82,11 @@ candle-nn = { version = "0.11.1", optional = true }
 candle-transformers = { version = "0.11.1", optional = true }
 # The synchronous Hub client preserves the cache layout without enabling
 # reqwest defaults (AWS-LC and platform roots) as hf-hub 1.0 does.
+# hf-hub 0.5 takes ureq with its default features, which Lambo cannot switch
+# off from here. ureq 3.6.0 changed that default TLS provider from ring to
+# aws-lc-rs (a C and CMake build that deny.toml bans), so Cargo.lock holds
+# ureq at 3.5.2: after a `cargo update`, run
+# `cargo update -p ureq --precise 3.5.2` until hf-hub is replaced or bumped.
 hf-hub = { version = "0.5", optional = true, default-features = false, features = ["ureq"] }
 tokenizers = { version = "0.23", optional = true, default-features = false, features = ["fancy-regex"] }
 sha2 = "0.11"
@@ -103,6 +109,11 @@ ring = { version = "0.17", optional = true }
 # vector depends on the picture rather than the submitted size. Only the three
 # accepted formats; no rayon, no other codecs. Optional, pulled in by
 # `embed-eg2` only.
+# Cargo.lock holds image's JPEG decoder, zune-jpeg, at 0.5.15: 0.5.17 decodes
+# to different pixels, which changes the canonical image and so the vectors of
+# prompt profile `lambo-eg2-v2` (`the_canonical_form_matches_its_golden`
+# fails). After a `cargo update`, run
+# `cargo update -p zune-jpeg --precise 0.5.15` until the profile is bumped.
 image = { version = "0.25.10", optional = true, default-features = false, features = ["png", "jpeg", "webp"] }
 
 [features]
