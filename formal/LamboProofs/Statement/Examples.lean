@@ -33,7 +33,8 @@ cases depend only on which words share a stem, never on the stem's spelling.
   synonym row keys it apart from a name are refused too.
 * `name_in_reverse_order_folds`: the gap that stays. A name spelled in the reverse order of its
   own statement, or a synonym row that spells the reverse and leads to the statement, still folds
-  the reversed sentence.
+  the reversed sentence; and a row is read by its key alone, so it can excuse a text whose row
+  spells the reverse of the name's target.
 * `named_observation_repeats`: the reverse of a named Observation is refused by the name under
   both strategies and as a repeat under `Canonical`; the name's own words are a repeat under
   `Canonical` and are folded under hybrid.
@@ -41,7 +42,9 @@ cases depend only on which words share a stem, never on the stem's spelling.
   sentences, nor a label and a sentence, and why the order sequence must not read the synonym
   table; `synonym_onto_name`: why the name registry must be asked with the synonym's key too, and
   that the row is what accepts such a text; `second_row_spelling`: why a row excuses a text even
-  when its synonym-free key already reached the name.
+  when its synonym-free key already reached the name, and why it does so whatever else holds the
+  row's key; `second_spelling_without_row`: a name keeps only the first spelling's order, so a
+  second spelling declared for it later is refused as a sentence.
 * `same_not_transitive`, `label_has_two_matches`, `label_fallback_not_stable`,
   `reference_ambiguous`: `same` is not transitive across kinds, so a label can match two stored
   concepts, its match can change when a statement is created, and a content reference can be
@@ -180,7 +183,7 @@ theorem order_rule_splits :
 /-- What the write path makes of a text that has no synonym row, so both its keys are one. -/
 def look1 (named : Text → Option (Name Nat (List Token))) (g : List (Concept Nat Text String))
     (a : Item Text String) : Answer Nat :=
-  lookup ord1 named (fun _ => false) ⟨g, []⟩ a.key a
+  lookup ord1 named none ⟨g, []⟩ a.key a
 
 /-- **Reversed sentences that both arrive as labels still merge.** The commonest case is the
 action text of `record_action`, always a sentence and always stored as a Resource: a second action
@@ -200,9 +203,19 @@ theorem label_text_merges_reversed :
         "the store depends on the embedder" = .missing := by
   decide
 
+/-- A registry with one durable name, bound to concept `i`. -/
+def namedAt (i : Nat) (name : String) (k : Text) : Option (Name Nat (List Token)) :=
+  if k = keyF stop0 stem1 name.toList then some ⟨i, ord1 name⟩ else none
+
 /-- A registry with one durable name, bound to concept 1. -/
-def named1 (name : String) (k : Text) : Option (Name Nat (List Token)) :=
-  if k = keyF stop0 stem1 name.toList then some ⟨1, ord1 name⟩ else none
+def named1 : String → Text → Option (Name Nat (List Token)) := namedAt 1
+
+/-- What the write path makes of a text that has the synonym row `s` for `target`, with no
+retired alias under the row: the text's key is the one the row's target gives. -/
+def lookRow (named : Text → Option (Name Nat (List Token))) (g : List (Concept Nat Text String))
+    (k : Kind) (s target : String) : Answer Nat :=
+  lookup ord1 named (some ⟨target.toList, []⟩) ⟨g, []⟩ (keyF stop0 stem1 s.toList)
+    { kind := k, key := keyF stop0 stem1 target.toList, content := s }
 
 /-- **A durable name refuses a sentence in another word order.** With the Logic
 `the store depends on the embedder` stored, its reverse is a new concept. Once that Logic is named
@@ -257,22 +270,30 @@ theorem named_refusal_costs :
         (item .logic "store holds a lease") = .matched 1 ∧
       (let g := [stored 1 .logic "signup ruling",
           { toItem := itemSyn .logic "register_user", id := 2 }]
-       let a := itemSyn .logic "register_user"
-       let raw := (item .logic "register_user").key
-       lookup ord1 noName (fun _ => false) ⟨g, []⟩ raw a = .matched 2 ∧
-         lookup ord1 (named1 "user-register") (· == 2) ⟨g, []⟩ raw a = .refused 1) := by
+       lookRow noName g .logic "register_user" "create_user" = .matched 2 ∧
+         lookRow (named1 "user-register") g .logic "register_user" "create_user"
+           = .refused 1) := by
   decide
 
 /-- **The gap the acceptance rules leave.** A name spelled in the reverse order of its own
 statement still folds the reversed sentence, because the name's own words are accepted:
 `embedder-depends-store` on `the store depends on the embedder`. So does a synonym row whose text
 is the reversed sentence and which leads to the statement (rule 3 never reads the row's words).
-The pairs in `order_rule_merges` fold as well, with or without a name. -/
+Nor does it read the words of the row's target, only its key: with `X replaces Y` naming
+`the embedder depends on the store` and the row `Y replaces X` for the opposite statement, the
+Logic `Y replaces X` is folded into the name's target, whether or not the opposite statement is
+stored; today it is too. A row's target text cannot be compared instead, because it may be a
+sorted canonical key. The pairs in `order_rule_merges` fold as well, with or without a name. -/
 theorem name_in_reverse_order_folds :
     let g := [stored 1 .logic "the store depends on the embedder"]
     let rev := item .logic "the embedder depends on the store"
     look1 (named1 "embedder-depends-store") g rev = .matched 1 ∧
-      lookup ord1 (named1 "store-depends-embedder") (· == 1) ⟨g, []⟩ rev.key rev = .matched 1 := by
+      lookRow (named1 "store-depends-embedder") g .logic "the embedder depends on the store"
+        "the store depends on the embedder" = .matched 1 ∧
+      lookRow (namedAt 2 "X replaces Y") [stored 2 .logic "the embedder depends on the store"]
+        .logic "Y replaces X" "the store depends on the embedder" = .matched 2 ∧
+      lookRow (namedAt 2 "X replaces Y") (g ++ [stored 2 .logic "the embedder depends on the store"])
+        .logic "Y replaces X" "the store depends on the embedder" = .matched 2 := by
   decide
 
 /-- **A named Observation never takes a reordered Observation.** The Observation
@@ -316,33 +337,59 @@ today, the registry has no answer, and `find` has none either; the concept then 
 the key the name holds, which `insert_concept` refuses with an error that stops a replay. Asked
 with the synonym's key as well, the text reaches the name. Its words are neither the name's nor
 the target's, so what accepts it is its row: the names entry under the row's key is the target
-(rule 3), and the text is the named Logic, as it is today. Were the row not counted, the text
-would be refused. -/
+(rule 3), and the text is the named Logic, as it is today, also when the name's target says
+something else and does not hold the row's key. Were the row not counted, the text would be
+refused. -/
 theorem synonym_onto_name :
     let g := [stored 1 .logic "create_user"]
     let a := itemSyn .logic "register_user"
-    let raw := (item .logic "register_user").key
-    named1 "create-user" raw = none ∧
+    named1 "create-user" (item .logic "register_user").key = none ∧
       find ord1 [] g a = none ∧
       (named1 "create-user" a.key).map (·.target) = some 1 ∧
-      lookup ord1 (named1 "create-user") (· == 1) ⟨g, []⟩ raw a = .matched 1 ∧
-      lookup ord1 (named1 "create-user") (fun _ => false) ⟨g, []⟩ raw a = .refused 1 := by
+      lookRow (named1 "create-user") g .logic "register_user" "create_user" = .matched 1 ∧
+      lookRow (named1 "create-user") [stored 1 .logic "signup ruling"] .logic "register_user"
+        "create_user" = .matched 1 ∧
+      accepts ord1 g (fun _ => false) a ⟨1, ord1 "create-user"⟩ = false := by
   decide
 
-/-- **A row excuses a text even when its synonym-free key already reached the name.** Two legacy
-rows, `lease rule` and `RULE LEASE`, lead to the Logic `the store depends on the embedder`; the
-import keeps one spelling as the name and removes neither row. The Logic `RULE LEASE` reaches the
-name `lease rule` by its own key, in another order than the name and the target, and is the
-target because its row leads there, as it is today. A text in that order with no row, or whose row
-leads to another concept, is refused. The row's own target text is never compared: it may be a
-sorted canonical key or name a concept that is gone. -/
+/-- **A row excuses a text even when its synonym-free key already reached the name, whatever else
+holds the row's key.** Two legacy rows, `lease rule` and `RULE LEASE`, lead to the Logic
+`the store depends on the embedder`; the import keeps one spelling as the name and removes neither
+row. The Logic `RULE LEASE` reaches the name `lease rule` by its own key, in another order than
+the name and the target, and is the target because its row leads there, as it is today. It still
+is once the reversed statement, which the rule lets be stored, or an Observation holds the row's
+key as well: the row then has two candidates, which the import would refuse as ambiguous, and
+requiring the target to be the only one would refuse the text because of an unrelated write. A
+row whose target text is a stored key counts by that key too. A text in that order whose row leads
+to another concept, or to one that is gone, is refused. The row's own target text is never
+compared: it may be a sorted canonical key or name a concept that is gone. -/
 theorem second_row_spelling :
+    let target := "the store depends on the embedder"
+    let g := [stored 1 .logic target]
+    let rev := stored 2 .logic "the embedder depends on the store"
+    let obs := stored 2 .observation target
+    let look := lookRow (named1 "lease rule")
+    look g .logic "RULE LEASE" target = .matched 1 ∧
+      (find ord1 [] g rev.toItem = none ∧ look (g ++ [rev]) .logic "RULE LEASE" target = .matched 1) ∧
+      look (g ++ [obs]) .logic "RULE LEASE" target = .matched 1 ∧
+      rowCands (g ++ [rev]) ⟨target.toList, []⟩ (item .logic target) = [1, 2] ∧
+      look [{ stored 1 .logic target with key := "stored key".toList }] .logic "RULE LEASE"
+        "stored key" = .matched 1 ∧
+      look (g ++ [stored 2 .logic "signup ruling"]) .logic "RULE LEASE" "signup ruling"
+        = .refused 1 ∧
+      look g .logic "RULE LEASE" "lost target" = .refused 1 := by
+  decide
+
+/-- **A name keeps only its first spelling's word order.** The target is named `lease rule`;
+declaring `RULE LEASE` for it afterwards (`Memory::declare_name`, `Memory::declare_synonym`,
+`names assign`) succeeds and changes nothing, because the key is taken by the same target, and it
+leaves no synonym row. A Logic written in the second spelling is therefore refused, where today it
+is the target; the first spelling, and the second as a label, still reach it. -/
+theorem second_spelling_without_row :
     let g := [stored 1 .logic "the store depends on the embedder"]
-    let a := item .logic "RULE LEASE"
-    lookup ord1 (named1 "lease rule") (· == 1) ⟨g, []⟩ a.key a = .matched 1 ∧
-      lookup ord1 (named1 "lease rule") (fun _ => false) ⟨g, []⟩ a.key a = .refused 1 ∧
-      lookup ord1 (named1 "lease rule") (· == 2) ⟨g, []⟩ a.key a = .refused 1 ∧
-      look1 (named1 "lease rule") g (item .logic "lease rule") = .matched 1 := by
+    look1 (named1 "lease rule") g (item .logic "RULE LEASE") = .refused 1 ∧
+      look1 (named1 "lease rule") g (item .logic "lease rule") = .matched 1 ∧
+      look1 (named1 "lease rule") g (item .entity "RULE LEASE") = .matched 1 := by
   decide
 
 /-- The rejected order sequence, read through the synonym `Y replaces X` for

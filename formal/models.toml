@@ -817,14 +817,15 @@ rust = [
 # `ordered_stems` and `same_concept` do not exist yet; add them, and the
 # stores' index DDL, when they do. `upgrade` is here for the lookup the
 # third acceptance rule of a durable name shares with the legacy synonym
-# import (whether a row leads to a concept, an input of the model).
+# import (`rowCands`), and `declare_name` because a second spelling of a name
+# stores nothing.
 # Statement/Proofs.lean proves this file's
 # propositions and Statement/Examples.lean is concrete cases over it; neither
 # has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "8cca6ced"
-read_digest = "v2:sha256:1ebd2f14c9cbd8cb971f680e71070d34178e40450fab9e251f64f14dc7f3c6fc"
+read_digest = "v2:sha256:3e002372b8b4c72563bb74381cd3bca265ebd3e99e7364fc8537e76014851d92"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#normalize_tokens",
@@ -832,6 +833,7 @@ rust = [
   "src/graph/canonical.rs#STOPWORDS",
   "src/graph/graph/keys.rs",
   "src/graph/graph/names.rs#Graph::name_target",
+  "src/graph/graph/names.rs#Graph::declare_name",
   "src/graph/graph/names.rs#upgrade",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",

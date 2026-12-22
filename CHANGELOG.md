@@ -12,7 +12,7 @@
   both are labels (Entity, Resource), their order sequences are equal: the
   stems in the order written, stopwords dropped, except that a word written
   exactly `A` counts unless it is the first word, which separates
-  `migrate A to B` from `migrate B to A`. 24 propositions: a match with a
+  `migrate A to B` from `migrate B to A`. 25 propositions: a match with a
   sentence on either side has its word order (`same_order`, `find_same`); a
   restatement in the same order matches; labels behave as today unless a
   sentence holds the same key. A durable name is asked first, with a
@@ -22,7 +22,9 @@
   target (the owner's decision of 2026-12-22): the name's own words and a
   same-order restatement of the target are never refused (`named_match`),
   exactly the other sentences are (`refused_iff`), a refused text writes
-  nothing (`refused_writes_nothing`), and so a sentence is never folded
+  nothing (`refused_writes_nothing`), the answer depends on the name's
+  target and no other concept, so the ack and the commit agree
+  (`named_answer_stable`), and so a sentence is never folded
   into a concept in another word order unless a rule of a name says so
   (`sentence_fold`). No created concept carries a key a name holds
   (`create_names_ok`); the invariant that replaces key uniqueness (`Uniq`,
@@ -38,13 +40,14 @@
   `record_action` texts that differ only in direction still merge because
   an action is a label, that a durable name refuses the reverse of its
   statement where today it folds it in, what that refusal costs (a harmless
-  reordering of a name's words and two other cases are refused too), the
+  reordering of a name's words, a name's second spelling and two other
+  cases are refused too), the
   gap it leaves (a name spelled in the reverse order of its own statement
   still folds the reversed sentence), that a synonym no longer joins two
   sentences or a label and a sentence, and that the match is not transitive
   across kinds, so a label can match two stored concepts and a content
   reference can be ambiguous. The models now have
-  2,415 theorems in 62 files. No oracle vectors yet: the Rust test requires
+  2,417 theorems in 62 files. No oracle vectors yet: the Rust test requires
   a replay per vector file, so they come with the Rust.
 - Formal models: the drain model is in Spec and Proofs form (#350). Each
   subsystem file under `formal/LamboProofs/Drain/` is now two:

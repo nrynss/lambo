@@ -206,8 +206,8 @@ theorem accepts_iff (ord : τ → ω) (g : List (Concept ι κ τ)) (leads : ι 
   simp [accepts, or_assoc]
 
 /-- When `lookup` matches nothing, the text reaches no name and `find` matches nothing. -/
-theorem lookup_unmatched {ord : τ → ω} {named : κ → Option (Name ι ω)} {leads : ι → Bool}
-    {s : St ι κ τ} {raw : κ} {a : Item κ τ} (h : lookup ord named leads s raw a = .unmatched) :
+theorem lookup_unmatched {ord : τ → ω} {named : κ → Option (Name ι ω)} {row : Option (Row ι κ)}
+    {s : St ι κ τ} {raw : κ} {a : Item κ τ} (h : lookup ord named row s raw a = .unmatched) :
     nameOf named raw a = none ∧ find ord s.call s.g a = none := by
   unfold lookup at h
   cases hn : nameOf named raw a with
@@ -222,9 +222,9 @@ theorem lookup_unmatched {ord : τ → ω} {named : κ → Option (Name ι ω)} 
     | none => exact ⟨rfl, rfl⟩
 
 theorem create_uniq : Spec.create_uniq := by
-  intro ι κ τ ω _ _ _ ord named leads s raw a fresh hu hfresh
+  intro ι κ τ ω _ _ _ ord named row s raw a fresh hu hfresh
   unfold matchOrCreate
-  cases hl : lookup ord named leads s raw a with
+  cases hl : lookup ord named row s raw a with
   | matched i => exact hu
   | refused t => exact hu
   | unmatched =>
@@ -246,9 +246,9 @@ theorem create_uniq : Spec.create_uniq := by
     cases hs
 
 theorem create_names_ok : Spec.create_names_ok := by
-  intro ι κ τ ω _ _ _ ord named leads s raw a fresh hok
+  intro ι κ τ ω _ _ _ ord named row s raw a fresh hok
   unfold matchOrCreate
-  cases hl : lookup ord named leads s raw a with
+  cases hl : lookup ord named row s raw a with
   | matched i => exact hok
   | refused t => exact hok
   | unmatched =>
@@ -333,11 +333,11 @@ theorem rekey_plan_uniq : Spec.rekey_plan_uniq := by
 /-! ## Match or create -/
 
 theorem named_match : Spec.named_match := by
-  intro ι κ τ ω _ _ _ ord named leads s raw a fresh n h hacc
-  simp [matchOrCreate, lookup, h, (accepts_iff ord s.g leads a n).mpr hacc]
+  intro ι κ τ ω _ _ _ ord named row s raw a fresh n h hacc
+  simp [matchOrCreate, lookup, h, (accepts_iff ord s.g (rowLeads named s.g row a) a n).mpr hacc]
 
 theorem refused_iff : Spec.refused_iff := by
-  intro ι κ τ ω _ _ _ ord named leads s raw a t
+  intro ι κ τ ω _ _ _ ord named row s raw a t
   unfold lookup
   cases hn : nameOf named raw a with
   | none =>
@@ -349,7 +349,7 @@ theorem refused_iff : Spec.refused_iff := by
       cases h
   | some n =>
     dsimp only
-    by_cases hacc : accepts ord s.g leads a n = true
+    by_cases hacc : accepts ord s.g (rowLeads named s.g row a) a n = true
     · simp only [hacc, ↓reduceIte]
       constructor
       · intro h; cases h
@@ -357,14 +357,14 @@ theorem refused_iff : Spec.refused_iff := by
         cases hm
         exfalso
         subst ht
-        rcases (accepts_iff ord s.g leads a n).mp hacc with h | h | ⟨d, hdg, hdt, hdo⟩ | h
+        rcases (accepts_iff ord s.g (rowLeads named s.g row a) a n).mp hacc with h | h | ⟨d, hdg, hdt, hdo⟩ | h
         · rw [hl] at h; cases h
         · exact ho h
         · exact hd d hdg hdt hdo
         · rw [hr] at h; cases h
-    · have hf : accepts ord s.g leads a n = false := by simpa using hacc
+    · have hf : accepts ord s.g (rowLeads named s.g row a) a n = false := by simpa using hacc
       simp only [hf, Bool.false_eq_true, ↓reduceIte]
-      have hno := fun x => hacc ((accepts_iff ord s.g leads a n).mpr x)
+      have hno := fun x => hacc ((accepts_iff ord s.g (rowLeads named s.g row a) a n).mpr x)
       constructor
       · intro h
         cases h
@@ -373,7 +373,7 @@ theorem refused_iff : Spec.refused_iff := by
         · cases hl : a.kind.isLabel with
           | false => rfl
           | true => exact (hno (.inl hl)).elim
-        · cases hr : leads n.target with
+        · cases hr : rowLeads named s.g row a n.target with
           | false => rfl
           | true => exact (hno (.inr (.inr (.inr hr)))).elim
       · rintro ⟨m, hm, ht, _⟩
@@ -381,11 +381,35 @@ theorem refused_iff : Spec.refused_iff := by
         rw [ht]
 
 theorem refused_writes_nothing : Spec.refused_writes_nothing := by
-  intro ι κ τ ω _ _ _ ord named leads s raw a fresh t h
+  intro ι κ τ ω _ _ _ ord named row s raw a fresh t h
   simp [matchOrCreate, h]
 
+theorem named_answer_stable : Spec.named_answer_stable := by
+  intro ι κ τ ω _ _ _ ord named row s s' raw a n hn hg
+  have hrow : rowLeads named s.g row a n.target = rowLeads named s'.g row a n.target := by
+    cases row with
+    | none => rfl
+    | some r =>
+      have hc : n.target ∈ rowCands s.g r a ↔ n.target ∈ rowCands s'.g r a := by
+        simp only [rowCands, List.mem_append, List.mem_map, List.mem_filter]
+        refine or_congr ⟨?_, ?_⟩ Iff.rfl
+        · rintro ⟨c, ⟨hc, hk⟩, ht⟩
+          exact ⟨c, ⟨(hg c ht).mp hc, hk⟩, ht⟩
+        · rintro ⟨c, ⟨hc, hk⟩, ht⟩
+          exact ⟨c, ⟨(hg c ht).mpr hc, hk⟩, ht⟩
+      simp only [rowLeads, hc]
+  have hacc : accepts ord s.g (rowLeads named s.g row a) a n =
+      accepts ord s'.g (rowLeads named s'.g row a) a n := by
+    rw [Bool.eq_iff_iff, accepts_iff, accepts_iff, hrow]
+    refine or_congr Iff.rfl (or_congr Iff.rfl (or_congr ⟨?_, ?_⟩ Iff.rfl))
+    · rintro ⟨d, hd, ht, ho⟩
+      exact ⟨d, (hg d ht).mp hd, ht, ho⟩
+    · rintro ⟨d, hd, ht, ho⟩
+      exact ⟨d, (hg d ht).mpr hd, ht, ho⟩
+  simp only [lookup, hn, hacc]
+
 theorem sentence_fold : Spec.sentence_fold := by
-  intro ι κ τ ω _ _ _ ord named leads s raw a i hl h
+  intro ι κ τ ω _ _ _ ord named row s raw a i hl h
   unfold lookup at h
   cases hn : nameOf named raw a with
   | some n =>
@@ -394,7 +418,7 @@ theorem sentence_fold : Spec.sentence_fold := by
     split at h
     · rename_i hacc
       cases h
-      rcases (accepts_iff ord s.g leads a n).mp hacc with h | h | h | h
+      rcases (accepts_iff ord s.g (rowLeads named s.g row a) a n).mp hacc with h | h | h | h
       · rw [hl] at h; cases h
       · exact .inr ⟨n, rfl, rfl, .inl h⟩
       · exact .inl (by obtain ⟨d, hdg, hdt, hdo⟩ := h; exact ⟨d, hdg, hdt, hdo⟩)
@@ -412,24 +436,24 @@ theorem sentence_fold : Spec.sentence_fold := by
 
 /-- Under `Uniq`, a matchable concept with the text's key and order is what `lookup` answers
 when the text reaches no name. -/
-theorem lookup_exact {ord : τ → ω} {named : κ → Option (Name ι ω)} {leads : ι → Bool}
+theorem lookup_exact {ord : τ → ω} {named : κ → Option (Name ι ω)} {row : Option (Row ι κ)}
     {s : St ι κ τ} {raw : κ}
     {a : Item κ τ} {c : Concept ι κ τ} (hu : Uniq ord s.call s.g)
     (hn : nameOf named raw a = none) (hm : c ∈ s.g)
     (he : eligible s.call c = true) (hk : c.key = a.key)
-    (ho : ord c.content = ord a.content) : lookup ord named leads s raw a = .matched c.id := by
+    (ho : ord c.content = ord a.content) : lookup ord named row s raw a = .matched c.id := by
   have hf := (find_iff ord s.call s.g a c hu).mpr ⟨hm, he, hk, .inl ho⟩
   simp [lookup, hn, hf]
 
 theorem restatement_matches : Spec.restatement_matches := by
-  intro ι κ τ ω _ _ _ ord named leads s raw a fresh c hu hn hm he hk ho
+  intro ι κ τ ω _ _ _ ord named row s raw a fresh c hu hn hm he hk ho
   simp [matchOrCreate, lookup_exact hu hn hm he hk ho]
 
 theorem created_match_iff : Spec.created_match_iff := by
-  intro ι κ τ ω _ _ _ ord named leadsA leadsB s rawA rawB a b fresh hu hfresh hnamed hl
-  have hu' := create_uniq ord named leadsA s rawA a fresh hu hfresh
+  intro ι κ τ ω _ _ _ ord named rowA rowB s rawA rawB a b fresh hu hfresh hnamed hl
+  have hu' := create_uniq ord named rowA s rawA a fresh hu hfresh
   have hna : named a.key = none := (nameOf_none.mp (lookup_unmatched hl).1).2
-  have hstate : (matchOrCreate ord named leadsA s rawA a fresh).1 =
+  have hstate : (matchOrCreate ord named rowA s rawA a fresh).1 =
       { g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call } := by
     simp [matchOrCreate, hl]
   rw [hstate] at hu' ⊢

@@ -938,6 +938,7 @@ open Lambo
 #print axioms Lambo.Statement.named_match
 #print axioms Lambo.Statement.refused_iff
 #print axioms Lambo.Statement.refused_writes_nothing
+#print axioms Lambo.Statement.named_answer_stable
 #print axioms Lambo.Statement.sentence_fold
 #print axioms Lambo.Statement.restatement_matches
 #print axioms Lambo.Statement.created_match_iff
@@ -963,6 +964,7 @@ open Lambo
 #print axioms Lambo.Statement.synonym_joins_labels_only
 #print axioms Lambo.Statement.synonym_onto_name
 #print axioms Lambo.Statement.second_row_spelling
+#print axioms Lambo.Statement.second_spelling_without_row
 #print axioms Lambo.Statement.synonym_order_breaks_uniq
 #print axioms Lambo.Statement.same_not_transitive
 #print axioms Lambo.Statement.label_has_two_matches
