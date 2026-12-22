@@ -322,10 +322,11 @@
   the start of the range above; one after year 9999 is now refused) and were
   stored with a signed year, `-0752-04-21T00:00:00.000Z` or
   `+10000-01-01T00:00:00.000Z`, which the column reader then refused, so one
-  accepted write left a session no later process could load. The reader now takes the signed years Lambo writes, in the
-  `event_time` columns only, and the structural queries order them by the
-  instant they name instead of as text. The stored text is unchanged, and a
-  session that would not load for this reason loads as it is (#362).
+  accepted write left a session no later process could load. The reader now
+  takes the signed years Lambo writes, in the `event_time` columns only, and
+  the structural queries order them by the instant they name instead of as
+  text. The stored text is unchanged, and a session that would not load for
+  this reason loads as it is (#362).
 - Dependencies: `Cargo.lock` is at the newest semver-compatible version of
   every crate that the holds below and the crates' own requirements allow (165
   crates moved), and the `cargo deny` checks of the weekly `dependencies` job,
