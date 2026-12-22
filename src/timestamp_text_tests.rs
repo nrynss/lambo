@@ -289,10 +289,19 @@ fn every_serde_timestamp_field_writes_z_and_a_padded_fraction() {
 
 /// Every published spelling reads back as the instant it was written from, cut
 /// where the spelling cuts it, and every field accepts and refuses what the
-/// lenient reader does. The other fields of the value are left as they were.
+/// lenient reader of stored text does: an instant past the timestamp range is
+/// read as the end of it, so stored JSON written before #362 still loads. The
+/// other fields of the value are left as they were.
 #[test]
 fn every_serde_timestamp_field_reads_like_the_lenient_reader() {
-    let mut inputs: Vec<(&str, Read)> = READ_PINS.iter().map(|p| (p.input, p.lenient)).collect();
+    let mut inputs: Vec<(&str, Read)> = READ_PINS
+        .iter()
+        .map(|p| (p.input, p.stored_lenient()))
+        .collect();
+    // Each range row is in the table, so the clamp is exercised on every field.
+    for (text, end) in crate::test_util::timestamps::STORED_PINS {
+        assert!(inputs.contains(&(*text, *end)), "{text}");
+    }
     for pin in TEXT_PINS {
         let millis = pin.nanos / 1_000_000 * 1_000_000;
         inputs.extend([
@@ -422,17 +431,38 @@ fn the_soft_lock_refusal_names_the_expiry_in_the_display_form() {
     }
 }
 
-/// The erasure tombstone expires at the last second of year 9999, and every
-/// spelling of that instant is one a store can hold and read back.
+/// The erasure tombstone expires at the last second of year 9999. No
+/// timestamp holds that instant (#362), so it is `LeaseExpiry::Never`: every
+/// spelling of it is the text it always was, a store reads that text back as
+/// `Never`, and as input the same text is refused.
 #[test]
 fn the_tombstone_expiry_is_the_last_second_of_year_9999_in_every_spelling() {
+    use crate::store::lease::LeaseExpiry;
     let at = crate::store::erase::tombstone_expires_at();
-    assert_eq!(epoch_parts(at), (YEAR_9999_END_SECS, 0));
-    let lease = serde_json::to_value(reservation(YEAR_9999_END_SECS, 0)).unwrap();
-    assert_eq!(lease["expires_at"], json!("9999-12-31T23:59:59Z"));
+    assert_eq!(at, LeaseExpiry::Never);
     assert_eq!(
-        read_of(crate::cli::canon::parse_at("9999-12-31T23:59:59.000Z")),
-        Read::At(YEAR_9999_END_SECS, 0)
+        crate::store::lease_expiry::NEVER_EPOCH_SECS,
+        YEAR_9999_END_SECS
+    );
+    assert_eq!(json_of(at), json!("9999-12-31T23:59:59Z"));
+    assert_eq!(at.to_z_text(), "9999-12-31T23:59:59Z");
+    assert_eq!(at.to_millis_z_text(), "9999-12-31T23:59:59.000Z");
+    assert_eq!(at.to_offset_text(), "9999-12-31T23:59:59+00:00");
+    assert_eq!(at.to_string(), "9999-12-31 23:59:59 UTC");
+    for text in ["9999-12-31T23:59:59.000Z", "9999-12-31T23:59:59Z"] {
+        assert_eq!(LeaseExpiry::read_stored(text), Ok(LeaseExpiry::Never));
+    }
+    // It never lapses, at any clock reading a timestamp holds.
+    for now in [instant(BASE_SECS, 0), crate::time::Timestamp::MAX] {
+        assert!(at.is_after(now));
+    }
+    // As `--at` the text is past the range, and the refusal names the limit.
+    let err = crate::cli::canon::parse_at("9999-12-31T23:59:59.000Z").unwrap_err();
+    assert_eq!(err.exit_code(), 2);
+    assert!(
+        err.to_string()
+            .contains("after the latest supported instant, 9999-12-30T22:00:00.999999999Z"),
+        "{err}"
     );
 }
 
@@ -521,11 +551,21 @@ async fn the_canon_reports_write_their_clock_as_pinned() {
         let mut v = report_json.clone();
         v["at"] = json!(pin.input);
         let read = serde_json::from_value::<crate::canon::dry_run::DryRunReport>(v);
-        assert_eq!(read_of(read.map(|r| r.at)), pin.lenient, "{:?}", pin.input);
+        assert_eq!(
+            read_of(read.map(|r| r.at)),
+            pin.stored_lenient(),
+            "{:?}",
+            pin.input
+        );
         let mut v = preview_json.clone();
         v["at"] = json!(pin.input);
         let read = serde_json::from_value::<crate::canon::alias_preview::AliasPreviewReport>(v);
-        assert_eq!(read_of(read.map(|r| r.at)), pin.lenient, "{:?}", pin.input);
+        assert_eq!(
+            read_of(read.map(|r| r.at)),
+            pin.stored_lenient(),
+            "{:?}",
+            pin.input
+        );
     }
     // A clock before the data is named in the refusal, with an offset. The
     // row before 1970 is before any fixture.

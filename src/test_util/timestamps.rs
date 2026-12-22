@@ -1,32 +1,33 @@
-//! The published text of a timestamp, pinned ahead of the move from `chrono`
+//! The published text of a timestamp, pinned across the move from `chrono`
 //! to `jiff` (#362).
 //!
 //! Every test that reads these tables states what it expects as a string
 //! literal, or as whole seconds and nanoseconds since the Unix epoch, so the
-//! same assertions can be run after the timestamp type changes. The switch
-//! rewrites the bodies of [`instant`] and [`epoch_parts`] and the type name in
-//! the signatures here; nothing else in a test that uses this module should
-//! need to change, apart from the rows below.
+//! same assertions ran before the timestamp type changed and run after it.
+//! The switch rewrote the bodies of [`instant`] and [`epoch_parts`] and the
+//! type name in the signatures here, and the rows listed below.
 //!
-//! Every row of [`TEXT_PINS`] must hold byte for byte after the switch. So must
+//! Every row of [`TEXT_PINS`] held byte for byte through the switch. So did
 //! every row of [`READ_PINS`] outside the groups below: jiff's own parser
-//! answers some of those differently too (the rows marked `jiff 1:`), but a
-//! reader written for Lambo can keep today's answer, and keeping it is the
-//! default. The rows in these groups name instants no `jiff::Timestamp` holds,
-//! so no reader that returns one can keep them. What happens to them is an open
-//! owner decision of #362 (`formal/time-library.md`, "What the narrower range
-//! does change"), and their expected values stay or change with it:
+//! answers some of those differently (the rows marked `jiff 1:`), which is why
+//! Lambo reads text with its own reader ([`crate::time`]) and never with
+//! jiff's. The rows in these groups name instants no `jiff::Timestamp` holds.
+//! #362 decided each, and their rows changed with it:
 //!
-//! - **Leap second**: the `:60` rows expect a second's worth of nanoseconds or
-//!   more on second 59. jiff reads `:60` as `:59`.
-//! - **Range ends**: the rows after `9999-12-30T22:00:00.999999999Z`
-//!   (`9999-12-30T22:00:01Z`, both `9999-12-31` rows and `+010000-01-01`) and
-//!   the one before `-009999-01-02T01:59:59Z` (`-9999-01-01`). jiff cannot
-//!   hold those instants.
+//! - **Leap second**: a second written `:60` is read as `:59` with the same
+//!   fraction. chrono kept the extra second. Three rows.
+//! - **Range ends**: input after `9999-12-30T22:00:00.999999999Z`
+//!   (`9999-12-30T22:00:01Z`, both `9999-12-31` rows and `+010000-01-01`) or
+//!   before `-009999-01-02T01:59:59Z` (`-9999-01-01`) is refused, with an
+//!   error that names the limit. Five rows. **Stored** text past an end is
+//!   read as that end instead ([`STORED_PINS`]), so a store written before the
+//!   switch still opens.
 //! - **The erasure tombstone**: its expiry, `9999-12-31T23:59:59Z`
-//!   ([`YEAR_9999_END_SECS`]), is past the same end. The tests are the
-//!   tombstone test in `crate::timestamp_text_tests` and the two year-9999
-//!   reads in the SQLite column test.
+//!   ([`YEAR_9999_END_SECS`]), is past the same end. It is still written and
+//!   read as that text, as `LeaseExpiry::Never`
+//!   (`crate::store::lease_expiry`). The tests are the tombstone test in
+//!   `crate::timestamp_text_tests` and the two year-9999 reads in the SQLite
+//!   column test.
 //!
 //! Lambo writes a timestamp as text in five spellings. A row of [`TEXT_PINS`]
 //! gives all five for one instant:
@@ -48,26 +49,23 @@
 //! `.5`, and 120 ms is `.120`. A cut fraction is cut, never rounded, and a cut
 //! before 1970 still moves toward the earlier second.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 /// The instant `secs` whole seconds and `nanos` nanoseconds after the Unix
 /// epoch (`nanos` below one second; `secs` may be negative).
-pub fn instant(secs: i64, nanos: u32) -> DateTime<Utc> {
-    DateTime::from_timestamp(secs, nanos).expect("an instant inside the supported range")
+pub fn instant(secs: i64, nanos: u32) -> Timestamp {
+    Timestamp::new(secs, nanos as i32).expect("an instant inside the supported range")
 }
 
 /// The inverse of [`instant`]: whole seconds since the Unix epoch, rounded
-/// toward the past, and the nanoseconds after that second.
-///
-/// A leap second read from text (`23:59:60`) is the one case where the
-/// nanoseconds reach a full second or more: the second stays `:59` and the
-/// nanoseconds carry the extra second.
-pub fn epoch_parts(at: DateTime<Utc>) -> (i64, u32) {
-    (at.timestamp(), at.timestamp_subsec_nanos())
+/// toward the past, and the nanoseconds after that second (always below one
+/// second: a leap second read from text is second `:59`).
+pub fn epoch_parts(at: Timestamp) -> (i64, u32) {
+    at.epoch_parts()
 }
 
 /// What a reader made of one input, as a [`Read`].
-pub fn read_of<E>(read: Result<DateTime<Utc>, E>) -> Read {
+pub fn read_of<E>(read: Result<Timestamp, E>) -> Read {
     match read {
         Ok(at) => {
             let (secs, nanos) = epoch_parts(at);
@@ -122,7 +120,7 @@ pub struct TextPin {
 
 impl TextPin {
     /// The instant itself.
-    pub fn at(&self) -> DateTime<Utc> {
+    pub fn at(&self) -> Timestamp {
         instant(self.secs, self.nanos)
     }
 }
@@ -209,16 +207,61 @@ pub enum Read {
 }
 
 /// One input and what each of the two readers does with it.
+///
+/// Both columns are the answer for **input**. Stored text is read the same
+/// way, except where it names an instant outside the timestamp range
+/// ([`STORED_PINS`], [`ReadPin::stored_strict`], [`ReadPin::stored_lenient`]).
 #[derive(Clone, Copy, Debug)]
 pub struct ReadPin {
     /// The text.
     pub input: &'static str,
     /// The strict reader: `canon --at`, `session verify --at` (after
-    /// trimming) and the SQLite store's TEXT columns.
+    /// trimming) and, for stored text, the SQLite store's TEXT columns.
     pub strict: Read,
-    /// The lenient reader: every serde field, which is how an MCP
-    /// `event_time` and a stored type's JSON are read.
+    /// The lenient reader: an MCP `event_time` and, for stored text, every
+    /// serde field of a stored type's JSON.
     pub lenient: Read,
+}
+
+impl ReadPin {
+    /// What the strict reader of stored text (a SQLite TEXT column) makes of
+    /// this input.
+    pub fn stored_strict(&self) -> Read {
+        match stored(self.input) {
+            Some(end) if self.input.as_bytes()[0].is_ascii_digit() => end,
+            _ => self.strict,
+        }
+    }
+
+    /// What the lenient reader of stored text (a serde field of a stored
+    /// type) makes of this input.
+    pub fn stored_lenient(&self) -> Read {
+        stored(self.input).unwrap_or(self.lenient)
+    }
+}
+
+/// The last instant a timestamp holds, `9999-12-30T22:00:00.999999999Z`.
+pub const RANGE_END: Read = Read::At(253_402_207_200, 999_999_999);
+/// The first instant a timestamp holds, `-009999-01-02T01:59:59Z`.
+pub const RANGE_START: Read = Read::At(-377_705_023_201, 0);
+
+/// Text that names an instant outside the timestamp range, and what a reader
+/// of **stored** text makes of it: the nearest end of the range. As input each
+/// is refused (its row in [`READ_PINS`]). The signed years are not in the
+/// strict grammar, so only the lenient reader takes those.
+pub const STORED_PINS: &[(&str, Read)] = &[
+    ("9999-12-30T22:00:01Z", RANGE_END),
+    ("9999-12-31T23:59:59Z", RANGE_END),
+    ("9999-12-31T23:59:59.999999999Z", RANGE_END),
+    ("+010000-01-01T00:00:00Z", RANGE_END),
+    ("-9999-01-01T00:00:00Z", RANGE_START),
+];
+
+fn stored(input: &str) -> Option<Read> {
+    STORED_PINS
+        .iter()
+        .find(|(text, _)| *text == input)
+        .map(|(_, read)| *read)
 }
 
 const fn both(input: &'static str, read: Read) -> ReadPin {
@@ -240,11 +283,11 @@ const fn lenient_only(input: &'static str, read: Read) -> ReadPin {
 /// 9999-12-31T23:59:59Z.
 pub const YEAR_9999_END_SECS: i64 = 253_402_300_799;
 
-/// What is accepted and what is refused today, by each reader.
+/// What is accepted and what is refused, by each reader.
 ///
 /// The rows marked `jiff 1:` are where `jiff::Timestamp`'s own parser was
 /// measured to answer differently (jiff 1.1.1 against chrono 0.4.46), so they
-/// are the rows a careless switch breaks.
+/// are the rows that break if that parser is ever put in front of input.
 pub const READ_PINS: &[ReadPin] = &[
     // The plain forms, with every fraction width up to nine digits.
     both("2026-12-22T10:00:00Z", Read::At(BASE_SECS, 0)),
@@ -315,38 +358,39 @@ pub const READ_PINS: &[ReadPin] = &[
     both("", Read::Refused),
     both("now", Read::Refused),
     both("1797933600", Read::Refused),
-    // A leap second is kept: second 59 with a full extra second of
-    // nanoseconds. jiff 1: reads `:60` as `:59`, one second earlier.
-    both(
-        "2026-12-31T23:59:60Z",
-        Read::At(1_798_761_599, 1_000_000_000),
-    ),
+    // A leap second is read as second 59, with the fraction it was written
+    // with (#362; chrono kept the extra second: a full second of nanoseconds
+    // more on second 59). jiff 1: the same.
+    both("2026-12-31T23:59:60Z", Read::At(1_798_761_599, 0)),
     both(
         "2026-12-31T23:59:60.25Z",
-        Read::At(1_798_761_599, 1_250_000_000),
+        Read::At(1_798_761_599, 250_000_000),
     ),
     // Any second may be written `:60`, not only a day's last.
+    both("2026-12-22T10:00:60Z", Read::At(BASE_SECS + 59, 0)),
+    // The end of the range, 9999-12-30T22:00:00.999999999Z: the last instant
+    // is read, and input after it is refused (#362; chrono read the next
+    // three, to the end of year 9999). jiff 1: the same.
     both(
-        "2026-12-22T10:00:60Z",
-        Read::At(BASE_SECS + 59, 1_000_000_000),
+        "9999-12-30T22:00:00.999999999Z",
+        Read::At(253_402_207_200, 999_999_999),
     ),
-    // The ends of the four-digit years. jiff 1: its last instant is
-    // 9999-12-30T22:00:00.999999999Z, so it refuses the next three.
-    both("9999-12-30T22:00:01Z", Read::At(253_402_207_201, 0)),
-    both("9999-12-31T23:59:59Z", Read::At(YEAR_9999_END_SECS, 0)),
-    both(
-        "9999-12-31T23:59:59.999999999Z",
-        Read::At(YEAR_9999_END_SECS, 999_999_999),
-    ),
+    both("9999-12-30T22:00:01Z", Read::Refused),
+    both("9999-12-31T23:59:59Z", Read::Refused),
+    both("9999-12-31T23:59:59.999999999Z", Read::Refused),
     both("0000-01-01T00:00:00Z", Read::At(-62_167_219_200, 0)),
     both("10000-01-01T00:00:00Z", Read::Refused),
     // Years outside 0000 to 9999, which only the lenient reader takes.
-    // jiff 1: refuses the first two (a signed year needs six digits there) and
-    // the last (past its range), and accepts the six-digit negative year.
+    // jiff 1: refuses the first (a signed year needs six digits there), and
+    // accepts the six-digit negative year.
     lenient_only("-0001-01-01T00:00:00Z", Read::At(-62_198_755_200, 0)),
-    lenient_only("-9999-01-01T00:00:00Z", Read::At(-377_705_116_800, 0)),
     lenient_only("-000001-01-01T00:00:00Z", Read::At(-62_198_755_200, 0)),
-    lenient_only("+010000-01-01T00:00:00Z", Read::At(253_402_300_800, 0)),
+    // The start of the range, -009999-01-02T01:59:59Z, and input past either
+    // end in a signed year: refused (#362; chrono read both, as
+    // -377_705_116_800 and 253_402_300_800 seconds).
+    lenient_only("-9999-01-02T01:59:59Z", Read::At(-377_705_023_201, 0)),
+    both("-9999-01-01T00:00:00Z", Read::Refused),
+    both("+010000-01-01T00:00:00Z", Read::Refused),
 ];
 
 /// A session to seed a store with, where every timestamp is `at`: one
@@ -362,7 +406,7 @@ pub struct Planted {
 }
 
 /// [`Planted`] for `session` at `at`.
-pub fn planted(session: &str, at: DateTime<Utc>) -> Planted {
+pub fn planted(session: &str, at: Timestamp) -> Planted {
     use crate::types::{
         AgentId, CanonizationEvent, CanonizationStatus, Concept, ConceptType, Edge, EdgeType,
         GraphSnapshot, Interaction, NodeId, RetiredAlias, SessionId,
@@ -460,7 +504,7 @@ pub fn planted(session: &str, at: DateTime<Utc>) -> Planted {
 /// every timestamp field. Every id is fixed, so its JSON is the same on every
 /// run. No struct here is filled with `..`: a timestamp field added to any of
 /// these types must be given a value here before the tests compile.
-pub fn full_snapshot(at: DateTime<Utc>) -> crate::types::GraphSnapshot {
+pub fn full_snapshot(at: Timestamp) -> crate::types::GraphSnapshot {
     use crate::test_util::props::{cid, sid};
     use crate::types::{
         AgentId, CanonizationEvent, CanonizationStatus, Concept, ConceptType, Edge, EdgeType,
