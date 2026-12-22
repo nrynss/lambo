@@ -39,6 +39,7 @@ mod fit;
 mod fusion;
 mod order;
 mod score;
+mod statement;
 mod top_k;
 
 /// Every model the oracle replays, with its replay. Each entry is a
@@ -47,7 +48,7 @@ mod top_k;
 /// be ignored, deleted or feature-gated alone: the oracle runs whole or not
 /// at all. A replay whose Rust needs a feature (BatchQueue) is listed all
 /// the same and records a reasoned skip without it.
-const REPLAYED: [(&str, fn()); 9] = [
+const REPLAYED: [(&str, fn()); 10] = [
     (batch_queue::MODEL, batch_queue::replay),
     (canon::MODEL, canon::replay),
     (canonical::MODEL, canonical::replay),
@@ -56,6 +57,7 @@ const REPLAYED: [(&str, fn()); 9] = [
     (fusion::MODEL, fusion::replay),
     (order::MODEL, order::replay),
     (score::MODEL, score::replay),
+    (statement::MODEL, statement::replay),
     (top_k::MODEL, top_k::replay),
 ];
 

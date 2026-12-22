@@ -448,6 +448,7 @@ Covered:
 | `Score` | `bonus_and_modifier`, `ScoreDims::composite`, `score` | fixed point at the model's scale; compared within `1e-9` (the model is exact, the Rust `f64`) | `bonusAndModifier`, `score` |
 | `Fusion` | `rank` under `FusionKind::Rrf` | `tb` as in `Order`; the recent rank is the model's `recentRank`, written into the input; values within 16 ulps (relative), order exact | `RrfRecall.rrf`, `rrfAhead` |
 | `Canon` | `apply_canonization_transition`, the stage predicates | `gate` exhaustively, with no demotion reason | `gate`, `stage1Passes`, `stage2Passes`, `inCooldown` |
+| `Statement` | `ordered_stems`, `same_concept`, `Graph::name_accepts` | `stop0`, `stem0` and the vocabulary of `Canonical`, with `a` and `A` drawn often, first and later; each text keyed by `keyF` with no synonym; `accepts`' `leads` given both ways, made true on the Rust side by a synonym row from the text to the target's content (`row_leads_to` is checked to give the flag) | `orderF`, `same`, `accepts` |
 
 A model's parameter that is itself Rust logic the model does not define
 (the stemmer, `tie_form`, the redundancy signals, the graph's adjacency
@@ -468,12 +469,11 @@ Not covered, and why:
   `Registry`, `Tiered`, `Resolve`): their Rust runs against a store, a
   queue, a clock or the serve process, so a replay needs a harness per
   model; the property tests and constant pins cover what they can.
-* `Statement` (#375): the Rust it describes is not written yet, and the
-  Rust test requires a replay for every file in `oracle/`, so its vectors
-  (`orderF` against `ordered_stems`, `same` against `same_concept`, `accepts`
-  against `name_accepts` with and without a row that leads to the target, over
-  the `Canonical` vocabulary plus `a` and `A` in first and later positions) are
-  to be added with the Rust.
+* The rest of `Statement` (#375): `find`, `nameOf`, `rowLeads` beyond the
+  two cases the `accepts` replay builds, `lookup` and the checks built on
+  them, the load check and the re-key round. Their Rust reads a graph, its
+  name registry and its synonym rows built per case; unit tests exercise
+  them on the cases of `Statement/Examples.lean`.
 * Not attempted yet: `Cite`, `Confidence`, `Conflict`, `Contract`,
   `Dispatch`, `Gc`, `Hotlist`, `Names`, `Policy`, `Reserve`,
   `Supersession`. Their definitions compute, but the Rust they model reads
