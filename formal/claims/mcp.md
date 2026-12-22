@@ -252,7 +252,7 @@ list.
 | T-38 | 88 | `lambo_derive_image` also accepts `event_time`. | Doc fixed. |
 | T-47 | 95 | `image.data` may be 2,796,204 characters; the text cap is 16 KiB (16,384 bytes). | Doc fixed. |
 | T-53 | 103 | Homoglyphs look identical but are two concepts; only the listed characters are folded. | Doc fixed. |
-| T-62 | 125 | Unknown tools, oversized requests, forwarding failures and HTTP refusals are protocol or HTTP errors, not tool results. | Doc fixed. |
+| T-62 | 125 | Unknown tools, a `tools/call` whose `arguments` is `null` or not an object, oversized requests, forwarding failures and HTTP refusals are protocol or HTTP errors, not tool results. | Doc fixed. |
 | T-64b | 129 | A value of the wrong type gets serde's type error, which does not name the field. | Doc fixed; issue drafted (intent unclear), to fold into #332. |
 | T-69 | 134 | `check_size` runs before the one-line check, so `\r`, NUL and other controls get the generic message, which says tab and newline are allowed. | Doc kept; issue drafted (code bug, or intent unclear). |
 | T-71 | 136 | A release refusal names the holder but no expiry. | Doc fixed. The first fix also dropped "and that nothing was reserved or released", which both refusals say (`src/mcp/server/tools/reserve.rs:71`, `:84`); restored after review. |
@@ -391,7 +391,9 @@ upgraded.
 - Errors intro: "Parameter errors are tool results too." rmcp turns an
   argument deserialization failure into an `isError` result
   (`into_tool_argument_error` in `src/handler/server/router/tool.rs`). An
-  unknown tool stays a JSON-RPC error ("tool not found", T-62).
+  unknown tool stays a JSON-RPC error ("tool not found", T-62), and so does
+  an `arguments` that is `null` or not an object, which never reaches that
+  extractor (the first bullet of the next list).
 - `lambo_derive_image` intro: "the MCP library logs every request it receives at
   trace level" and "At debug level it logs a request's id and method only,
   except that over stdio, and on the session endpoint, a line it cannot read
@@ -402,9 +404,11 @@ upgraded.
   `src/transport/async_rw.rs` ("Failed to parse message").
 
 rmcp answers of its own that changed between 3.11.0 and 3.17.0, as found by
-reading the source diff. The reference stated none of them, so no sentence
-became false, but a client can see each one, and a later page that describes
-one must match. The behavior since 3.17.0 is pinned by
+reading the source diff. A client can see each one, and a page that describes
+one must match. The reference covers two of them: the Errors intro lists the
+failures that are not tool results, and was extended for the first bullet, and
+`docs/reference/config.mdx` now says when an idle MCP session is closed. The
+behavior since 3.17.0 is pinned by
 `rmcp_still_answers_as_the_claims_ledger_says` in
 `src/mcp/serve/tests/transport.rs` unless a bullet names another test; what
 3.11.0 did was read, not run.
