@@ -125,11 +125,13 @@
   (`formal/audit/deleted-theorems.tsv`, "#350 Spec trim"). The
   entry above and earlier ones name the theorems as they were.
 - Formal models: the conflict, contradiction and session models no longer
-  state their boundaries in chrono's terms (#362). The Rust still uses chrono
-  0.4; this readies the models for its move to jiff 1. A time library enters
+  state their boundaries in chrono's terms (#362). This readied the models
+  for the Rust's move from chrono 0.4 to jiff 1, which the timestamps entry
+  below describes. A time library enters
   `Conflict/Detect.lean` as a `TimeLib`: the earliest and latest instant a
   timestamp holds, the longest signed duration, and the fact that such a
-  duration spans the range, with `chrono` and `jiff` as its two values.
+  duration spans the range. It had `chrono` and `jiff` as its two values
+  until the move, and has `jiff` since.
   `windowStart_durationOf` proves that the recency window starts at
   `max lo (now - window)` for every `Duration` under either, and
   `cutoff_durationOf` that a minimum age too long for the signed duration is
@@ -139,11 +141,10 @@
   no verdict on edges it holds, so jiff's narrower range (years -9999 to
   9999, against chrono's -262143 to 262142) is not visible in either
   detector on a graph jiff can load. `formal/time-library.md` lists, for each
-  modelled site, the chrono call the Rust makes today and the jiff call it
-  must make after the move, and what the narrower range changes outside the
-  models. `formal_constants_tests::conflict` pins chrono's three limits; the
-  two jiff range ends were read from jiff 1.1.1 and get their pins with the
-  move. The models have 2,358 theorems, from 2,351.
+  modelled site, the call the Rust makes, and what the narrower range changed
+  outside the models. `formal_constants_tests::conflict` pins jiff's three
+  limits since the move. The models had 2,358 theorems with this entry, from
+  2,351.
 - Dependencies: rmcp and rmcp-macros go from 3.11.0 to 3.17.0. rmcp stays
   pinned exactly, and from 3.15 it requires its macros at exactly its own
   version, so a `cargo update` can no longer move one without the other.
@@ -151,9 +152,10 @@
   and so are the session cap, the request and frame limits, cancellation,
   the shape of a parameter error and the protocol versions offered. rmcp no
   longer uses chrono (it is optional from 3.12 and Lambo leaves it off), so
-  Lambo now names the `chrono04` feature of schemars itself, which gives
-  `event_time` its `date-time` schema; rmcp brings in jiff 1.1.1 in its
-  place, and Lambo's own timestamps stay on chrono until #362. Answers that
+  Lambo named the `chrono04` feature of schemars itself, which gave
+  `event_time` its `date-time` schema, until its own timestamps left chrono
+  (#362, the timestamps entry below); rmcp brings in jiff 1.1.1 in its
+  place. Answers that
   rmcp gives on its own changed, and a client can see these:
   - A `tools/call` whose `params` rmcp cannot read is a JSON-RPC error,
     `-32602` "invalid parameters for tools/call". That is a missing `params`
@@ -246,15 +248,66 @@
   header line was passed over and now ends the block, so such a key was
   accepted and is now refused. No credentials file that Google issues has
   any of these forms.
+- Timestamps: Lambo's dates and times move from chrono 0.4 to jiff 1.1.1
+  (#362). chrono leaves Lambo and every dependency graph, and with it the
+  RUSTSEC-2026-0543 exception in `deny.toml`. Everything Lambo writes is
+  byte for byte what it was: the fraction digits and the offset spelling in
+  every store's text and columns, receipts, the ledger, logs, MCP responses
+  and the published tool schemas. Lambo reads timestamp text with its own two
+  readers (`lambo::time`), which keep the formats chrono accepted and
+  refused; jiff's more lenient parser is not reachable from input, stored
+  text, serde or SQL. `src/test_util/timestamps.rs` lists every case. What a
+  user can see differs in these places, all at the ends of jiff's narrower
+  range, `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00.999999999Z`
+  (chrono's ran from year -262143 to 262142):
+  - An `event_time` or a `--at` outside that range is refused, with an error
+    that names the limit it is past. That is the last 26 hours of year 9999
+    and, for `event_time`, the signed years chrono read. `event_time`'s
+    schema description still ends "No additional date-range bounds are
+    applied", which is now only true inside the range.
+  - A second written `:60` is read as `:59` with the same fraction, because
+    jiff has no leap second. chrono kept the extra second.
+  - A store that already holds such a time (an `event_time` late in year
+    9999, a `:60`) still opens. The time is read as the nearest end of the
+    range, or as `:59`, and the row is not rewritten. A verdict uses the
+    earlier of an `event_time` and its write time, so none changes at the
+    upper end. An export, a split or an import writes the value as read.
+  - An erased session stays erased. Its tombstone's expiry,
+    `9999-12-31T23:59:59Z`, is past the range, so a lease expiry is now an
+    instant or never (`LeaseExpiry`): the tombstone is written and read as
+    the same text and means never, and so does any stored lease expiry past
+    the range, which is printed as the tombstone's text.
+  - A reservation whose expiry would fall after the range is refused, where
+    the limit was year 262142; the error now names the limit. Only the Rust
+    API can ask for one: `lambo_reserve` allows at most 3600 seconds.
+  - A `canonization_repromotion_cooldown` of about 8,000 years or more ends
+    after the range. The concept is still cooling, as before, but the gate
+    progress has no `cooldown_until` and the admission explanation gives the
+    seconds left as infinite, where they were a date and a number. The
+    default is 300 seconds.
+  - `lambo canon dry-run` stops with an error when its simulated clock would
+    step past the range, which needs a `--at` at the very end of it.
+  For a Rust caller, `DateTime<Utc>` in the public API is now
+  `lambo::time::Timestamp`, which has checked and saturating arithmetic and
+  no `+` or `-`; `LeaseInfo::expires_at` and `ActiveSessionLease::expires_at`
+  are `LeaseExpiry`. The Postgres and CockroachDB adapters no longer use
+  sqlx's chrono feature: Lambo binds `TIMESTAMPTZ` itself, as the same
+  microseconds. That codec is covered by unit tests and has not been run
+  against a live server. In the formal models `Conflict/Detect.lean` loses
+  `chronoLo`, `chronoHi`, `chronoDurMax` and `chrono : TimeLib`; `jiff` is
+  the one `TimeLib`, with all three limits pinned against the Rust, and no
+  theorem was added, deleted or restated. `formal/time-library.md` now
+  describes the calls as they are.
 
 ### Fixed
 
 - An extreme `canonization_edge_min_age` no longer panics the canonization
   stages' store queries. The in-memory, SQLite and Postgres-family adapters
   subtracted the age from the clock unchecked, so an age that fits the
-  duration type but reaches before the earliest timestamp (over about 264,000
-  years) panicked. It is now the "age duration out of range" store error that
-  longer ages already got.
+  duration type but reaches before the earliest timestamp panicked. It is now
+  the "age duration out of range" store error that longer ages already got.
+  That was over about 264,000 years under chrono and is over about 12,000
+  years since the move to jiff (#362, the timestamps entry above).
 - Dependencies: `Cargo.lock` is at the newest semver-compatible version of
   every crate that the holds below and the crates' own requirements allow (165
   crates moved), and the `cargo deny` checks of the weekly `dependencies` job,
