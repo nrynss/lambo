@@ -126,9 +126,17 @@ Names (`name_key`):
 Boundary: the invisible-character strip and Unicode NFC that open `tokens`
 (the model reads their output), Unicode case mapping beyond ASCII
 (`str::to_lowercase` maps non-ASCII letters too; `lowerA` is ASCII-only), the
-Snowball English algorithm itself (a parameter), `legacy_canonical_key`, and
-`canonicalize` matching a key against the graph are not modelled. How a key is
-bound and kept is `Names.lean`.
+Snowball English algorithm itself (a parameter) and `legacy_canonical_key`
+are not modelled. How a key is bound and kept is `Names.lean`.
+
+The key is not the whole of a concept's identity (#375). The same file holds
+`ordered_stems`, `is_label`, `same_concept` and `canonicalize`: two labels
+(Entity, Resource) with one key are one concept, and any other pair also
+needs one word order, so a key can be held by several statements. That rule,
+and `canonicalize` matching a text against the graph, is
+`Statement/Spec.lean`, which builds its order sequence from this file's
+`words`, `camel` and `stemOrKeep`. Nothing here changed with it: the key of a
+text, and so of a durable name, still ignores word order.
 -/
 
 namespace Lambo.Canonical
@@ -1180,7 +1188,9 @@ Snowball English (Porter2) stemmer on the words below. The pairs `user`,
 `users`, `schema`, `register`, `create` and `account` are in the Rust test
 table `STEM`; the rest follow the Porter2 rules by hand, and every collision and
 non-collision stated below was checked against a local debug build of
-`lambo derive` (a match against the earlier concept, or a new one). -/
+`lambo derive` from before #375, when a key collision was always a match
+against the earlier concept. Since #375 that holds for two labels; a statement
+also needs the word order (`Statement/Spec.lean`). -/
 
 /-- `STOPWORDS`.
 Pinned by `formal_constants_tests::canonical`. -/
@@ -1350,7 +1360,9 @@ example : key stop0 id (key stop0 id "The-Lease-writer".toList) = key stop0 id "
 
 /-- The PostgreSQL unique index stores the session ID and a SHA-256 digest of
 the full canonical key. SHA-256 is an opaque function with a 32-byte output.
-The full text key is stored separately for canonical matching. -/
+The full text key is stored separately for canonical matching. Since #375 the
+index holds the rows of labels only (`concepts_key_digest_label_idx`, Entity
+and Resource); its value for a row is unchanged. -/
 def pgIndexKey (digest : List Char → Fin 32 → UInt8) (session key : List Char) :
     List Char × List UInt8 :=
   (session, List.ofFn (digest key))
@@ -1362,7 +1374,9 @@ theorem pgIndexKey_width (digest : List Char → Fin 32 → UInt8) (session key 
   simp [pgIndexKey]
 
 /-- Copies of a full key conflict in the same session and remain independent
-across sessions. No injectivity of the digest is assumed. -/
+across sessions, among the rows the index holds: two labels since #375, where
+two statements with one key are told apart in RAM (`Statement.LoadOk`). No
+injectivity of the digest is assumed. -/
 theorem pgIndexKey_same_key (digest : List Char → Fin 32 → UInt8) (session other key : List Char) :
     pgIndexKey digest session key = pgIndexKey digest other key ↔ session = other := by
   simp [pgIndexKey]
