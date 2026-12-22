@@ -86,8 +86,8 @@ so all five agree on what a "call", a "write", a "work session" and a
 
 **No Python version floor.** Stdlib only, and `parse_ts` truncates fractional
 seconds to six digits before `datetime.fromisoformat`, which is what removes the
-floor there would otherwise be: the producer is chrono's `to_rfc3339()`
-(`SecondsFormat::AutoSi`), which emits 0, 3, 6 **or 9** fractional digits by clock
+floor there would otherwise be: the producer is Lambo's own writer
+(`Timestamp::to_offset_text` in `src/time.rs`), which emits 0, 3, 6 **or 9** fractional digits by clock
 resolution, and `fromisoformat` accepts only 3 or 6 before Python 3.11 — while the
 Linux half of the rig still ships 3.10 system Pythons and nanosecond stamps are
 exactly what it produces. `_ledger.py`'s module docstring records the two remaining
@@ -187,7 +187,7 @@ sample still matches its generator, and checks `--json` parses everywhere. Three
 cases are generated inside the run rather than committed, so they cannot perturb
 the planted facts: a **mixed-version** ledger (a `v:2` line and a line with no `v`,
 which must warn loudly and still be read), a ledger of **nanosecond** timestamps
-(chrono's nine-digit fractional seconds, which must parse), and a **queued**
+(nine-digit fractional seconds, which must parse), and a **queued**
 ledger whose older heartbeat reports the larger depth (queue depth is a gauge, so
 the header must print the newest reading and never the maximum). CI
 does not execute `scripts/**` (see the path filter in `.github/workflows/ci.yml`),

@@ -4,6 +4,7 @@
 //! `store-postgres`, `store-sqlite`); `lambo.toml` / env select among compiled
 //! kinds. See `docs/reference/config.mdx` ("Features").
 
+pub mod lease_expiry;
 #[cfg(feature = "store-memory")]
 mod memory;
 
@@ -104,9 +105,9 @@ pub use erase::{EraseCounts, EraseOutcome, EraseReport};
 pub use lease::{LeaseHolder, LeaseInfo, LeaseOutcome};
 pub use recall_tier::{RecallBackfillReport, RecallConfig, RecallKind, RecallRefresh, SecretRef};
 
+use crate::time::Timestamp;
 use async_trait::async_trait;
 use bitflags::bitflags;
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use std::env;
 use std::str::FromStr;
@@ -160,17 +161,21 @@ pub struct CanonizationCounts {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 pub struct ActiveSessionLease {
     pub holder: String,
-    pub acquired_at: DateTime<Utc>,
-    pub expires_at: DateTime<Utc>,
+    pub acquired_at: Timestamp,
+    pub expires_at: lease::LeaseExpiry,
 }
 
 impl ActiveSessionLease {
     /// Construct an active single-writer lease summary.
-    pub fn new(holder: String, acquired_at: DateTime<Utc>, expires_at: DateTime<Utc>) -> Self {
+    pub fn new(
+        holder: String,
+        acquired_at: Timestamp,
+        expires_at: impl Into<lease::LeaseExpiry>,
+    ) -> Self {
         Self {
             holder,
             acquired_at,
-            expires_at,
+            expires_at: expires_at.into(),
         }
     }
 }
@@ -195,7 +200,7 @@ pub struct SessionHealth {
     /// Latest durable graph write timestamp across interactions, concepts,
     /// edges (creation and reinforcement), and canonization events, or `None`
     /// when the session has no durable writes yet.
-    pub last_write_at: Option<DateTime<Utc>>,
+    pub last_write_at: Option<Timestamp>,
 }
 
 impl SessionHealth {
@@ -207,7 +212,7 @@ impl SessionHealth {
         embedded_count: u64,
         canonization: CanonizationCounts,
         lease: Option<ActiveSessionLease>,
-        last_write_at: Option<DateTime<Utc>>,
+        last_write_at: Option<Timestamp>,
     ) -> Self {
         Self {
             session_id,
@@ -708,7 +713,7 @@ pub trait GraphStore: Send + Sync {
     ///
     /// **Injected clock.** The age cutoff is `now - min_edge_age`, and
     /// `now` is the **caller's** instant — adapters must not reach for
-    /// [`chrono::Utc::now`]. One canonization eval cycle takes its clock once;
+    /// [`Timestamp::now`]. One canonization eval cycle takes its clock once;
     /// an adapter-internal wall clock made a single cycle read two clocks and
     /// made the 60s inflation guard un-simulatable under a mocked clock, so
     /// every eval-level test had to zero it.
@@ -717,7 +722,7 @@ pub trait GraphStore: Send + Sync {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError>;
 
     /// Distinct origin interactions behind `node`'s dependents (the set
@@ -731,7 +736,7 @@ pub trait GraphStore: Send + Sync {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError>;
 
     /// The same eligible evidence as [`Self::interaction_span`], with a
@@ -744,7 +749,7 @@ pub trait GraphStore: Send + Sync {
         _session: &SessionId,
         _node: NodeId,
         _min_age: Duration,
-        _now: DateTime<Utc>,
+        _now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         validate_coverage_window(window)?;
@@ -882,7 +887,7 @@ pub trait GraphStore: Send + Sync {
         holder: &LeaseHolder,
         ttl: Duration,
     ) -> Result<LeaseOutcome, StoreError> {
-        let now = Utc::now();
+        let now = Timestamp::now();
         Ok(LeaseOutcome::Acquired(LeaseInfo {
             holder: holder.token(),
             // Advisory default: no fencing token is minted (nothing is stored),
@@ -890,7 +895,11 @@ pub trait GraphStore: Send + Sync {
             token: 0,
             acquired_at: now,
             expires_at: now
-                + chrono::Duration::from_std(ttl).unwrap_or_else(|_| chrono::Duration::seconds(0)),
+                .saturating_add(
+                    crate::time::SignedDuration::try_from(ttl)
+                        .unwrap_or(crate::time::SignedDuration::ZERO),
+                )
+                .into(),
             // Advisory default: nothing is stored, so nothing can be read back
             // — see `read_lease`, whose default is `None` for the same reason.
             endpoint: holder.endpoint.clone(),
@@ -990,7 +999,7 @@ pub trait GraphStore: Send + Sync {
     async fn pending_lease_refusals(
         &self,
         _session: &SessionId,
-        _since: DateTime<Utc>,
+        _since: Timestamp,
     ) -> Result<Vec<lease::LeaseRefusal>, StoreError> {
         Ok(vec![])
     }

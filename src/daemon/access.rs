@@ -62,7 +62,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use parking_lot::{Mutex, RwLock};
 
 use crate::graph::Graph;
@@ -72,7 +72,7 @@ use crate::types::NodeId;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Pending {
     count: u32,
-    last: DateTime<Utc>,
+    last: Timestamp,
 }
 
 /// Coalescing buffer between the read path and the graph (see module docs).
@@ -112,7 +112,7 @@ impl AccessLedger {
     /// ledger nobody will drain again.
     ///
     /// [closed]: Self::close
-    pub fn record(&self, ids: impl IntoIterator<Item = NodeId>, at: DateTime<Utc>) -> bool {
+    pub fn record(&self, ids: impl IntoIterator<Item = NodeId>, at: Timestamp) -> bool {
         let mut seen: Vec<NodeId> = ids.into_iter().collect();
         if seen.is_empty() {
             return true;
@@ -158,7 +158,7 @@ impl AccessLedger {
 
     /// Take everything noted so far as `(id, count, last)` triples, leaving
     /// the ledger empty. Id-ascending, so the apply order is deterministic.
-    pub fn take(&self) -> Vec<(NodeId, u32, DateTime<Utc>)> {
+    pub fn take(&self) -> Vec<(NodeId, u32, Timestamp)> {
         let drained = std::mem::take(&mut self.state.lock().pending);
         Self::sorted(drained)
     }
@@ -169,7 +169,7 @@ impl AccessLedger {
     /// batch) or comes after it and is dropped. No read can slip in between
     /// and sit in a ledger that will never be applied. Idempotent: a second
     /// close (a retried `Memory::close`) returns nothing.
-    pub fn close(&self) -> Vec<(NodeId, u32, DateTime<Utc>)> {
+    pub fn close(&self) -> Vec<(NodeId, u32, Timestamp)> {
         let drained = {
             let mut state = self.state.lock();
             state.closed = true;
@@ -178,7 +178,7 @@ impl AccessLedger {
         Self::sorted(drained)
     }
 
-    fn sorted(drained: HashMap<NodeId, Pending>) -> Vec<(NodeId, u32, DateTime<Utc>)> {
+    fn sorted(drained: HashMap<NodeId, Pending>) -> Vec<(NodeId, u32, Timestamp)> {
         let mut out: Vec<_> = drained
             .into_iter()
             .map(|(id, p)| (id, p.count, p.last))
@@ -205,11 +205,10 @@ mod tests {
     use crate::types::{
         AgentId, CanonizationStatus, Concept, ConceptType, Interaction, Node, SessionId,
     };
-    use chrono::TimeZone;
     use uuid::Uuid;
 
-    fn ts(s: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_700_000_000 + s, 0).unwrap()
+    fn ts(s: i64) -> Timestamp {
+        Timestamp::new(1_700_000_000 + s, 0).unwrap()
     }
 
     fn nid(hi: u64, lo: u64) -> NodeId {
@@ -255,7 +254,7 @@ mod tests {
         g
     }
 
-    fn count(g: &Graph, id: NodeId) -> (i32, Option<DateTime<Utc>>) {
+    fn count(g: &Graph, id: NodeId) -> (i32, Option<Timestamp>) {
         match g.node(id) {
             Some(Node::Concept(c)) => (c.access_count, c.last_accessed),
             _ => panic!("not a concept"),

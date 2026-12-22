@@ -9,7 +9,7 @@ fn plant_edge(
     source: NodeId,
     target: NodeId,
     edge_type: EdgeType,
-    ts: DateTime<Utc>,
+    ts: Timestamp,
 ) -> Mutation {
     Mutation::UpsertEdge {
         edge: Edge {
@@ -39,7 +39,7 @@ async fn keyword_candidates_match_memory_and_guard_inputs() {
     let c1 = NodeId::new();
     let c2 = NodeId::new();
     let c3 = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let batch = MutationBatch {
         mutation_epoch: 0,
         gc_mark: Default::default(),
@@ -128,21 +128,21 @@ async fn assert_structural_agreement_matrix(
     for node in &node_ids {
         for age in ages {
             let br = store
-                .blast_radius(sid, *node, age, Utc::now())
+                .blast_radius(sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             let br_want = memory
-                .blast_radius(sid, *node, age, Utc::now())
+                .blast_radius(sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(br, br_want, "blast_radius {node} age {age:?}");
 
             let span = store
-                .interaction_span(sid, *node, age, Utc::now())
+                .interaction_span(sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             let span_want = memory
-                .interaction_span(sid, *node, age, Utc::now())
+                .interaction_span(sid, *node, age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(span, span_want, "interaction_span {node} age {age:?}");
@@ -190,13 +190,13 @@ async fn structural_queries_agree_with_memory_on_both_fixtures() {
                 .id;
             assert_eq!(
                 sqlite
-                    .blast_radius(&sid, hub, Duration::from_secs(0), Utc::now())
+                    .blast_radius(&sid, hub, Duration::from_secs(0), Timestamp::now())
                     .await
                     .unwrap(),
                 14
             );
             let span = sqlite
-                .interaction_span(&sid, hub, Duration::from_secs(0), Utc::now())
+                .interaction_span(&sid, hub, Duration::from_secs(0), Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(span.distinct, 7);
@@ -223,7 +223,7 @@ async fn blast_radius_errata_derives_must_not_un_orphan() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("errata-derives");
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
     let i1 = NodeId::new();
     let pillar = NodeId::new();
     let orphan = NodeId::new();
@@ -253,12 +253,12 @@ async fn blast_radius_errata_derives_must_not_un_orphan() {
 
     for min_age in [Duration::from_secs(0), Duration::from_secs(3600)] {
         let want = memory
-            .blast_radius(&sid, pillar, min_age, Utc::now())
+            .blast_radius(&sid, pillar, min_age, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(want, 1, "oracle sanity: Derives must not un-orphan");
         let got = store
-            .blast_radius(&sid, pillar, min_age, Utc::now())
+            .blast_radius(&sid, pillar, min_age, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(
@@ -280,7 +280,7 @@ async fn blast_radius_counts_only_structural_edges_from_the_focus() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("structural-only");
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
     let i1 = NodeId::new();
     let pillar = NodeId::new();
     let dep = NodeId::new();
@@ -322,12 +322,12 @@ async fn blast_radius_counts_only_structural_edges_from_the_focus() {
 
     for min_age in [Duration::from_secs(0), Duration::from_secs(3600)] {
         let want = memory
-            .blast_radius(&sid, pillar, min_age, Utc::now())
+            .blast_radius(&sid, pillar, min_age, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(want, 1, "oracle sanity: only the Dependency source counts");
         let got = store
-            .blast_radius(&sid, pillar, min_age, Utc::now())
+            .blast_radius(&sid, pillar, min_age, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(
@@ -358,7 +358,7 @@ async fn blast_radius_ignores_cross_session_sources_like_memory() {
     store.init_schema().await.unwrap();
     let here = SessionId::from("here");
     let there = SessionId::from("there");
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
     let i1 = NodeId::new();
     let i2 = NodeId::new();
     let hub = NodeId::new();
@@ -396,7 +396,7 @@ async fn blast_radius_ignores_cross_session_sources_like_memory() {
     memory.flush(&elsewhere, None).await.unwrap();
 
     let want = memory
-        .blast_radius(&here, hub, Duration::from_secs(0), Utc::now())
+        .blast_radius(&here, hub, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     assert_eq!(
@@ -404,7 +404,7 @@ async fn blast_radius_ignores_cross_session_sources_like_memory() {
         "oracle sanity: a foreign-session concept is not a dependent"
     );
     let got = store
-        .blast_radius(&here, hub, Duration::from_secs(0), Utc::now())
+        .blast_radius(&here, hub, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     assert_eq!(
@@ -442,8 +442,8 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("aged-vs-fresh");
-    let old_ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
-    let now = Utc::now();
+    let old_ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let now = Timestamp::now();
     let i1 = NodeId::new();
     let i2 = NodeId::new();
     let i3 = NodeId::new();
@@ -516,20 +516,20 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     ] {
         for min_age in [Duration::from_secs(0), one_hour] {
             let br = store
-                .blast_radius(&sid, node, min_age, Utc::now())
+                .blast_radius(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             let br_want = memory
-                .blast_radius(&sid, node, min_age, Utc::now())
+                .blast_radius(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(br, br_want, "blast_radius {node} age {min_age:?}");
             let span = store
-                .interaction_span(&sid, node, min_age, Utc::now())
+                .interaction_span(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             let span_want = memory
-                .interaction_span(&sid, node, min_age, Utc::now())
+                .interaction_span(&sid, node, min_age, Timestamp::now())
                 .await
                 .unwrap();
             assert_eq!(span, span_want, "interaction_span {node} age {min_age:?}");
@@ -540,7 +540,7 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     // 1h when the fresh edge is filtered.
     assert_eq!(
         store
-            .interaction_span(&sid, orphan, Duration::from_secs(0), Utc::now())
+            .interaction_span(&sid, orphan, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -549,7 +549,7 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     );
     assert_eq!(
         store
-            .interaction_span(&sid, orphan, one_hour, Utc::now())
+            .interaction_span(&sid, orphan, one_hour, Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -560,7 +560,7 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     // FRESH, so it is in the span at min-age 0 and must be excluded at 1h.
     assert_eq!(
         store
-            .interaction_span(&sid, probe_victim, Duration::from_secs(0), Utc::now())
+            .interaction_span(&sid, probe_victim, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -569,7 +569,7 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     );
     assert_eq!(
         store
-            .interaction_span(&sid, probe_victim, one_hour, Utc::now())
+            .interaction_span(&sid, probe_victim, one_hour, Timestamp::now())
             .await
             .unwrap()
             .distinct,
@@ -581,7 +581,7 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     // (span-only i-gate, MemoryStore parity).
     assert_eq!(
         store
-            .blast_radius(&sid, probe_victim, one_hour, Utc::now())
+            .blast_radius(&sid, probe_victim, one_hour, Timestamp::now())
             .await
             .unwrap(),
         1,
@@ -592,7 +592,7 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     // min-age 0 the fresh edge counts, with min-age 1h it is filtered.
     assert_eq!(
         store
-            .blast_radius(&sid, orphan, Duration::from_secs(0), Utc::now())
+            .blast_radius(&sid, orphan, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap(),
         2,
@@ -600,7 +600,7 @@ async fn structural_queries_aged_vs_fresh_edge_agree_with_memory() {
     );
     assert_eq!(
         store
-            .blast_radius(&sid, orphan, one_hour, Utc::now())
+            .blast_radius(&sid, orphan, one_hour, Timestamp::now())
             .await
             .unwrap(),
         1,
@@ -663,8 +663,8 @@ async fn interaction_span_ignores_cross_session_origin_interactions() {
     store.init_schema().await.unwrap();
     let here = SessionId::from("span-here");
     let there = SessionId::from("span-there");
-    let t0 = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
-    let t = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let t0 = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let t = |secs: i64| t0 + crate::time::SignedDuration::from_secs(secs);
 
     // `here` extent is 100s; `there` straddles it by ±10000s, so an
     // unscoped ratio is 20000/100 = 200.0.
@@ -702,11 +702,11 @@ async fn interaction_span_ignores_cross_session_origin_interactions() {
     memory.flush(&batch, None).await.unwrap();
 
     let got = store
-        .interaction_span(&here, target, Duration::from_secs(0), Utc::now())
+        .interaction_span(&here, target, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     let want = memory
-        .interaction_span(&here, target, Duration::from_secs(0), Utc::now())
+        .interaction_span(&here, target, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     assert_eq!(
@@ -734,7 +734,7 @@ async fn interaction_span_single_point_session_coverage_is_one() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("single-span");
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
     let i1 = NodeId::new();
     let i2 = NodeId::new();
     let pillar = NodeId::new();
@@ -771,11 +771,11 @@ async fn interaction_span_single_point_session_coverage_is_one() {
     memory.flush(&batch, None).await.unwrap();
 
     let span = store
-        .interaction_span(&sid, orphan, Duration::from_secs(0), Utc::now())
+        .interaction_span(&sid, orphan, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     let span_want = memory
-        .interaction_span(&sid, orphan, Duration::from_secs(0), Utc::now())
+        .interaction_span(&sid, orphan, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     assert_eq!(span, span_want, "MemoryStore parity");
@@ -784,11 +784,11 @@ async fn interaction_span_single_point_session_coverage_is_one() {
 
     // Unsupported target: no inbound structural edges -> 0.0 on both.
     let empty = store
-        .interaction_span(&sid, pillar, Duration::from_secs(0), Utc::now())
+        .interaction_span(&sid, pillar, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     let empty_want = memory
-        .interaction_span(&sid, pillar, Duration::from_secs(0), Utc::now())
+        .interaction_span(&sid, pillar, Duration::from_secs(0), Timestamp::now())
         .await
         .unwrap();
     assert_eq!(empty, empty_want);
@@ -961,7 +961,7 @@ async fn keyword_leg_matches_scoped_concepts_by_content_only() {
     let memory = MemoryStore::new();
     let sid = SessionId::from("kw-scoped");
     let i1 = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let keyed = |id: NodeId, content: &str, key: String| {
         let mut m = plant_concept(&sid, id, i1, content, ConceptType::Resource, ts);
         if let Mutation::UpsertNode {

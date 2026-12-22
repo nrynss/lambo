@@ -131,7 +131,7 @@ mod tests {
             _: &crate::types::SessionId,
             _: crate::types::NodeId,
             _: Duration,
-            _: chrono::DateTime<chrono::Utc>,
+            _: crate::time::Timestamp,
         ) -> Result<u64, StoreError> {
             unreachable!()
         }
@@ -140,7 +140,7 @@ mod tests {
             _: &crate::types::SessionId,
             _: crate::types::NodeId,
             _: Duration,
-            _: chrono::DateTime<chrono::Utc>,
+            _: crate::time::Timestamp,
         ) -> Result<crate::types::InteractionSpan, StoreError> {
             unreachable!("the default must not substitute the raw span")
         }
@@ -166,7 +166,7 @@ mod tests {
                     &session,
                     node,
                     Duration::ZERO,
-                    chrono::Utc::now(),
+                    crate::time::Timestamp::now(),
                     window,
                 )
                 .await
@@ -178,7 +178,7 @@ mod tests {
                 &session,
                 node,
                 Duration::ZERO,
-                chrono::Utc::now(),
+                crate::time::Timestamp::now(),
                 Duration::from_secs(60),
             )
             .await

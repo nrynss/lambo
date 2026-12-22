@@ -16,7 +16,7 @@ async fn concurrent_flushes_across_sessions_do_not_fail() {
             let sid = SessionId::from(format!("c{n}"));
             let i1 = NodeId::new();
             let c1 = NodeId::new();
-            let ts = Utc::now();
+            let ts = Timestamp::now();
             s.flush(
                 &MutationBatch {
                     mutation_epoch: 0,
@@ -63,7 +63,7 @@ async fn build_store_registry_returns_working_sqlite_adapter() {
     let sid = SessionId::from("registry");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     store
         .flush(
             &MutationBatch {
@@ -119,7 +119,7 @@ async fn file_backed_roundtrip_survives_reopen() {
         let sid = SessionId::from("file-backed");
         let i1 = NodeId::new();
         let c1 = NodeId::new();
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         store
             .flush(
                 &MutationBatch {

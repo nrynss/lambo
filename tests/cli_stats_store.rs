@@ -8,9 +8,9 @@
 
 use std::time::Duration;
 
-use chrono::{TimeZone, Utc};
 use lambo::store::lease::LeaseHolder;
 use lambo::store::{GraphStore, SqliteStore};
+use lambo::time::Timestamp;
 use lambo::types::{
     AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, EmbeddingContract,
     EmbeddingSource, Interaction, Mutation, MutationBatch, Node, NodeId, SessionId, SourceModality,
@@ -57,8 +57,8 @@ async fn stats_store_reports_multi_session_health_without_embedder_or_lease() {
         .unwrap();
     store.init_schema().await.unwrap();
 
-    let t1 = Utc.timestamp_opt(1_700_000_010, 0).unwrap();
-    let t2 = Utc.timestamp_opt(1_700_000_080, 0).unwrap();
+    let t1 = Timestamp::new(1_700_000_010, 0).unwrap();
+    let t2 = Timestamp::new(1_700_000_080, 0).unwrap();
 
     let sid_a = SessionId::from("alpha");
     let sid_b = SessionId::from("beta");
@@ -419,8 +419,8 @@ async fn stats_store_reads_chmod_0444_db_without_mutation() {
 
 #[test]
 fn session_health_and_active_lease_constructors_work_from_external_crate() {
-    let t1 = Utc.timestamp_opt(1_700_000_010, 0).unwrap();
-    let t2 = Utc.timestamp_opt(1_700_000_070, 0).unwrap();
+    let t1 = Timestamp::new(1_700_000_010, 0).unwrap();
+    let t2 = Timestamp::new(1_700_000_070, 0).unwrap();
     let lease = lambo::ActiveSessionLease::new("agent@host#1".into(), t1, t2);
     assert_eq!(lease.holder, "agent@host#1");
     assert_eq!(lease.acquired_at, t1);

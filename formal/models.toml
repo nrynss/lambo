@@ -49,8 +49,8 @@
 
 [[model]]
 lean = "formal/LamboProofs/Score.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:1fd79ee811931b960c965e67999530f3f1d0f94767a3e4ad7735780ac35e7fca"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:d92d7c7166a6ffa252660e3d49716c7e64d793eede6aa8f53dac746153c8c487"
 rust = [
   "src/daemon/score.rs",
   "src/config.rs#ScoringWeights",
@@ -106,8 +106,8 @@ rust = [
 # grows). Solo's writer-credited count is Policy/Support.lean's.
 [[model]]
 lean = "formal/LamboProofs/Canon.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:7a629e028efcf28f7d1a2bac8b590f2f68b60a9e117d29d7f859c65558b17083"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:3c2278e8d7a14594c3f6dbbd30590381af52529909f9cf3f59c61713047c2940"
 rust = [
   "src/graph/graph/transitions.rs#legal_canonization_transition",
   "src/graph/graph/transitions.rs#apply_canonization_transition",
@@ -131,8 +131,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Gc.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:ea5e3c51dc41ef5281b9d5d8a2d6cb3ac78c1218e930b1ae651b0bdc56a7fd30"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:fd3c8c69b67484af3b4f52fdf120c5eb5bdd1e92cd3b3e13ecbcfcd8d7f32b76"
 rust = [
   "src/daemon/gc.rs",
   "src/graph/graph/transitions.rs#bump_gc_survived",
@@ -146,8 +146,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "a0413ec5"
-read_digest = "v2:sha256:b0a729d55ebe2e1a1a690a19b2ef3b992defe348fa0a2be09361f927eb735822"
+read_against = "50674088"
+read_digest = "v2:sha256:f08f0b1c75b0ec3c9859789d86605db7c620cde3f267e55207fd83eb3b9ab6c0"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -166,8 +166,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:d2a1bf8deebb40549214ed4a3a71138cde98c1299d4b7ba5b1cde244b148ebd4"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:eff172c1b25d975e7653975dd8d3eedaf73973588b1a4dbea58ecb0791d86186"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -177,8 +177,8 @@ rust = [
 # MemoryStore upsert as stating "the same rule" as theirs.
 [[model]]
 lean = "formal/LamboProofs/Lease.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:3d4d638fe4e0d5cb4a40ea44e0b727c4008e2ce7401f4fb6d30d40ce6de33b47"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:88d9498bf4084d15d31f4fc3812fa408899b38e40201be9e5c6bbff61a6e770d"
 rust = [
   "src/store/lease.rs",
   "src/store/memory.rs#acquire_lease",
@@ -190,8 +190,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Receipts.lean"
-read_against = "4cab4380"
-read_digest = "v2:sha256:a5e30bc8c62aaa97e02c9ffe72592d2eab99d26ef436b4e96a9e1034f85ee382"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:bd3bf1f64b3a6b3b5673a3fbe30dc4740be105be5dd82ad75034f3fcf434e16e"
 rust = [
   "src/writeq/receipts.rs",
   "src/writeq/admission.rs",
@@ -200,8 +200,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Reserve.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:be44ba22df4c300ce598c2bc8df1050418d672b99a5a2210f83351ec71009709"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:b0d7e634c04e83cb2db1fc54bc15489e4288346c0010782fed6eb23b08b082d5"
 rust = [
   "src/graph/reserve.rs",
   "src/graph/graph/root_goal.rs#set_reservation",
@@ -225,8 +225,8 @@ rust = [
 # entry point the section names.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:71c780e200ad4c8d916e07fe301c237c0ea34b3ef59f3cfa566b18c87602ca32"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:44672c2746a97e3d675785c4e43f42b2cc8cc998b07a23f89f3301c2e232721f"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
@@ -242,8 +242,8 @@ rust = [
 # The store applying a re-embed's batch (#322).
 [[model]]
 lean = "formal/LamboProofs/Contract/Store.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:37b27e55ff8cf13b05394bb5a85b75eaec0eaf8edd2d1efaa5c12b5d557f9ec8"
+read_against = "50674088"
+read_digest = "v2:sha256:87d89f923c97573d3d73a6581ab7dda15bf106c70a525f1daab238987a4fbff2"
 rust = [
   "src/store/memory.rs#MemoryStore::flush",
   "src/store/batch.rs#plan_flush",
@@ -322,8 +322,8 @@ rust = [
 # The #198 trigger and the replacement candidates.
 [[model]]
 lean = "formal/LamboProofs/Supersession/Suspected.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:0c943166764a740149cc051c54acce66d3e426d8fe65ddb3d95d4a010e777fcc"
+read_against = "50674088"
+read_digest = "v2:sha256:446cea6e1447a760a4eb524bc69383deb19d6aeacf7150a2b87cc3170afff877"
 rust = [
   "src/graph/suspected.rs",
   "src/graph/suspected/slot.rs",
@@ -334,8 +334,8 @@ rust = [
 # The #20 canon pass and the evidence it reads.
 [[model]]
 lean = "formal/LamboProofs/Supersession/Pass.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:21e051f76abe483cb3cf493f5931ab3f7ea9457a98fc06eb93ffcf6ae3f466ef"
+read_against = "50674088"
+read_digest = "v2:sha256:4dc76158f2c246979d64d05e8dcbf724ec6fb26ac71db926cfcc7abfc3449d9c"
 rust = [
   "src/canon/supersession.rs",
   "src/store/evidence.rs",
@@ -345,8 +345,8 @@ rust = [
 # How recall reads both.
 [[model]]
 lean = "formal/LamboProofs/Supersession/Recall.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:d6e5df9269195f68760fa9d7473c9ef814eb06b6538791064c3e5cad3e018bc1"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:2494f81b94a0ec029120cb431f4a1c0f3ba95b35ea45c2ea5feb3f61330aceca"
 rust = [
   "src/recall/redundancy.rs#never_redundant",
   "src/recall/redundancy.rs#Redundancy::signal",
@@ -359,8 +359,8 @@ rust = [
 # The greedy session counter.
 [[model]]
 lean = "formal/LamboProofs/Policy/Sessions.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:e51e059decb35d4842e42857724914dacf91aa81c6e9bb1523083bdda8969c50"
+read_against = "50674088"
+read_digest = "v2:sha256:807ab7a1835bb3bd585da47c05c37fa633312207308a0f1d29a3525216e6aac3"
 rust = [
   "src/canon/event_time.rs#separated_session_count",
   "src/canon/policy.rs#SESSION_SEPARATION",
@@ -373,8 +373,8 @@ rust = [
 # enough.
 [[model]]
 lean = "formal/LamboProofs/Policy/Support.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:ee76d319cfb0349bfe58c08bb8ed5b6401cdc0d1e128ea1eeadcc078a4f603ab"
+read_against = "50674088"
+read_digest = "v2:sha256:810f2e4feac8f5bf2f1cadd94fc135dcce2c824a0451e875b7abbe9b46f3e10e"
 rust = [
   "src/canon/policy.rs#supporting_interaction_times",
   "src/canon/policy.rs#recurrence_sessions",
@@ -398,8 +398,8 @@ rust = [
 # consults the policy.
 [[model]]
 lean = "formal/LamboProofs/Policy/Score.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:0610c61fcd10bf222057643da6bebadf652c051218b21fba653339122cf18dc1"
+read_against = "50674088"
+read_digest = "v2:sha256:f3f2eb2192304894b195f9331dae6b719ea8e14ac6196a048427321d2bbbb715"
 rust = [
   "src/canon/policy.rs",
   "src/types/mod.rs#ConceptType",
@@ -412,8 +412,8 @@ rust = [
 # cases in src/daemon/contradiction/tests.rs.
 [[model]]
 lean = "formal/LamboProofs/Conflict/Detect.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:4c4ad5b8b2ffbfc52711ccd673fcba3b7e6daeee5f9384c8d0902653c2c61148"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:71dd594c72b11c7c92ece20788000c613f228789196eff0db91565ffc19a266e"
 rust = [
   "src/daemon/conflict.rs",
   "src/daemon/hotlist.rs#HotList::revalidate",
@@ -424,8 +424,8 @@ rust = [
 # Contradiction dating, over conflict.rs's write-time attribution.
 [[model]]
 lean = "formal/LamboProofs/Conflict/Contradiction.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:68ca46f26bcd606fe2fab8ddca9e5debf3457f39ed45ff9c13b8bd94d4d55c9f"
+read_against = "50674088"
+read_digest = "v2:sha256:5cc744a71f2eec0a9bc6aa2c1eab70a4f830d7e815d9ec035037f74d20bf7663"
 rust = [
   "src/daemon/contradiction.rs",
   "src/daemon/conflict.rs#WriterTimeline",
@@ -437,8 +437,8 @@ rust = [
 # The hot list itself.
 [[model]]
 lean = "formal/LamboProofs/Hotlist/List.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:dab4b297f2e5197c26bc3e613125fc0994ca6b7c4654fefb83b19f742697b699"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:64d1418ac07d2f79157890203812c2f76f4d7b9e9755d723daa620b69c3a7770"
 rust = [
   "src/daemon/hotlist.rs",
   "src/types/mod.rs#HotListPayload",
@@ -447,8 +447,8 @@ rust = [
 # How recall consumes the hot list.
 [[model]]
 lean = "formal/LamboProofs/Hotlist/Recall.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:0a11bbecf7d39eebcc8212abce86b5c43e170bc9ae334fabfe9f1ca7728032fd"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:82f19b2ee400ad11d3a28d44749cbf2d958fc41ab7641e554ff1ac5fa85cd89a"
 rust = [
   "src/recall/assemble.rs#forces",
   "src/recall/assemble.rs#contradiction_companions",
@@ -463,8 +463,8 @@ rust = [
 # The daemon's cycle over the hot list, before and since #298.
 [[model]]
 lean = "formal/LamboProofs/Hotlist/Cycle.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:32a8a469d975714590c6ce02eb28f2399fdc41f06d4ad6625b7b5b5335c16968"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:7709ab30fe063f4664d7457b83cddefefb0eed534eb911c1af52ec3a1bfa231a"
 rust = [
   "src/daemon/mod.rs#detect_into_hot_list",
   "src/daemon/mod.rs#condition_set",
@@ -490,8 +490,8 @@ rust = [
 # nothing.
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Base.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:5c763e25c6c8533b33e6d28cce1c7397e291375e9926bfc1559db408576c5e10"
+read_against = "50674088"
+read_digest = "v2:sha256:2699825ef3e47a70abac46e72e7e27e11da92852bdbddb0d375e11475a477efa"
 rust = [
   "src/writeq/execution.rs#WriteCtx::run",
   "src/writeq/execution.rs#ConsumeStamp",
@@ -523,8 +523,8 @@ rust = [
 # another receipt format, block reason and load order (#294, #295).
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Replay.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:0d5c22a209c36663d866446741d1bac2c9c20e257055f89b4ea81fbcd732b383"
+read_against = "50674088"
+read_digest = "v2:sha256:1941212b6c317c11bdf4761c849d142f6083cc028d242253a4bc0297c9ec9397"
 rust = [
   "src/writeq/replay.rs",
   "src/store/replay_flush.rs",
@@ -542,8 +542,8 @@ rust = [
 # refs.
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Worker.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:14367db80f39209b1818db0e7ddcd6f7b71e33a246acd57eb2b66e65bf8c8b54"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:09dc2ab485abec5698f58eac4fedaa24000afddb6ff8cf245ae82daf3152ebcd"
 rust = [
   "src/writeq/execution.rs",
   "src/writeq/admission.rs#Lanes",
@@ -557,8 +557,8 @@ rust = [
 # worker panics after `WriteCtx::run`'s commit) and where the lookup streak resets (#346, at the commit).
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Close.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:8fe5b33bd0d3bd0dcf0eba8f8b054d40df753318f6918e9a38cd7be7b0d0b917"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:c3f72a793f2aecb575ae7d167cda2d32ebcb435e60900fb2d207f34e202bbd22"
 rust = [
   "src/writeq/drain.rs",
   "src/memory/shutdown.rs#Memory::close",
@@ -596,8 +596,8 @@ rust = [
 # The flush loop before #293, after it, and with #301's two store calls.
 [[model]]
 lean = "formal/LamboProofs/Flush/Loop.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:a79ae7cca95046a247d5638cf4a1b37a73769717418af69bdb71be988a5dffc1"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:da60870754a33f128fc3e370fa8284d9b40b1ca5e0215847a91449ae4844b4e3"
 rust = [
   "src/memory/shutdown.rs#Memory::close",
   "src/memory/shutdown.rs#Memory::finish_close",
@@ -650,8 +650,8 @@ rust = [
 # wake-up. Flush/Loop.lean handles the write-behind consequences.
 [[model]]
 lean = "formal/LamboProofs/Registry/Step.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:14702a493f00a1d3c6951e3b60ab9346ad4b8d0c364c70e08520ce41e661f0e9"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:68a9146ff94fbe310f5ea3cf89c02cdd93a31f43557eecaa6c8b6047c8be97ac"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -681,8 +681,8 @@ rust = [
 # Concrete runs of the step relation.
 [[model]]
 lean = "formal/LamboProofs/Registry/Runs.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:424e93422ef0b97bd8905b3fbc97849d9382687b8480da5b0e57446455b8077d"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:3e12f70493d27c0aaec312f0b8319b03bc49090d6882b7d4cbba9fe5908878ed"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -778,8 +778,8 @@ rust = [
 # Left out: the files issue #273 proposes splitting tiered/mod.rs into.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Machine.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:545684ae7cdcc7af486d8463ed7472bb152b97f3695a525d35a31e5220307dc3"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:b15ffdda2f20b1e35cae27dcbdeb061a49307cdea597fb8bd8b0ec1f93c85fb6"
 rust = [
   "src/store/tiered/mod.rs",
   "src/store/tiered/project.rs",
@@ -791,8 +791,8 @@ rust = [
 # Runs of the state machine, from the tier's tests.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Runs.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:76fff7961b61b7181438967385bf4c496a17c1f4b132b7921bc38159fa6914dd"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:a753515b9918a8597cd6b3e85d4d656e6dbb607a3797310b399bfcdcec883ead"
 rust = [
   "src/store/tiered/mod.rs",
   "src/store/tiered/project.rs",
@@ -823,8 +823,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "8cca6ced"
-read_digest = "v2:sha256:1f86433fb6216aa8cb631d72247ae7913ce2514acc0f30496e42a952502c5ac2"
+read_against = "34e4a35d"
+read_digest = "v2:sha256:358c4a2a4014ee56167f7239d920f16fc1e8f1f65501ae036847830b0e511e66"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#normalize_tokens",

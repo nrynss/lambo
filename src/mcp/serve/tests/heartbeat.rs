@@ -189,12 +189,12 @@ fn the_refusal_pollers_window_advances_and_its_dedup_set_stays_bounded() {
     fn refusal(secs: i64, by: &str, holder: &str) -> crate::store::lease::LeaseRefusal {
         crate::store::lease::LeaseRefusal {
             session: crate::types::SessionId::new("s"),
-            at: chrono::DateTime::from_timestamp(1_800_000_000 + secs, 0).expect("stamp"),
+            at: crate::time::Timestamp::new(1_800_000_000 + secs, 0).expect("stamp"),
             refused_by: by.to_string(),
             current_holder: holder.to_string(),
         }
     }
-    let start = chrono::DateTime::from_timestamp(1_800_000_000, 0).expect("stamp");
+    let start = crate::time::Timestamp::new(1_800_000_000, 0).expect("stamp");
     let mut cursor = RefusalCursor::starting_at(start);
 
     // Poll 1: two refusals against us, one against a previous holder.
@@ -295,7 +295,8 @@ fn a_late_committing_refusal_below_the_cursor_is_still_logged() {
     fn refusal(millis: i64, by: &str) -> crate::store::lease::LeaseRefusal {
         crate::store::lease::LeaseRefusal {
             session: crate::types::SessionId::new("s"),
-            at: chrono::DateTime::from_timestamp_millis(1_800_000_000_000 + millis).expect("stamp"),
+            at: crate::time::Timestamp::from_millisecond(1_800_000_000_000 + millis)
+                .expect("stamp"),
             refused_by: by.to_string(),
             current_holder: "me".to_string(),
         }
@@ -311,7 +312,7 @@ fn a_late_committing_refusal_below_the_cursor_is_still_logged() {
         "this test's lateness must sit INSIDE the overlap, or its assertions are about \
              nothing"
     );
-    let start = chrono::DateTime::from_timestamp_millis(1_800_000_000_000).expect("stamp");
+    let start = crate::time::Timestamp::from_millisecond(1_800_000_000_000).expect("stamp");
 
     // One poll, modelled the way the loop actually runs it: the STORE
     // filters by `refused_at >= since` and hands over what is left. The

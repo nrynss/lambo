@@ -109,7 +109,7 @@ impl GraphStore for CountLoads {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.0.blast_radius(session, node, min_edge_age, now).await
     }
@@ -118,7 +118,7 @@ impl GraphStore for CountLoads {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.0.interaction_span(session, node, min_age, now).await
     }
@@ -127,7 +127,7 @@ impl GraphStore for CountLoads {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.0

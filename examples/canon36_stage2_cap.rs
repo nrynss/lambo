@@ -51,7 +51,7 @@ async fn run() -> Result<(), String> {
     let session = SessionId::from(args.next().ok_or(usage)?.as_str());
     let mut min_age = Duration::from_secs(60);
     let mut window = lambo::store::DEFAULT_COVERAGE_WINDOW;
-    let mut now = chrono::Utc::now();
+    let mut now = lambo::time::Timestamp::now();
     while let Some(flag) = args.next() {
         let value = args.next().ok_or(usage)?;
         match flag.as_str() {
@@ -63,9 +63,8 @@ async fn run() -> Result<(), String> {
                 window = Duration::from_millis((days * 86_400_000.0).round() as u64);
             }
             "--at" => {
-                now = chrono::DateTime::parse_from_rfc3339(&value)
+                now = lambo::time::Timestamp::parse_strict(&value)
                     .map_err(|e| format!("{flag}: {e}"))?
-                    .with_timezone(&chrono::Utc)
             }
             other => return Err(format!("unknown flag {other}; {usage}")),
         }
@@ -135,7 +134,7 @@ async fn run() -> Result<(), String> {
 
     println!(
         "session={session} at={} min_age={min_age:?} window={window:?}",
-        now.to_rfc3339()
+        now.to_offset_text()
     );
     println!(
         "concepts={} with>=3_origins={three_origins} stage2_raw={raw_pass} \

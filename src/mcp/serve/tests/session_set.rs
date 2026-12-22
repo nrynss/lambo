@@ -284,7 +284,7 @@ mod folds {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: chrono::DateTime<chrono::Utc>,
+            now: crate::time::Timestamp,
         ) -> Result<u64, StoreError> {
             self.inner
                 .blast_radius(session, node, min_edge_age, now)
@@ -295,7 +295,7 @@ mod folds {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: chrono::DateTime<chrono::Utc>,
+            now: crate::time::Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
                 .interaction_span(session, node, min_age, now)
@@ -306,7 +306,7 @@ mod folds {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: chrono::DateTime<chrono::Utc>,
+            now: crate::time::Timestamp,
             window: Duration,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner

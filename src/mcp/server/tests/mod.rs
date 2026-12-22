@@ -21,8 +21,8 @@ use crate::graph::action::Action;
 use crate::graph::derive::ParentOf;
 use crate::surface::focus::resolve_focus;
 use crate::surface::limits::{clamp_cfg_default, MAX_ACTION_TARGETS, MAX_TOP_K};
+use crate::time::Timestamp;
 use crate::types::{ConceptType, LamboError, NodeId};
-use chrono::{DateTime, Utc};
 use rmcp::model::ContentBlock;
 use serde_json::json;
 use std::time::Duration;
@@ -44,7 +44,7 @@ mod schemas;
 mod scoped_writes;
 mod stats;
 mod suspected;
-// #362: timestamp text, pinned ahead of the chrono-to-jiff move.
+// #362: timestamp text, pinned across the chrono-to-jiff move.
 mod timestamps;
 mod tools;
 mod top_legs;

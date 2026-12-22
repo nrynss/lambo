@@ -8,7 +8,7 @@ async fn seed_many_concepts(session: &str, n: usize) -> Arc<MemoryStore> {
     let store = Arc::new(MemoryStore::new());
     let sid = SessionId::new(session);
     let iid = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut batch = MutationBatch::new();
     batch.push(Mutation::UpsertNode {
         node: Node::Interaction(Interaction {
@@ -53,7 +53,7 @@ async fn seed_many_structural_edges(session: &str, concepts: usize) -> Arc<Memor
     let store = Arc::new(MemoryStore::new());
     let sid = SessionId::new(session);
     let iid = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let ids: Vec<NodeId> = (0..concepts).map(|_| NodeId::new()).collect();
     let mut batch = MutationBatch::new();
     batch.push(Mutation::UpsertNode {

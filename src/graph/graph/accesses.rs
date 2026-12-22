@@ -41,11 +41,8 @@ impl Graph {
     /// skipped: a concept collected or retracted between the read and this
     /// apply has nothing left to count against. `count == 0` is a no-op for
     /// that id.
-    pub fn record_accesses(
-        &mut self,
-        accesses: &[(NodeId, u32, chrono::DateTime<chrono::Utc>)],
-    ) -> usize {
-        let mut ordered: Vec<&(NodeId, u32, chrono::DateTime<chrono::Utc>)> =
+    pub fn record_accesses(&mut self, accesses: &[(NodeId, u32, crate::time::Timestamp)]) -> usize {
+        let mut ordered: Vec<&(NodeId, u32, crate::time::Timestamp)> =
             accesses.iter().filter(|(_, n, _)| *n > 0).collect();
         ordered.sort_by_key(|(id, _, _)| id.0);
         let mut updated = 0;

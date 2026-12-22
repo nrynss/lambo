@@ -5,7 +5,7 @@
 //! `description`s in every `tools/list` (see the internal notes below), so
 //! moving them here changed no schema: schemars reads the same doc comments.
 
-use chrono::{DateTime, Utc};
+use crate::time::InputTimestamp;
 use rmcp::model::CallToolResult;
 use serde::Deserialize;
 
@@ -246,7 +246,7 @@ pub struct DeriveParams {
     /// commit or document date. Omit it for a live fact, which is about now.
     /// No additional date-range bounds are applied.
     #[schemars(length(max = 16_384))]
-    pub event_time: Option<DateTime<Utc>>,
+    pub event_time: Option<InputTimestamp>,
     /// Optional `(parent, child)` hierarchy pairs. Both ends resolve (and may
     /// be created) as concepts.
     pub parent_of: Option<Vec<WireParentOf>>,
@@ -299,7 +299,7 @@ pub struct RecordActionParams {
     /// commit or document date. Omit it for a live fact, which is about now.
     /// No additional date-range bounds are applied.
     #[schemars(length(max = 16_384))]
-    pub event_time: Option<DateTime<Utc>>,
+    pub event_time: Option<InputTimestamp>,
     /// Resources this action creates (`Causal` edges).
     pub produces: Option<Vec<WireResource>>,
     /// Resources this action mutates (`Causal` edges).
@@ -668,7 +668,7 @@ pub struct DeriveImageParams {
     /// commit or document date. Omit it for a live fact, which is about now.
     /// No additional date-range bounds are applied.
     #[schemars(length(max = 16_384))]
-    pub event_time: Option<DateTime<Utc>>,
+    pub event_time: Option<InputTimestamp>,
     /// Optional `(parent, child)` hierarchy pairs. Both ends resolve (and may
     /// be created) as concepts; name the image concept by its content,
     /// `caption [image:<image_id>]`.

@@ -42,7 +42,7 @@ async fn canonical_memories_lists_only_canonical_concepts() {
             from_status: from,
             to_status: to,
             blast_radius: Some(0),
-            occurred_at: Utc::now(),
+            occurred_at: Timestamp::now(),
             last_demotion_time: None,
             reason: None,
         };

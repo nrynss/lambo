@@ -300,7 +300,7 @@ mod tests {
     fn a_detached_sessions_cursor_survives_a_reattach_within_the_lease_ttl() {
         let mut cursors = RefusalCursors::default();
         let t0 = std::time::Instant::now();
-        let marker = chrono::DateTime::<chrono::Utc>::from_timestamp(1_000, 0).expect("a time");
+        let marker = crate::time::Timestamp::new(1_000, 0).expect("a time");
         cursors.cursor("od").cursor = marker;
         // Detached for a while, then attached again: the same cursor.
         cursors.prune(|_| false, t0);

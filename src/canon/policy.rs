@@ -67,13 +67,13 @@
 //!
 //! [`PromotionScorer::candidates`] and [`PromotionScorer::admits_hop`] take
 //! `now`, used for the dependent-interaction age floor; nothing here reaches
-//! for `Utc::now()`.
+//! for `Timestamp::now()`.
 
 use std::str::FromStr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::{EventTime, Timestamp};
 use serde::{Deserialize, Deserializer, Serialize};
 
 use crate::canon::event_time::separated_session_count;
@@ -322,7 +322,7 @@ pub trait PromotionScorer: Send + Sync + std::fmt::Debug {
         graph: &Graph,
         scores: &ScoreTable,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Vec<NodeId>;
 
     /// Whether the policy lets `node` take the promotion hop to `to`, given
@@ -338,7 +338,7 @@ pub trait PromotionScorer: Send + Sync + std::fmt::Debug {
         node: NodeId,
         to: CanonizationStatus,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> bool;
 
     /// Whether [`Self::candidates_with`] and [`Self::admits_hop_with`] read
@@ -362,7 +362,7 @@ pub trait PromotionScorer: Send + Sync + std::fmt::Debug {
         graph: &Graph,
         scores: &ScoreTable,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
         writers: &Writers,
     ) -> Vec<NodeId> {
         let _ = writers;
@@ -377,7 +377,7 @@ pub trait PromotionScorer: Send + Sync + std::fmt::Debug {
         node: NodeId,
         to: CanonizationStatus,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
         writers: &Writers,
     ) -> bool {
         let _ = writers;
@@ -458,7 +458,7 @@ impl PromotionScorer for SwarmScorer {
         graph: &Graph,
         scores: &ScoreTable,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Vec<NodeId> {
         stage1_candidates(graph, scores, params.min_age, now)
     }
@@ -469,7 +469,7 @@ impl PromotionScorer for SwarmScorer {
         _node: NodeId,
         _to: CanonizationStatus,
         _params: &EvalParams,
-        _now: DateTime<Utc>,
+        _now: Timestamp,
     ) -> bool {
         // Swarm has no score of its own: the stage verdict, which the
         // evaluator has already required, is the decision.
@@ -542,8 +542,8 @@ fn status_rank(s: CanonizationStatus) -> u8 {
 ///
 /// A fact with no event time contributes its flush time (D's fallback rule),
 /// so a live session behaves exactly as it did pre-D: one cluster.
-pub fn supporting_interaction_times(graph: &Graph, c: &Concept) -> Vec<DateTime<Utc>> {
-    let mut times: Vec<DateTime<Utc>> = Vec::new();
+pub fn supporting_interaction_times(graph: &Graph, c: &Concept) -> Vec<EventTime> {
+    let mut times: Vec<EventTime> = Vec::new();
     for e in graph.incident_edges(c.id) {
         if e.target != c.id {
             continue;
@@ -708,7 +708,7 @@ impl PromotionScorer for SoloScorer {
         graph: &Graph,
         scores: &ScoreTable,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Vec<NodeId> {
         self.candidates_with(graph, scores, params, now, &Writers::of(graph))
     }
@@ -719,7 +719,7 @@ impl PromotionScorer for SoloScorer {
         node: NodeId,
         to: CanonizationStatus,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> bool {
         let deps = solo_dependent_interactions(graph, node, params.min_age, now);
         band_admits(graph, node, to, deps)
@@ -730,7 +730,7 @@ impl PromotionScorer for SoloScorer {
         graph: &Graph,
         _scores: &ScoreTable,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
         writers: &Writers,
     ) -> Vec<NodeId> {
         let counts = match writers.for_graph(graph) {
@@ -761,7 +761,7 @@ impl PromotionScorer for SoloScorer {
         node: NodeId,
         to: CanonizationStatus,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
         writers: &Writers,
     ) -> bool {
         let deps = match writers.for_graph(graph) {
@@ -792,11 +792,10 @@ mod tests {
     use crate::types::{
         AgentId, CanonizationStatus, Concept, ConceptType, Interaction, Scored, SessionId,
     };
-    use chrono::TimeZone;
     use uuid::Uuid;
 
-    fn ts() -> DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+    fn ts() -> Timestamp {
+        Timestamp::new(1_752_000_000, 0).unwrap()
     }
 
     /// `ALL` is what every refusal message enumerates, so a variant missing
@@ -941,19 +940,15 @@ mod tests {
     // Solo-policy helpers — solo-score corpora
     // -----------------------------------------------------------------------
 
-    fn ts_at(secs: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000 + secs, 0).unwrap()
+    fn ts_at(secs: i64) -> Timestamp {
+        Timestamp::new(1_752_000_000 + secs, 0).unwrap()
     }
 
     /// An interaction flushed at `flushed_secs`, optionally ABOUT
     /// `event_time`.
-    fn interaction_at(
-        id: u64,
-        flushed_secs: i64,
-        event_time: Option<DateTime<Utc>>,
-    ) -> Interaction {
+    fn interaction_at(id: u64, flushed_secs: i64, event_time: Option<Timestamp>) -> Interaction {
         Interaction {
-            event_time,
+            event_time: event_time.map(Into::into),
             id: NodeId(Uuid::from_u64_pair(1, id)),
             session_id: sid(),
             agent_id: AgentId::from("agent-a"),
@@ -968,7 +963,7 @@ mod tests {
         src: NodeId,
         tgt: NodeId,
         ty: EdgeType,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> crate::types::Edge {
         crate::types::Edge {
             id: NodeId(Uuid::from_u64_pair(3, id)),
@@ -1004,7 +999,7 @@ mod tests {
         }
     }
 
-    fn day(n: u64) -> DateTime<Utc> {
+    fn day(n: u64) -> Timestamp {
         ts_at((n * 86_400) as i64)
     }
 
@@ -1030,7 +1025,7 @@ mod tests {
                 if n == 1 {
                     day(0)
                 } else {
-                    day(n - 1) + chrono::Duration::hours(48)
+                    day(n - 1) + crate::time::SignedDuration::from_hours(48)
                 }
             });
             // The temporal chain is a graph invariant: each turn links back.
@@ -1755,7 +1750,7 @@ mod tests {
             let et = if n == 1 {
                 day(0)
             } else {
-                day(n - 1) + chrono::Duration::hours(48)
+                day(n - 1) + crate::time::SignedDuration::from_hours(48)
             };
             let mut turn = interaction_at(n, (n as i64 - 1) * 15, Some(et));
             turn.previous_id = prev;
@@ -1764,7 +1759,7 @@ mod tests {
         }
         // Interactions 5..=7: all on day 0, one afternoon — the burst.
         for n in 5..=7u64 {
-            let et = day(0) + chrono::Duration::minutes(20 * (n as i64 - 4));
+            let et = day(0) + crate::time::SignedDuration::from_mins(20 * (n as i64 - 4));
             let mut turn = interaction_at(n, (n as i64 - 1) * 15, Some(et));
             turn.previous_id = prev;
             prev = Some(turn.id);

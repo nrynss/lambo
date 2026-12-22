@@ -1,5 +1,5 @@
 //! The published text of a timestamp at each place Lambo writes or reads one,
-//! pinned ahead of the move from `chrono` to `jiff` (#362).
+//! pinned across the move from `chrono` to `jiff` (#362).
 //!
 //! Every expected value is a row of
 //! [`TEXT_PINS`](crate::test_util::timestamps::TEXT_PINS) or
@@ -289,19 +289,40 @@ fn every_serde_timestamp_field_writes_z_and_a_padded_fraction() {
 
 /// Every published spelling reads back as the instant it was written from, cut
 /// where the spelling cuts it, and every field accepts and refuses what the
-/// lenient reader does. The other fields of the value are left as they were.
+/// lenient reader of stored text does. An instant past the timestamp range is
+/// kept in an `event_time` and read as the end of the range in every other
+/// field, so stored JSON written before #362 still loads. The other fields of
+/// the value are left as they were.
 #[test]
 fn every_serde_timestamp_field_reads_like_the_lenient_reader() {
-    let mut inputs: Vec<(&str, Read)> = READ_PINS.iter().map(|p| (p.input, p.lenient)).collect();
+    // Each text, and what an `event_time` and any other field make of it.
+    let mut inputs: Vec<(&str, Read, Read)> = READ_PINS
+        .iter()
+        .map(|p| (p.input, p.event_lenient(), p.stored_lenient()))
+        .collect();
+    // Each range row is in the table, so both answers are exercised on every
+    // field of their kind.
+    for pin in crate::test_util::timestamps::STORED_PINS {
+        assert!(
+            inputs.contains(&(pin.input, pin.event, pin.clamped)),
+            "{pin:?}"
+        );
+    }
     for pin in TEXT_PINS {
         let millis = pin.nanos / 1_000_000 * 1_000_000;
-        inputs.extend([
-            (pin.offset, Read::At(pin.secs, pin.nanos)),
-            (pin.auto_z, Read::At(pin.secs, pin.nanos)),
-            (pin.secs_z, Read::At(pin.secs, 0)),
-            (pin.millis_z, Read::At(pin.secs, millis)),
-            (pin.display, Read::At(pin.secs, pin.nanos)),
-        ]);
+        inputs.extend(
+            [
+                (pin.offset, pin.nanos),
+                (pin.auto_z, pin.nanos),
+                (pin.secs_z, 0),
+                (pin.millis_z, millis),
+                (pin.display, pin.nanos),
+            ]
+            .map(|(text, nanos)| {
+                let at = Read::At(pin.secs, nanos);
+                (text, at, at)
+            }),
+        );
     }
     for row in serde_rows() {
         let Some(read) = row.read else { continue };
@@ -312,7 +333,12 @@ fn every_serde_timestamp_field_reads_like_the_lenient_reader() {
                 *v.pointer_mut(field).unwrap() = value;
                 read(v)
             };
-            for (input, want) in &inputs {
+            for (input, event, stamp) in &inputs {
+                let want = if field.ends_with("/event_time") {
+                    event
+                } else {
+                    stamp
+                };
                 let got = with(json!(input));
                 let mut all = vec![(BASE_SECS, 0); row.fields.len()];
                 let want = match *want {
@@ -422,17 +448,38 @@ fn the_soft_lock_refusal_names_the_expiry_in_the_display_form() {
     }
 }
 
-/// The erasure tombstone expires at the last second of year 9999, and every
-/// spelling of that instant is one a store can hold and read back.
+/// The erasure tombstone expires at the last second of year 9999. No
+/// timestamp holds that instant (#362), so it is `LeaseExpiry::Never`: every
+/// spelling of it is the text it always was, a store reads that text back as
+/// `Never`, and as input the same text is refused.
 #[test]
 fn the_tombstone_expiry_is_the_last_second_of_year_9999_in_every_spelling() {
+    use crate::store::lease::LeaseExpiry;
     let at = crate::store::erase::tombstone_expires_at();
-    assert_eq!(epoch_parts(at), (YEAR_9999_END_SECS, 0));
-    let lease = serde_json::to_value(reservation(YEAR_9999_END_SECS, 0)).unwrap();
-    assert_eq!(lease["expires_at"], json!("9999-12-31T23:59:59Z"));
+    assert_eq!(at, LeaseExpiry::Never);
     assert_eq!(
-        read_of(crate::cli::canon::parse_at("9999-12-31T23:59:59.000Z")),
-        Read::At(YEAR_9999_END_SECS, 0)
+        crate::store::lease_expiry::NEVER_EPOCH_SECS,
+        YEAR_9999_END_SECS
+    );
+    assert_eq!(json_of(at), json!("9999-12-31T23:59:59Z"));
+    assert_eq!(at.to_z_text(), "9999-12-31T23:59:59Z");
+    assert_eq!(at.to_millis_z_text(), "9999-12-31T23:59:59.000Z");
+    assert_eq!(at.to_offset_text(), "9999-12-31T23:59:59+00:00");
+    assert_eq!(at.to_string(), "9999-12-31 23:59:59 UTC");
+    for text in ["9999-12-31T23:59:59.000Z", "9999-12-31T23:59:59Z"] {
+        assert_eq!(LeaseExpiry::read_stored(text), Ok(LeaseExpiry::Never));
+    }
+    // It never lapses, at any clock reading a timestamp holds.
+    for now in [instant(BASE_SECS, 0), crate::time::Timestamp::MAX] {
+        assert!(at.is_after(now));
+    }
+    // As `--at` the text is past the range, and the refusal names the limit.
+    let err = crate::cli::canon::parse_at("9999-12-31T23:59:59.000Z").unwrap_err();
+    assert_eq!(err.exit_code(), 2);
+    assert!(
+        err.to_string()
+            .contains("after the latest supported instant, 9999-12-30T22:00:00.999999999Z"),
+        "{err}"
     );
 }
 
@@ -521,11 +568,21 @@ async fn the_canon_reports_write_their_clock_as_pinned() {
         let mut v = report_json.clone();
         v["at"] = json!(pin.input);
         let read = serde_json::from_value::<crate::canon::dry_run::DryRunReport>(v);
-        assert_eq!(read_of(read.map(|r| r.at)), pin.lenient, "{:?}", pin.input);
+        assert_eq!(
+            read_of(read.map(|r| r.at)),
+            pin.stored_lenient(),
+            "{:?}",
+            pin.input
+        );
         let mut v = preview_json.clone();
         v["at"] = json!(pin.input);
         let read = serde_json::from_value::<crate::canon::alias_preview::AliasPreviewReport>(v);
-        assert_eq!(read_of(read.map(|r| r.at)), pin.lenient, "{:?}", pin.input);
+        assert_eq!(
+            read_of(read.map(|r| r.at)),
+            pin.stored_lenient(),
+            "{:?}",
+            pin.input
+        );
     }
     // A clock before the data is named in the refusal, with an offset. The
     // row before 1970 is before any fixture.

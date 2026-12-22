@@ -248,7 +248,7 @@ impl LamboServer {
                 &concepts,
                 &parent_of,
                 &citations,
-                event_time,
+                event_time.map(Into::into),
                 &target.probe(self, p.repo_scope.as_deref()),
                 target.deliver_to().as_ref(),
             )
@@ -453,7 +453,7 @@ impl LamboServer {
         let depends_on: Vec<&str> = depends_on.iter().map(String::as_str).collect();
         let action = Action {
             repo_scope: p.repo_scope.as_deref(),
-            event_time,
+            event_time: event_time.map(Into::into),
             action: p.action.as_str(),
             produces: &produces,
             modifies: &modifies,

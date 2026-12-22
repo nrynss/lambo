@@ -50,7 +50,7 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use crate::time::{EventTime, Timestamp};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
@@ -362,33 +362,37 @@ impl Ids<'_> {
     }
 }
 
-fn ms_aligned(t: &DateTime<Utc>) -> bool {
-    t.timestamp_subsec_nanos().is_multiple_of(1_000_000)
+fn ms_aligned(t: &EventTime) -> bool {
+    t.subsec_nanosecond().is_multiple_of(1_000_000)
 }
 
 /// SQLite persists millisecond UTC text, so a finer instant would not
 /// round-trip and the import could never verify. Refuse instead of truncating.
+/// An `event_time` past the timestamp range is checked like any other: it is
+/// held exactly, and written and read back as the same text (#362).
 fn check_round_trip(s: &GraphSnapshot) -> Result<(), SplitError> {
-    let mut times: Vec<DateTime<Utc>> = Vec::new();
-    times.extend(s.created_at);
-    times.extend(s.gc_mark.last_gc_at);
+    let mut stamps: Vec<Timestamp> = Vec::new();
+    let mut times: Vec<EventTime> = Vec::new();
+    stamps.extend(s.created_at);
+    stamps.extend(s.gc_mark.last_gc_at);
     for i in &s.interactions {
-        times.push(i.created_at);
+        stamps.push(i.created_at);
         times.extend(i.event_time);
     }
     for c in &s.concepts {
-        times.push(c.created_at);
-        times.extend(c.last_accessed);
-        times.extend(c.last_demotion_time);
+        stamps.push(c.created_at);
+        stamps.extend(c.last_accessed);
+        stamps.extend(c.last_demotion_time);
     }
     for e in &s.edges {
-        times.extend([e.created_at, e.last_reinforced]);
+        stamps.extend([e.created_at, e.last_reinforced]);
         times.extend(e.event_time);
     }
     for ev in &s.canonization_events {
-        times.push(ev.occurred_at);
-        times.extend(ev.last_demotion_time);
+        stamps.push(ev.occurred_at);
+        stamps.extend(ev.last_demotion_time);
     }
+    times.extend(stamps.into_iter().map(EventTime::from));
     if times.iter().any(|t| !ms_aligned(t)) {
         return refuse(
             "the source carries sub-millisecond timestamps, which a SQLite target cannot \

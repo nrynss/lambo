@@ -669,7 +669,7 @@ async fn replay_receipt_retention_starts_with_the_successful_store_attempt() {
         let receipt = submit_and_hold(&original, &agent, "test replay retention").await;
         original.close().await.expect("persist the owed intent");
 
-        let anchor = Utc::now();
+        let anchor = Timestamp::now();
         let now = Arc::new(PlMutex::new(anchor));
         let attach = || {
             let now = now.clone();
@@ -711,8 +711,8 @@ async fn replay_receipt_retention_starts_with_the_successful_store_attempt() {
         ));
 
         let landed_at = anchor
-            + chrono::Duration::from_std(crate::types::WRITE_INTENT_RETENTION).unwrap()
-            + chrono::Duration::seconds(1);
+            + crate::time::SignedDuration::try_from(crate::types::WRITE_INTENT_RETENTION).unwrap()
+            + crate::time::SignedDuration::from_secs(1);
         *now.lock() = landed_at;
         store.fail_next(0);
         until_mem(&first, "the replay outcome to reach the store", |mem| {
@@ -970,7 +970,7 @@ async fn a_consumed_intent_past_its_retention_window_is_not_answered_from() {
     let sid = SessionId::new("intent-stale");
     let agent = AgentId::new("agent-a");
     let interaction = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let stale_receipt = "lwr1.00000000deadbee1.18f00000000.1";
     let fresh_receipt = "lwr1.00000000deadbee1.18f00000000.2";
     let consumed = |receipt: &str, seq: u64, consumed_at| WriteIntent {
@@ -1010,8 +1010,9 @@ async fn a_consumed_intent_past_its_retention_window_is_not_answered_from() {
                 consumed(
                     stale_receipt,
                     1,
-                    now - chrono::Duration::from_std(crate::writeq::RECEIPT_RETENTION).unwrap()
-                        - chrono::Duration::seconds(60),
+                    now - crate::time::SignedDuration::try_from(crate::writeq::RECEIPT_RETENTION)
+                        .unwrap()
+                        - crate::time::SignedDuration::from_secs(60),
                 ),
                 // Just now: inside.
                 consumed(fresh_receipt, 2, now),
@@ -1541,7 +1542,7 @@ impl GraphStore for GatedFlush {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.inner
             .blast_radius(session, node, min_edge_age, now)
@@ -1552,7 +1553,7 @@ impl GraphStore for GatedFlush {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -1563,7 +1564,7 @@ impl GraphStore for GatedFlush {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.inner
@@ -1672,7 +1673,7 @@ async fn a_stale_flush_during_close_answers_close_unflushed() {
                 agent_id: agent.clone(),
                 prompt_text: Some("in flight at close".into()),
                 previous_id,
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
             })
             .unwrap();
     }
@@ -1794,7 +1795,7 @@ impl GraphStore for SlowLookup {
         session: &crate::types::SessionId,
         node: crate::types::NodeId,
         min_edge_age: Duration,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<u64, crate::types::StoreError> {
         self.0.blast_radius(session, node, min_edge_age, now).await
     }
@@ -1803,7 +1804,7 @@ impl GraphStore for SlowLookup {
         session: &crate::types::SessionId,
         node: crate::types::NodeId,
         min_age: Duration,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
     ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
         self.0.interaction_span(session, node, min_age, now).await
     }
@@ -1812,7 +1813,7 @@ impl GraphStore for SlowLookup {
         session: &crate::types::SessionId,
         node: crate::types::NodeId,
         min_age: Duration,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
         self.0
@@ -1998,7 +1999,7 @@ fn owed_derive(
                 .map(|(p, c)| (p.to_string(), c.to_string()))
                 .collect(),
         },
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
         outcome: None,
     }
 }
@@ -2058,7 +2059,7 @@ async fn attach_planted(
 ) -> Memory {
     let sid = SessionId::new(session);
     let interaction = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     inner
         .seed(GraphSnapshot {
             session_id: sid.clone(),

@@ -10,8 +10,6 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
-
 use crate::canon::{
     admission_inputs, explain_admission, render_admission, EvalParams, PromotionPolicy,
 };
@@ -135,9 +133,13 @@ async fn the_fixture_is_real_shaped() {
             .count(),
         fair::CONTRADICTIONS.len()
     );
-    let times: Vec<DateTime<Utc>> = snap.interactions.iter().map(|i| i.about_time()).collect();
-    let extent = *times.iter().max().unwrap() - *times.iter().min().unwrap();
-    assert!(extent > chrono::Duration::days(14), "{extent}");
+    let times: Vec<_> = snap.interactions.iter().map(|i| i.about_time()).collect();
+    let extent = times
+        .iter()
+        .max()
+        .unwrap()
+        .duration_since(*times.iter().min().unwrap());
+    assert!(extent > crate::time::days(14), "{extent}");
 
     let store = memory_store(&snap).await;
     let sid = fair::session();
@@ -282,8 +284,8 @@ async fn five_dependents_fail_and_six_pass() {
             edge_type: EdgeType::Dependency,
             weight: 1.0,
             reinforcements: 1,
-            created_at: fair::now() - chrono::Duration::days(1),
-            last_reinforced: fair::now() - chrono::Duration::days(1),
+            created_at: fair::now() - crate::time::days(1),
+            last_reinforced: fair::now() - crate::time::days(1),
         };
         snap.edges.push(sixth);
         let store = memory_store(&snap).await;
@@ -328,7 +330,7 @@ async fn replayed_reads_preserve_the_fixed_point() {
                 .any(|r| fair::concept_id(r) == c.id)
             {
                 c.access_count += k;
-                c.last_accessed = Some(fair::now() - chrono::Duration::hours(1));
+                c.last_accessed = Some(fair::now() - crate::time::SignedDuration::from_hours(1));
             }
         }
         for policy in POLICIES {

@@ -57,14 +57,14 @@ fn an_abrupt_holder_death_outlasts_the_election_budget() {
 #[test]
 fn a_dead_holders_refusal_does_not_claim_it_is_still_refreshing() {
     let session = crate::types::SessionId::new("s");
-    let now = chrono::Utc::now();
+    let now = crate::time::Timestamp::now();
     let current = lease::LeaseInfo {
         // Another host, so the local pid check cannot fire and this pins the
         // probe's branch alone.
         holder: "a@not-this-host.invalid#1".into(),
         token: 1,
-        acquired_at: now - chrono::Duration::seconds(4),
-        expires_at: now + chrono::Duration::seconds(41),
+        acquired_at: now - crate::time::SignedDuration::from_secs(4),
+        expires_at: (now + crate::time::SignedDuration::from_secs(41)).into(),
         endpoint: None,
     };
     let age = Duration::from_secs(4);
@@ -122,12 +122,12 @@ fn the_budget_refusal_advice_follows_the_holder_evidence() {
         "Retry in 34s, or have an operator take over."
     );
 
-    let now = chrono::Utc::now();
+    let now = crate::time::Timestamp::now();
     let current = lease::LeaseInfo {
         holder: "a@not-this-host.invalid#1".into(),
         token: 1,
-        acquired_at: now - chrono::Duration::seconds(20),
-        expires_at: now + chrono::Duration::seconds(25),
+        acquired_at: now - crate::time::SignedDuration::from_secs(20),
+        expires_at: (now + crate::time::SignedDuration::from_secs(25)).into(),
         endpoint: None,
     };
     // The age was taken at `now`, so the remaining time is exactly 25 s,

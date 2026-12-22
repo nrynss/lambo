@@ -8,7 +8,6 @@ use super::caps::{check_size_cli, require_nonempty, CliError};
 use super::load_reader_graph;
 use crate::store::{GraphStore, SessionHealth};
 use crate::types::{CanonizationStatus, EmbeddingContract};
-use chrono::SecondsFormat;
 
 /// Store-wide read-only health overview across every non-erased session (#248).
 ///
@@ -57,14 +56,12 @@ fn format_store_health(sessions: &[SessionHealth]) -> String {
             Some(lease) => format!(
                 "{} (expires {})",
                 lease.holder,
-                lease
-                    .expires_at
-                    .to_rfc3339_opts(SecondsFormat::AutoSi, true)
+                lease.expires_at.to_z_text()
             ),
             None => "no writer".to_string(),
         };
         let last_write_str = match s.last_write_at {
-            Some(ts) => ts.to_rfc3339_opts(SecondsFormat::AutoSi, true),
+            Some(ts) => ts.to_z_text(),
             None => "none".to_string(),
         };
         out.push_str(&format!(
@@ -155,7 +152,7 @@ pub async fn run_with_missing_vectors(
                 "\n  {} kind={} created_at={}",
                 c.id,
                 kind,
-                c.created_at.to_rfc3339()
+                c.created_at.to_offset_text()
             ));
         }
     }
@@ -204,12 +201,12 @@ mod tests {
     #[cfg(feature = "fixtures")]
     #[tokio::test]
     async fn missing_inventory_reads_all_snapshot_kinds_in_order() {
+        use crate::time::Timestamp;
         use crate::types::{
             AgentId, Concept, ConceptType, Edge, EdgeType, EmbeddingSource, GraphSnapshot,
             Interaction, NodeId, SessionId, SourceModality, VectorOrigin,
         };
         use crate::MemoryStore;
-        use chrono::{TimeZone, Utc};
         let session = SessionId::from("inventory");
         let origin = NodeId::new();
         let make = |id: NodeId, second, image, embedded| Concept {
@@ -220,7 +217,7 @@ mod tests {
             concept_type: ConceptType::Entity,
             origin_interaction: origin,
             origin_agent: AgentId::from("a"),
-            created_at: Utc.timestamp_opt(second, 0).unwrap(),
+            created_at: Timestamp::new(second, 0).unwrap(),
             access_count: 0,
             last_accessed: None,
             gc_survived: 0,
@@ -255,7 +252,7 @@ mod tests {
                     agent_id: AgentId::from("a"),
                     prompt_text: None,
                     previous_id: None,
-                    created_at: Utc.timestamp_opt(0, 0).unwrap(),
+                    created_at: Timestamp::new(0, 0).unwrap(),
                     event_time: None,
                 }],
                 edges: [text_id, image_id, embedded_id]
@@ -268,8 +265,8 @@ mod tests {
                         edge_type: EdgeType::Derives,
                         weight: 1.0,
                         reinforcements: 0,
-                        created_at: Utc.timestamp_opt(0, 0).unwrap(),
-                        last_reinforced: Utc.timestamp_opt(0, 0).unwrap(),
+                        created_at: Timestamp::new(0, 0).unwrap(),
+                        last_reinforced: Timestamp::new(0, 0).unwrap(),
                         event_time: None,
                     })
                     .collect(),
@@ -373,12 +370,12 @@ mod tests {
     #[tokio::test]
     async fn run_store_formats_text_and_json_with_leases_coverage_and_erased_omission() {
         use crate::store::lease::LeaseHolder;
+        use crate::time::Timestamp;
         use crate::types::{
             AgentId, Concept, ConceptType, Edge, EdgeType, EmbeddingSource, GraphSnapshot,
             Interaction, NodeId, SessionId, SourceModality, VectorOrigin,
         };
         use crate::MemoryStore;
-        use chrono::{TimeZone, Utc};
         use std::time::Duration;
 
         let store = MemoryStore::new();
@@ -399,9 +396,9 @@ mod tests {
         let c1 = NodeId::new();
         let c2 = NodeId::new();
         let c3 = NodeId::new();
-        let t1 = Utc.timestamp_opt(1_700_000_010, 0).unwrap();
-        let t2 = Utc.timestamp_opt(1_700_000_020, 0).unwrap();
-        let t3 = Utc.timestamp_opt(1_700_000_099, 0).unwrap();
+        let t1 = Timestamp::new(1_700_000_010, 0).unwrap();
+        let t2 = Timestamp::new(1_700_000_020, 0).unwrap();
+        let t3 = Timestamp::new(1_700_000_099, 0).unwrap();
 
         let mk_concept = |id, status, embedded, image, ts| Concept {
             id,
@@ -510,10 +507,7 @@ mod tests {
         assert!(text.contains(&holder_a.token()), "{text}");
         assert!(text.contains("expires "), "{text}");
         assert!(
-            text.contains(&format!(
-                "last_write: {}",
-                t3.to_rfc3339_opts(SecondsFormat::AutoSi, true)
-            )),
+            text.contains(&format!("last_write: {}", t3.to_z_text())),
             "{text}"
         );
         assert!(text.contains("session 'beta'"), "{text}");

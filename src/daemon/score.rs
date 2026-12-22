@@ -81,7 +81,7 @@
 //! scale and damping the top would shrink the only variation the dimension
 //! has. Method and the Kendall τ: `evidence/issue-180/`.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use std::collections::HashMap;
 
 use crate::config::ScoringWeights;
@@ -320,8 +320,8 @@ fn finite_or_zero(x: f64) -> f64 {
 /// (it caches each concept's derivation count and the connectivity baseline):
 /// a context that outlives a write to the graph scores against the old counts.
 pub struct SessionContext {
-    start: DateTime<Utc>,
-    end: DateTime<Utc>,
+    start: Timestamp,
+    end: Timestamp,
     total_interactions: usize,
     max_incident: usize,
     /// Per concept, how many interactions carry a `Derives` edge to it — the
@@ -378,7 +378,7 @@ impl SessionContext {
             .iter()
             .map(|i| i.created_at)
             .min()
-            .unwrap_or_else(Utc::now);
+            .unwrap_or_else(Timestamp::now);
         let end = interactions
             .iter()
             .map(|i| i.created_at)
@@ -454,16 +454,16 @@ impl SessionContext {
 /// A session with no interactions has no extent (`start` falls back to the
 /// wall clock), so it returns `1.0`, as the historical zero-span branch did,
 /// rather than aging a concept against the wall clock.
-fn concept_recency(last_touch: DateTime<Utc>, ctx: &SessionContext) -> f64 {
+fn concept_recency(last_touch: Timestamp, ctx: &SessionContext) -> f64 {
     if ctx.total_interactions == 0 {
         return 1.0;
     }
-    let span_ms = (ctx.end - ctx.start).num_milliseconds();
+    let span_ms = ctx.end.duration_since(ctx.start).as_millis() as i64;
     let denom = span_ms.max(MIN_RECENCY_SPAN);
     let recency = if denom == span_ms {
-        (last_touch - ctx.start).num_milliseconds() as f64 / denom as f64
+        last_touch.duration_since(ctx.start).as_millis() as f64 / denom as f64
     } else {
-        let age_ms = (ctx.end - last_touch).num_milliseconds();
+        let age_ms = ctx.end.duration_since(last_touch).as_millis();
         1.0 - age_ms as f64 / denom as f64
     };
     recency.clamp(0.0, 1.0)
@@ -603,12 +603,12 @@ pub fn rescore(graph: &Graph, weights: &ScoringWeights) -> Vec<Scored<NodeId>> {
 mod tests {
     use super::*;
     use crate::graph::Graph;
+    use crate::time::Timestamp;
     use crate::types::{AgentId, CanonizationStatus, SessionId};
-    use chrono::{TimeZone, Utc};
     use uuid::Uuid;
 
-    fn ts(m: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_700_000_000 + m * 60, 0).unwrap()
+    fn ts(m: i64) -> Timestamp {
+        Timestamp::new(1_700_000_000 + m * 60, 0).unwrap()
     }
 
     fn sid() -> SessionId {
@@ -1503,8 +1503,8 @@ mod tests {
         assert!(d2.recency > d1.recency);
     }
 
-    fn at_ms(ms: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_700_000_000, 0).unwrap() + chrono::Duration::milliseconds(ms)
+    fn at_ms(ms: i64) -> Timestamp {
+        Timestamp::new(1_700_000_000, 0).unwrap() + crate::time::SignedDuration::from_millis(ms)
     }
 
     fn interaction_ms(id: u64, prev: Option<u64>, at: i64) -> crate::types::Interaction {
@@ -1546,11 +1546,11 @@ mod tests {
         let last_touch = c
             .last_accessed
             .map_or(c.created_at, |t| t.max(c.created_at));
-        let span_ms = (ctx.end - ctx.start).num_milliseconds();
+        let span_ms = ctx.end.duration_since(ctx.start).as_millis() as i64;
         if span_ms == 0 {
             1.0
         } else {
-            (last_touch - ctx.start).num_milliseconds() as f64 / span_ms as f64
+            (last_touch.duration_since(ctx.start).as_millis() as i64) as f64 / span_ms as f64
         }
     }
 
@@ -1570,7 +1570,7 @@ mod tests {
             session_with_touches(stall_ms, &[(1, "established", 0), (2, "stalled", stall_ms)]);
         let ctx = SessionContext::compute(&g);
         assert!(
-            (ctx.end - ctx.start).num_milliseconds() < MIN_RECENCY_SPAN,
+            (ctx.end.duration_since(ctx.start).as_millis() as i64) < MIN_RECENCY_SPAN,
             "the session has to be younger than the floor"
         );
         let established = score_concept(&g, &concepts[0], &ctx);
@@ -1632,7 +1632,7 @@ mod tests {
                 .unwrap();
             let ctx = SessionContext::compute(&g);
             assert!(
-                (ctx.end - ctx.start).num_milliseconds() >= MIN_RECENCY_SPAN,
+                (ctx.end.duration_since(ctx.start).as_millis() as i64) >= MIN_RECENCY_SPAN,
                 "span {end_ms} must be at or above the floor"
             );
             for c in g.concepts() {
@@ -1688,7 +1688,7 @@ mod tests {
     fn a_single_instant_session_scores_one_unless_backdated() {
         let (g, concepts) = session_with_touches(0, &[(1, "now", 0)]);
         let ctx = SessionContext::compute(&g);
-        assert_eq!((ctx.end - ctx.start).num_milliseconds(), 0);
+        assert_eq!((ctx.end.duration_since(ctx.start).as_millis() as i64), 0);
         assert_eq!(score_concept(&g, &concepts[0], &ctx).recency, 1.0);
 
         let mut backdated = concepts[0].clone();
@@ -1734,7 +1734,10 @@ mod tests {
         for end_ms in [40, MIN_RECENCY_SPAN, 30 * 60 * 1_000] {
             let (g, concepts) = session_with_touches(end_ms, &[(1, "after", end_ms + 5_000)]);
             let ctx = SessionContext::compute(&g);
-            assert_eq!((ctx.end - ctx.start).num_milliseconds(), end_ms);
+            assert_eq!(
+                (ctx.end.duration_since(ctx.start).as_millis() as i64),
+                end_ms
+            );
             assert_eq!(
                 score_concept(&g, &concepts[0], &ctx).recency,
                 1.0,

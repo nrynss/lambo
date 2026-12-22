@@ -6,7 +6,7 @@ use super::*;
 // Issue #30 — the narrow, monotonic access update
 // -----------------------------------------------------------------------
 
-fn concept_with_access(m: Mutation, count: i32, at: Option<DateTime<Utc>>) -> Mutation {
+fn concept_with_access(m: Mutation, count: i32, at: Option<Timestamp>) -> Mutation {
     let Mutation::UpsertNode {
         node: NodeKind::Concept(mut c),
     } = m
@@ -20,7 +20,7 @@ fn concept_with_access(m: Mutation, count: i32, at: Option<DateTime<Utc>>) -> Mu
     }
 }
 
-fn record_access(sid: &SessionId, id: NodeId, count: i32, at: DateTime<Utc>) -> Mutation {
+fn record_access(sid: &SessionId, id: NodeId, count: i32, at: Timestamp) -> Mutation {
     Mutation::RecordAccess {
         session_id: sid.clone(),
         id,
@@ -29,7 +29,7 @@ fn record_access(sid: &SessionId, id: NodeId, count: i32, at: DateTime<Utc>) -> 
     }
 }
 
-fn stored_access(snap: &GraphSnapshot, id: NodeId) -> (i32, Option<DateTime<Utc>>, &Concept) {
+fn stored_access(snap: &GraphSnapshot, id: NodeId) -> (i32, Option<Timestamp>, &Concept) {
     let c = snap
         .concepts
         .iter()
@@ -49,8 +49,8 @@ async fn record_access_is_a_narrow_monotonic_update_of_existing_rows() {
     store.init_schema().await.unwrap();
     let sid = SessionId::from("issue-30-sqlite");
     let (i1, c1) = (NodeId::new(), NodeId::new());
-    let t0 = Utc.with_ymd_and_hms(2026, 10, 7, 12, 0, 0).unwrap();
-    let t = |s: i64| t0 + chrono::Duration::seconds(s);
+    let t0 = Timestamp::from_ymd_hms(2026, 10, 7, 12, 0, 0).unwrap();
+    let t = |s: i64| t0 + crate::time::SignedDuration::from_secs(s);
     let mut planted = plant_concept(&sid, c1, i1, "user schema", ConceptType::Entity, t0);
     if let Mutation::UpsertNode {
         node: NodeKind::Concept(c),
@@ -157,8 +157,8 @@ async fn record_access_and_a_concept_upsert_in_one_batch_keep_the_later_values()
     let sid = SessionId::from("issue-30-order");
     let i1 = NodeId::new();
     let (a, b, born) = (NodeId::new(), NodeId::new(), NodeId::new());
-    let t0 = Utc.with_ymd_and_hms(2026, 10, 7, 12, 0, 0).unwrap();
-    let t = |s: i64| t0 + chrono::Duration::seconds(s);
+    let t0 = Timestamp::from_ymd_hms(2026, 10, 7, 12, 0, 0).unwrap();
+    let t = |s: i64| t0 + crate::time::SignedDuration::from_secs(s);
     let concept = |id, name: &str| plant_concept(&sid, id, i1, name, ConceptType::Entity, t0);
     store
         .flush(
@@ -207,7 +207,7 @@ async fn record_access_and_a_concept_upsert_in_one_batch_keep_the_later_values()
 #[test]
 fn the_access_update_sql_is_narrow_and_monotonic() {
     let sid = SessionId::from("s");
-    let at = Utc.with_ymd_and_hms(2026, 10, 7, 12, 0, 0).unwrap();
+    let at = Timestamp::from_ymd_hms(2026, 10, 7, 12, 0, 0).unwrap();
     let rows = [
         AccessUpdate {
             session_id: &sid,

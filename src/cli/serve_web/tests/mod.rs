@@ -6,6 +6,7 @@ use crate::cli::caps::{ConceptKind, MAX_INSPECT_NODES};
 use crate::embed::{EmbedderConfig, EmbedderKind, FixtureEmbedder};
 use crate::store::{Capabilities, GraphStore, StoreConfig, StoreKind};
 use crate::surface::bearer::tokens_match;
+use crate::time::Timestamp;
 use crate::types::{
     AgentId, CanonizationEvent, CanonizationStatus, Concept, ConceptType, Edge, EdgeType,
     EmbeddingContract, GraphSnapshot, Interaction, Mutation, MutationBatch, Node, NodeId, Scored,
@@ -13,7 +14,6 @@ use crate::types::{
 };
 use crate::MemoryStore;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use std::net::{Ipv4Addr, SocketAddr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
@@ -304,7 +304,7 @@ impl GraphStore for Shared {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.0.blast_radius(session, node, min_edge_age, now).await
     }
@@ -313,7 +313,7 @@ impl GraphStore for Shared {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.0.interaction_span(session, node, min_age, now).await
     }
@@ -322,7 +322,7 @@ impl GraphStore for Shared {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.0
@@ -441,7 +441,7 @@ impl GraphStore for VectorSearch {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.0.blast_radius(session, node, min_edge_age, now).await
     }
@@ -450,7 +450,7 @@ impl GraphStore for VectorSearch {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.0.interaction_span(session, node, min_age, now).await
     }
@@ -459,7 +459,7 @@ impl GraphStore for VectorSearch {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.0
@@ -692,7 +692,7 @@ async fn promote(store: &Arc<MemoryStore>, session: &str, content: &str) {
                     from_status: from,
                     to_status: to,
                     blast_radius: Some(1),
-                    occurred_at: Utc::now(),
+                    occurred_at: Timestamp::now(),
                     last_demotion_time: None,
                     reason: None,
                 },
@@ -709,7 +709,7 @@ fn concept(
     id: NodeId,
     origin: NodeId,
     content: &str,
-    created: DateTime<Utc>,
+    created: Timestamp,
 ) -> Concept {
     Concept {
         id,
@@ -739,7 +739,7 @@ fn edge(
     source: NodeId,
     target: NodeId,
     edge_type: EdgeType,
-    created: DateTime<Utc>,
+    created: Timestamp,
 ) -> Edge {
     Edge {
         event_time: None,
@@ -764,7 +764,7 @@ async fn seed_chain_around(session: &str, focus: &str, dependents: usize) -> Arc
     let sid = SessionId::new(session);
     let iid = NodeId::new();
     let focus_id = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut batch = MutationBatch::new();
     batch.push(Mutation::UpsertNode {
         node: Node::Interaction(Interaction {

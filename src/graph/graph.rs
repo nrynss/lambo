@@ -106,8 +106,8 @@ pub struct Graph {
     reservations: Vec<Reservation>,
     canonization_events: Vec<CanonizationEvent>,
     root_goal: Option<serde_json::Value>,
-    created_at: Option<chrono::DateTime<chrono::Utc>>,
-    closed_at: Option<chrono::DateTime<chrono::Utc>>,
+    created_at: Option<crate::time::Timestamp>,
+    closed_at: Option<crate::time::Timestamp>,
     embedding: Option<crate::types::EmbeddingContract>,
     /// Ordered write-behind log; drained by the flush task (T3.4). Append-only
     /// here; [`Graph::drain_log`] is the only way out.

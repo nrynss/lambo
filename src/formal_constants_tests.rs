@@ -548,33 +548,31 @@ fn conflict() {
             .secs()
     );
 
-    // The time library's limits (`TimeLib`), whole seconds. `chrono` is the
-    // Rust as it is. Of `jiff`'s three, only the duration limit can be pinned
-    // before the Rust depends on jiff (#362): its `SignedDuration` holds
-    // `i64` seconds. `jiffLo` and `jiffHi` get their pins with the switch.
+    // The time library's limits (`TimeLib`), whole seconds: jiff's, which the
+    // Rust uses through `crate::time` (#362).
     let limit = |name: &str, ty: &str| lean.def(name, ty).int();
+    let (lo, hi) = (crate::time::Timestamp::MIN, crate::time::Timestamp::MAX);
+    assert_pin!(i128::from(lo.as_second()), limit("jiffLo", "Int"));
+    assert_pin!(i128::from(hi.as_second()), limit("jiffHi", "Int"));
     assert_pin!(
-        i128::from(chrono::DateTime::<chrono::Utc>::MIN_UTC.timestamp()),
-        limit("chronoLo", "Int")
+        i128::from(crate::time::SignedDuration::MAX.as_secs()),
+        lean.def("jiffDurMax", "Nat").nat()
     );
-    assert_pin!(
-        i128::from(chrono::DateTime::<chrono::Utc>::MAX_UTC.timestamp()),
-        limit("chronoHi", "Int")
-    );
-    assert_pin!(
-        i128::from(chrono::Duration::MAX.num_seconds()),
-        lean.def("chronoDurMax", "Nat").nat()
-    );
-    assert_pin!(i128::from(i64::MAX), lean.def("jiffDurMax", "Nat").nat());
-    // `from_std` refuses exactly the durations past that limit, and the
-    // subtraction refuses exactly the instants below the lower end.
-    let dmax = u64::try_from(chrono::Duration::MAX.num_seconds()).unwrap();
-    assert!(chrono::Duration::from_std(Duration::from_secs(dmax)).is_ok());
-    assert!(chrono::Duration::from_std(Duration::from_secs(dmax + 1)).is_err());
-    let lo = chrono::DateTime::<chrono::Utc>::MIN_UTC;
-    let one = chrono::Duration::seconds(1);
-    assert_eq!((lo + one).checked_sub_signed(one), Some(lo));
-    assert_eq!(lo.checked_sub_signed(one), None);
+    assert_eq!(crate::time::SignedDuration::MAX.as_secs(), i64::MAX);
+    // `SignedDuration::try_from` refuses exactly the durations past that
+    // limit, and the checked subtraction refuses exactly the instants below
+    // the lower end, as the checked addition does those above the upper end.
+    let dmax = u64::try_from(crate::time::SignedDuration::MAX.as_secs()).unwrap();
+    assert!(crate::time::SignedDuration::try_from(Duration::from_secs(dmax)).is_ok());
+    assert!(crate::time::SignedDuration::try_from(Duration::from_secs(dmax + 1)).is_err());
+    let one = crate::time::SignedDuration::from_secs(1);
+    assert_eq!((lo + one).checked_sub(one), Ok(lo));
+    assert!(lo.checked_sub(one).is_err());
+    // `jiffHi` is the upper end cut to the second: one more second is past it.
+    assert_eq!(hi.subsec_nanosecond(), 999_999_999);
+    assert!(hi.checked_add(one).is_err());
+    assert!(crate::time::Timestamp::from_second(hi.as_second() + 1).is_err());
+    assert!(crate::time::Timestamp::from_second(lo.as_second() - 1).is_err());
 }
 
 #[test]

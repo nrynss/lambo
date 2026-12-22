@@ -6,11 +6,11 @@ use super::*;
 use crate::store::lease::{LeaseHolder, LeaseOutcome};
 use crate::store::vector::encode_vector;
 use crate::store::{build_store, GraphStore, StoreConfig, StoreKind};
+use crate::time::Timestamp;
 use crate::types::{
     AgentId, Concept, ConceptType, EmbeddingContract, Interaction, Mutation, MutationBatch, Node,
     NodeId, SessionId,
 };
-use chrono::{TimeZone, Utc};
 use sqlx::Row;
 
 fn cfg_with_dim(dim: Option<usize>) -> StoreConfig {
@@ -31,7 +31,7 @@ fn cfg_with_dim(dim: Option<usize>) -> StoreConfig {
 /// path both pg dialects run.
 #[test]
 fn access_columns_ride_the_concept_upsert_and_the_load() {
-    let at = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+    let at = Timestamp::new(1_800_000_000, 0).unwrap();
     let c = Concept {
         id: NodeId::new(),
         session_id: SessionId::from("issue-30"),
@@ -79,7 +79,7 @@ fn access_columns_ride_the_concept_upsert_and_the_load() {
 #[test]
 fn the_access_update_is_narrow_monotonic_and_dialect_free() {
     let sid = SessionId::from("issue-30");
-    let at = Utc.timestamp_opt(1_800_000_000, 0).unwrap();
+    let at = Timestamp::new(1_800_000_000, 0).unwrap();
     let rows: Vec<crate::store::batch::AccessUpdate<'_>> = (0..3)
         .map(|k| crate::store::batch::AccessUpdate {
             session_id: &sid,
@@ -1684,8 +1684,8 @@ async fn canonization_cycle_makes_the_stage2_hop_on_postgres() {
     };
     let sid = SessionId::from("b0-r4-cycle");
     let agent = AgentId::from("b0-r4");
-    let at = Utc.with_ymd_and_hms(2026, 8, 27, 12, 0, 0).unwrap();
-    let secs = |n: i64| at + chrono::Duration::seconds(n);
+    let at = Timestamp::from_ymd_hms(2026, 8, 27, 12, 0, 0).unwrap();
+    let secs = |n: i64| at + crate::time::SignedDuration::from_secs(n);
 
     let mk_interaction = |id: NodeId, prev: Option<NodeId>, when| Interaction {
         id,
@@ -1895,7 +1895,7 @@ async fn interaction_span_coverage_decodes_on_both_arms() {
         return;
     };
     let agent = AgentId::from("b0-r4");
-    let now = Utc.with_ymd_and_hms(2026, 8, 27, 12, 0, 0).unwrap();
+    let now = Timestamp::from_ymd_hms(2026, 8, 27, 12, 0, 0).unwrap();
 
     // Two sessions differing ONLY in the shape of their temporal extent,
     // so the arm each one takes is the thing under test.
@@ -1925,7 +1925,7 @@ async fn interaction_span_coverage_decodes_on_both_arms() {
                     agent_id: agent.clone(),
                     prompt_text: Some(format!("p{n}")),
                     previous_id: None,
-                    created_at: now - chrono::Duration::seconds(*secs),
+                    created_at: now - crate::time::SignedDuration::from_secs(*secs),
                     event_time: None,
                 }),
             });
@@ -1955,7 +1955,7 @@ async fn interaction_span_coverage_decodes_on_both_arms() {
                 concept_type: ConceptType::Constraint,
                 origin_interaction: origin,
                 origin_agent: agent.clone(),
-                created_at: now - chrono::Duration::seconds(7_200),
+                created_at: now - crate::time::SignedDuration::from_secs(7_200),
                 access_count: 0,
                 last_accessed: None,
                 gc_survived: 0,
@@ -1983,7 +1983,7 @@ async fn interaction_span_coverage_decodes_on_both_arms() {
                 concept_type: ConceptType::Entity,
                 origin_interaction: peer_origin,
                 origin_agent: agent.clone(),
-                created_at: now - chrono::Duration::seconds(7_200),
+                created_at: now - crate::time::SignedDuration::from_secs(7_200),
                 access_count: 0,
                 last_accessed: None,
                 gc_survived: 0,
@@ -2005,8 +2005,8 @@ async fn interaction_span_coverage_decodes_on_both_arms() {
                 edge_type: crate::types::EdgeType::Dependency,
                 weight: 1.0,
                 reinforcements: 0,
-                created_at: now - chrono::Duration::seconds(7_200),
-                last_reinforced: now - chrono::Duration::seconds(7_200),
+                created_at: now - crate::time::SignedDuration::from_secs(7_200),
+                last_reinforced: now - crate::time::SignedDuration::from_secs(7_200),
                 event_time: None,
             },
         });
@@ -2073,7 +2073,7 @@ async fn fencing_refuses_stale_write_and_upserts_replay() {
 
     let origin = NodeId::new();
     let concept_id = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 23, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 23, 12, 0, 0).unwrap();
     let batch = MutationBatch {
         mutation_epoch: 0,
         gc_mark: Default::default(),
@@ -2196,8 +2196,8 @@ async fn access_counts_round_trip_through_the_narrow_update_and_survive_reattach
     };
     let token = Some(info.token);
 
-    let t0 = Utc.with_ymd_and_hms(2026, 10, 7, 12, 0, 0).unwrap();
-    let t = |s: i64| t0 + chrono::Duration::seconds(s);
+    let t0 = Timestamp::from_ymd_hms(2026, 10, 7, 12, 0, 0).unwrap();
+    let t = |s: i64| t0 + crate::time::SignedDuration::from_secs(s);
     let contract = EmbeddingContract {
         kind: "fixture".into(),
         model: Some("issue-30".into()),

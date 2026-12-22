@@ -4,13 +4,12 @@
 use super::*;
 use crate::daemon::hotlist::HotList;
 use crate::types::{Concept, ConceptType, Edge, Interaction, SessionId};
-use chrono::TimeZone;
 use uuid::Uuid;
 
 const MIN_AGE: Duration = Duration::from_secs(60);
 
-fn t(s: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_760_000_000 + s, 0).unwrap()
+fn t(s: i64) -> Timestamp {
+    Timestamp::new(1_760_000_000 + s, 0).unwrap()
 }
 
 fn sid() -> SessionId {
@@ -46,7 +45,7 @@ impl Session {
     fn interaction(&mut self, n: u64, agent: &str, at: i64, event_time: Option<i64>) {
         self.g
             .insert_interaction(Interaction {
-                event_time: event_time.map(t),
+                event_time: event_time.map(t).map(Into::into),
                 id: iid(n),
                 session_id: sid(),
                 agent_id: AgentId::from(agent),
@@ -97,7 +96,7 @@ impl Session {
     fn edge(&mut self, n: u64, ty: EdgeType, src: u64, tgt: u64, at: i64, event_time: Option<i64>) {
         self.g
             .upsert_edge(Edge {
-                event_time: event_time.map(t),
+                event_time: event_time.map(t).map(Into::into),
                 id: eid(n),
                 session_id: sid(),
                 source: cid(src),

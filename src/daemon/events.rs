@@ -79,7 +79,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use crate::daemon::conflict::ConflictHit;
 use crate::daemon::drift::{DriftHit, DRIFT_HOPS_NO_PATH_EVENT};
@@ -274,19 +274,19 @@ pub struct StaleHit {
     pub seconds_inactive: u64,
 }
 
-/// `window` as a `chrono` duration, saturating instead of panicking on a
-/// window outside chrono's range (config-reachable; CONC-4).
-fn chrono_window(window: Duration) -> ChronoDuration {
-    ChronoDuration::from_std(window).unwrap_or(ChronoDuration::MAX)
+/// `window` as a signed duration, saturating instead of panicking on a
+/// window longer than [`SignedDuration::MAX`] (config-reachable; CONC-4).
+fn signed_window(window: Duration) -> SignedDuration {
+    SignedDuration::try_from(window).unwrap_or(SignedDuration::MAX)
 }
 
 /// `now - window`, or the earliest representable instant when that
-/// underflows: a window reaching past chrono's range covers all of time.
-/// `now - ChronoDuration::MAX` panicked (`DateTime - TimeDelta`
-/// overflowed), so saturating the duration alone was not enough.
-fn window_start(window: Duration, now: DateTime<Utc>) -> DateTime<Utc> {
-    now.checked_sub_signed(chrono_window(window))
-        .unwrap_or(DateTime::<Utc>::MIN_UTC)
+/// underflows: a window reaching past the timestamp range covers all of time.
+/// The subtraction is the checked one: the `-` operator panics below
+/// [`Timestamp::MIN`], so saturating the duration alone is not enough.
+fn window_start(window: Duration, now: Timestamp) -> Timestamp {
+    now.checked_sub(signed_window(window))
+        .unwrap_or(Timestamp::MIN)
 }
 
 /// The session's most recent activity at or before `now`, as
@@ -303,13 +303,13 @@ fn window_start(window: Duration, now: DateTime<Utc>) -> DateTime<Utc> {
 /// across runs, not just within one (remediation round 2; was smallest id).
 ///
 /// `None` for a session with no concept whose activity is at or before `now`.
-fn session_last_activity(graph: &Graph, now: DateTime<Utc>) -> Option<(NodeId, DateTime<Utc>)> {
+fn session_last_activity(graph: &Graph, now: Timestamp) -> Option<(NodeId, Timestamp)> {
     let key = |n: NodeId| match graph.node(n) {
         Some(crate::types::Node::Concept(c)) => Some(c.canonical_key.as_str()),
         _ => None,
     };
-    let mut best: Option<(NodeId, DateTime<Utc>)> = None;
-    let mut consider = |node: NodeId, at: DateTime<Utc>| {
+    let mut best: Option<(NodeId, Timestamp)> = None;
+    let mut consider = |node: NodeId, at: Timestamp| {
         if at > now {
             return;
         }
@@ -362,7 +362,7 @@ fn session_last_activity(graph: &Graph, now: DateTime<Utc>) -> Option<(NodeId, D
 /// consumer could drain it. It also read the condition wrong: a session with one
 /// fresh write and a hundred old concepts is *not* a stale session, yet it fired
 /// a hundred Stale events.
-pub fn session_stale_at(graph: &Graph, window: Duration, now: DateTime<Utc>) -> Option<StaleHit> {
+pub fn session_stale_at(graph: &Graph, window: Duration, now: Timestamp) -> Option<StaleHit> {
     let window_start = window_start(window, now);
     let (node, last) = session_last_activity(graph, now)?;
     if last >= window_start {
@@ -370,14 +370,14 @@ pub fn session_stale_at(graph: &Graph, window: Duration, now: DateTime<Utc>) -> 
     }
     Some(StaleHit {
         node,
-        seconds_inactive: (now - last).num_seconds().max(0) as u64,
+        seconds_inactive: now.duration_since(last).as_secs().max(0) as u64,
     })
 }
 
 /// The session's staleness as a hit list: at most **one** hit
 /// ([`session_stale_at`]). Kept vector-shaped so the loop treats all four
 /// detectors uniformly.
-pub fn detect_stale(graph: &Graph, window: Duration, now: DateTime<Utc>) -> Vec<StaleHit> {
+pub fn detect_stale(graph: &Graph, window: Duration, now: Timestamp) -> Vec<StaleHit> {
     session_stale_at(graph, window, now).into_iter().collect()
 }
 
@@ -414,7 +414,7 @@ pub fn high_risk_at(
     graph: &Graph,
     node: NodeId,
     window: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Option<HighRiskHit> {
     let window_start = window_start(window, now);
     let c = match graph.node(node) {
@@ -461,7 +461,7 @@ pub fn high_risk_at(
 /// Detect every high-risk modification: a fresh write to a high-value node
 /// (see the module docs for the v0.1 rule). Pure; deterministic
 /// (id-ascending). Future-dated writes do not count.
-pub fn detect_high_risk(graph: &Graph, window: Duration, now: DateTime<Utc>) -> Vec<HighRiskHit> {
+pub fn detect_high_risk(graph: &Graph, window: Duration, now: Timestamp) -> Vec<HighRiskHit> {
     let mut hits: Vec<HighRiskHit> = graph
         .concepts()
         .filter_map(|c| high_risk_at(graph, c.id, window, now))
@@ -484,7 +484,7 @@ pub fn insert_stale(
     hot: &mut HotList,
     graph: &Graph,
     window: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<StaleHit> {
     let hits = detect_stale(graph, window, now);
     for hit in &hits {
@@ -493,7 +493,7 @@ pub fn insert_stale(
         // re-validation that finds a *different* anchor means a write landed,
         // which is exactly when the session stopped being stale.
         let anchor = hit.node;
-        let holds = move |g: &Graph, at: DateTime<Utc>| {
+        let holds = move |g: &Graph, at: Timestamp| {
             session_stale_at(g, window, at)
                 .filter(|h| h.node == anchor)
                 .map(|h| HotListPayload::Stale {
@@ -525,7 +525,7 @@ pub fn insert_high_risk(
     hot: &mut HotList,
     graph: &Graph,
     window: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<HighRiskHit> {
     let hits = detect_high_risk(graph, window, now);
     for hit in &hits {
@@ -533,7 +533,7 @@ pub fn insert_high_risk(
         // Per-node re-check against the caller's `now` (CONC-5 / XP-3): the 30s
         // window is evaluated at read time, so an elapsed HighRisk drops out of
         // a recall instead of re-validating true against a frozen instant.
-        let holds = move |g: &Graph, at: DateTime<Utc>| {
+        let holds = move |g: &Graph, at: Timestamp| {
             high_risk_at(g, node, window, at).map(|h| HotListPayload::HighRisk { reason: h.reason })
         };
         let _ = hot.insert(HotListEntry::new(
@@ -553,12 +553,11 @@ mod tests {
     use super::*;
     use crate::graph::Graph;
     use crate::types::{AgentId, Concept, ConceptType, Edge, EdgeType, Interaction, SessionId};
-    use chrono::TimeZone;
     use tokio::sync::broadcast::error::RecvError;
     use uuid::Uuid;
 
-    fn ts(s: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_700_000_000 + s, 0).unwrap()
+    fn ts(s: i64) -> Timestamp {
+        Timestamp::new(1_700_000_000 + s, 0).unwrap()
     }
 
     fn sid() -> SessionId {
@@ -1435,8 +1434,8 @@ mod tests {
         }
     }
 
-    /// A window past chrono's range covers all of time instead of panicking
-    /// on `now - ChronoDuration::MAX` (#19(c) review M5).
+    /// A window past the timestamp range covers all of time instead of panicking
+    /// on `now - SignedDuration::MAX` (#19(c) review M5).
     #[test]
     fn an_unrepresentable_window_saturates_instead_of_panicking() {
         let (mut g, i1_id, _) = base_graph();

@@ -43,7 +43,7 @@ pub(crate) struct Completion {
 #[cfg(test)]
 impl Default for Completion {
     fn default() -> Self {
-        Self::new(Arc::new(chrono::Utc::now))
+        Self::new(Arc::new(crate::time::Timestamp::now))
     }
 }
 

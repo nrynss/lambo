@@ -55,7 +55,7 @@
 //! irrelevant, or merely unavailable. H2 drops the entire block for a
 //! Canonical concept, which has no promotion gates left to explain.
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use serde::Serialize;
 use std::time::Duration;
 
@@ -172,7 +172,7 @@ pub struct GateProgress {
     pub in_cooldown: bool,
     /// Instant at which the cooldown lifts; present only while `in_cooldown`.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub cooldown_until: Option<DateTime<Utc>>,
+    pub cooldown_until: Option<Timestamp>,
 }
 
 impl GateProgress {
@@ -218,7 +218,7 @@ pub async fn gate_progress(
     policy: PromotionPolicy,
     min_edge_age: Duration,
     cooldown: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<GateProgress, StoreError> {
     gate_progress_with_config(
         store,
@@ -242,7 +242,7 @@ pub async fn gate_progress_with_config(
     session: &SessionId,
     concept: &Concept,
     config: &crate::Config,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<GateProgress, StoreError> {
     // Not an optimisation. Under Solo, running the two gate-only queries here
     // would put four numbers on the wire the C2 block does not ship.
@@ -269,7 +269,7 @@ pub fn gate_progress_measured(
     concept: &Concept,
     config: &crate::Config,
     measured: &crate::canon::Measurements,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<GateProgress, StoreError> {
     let policy = config.promotion_policy;
     let cooldown = config.canonization_repromotion_cooldown;
@@ -320,33 +320,26 @@ pub fn gate_progress_measured(
 /// `None` is not a cooldown. An unrepresentable `cooldown` decays to `None` —
 /// but see [`in_cooldown`], which independently conserves it (mirrors
 /// `stage3::in_repromotion_cooldown`).
-fn cooldown_until(
-    last_demotion: Option<DateTime<Utc>>,
-    cooldown: Duration,
-) -> Option<DateTime<Utc>> {
+fn cooldown_until(last_demotion: Option<Timestamp>, cooldown: Duration) -> Option<Timestamp> {
     let t = last_demotion?;
-    let cd = ChronoDuration::from_std(cooldown).ok()?;
-    t.checked_add_signed(cd)
+    let cd = SignedDuration::try_from(cooldown).ok()?;
+    t.checked_add(cd).ok()
 }
 
 /// True when `last_demotion` is `Some(t)` and `now < t + cooldown`. Mirrors
 /// `stage3::in_repromotion_cooldown` exactly: `None` is not a cooldown, and an
 /// unrepresentable `cooldown` is treated as still cooling (conservative;
 /// config default is 300s).
-fn in_cooldown(
-    last_demotion: Option<DateTime<Utc>>,
-    cooldown: Duration,
-    now: DateTime<Utc>,
-) -> bool {
+fn in_cooldown(last_demotion: Option<Timestamp>, cooldown: Duration, now: Timestamp) -> bool {
     let Some(t) = last_demotion else {
         return false;
     };
-    let Ok(cd) = ChronoDuration::from_std(cooldown) else {
+    let Ok(cd) = SignedDuration::try_from(cooldown) else {
         return true;
     };
-    match t.checked_add_signed(cd) {
-        Some(until) => now < until,
-        None => true,
+    match t.checked_add(cd) {
+        Ok(until) => now < until,
+        Err(_) => true,
     }
 }
 

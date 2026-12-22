@@ -619,7 +619,7 @@ async fn an_against_write_by_another_agent_raises_no_conflict() {
             .edges()
             .any(|e| e.edge_type == EdgeType::Contradicts && e.target == target));
         assert!(
-            detect(&g, CONFLICT_RECENCY_WINDOW, chrono::Utc::now()).is_empty(),
+            detect(&g, CONFLICT_RECENCY_WINDOW, crate::time::Timestamp::now()).is_empty(),
             "a contradiction is not a concurrent edit"
         );
     }
@@ -638,7 +638,7 @@ async fn an_against_write_by_another_agent_raises_no_conflict() {
     let hits = detect(
         &mem.graph.read(),
         CONFLICT_RECENCY_WINDOW,
-        chrono::Utc::now(),
+        crate::time::Timestamp::now(),
     );
     assert!(
         hits.iter().any(|h| h.node == target),
@@ -660,13 +660,11 @@ async fn stale_dependencies_survive_restart_but_receipt_payload_does_not() {
         Arc::new(store) as Arc<dyn GraphStore>
     };
     let seconds = Arc::new(std::sync::atomic::AtomicI64::new(
-        chrono::Utc::now().timestamp(),
+        crate::time::Timestamp::now().as_second(),
     ));
     let clock: crate::daemon::Clock = {
         let seconds = seconds.clone();
-        Arc::new(move || {
-            chrono::DateTime::from_timestamp(seconds.load(Ordering::SeqCst), 0).unwrap()
-        })
+        Arc::new(move || crate::time::Timestamp::new(seconds.load(Ordering::SeqCst), 0).unwrap())
     };
     let build = |store: Arc<dyn GraphStore>, clock: crate::daemon::Clock| async move {
         Memory::builder()

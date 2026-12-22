@@ -2,7 +2,7 @@
 //!
 //! Originally spec §§3–6 (graph model §5).
 
-use chrono::{DateTime, Utc};
+use crate::time::{EventTime, Timestamp};
 use serde::{Deserialize, Serialize};
 use std::fmt;
 use uuid::Uuid;
@@ -466,14 +466,17 @@ pub struct Interaction {
     /// The previous interaction in this session, forming the temporal chain.
     pub previous_id: Option<NodeId>,
     /// When Lambo recorded this. Lambo stamps it, never the caller.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// When this turn was originally made, when the ingester knows it.
     ///
     /// `None` for live sessions. Serde-defaulted so existing fixture JSON —
     /// which has no `event_time` key — loads unchanged; a missing key *is*
     /// the no-event-time case.
+    ///
+    /// New input is always within [`Timestamp`]'s range; a value stored before
+    /// #362 may not be, and is kept exactly.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_time: Option<DateTime<Utc>>,
+    pub event_time: Option<EventTime>,
 }
 
 impl Interaction {
@@ -483,8 +486,11 @@ impl Interaction {
     /// resolves timestamps through this, so a fact without event time behaves
     /// exactly as it did before D while an event-timed fact ages by its own
     /// about-time.
-    pub fn about_time(&self) -> DateTime<Utc> {
-        self.event_time.unwrap_or(self.created_at)
+    ///
+    /// An [`EventTime`], so a stored date past [`Timestamp`]'s range keeps its
+    /// place and its distance to every other one (#362).
+    pub fn about_time(&self) -> EventTime {
+        self.event_time.unwrap_or_else(|| self.created_at.into())
     }
 }
 
@@ -509,11 +515,11 @@ pub struct Concept {
     /// The agent that wrote it.
     pub origin_agent: AgentId,
     /// When Lambo recorded this.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// How many times recall has returned this concept.
     pub access_count: i32,
     /// When recall last returned it, if ever.
-    pub last_accessed: Option<DateTime<Utc>>,
+    pub last_accessed: Option<Timestamp>,
     /// How many garbage-collection sweeps this concept has survived.
     pub gc_survived: i32,
     /// How many times a human has explicitly confirmed this concept (spec
@@ -537,7 +543,7 @@ pub struct Concept {
     ///
     /// Drives the cooldown that stops a demoted concept from being re-promoted
     /// immediately.
-    pub last_demotion_time: Option<DateTime<Utc>>,
+    pub last_demotion_time: Option<Timestamp>,
     /// Dense embedding when present (width = session [`EmbeddingContract::dim`]).
     pub embedding: Option<Vec<f32>>,
     /// Demoted-chunk group id: Observations from one context-overflow chunk
@@ -762,22 +768,22 @@ pub struct Edge {
     /// How many times this edge has been observed again and strengthened.
     pub reinforcements: i32,
     /// When the edge was first written.
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// When it was last strengthened.
-    pub last_reinforced: DateTime<Utc>,
+    pub last_reinforced: Timestamp,
     /// When the relation the edge records was originally made, if the writing
     /// interaction carried an event time. Serde-defaulted like
     /// [`Interaction::event_time`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub event_time: Option<DateTime<Utc>>,
+    pub event_time: Option<EventTime>,
 }
 
 impl Edge {
     /// The instant this relation is about: its event time, or its flush time
     /// when the writing interaction had none (same fallback rule as
     /// [`Interaction::about_time`]).
-    pub fn about_time(&self) -> DateTime<Utc> {
-        self.event_time.unwrap_or(self.created_at)
+    pub fn about_time(&self) -> EventTime {
+        self.event_time.unwrap_or_else(|| self.created_at.into())
     }
 
     /// The dependence this edge declares, as `(pillar, dependent)`: the
@@ -954,7 +960,7 @@ pub enum Mutation {
         /// The concept's total access count.
         access_count: i32,
         /// The concept's latest access.
-        last_accessed: DateTime<Utc>,
+        last_accessed: Timestamp,
     },
 }
 
@@ -1368,7 +1374,7 @@ pub struct WriteIntent {
     /// The validated job.
     pub payload: WriteIntentPayload,
     /// When the intent was recorded (ack time, process clock).
-    pub created_at: DateTime<Utc>,
+    pub created_at: Timestamp,
     /// `None` while unconsumed (replay is owed); `Some` once applied or
     /// failed. Consumed rows are retained for the receipt-retention window so
     /// the answer survives the restart, then purged.
@@ -1422,7 +1428,7 @@ pub struct WriteIntentOutcome {
     /// consumed rows until its next consume — there is no sweeper. See
     /// [`WRITE_INTENT_RETENTION`]'s docstring for the two-mechanism precise
     /// statement.
-    pub consumed_at: DateTime<Utc>,
+    pub consumed_at: Timestamp,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize, Default)]
@@ -1477,7 +1483,7 @@ pub struct GcMark {
     /// `gc_max_interval` clock there rather than sweeping on attach). `None`
     /// until either happens.
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_gc_at: Option<DateTime<Utc>>,
+    pub last_gc_at: Option<Timestamp>,
     /// `last_gc_at` was **re-anchored** by this writer after the stored value
     /// was found in the future (a forward wall-clock jump that was later
     /// corrected; see `crate::daemon::gc::gc_clock_ahead`). The one case
@@ -1593,9 +1599,9 @@ pub struct GraphSnapshot {
     /// The session's root goal, when one is set.
     pub root_goal: Option<serde_json::Value>,
     /// When the session was created.
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
     /// When the session was closed, if it has been.
-    pub closed_at: Option<DateTime<Utc>>,
+    pub closed_at: Option<Timestamp>,
     /// Every interaction in the session.
     pub interactions: Vec<Interaction>,
     /// Every concept in the session.
@@ -1704,7 +1710,7 @@ pub struct RetiredAlias {
     pub concept: Concept,
     pub target: NodeId,
     pub edges: Vec<Edge>,
-    pub retired_at: DateTime<Utc>,
+    pub retired_at: Timestamp,
 }
 
 // ---------------------------------------------------------------------------
@@ -2006,7 +2012,7 @@ pub enum HotListPayload {
         /// given, else its write time ([`Edge::about_time`]), never later
         /// than its write time (a future `event_time` is clamped). Re-sending
         /// the same contradiction reinforces the edge and does not move this.
-        at: DateTime<Utc>,
+        at: Timestamp,
     },
 }
 
@@ -2045,9 +2051,9 @@ pub struct CanonizationEvent {
     /// Serde-defaulted and skipped when absent so existing fixture JSON loads
     /// unchanged (verified: no committed fixture carries a demotion event).
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub last_demotion_time: Option<DateTime<Utc>>,
+    pub last_demotion_time: Option<Timestamp>,
     /// When the transition happened.
-    pub occurred_at: DateTime<Utc>,
+    pub occurred_at: Timestamp,
     /// Why a demotion happened (#20). Demotion-only: a promotion carries
     /// `None` and a promotion carrying a reason is refused at every write
     /// gate. A demotion with `None` (every row written before #20, and every
@@ -2225,7 +2231,7 @@ pub struct Reservation {
     /// The agent holding it.
     pub agent_id: AgentId,
     /// When the reservation lapses.
-    pub expires_at: DateTime<Utc>,
+    pub expires_at: Timestamp,
 }
 
 // ---------------------------------------------------------------------------
@@ -2573,7 +2579,6 @@ mod proptests;
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     /// #20: the column pair names exactly one reason or none, the JSON shape
     /// is tagged, and an event without a reason keeps its pre-#20 JSON.
@@ -2612,7 +2617,7 @@ mod tests {
             to_status: CanonizationStatus::None,
             blast_radius: None,
             last_demotion_time: None,
-            occurred_at: Utc.with_ymd_and_hms(2026, 10, 1, 0, 0, 0).unwrap(),
+            occurred_at: Timestamp::from_ymd_hms(2026, 10, 1, 0, 0, 0).unwrap(),
             reason: None,
         };
         let json = serde_json::to_value(&event).unwrap();
@@ -2902,8 +2907,8 @@ mod tests {
             edge_type,
             weight: 1.0,
             reinforcements: 1,
-            created_at: Utc::now(),
-            last_reinforced: Utc::now(),
+            created_at: Timestamp::now(),
+            last_reinforced: Timestamp::now(),
             event_time: None,
         };
         // An action `a` that depends on `b` is `b`'s dependent.
@@ -2923,7 +2928,7 @@ mod tests {
     fn node_json_roundtrip() {
         let id = NodeId::new();
         let sid = SessionId::from("s1");
-        let ts = Utc.with_ymd_and_hms(2026, 8, 10, 12, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 8, 10, 12, 0, 0).unwrap();
         let c = Concept {
             id,
             session_id: sid.clone(),
@@ -2961,7 +2966,7 @@ mod tests {
     #[test]
     fn gc_mark_reset_replaces_the_time_once_and_only_the_time() {
         let t =
-            |d: i64| Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap() + chrono::Duration::days(d);
+            |d: i64| Timestamp::from_ymd_hms(2026, 1, 1, 0, 0, 0).unwrap() + crate::time::days(d);
         let stored_future = GcMark {
             last_gc_epoch: 50,
             last_gc_at: Some(t(400)),
@@ -3076,8 +3081,7 @@ mod tests {
     /// field still parses (batches and snapshots written before #29).
     #[test]
     fn gc_mark_merge_is_fieldwise_max_and_serde_defaults() {
-        use chrono::TimeZone;
-        let t = |h| Utc.with_ymd_and_hms(2026, 10, 7, h, 0, 0).unwrap();
+        let t = |h| Timestamp::from_ymd_hms(2026, 10, 7, h, 0, 0).unwrap();
         let a = GcMark {
             last_gc_epoch: 10,
             last_gc_at: Some(t(9)),
@@ -3337,7 +3341,7 @@ mod tests {
     /// carries a concept is byte-identical. A `Some` survives the node JSON.
     #[test]
     fn concept_embedding_source_is_serde_default_and_skipped_when_none() {
-        let ts = Utc.with_ymd_and_hms(2026, 10, 9, 12, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 10, 9, 12, 0, 0).unwrap();
         let mut c = Concept {
             id: NodeId::new(),
             session_id: SessionId::from("s1"),

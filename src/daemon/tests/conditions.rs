@@ -11,7 +11,7 @@ async fn loop_emits_planted_conflict_from_rest_api_fixture() {
 
     // Rebase the fixture onto wall clock so the caching layer's write
     // lands 5s before `anchor` — inside the loop's 30s conflict window.
-    let anchor = Utc::now();
+    let anchor = Timestamp::now();
     let store =
         fixtures::load_store_relative("session-rest-api", anchor, Duration::from_secs(5)).unwrap();
     let snap = store
@@ -69,7 +69,7 @@ async fn loop_emits_planted_drift_from_session_drift_fixture() {
     use crate::fixtures;
     use crate::store::GraphStore;
 
-    let anchor = Utc::now();
+    let anchor = Timestamp::now();
     let store =
         fixtures::load_store_relative("session-drift", anchor, Duration::from_secs(5)).unwrap();
     let snap = store
@@ -220,7 +220,7 @@ async fn stale_fires_for_idle_session_after_window_elapses() {
     // Stale).
     use std::sync::atomic::{AtomicI64, Ordering as AtomicOrdering};
 
-    let t0 = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
+    let t0 = Timestamp::new(1_700_000_000, 0).unwrap();
     let mut g = Graph::new(sid());
     let i1 = interaction_at(1, None, "agent-a", t0);
     let iid = i1.id;
@@ -238,10 +238,7 @@ async fn stale_fires_for_idle_session_after_window_elapses() {
     let now_secs = Arc::new(AtomicI64::new(1_700_000_000));
     let clock: Clock = {
         let now_secs = now_secs.clone();
-        Arc::new(move || {
-            Utc.timestamp_opt(now_secs.load(AtomicOrdering::SeqCst), 0)
-                .unwrap()
-        })
+        Arc::new(move || Timestamp::new(now_secs.load(AtomicOrdering::SeqCst), 0).unwrap())
     };
     let params = CycleParams {
         stale_window: Duration::from_secs(60),
@@ -307,7 +304,7 @@ async fn loop_emits_high_risk_for_fresh_write_to_canonical_node() {
     // condition persists (emit-on-transition).
     use crate::daemon::hotlist::{Condition, HotListPayload};
 
-    let t0 = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
+    let t0 = Timestamp::new(1_700_000_000, 0).unwrap();
     let mut g = Graph::new(sid());
     let i1 = interaction_at(1, None, "agent-a", t0);
     let iid = i1.id;
@@ -425,7 +422,7 @@ async fn loop_emits_one_session_stale_from_rest_api_fixture_after_writes_age_out
     use crate::fixtures;
     use crate::store::GraphStore;
 
-    let anchor = Utc::now();
+    let anchor = Timestamp::now();
     let store =
         fixtures::load_store_relative("session-rest-api", anchor, Duration::from_secs(7200))
             .unwrap();
@@ -738,9 +735,9 @@ async fn entering_conditions_publish_highest_severity_first() {
     // Canonical, high-blast-radius node written by a second agent. The two
     // interactions carry distinct timestamps so the edge attributes cleanly
     // to agent-b and only `contested` is contested.
-    let t0 = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
-    let t1 = t0 + chrono::Duration::seconds(5);
-    let now = t0 + chrono::Duration::seconds(10);
+    let t0 = Timestamp::new(1_700_000_000, 0).unwrap();
+    let t1 = t0 + crate::time::SignedDuration::from_secs(5);
+    let now = t0 + crate::time::SignedDuration::from_secs(10);
     let mut g = Graph::new(sid());
     let i1 = interaction_at(1, None, "agent-a", t0);
     let i1_id = i1.id;
@@ -795,12 +792,22 @@ async fn entering_conditions_publish_highest_severity_first() {
 /// entry once the target is demoted.
 #[tokio::test(start_paused = true)]
 async fn a_contradiction_is_held_on_the_hot_list_without_an_event() {
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut g = Graph::new(sid());
-    let i1 = interaction_at(1, None, "agent-a", now - chrono::Duration::seconds(900));
+    let i1 = interaction_at(
+        1,
+        None,
+        "agent-a",
+        now - crate::time::SignedDuration::from_secs(900),
+    );
     let i1_id = i1.id;
     g.insert_interaction(i1).unwrap();
-    let i2 = interaction_at(2, Some(1), "agent-b", now - chrono::Duration::seconds(600));
+    let i2 = interaction_at(
+        2,
+        Some(1),
+        "agent-b",
+        now - crate::time::SignedDuration::from_secs(600),
+    );
     let i2_id = i2.id;
     g.insert_interaction(i2).unwrap();
     let mut c1 = concept_at(
@@ -808,7 +815,7 @@ async fn a_contradiction_is_held_on_the_hot_list_without_an_event() {
         i1_id,
         "agent-a",
         "x holds",
-        now - chrono::Duration::seconds(900),
+        now - crate::time::SignedDuration::from_secs(900),
     );
     c1.canonization_status = CanonizationStatus::Canonical;
     let c1_id = c1.id;
@@ -818,13 +825,18 @@ async fn a_contradiction_is_held_on_the_hot_list_without_an_event() {
         i2_id,
         "agent-b",
         "x does not hold",
-        now - chrono::Duration::seconds(600),
+        now - crate::time::SignedDuration::from_secs(600),
     );
     let c2_id = c2.id;
     g.insert_concept(c2, i2_id).unwrap();
     g.upsert_edge(Edge {
         edge_type: EdgeType::Contradicts,
-        ..dep_edge_at(1, c2_id, c1_id, now - chrono::Duration::seconds(600))
+        ..dep_edge_at(
+            1,
+            c2_id,
+            c1_id,
+            now - crate::time::SignedDuration::from_secs(600),
+        )
     })
     .unwrap();
     let graph = Arc::new(RwLock::new(g));
@@ -851,7 +863,7 @@ async fn a_contradiction_is_held_on_the_hot_list_without_an_event() {
             &crate::types::HotListPayload::Contradiction {
                 by: c2_id,
                 writer: AgentId::from("agent-b"),
-                at: now - chrono::Duration::seconds(600),
+                at: now - crate::time::SignedDuration::from_secs(600),
             }
         );
     }
@@ -1027,7 +1039,7 @@ fn a_lapsed_entry_never_evicts_a_fresh_hit() {
     ));
 
     let (conflicts, drift, stale, high_risk, fresh) =
-        detect_into_hot_list(&mut h, &g, &params, Utc::now());
+        detect_into_hot_list(&mut h, &g, &params, Timestamp::now());
 
     assert_eq!(
         conflicts.iter().map(|c| c.node).collect::<Vec<_>>(),

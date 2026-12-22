@@ -23,7 +23,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use super::caps::CliError;
 use crate::canon::PromotionPolicy;
@@ -67,7 +67,7 @@ pub struct CommonArgs {
     /// Policies to run.
     pub policy: PolicyChoice,
     /// The evaluation clock (default: now).
-    pub at: Option<DateTime<Utc>>,
+    pub at: Option<Timestamp>,
     /// JSON instead of text.
     pub json: bool,
     /// Floor on consecutive empty cycles.
@@ -136,9 +136,8 @@ pub struct Outcome {
 }
 
 /// Parse `--at`.
-pub fn parse_at(s: &str) -> Result<DateTime<Utc>, CliError> {
-    DateTime::parse_from_rfc3339(s.trim())
-        .map(|t| t.with_timezone(&Utc))
+pub fn parse_at(s: &str) -> Result<Timestamp, CliError> {
+    Timestamp::parse_strict(s.trim())
         .map_err(|e| CliError::Usage(format!("--at: {e} (expected RFC 3339)")))
 }
 
@@ -361,7 +360,7 @@ mod imp {
     pub(super) async fn load_copy(
         c: &CommonArgs,
         dir: &Path,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
         after_copy: &(dyn Fn() + Send + Sync),
     ) -> Result<Loaded, CliError> {
         require_nonempty("session", &c.session)?;
@@ -457,7 +456,7 @@ mod imp {
 
     fn base_params(
         c: &CommonArgs,
-        now: chrono::DateTime<chrono::Utc>,
+        now: crate::time::Timestamp,
         snapshot: &GraphSnapshot,
     ) -> Result<DryRunParams, CliError> {
         let mut p = DryRunParams::new(crate::canon::PromotionPolicy::Swarm, now);
@@ -545,7 +544,7 @@ mod imp {
         let dir = scratch.path().to_path_buf();
         let c = args.common.clone();
         let work = async move {
-            let now = c.at.unwrap_or_else(chrono::Utc::now);
+            let now = c.at.unwrap_or_else(crate::time::Timestamp::now);
             let loaded = load_copy(&c, &dir, now, &|| {}).await?;
             let params = base_params(&c, now, &loaded.snapshot)?;
             let report = dry_run_all(loaded.snapshot, &c.policy.policies(), &params)
@@ -625,7 +624,7 @@ mod imp {
         let dir = scratch.path().to_path_buf();
         let c = args.common.clone();
         let work = async move {
-            let now = c.at.unwrap_or_else(chrono::Utc::now);
+            let now = c.at.unwrap_or_else(crate::time::Timestamp::now);
             let loaded = load_copy(&c, &dir, now, &|| {}).await?;
             let params = base_params(&c, now, &loaded.snapshot)?;
             let report = alias_preview(loaded.snapshot, &input, &c.policy.policies(), &params)

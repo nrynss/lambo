@@ -28,7 +28,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use crate::store::GraphStore;
 use crate::types::{InteractionSpan, NodeId, SessionId, StoreError};
@@ -51,7 +51,7 @@ pub async fn stage2_passes(
     session: &SessionId,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<bool, StoreError> {
     stage2_passes_with_window(
         store,
@@ -70,7 +70,7 @@ pub async fn stage2_passes_with_window(
     session: &SessionId,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     window: Duration,
 ) -> Result<bool, StoreError> {
     let span = store
@@ -98,11 +98,11 @@ fn reusable_predicate_keeps_threshold_equality_and_refuses_nonfinite() {
 mod tests {
     use super::*;
     use crate::store::{GraphStore, MemoryStore};
+    use crate::time::{SignedDuration, Timestamp};
     use crate::types::{
         AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, Interaction, Mutation,
         MutationBatch, Node,
     };
-    use chrono::{DateTime, Duration as ChronoDuration, Utc};
     use uuid::Uuid;
 
     fn sid() -> SessionId {
@@ -121,7 +121,7 @@ mod tests {
         nid(2, id)
     }
 
-    fn interaction(id: u64, at: DateTime<Utc>) -> Interaction {
+    fn interaction(id: u64, at: Timestamp) -> Interaction {
         Interaction {
             event_time: None,
             id: iid(id),
@@ -133,7 +133,7 @@ mod tests {
         }
     }
 
-    fn concept(id: u64, origin: u64, at: DateTime<Utc>, status: CanonizationStatus) -> Concept {
+    fn concept(id: u64, origin: u64, at: Timestamp, status: CanonizationStatus) -> Concept {
         Concept {
             id: cid(id),
             session_id: sid(),
@@ -156,7 +156,7 @@ mod tests {
         }
     }
 
-    fn edge(id: u64, src: u64, tgt: u64, ty: EdgeType, at: DateTime<Utc>) -> Edge {
+    fn edge(id: u64, src: u64, tgt: u64, ty: EdgeType, at: Timestamp) -> Edge {
         Edge {
             event_time: None,
             id: nid(3, id),
@@ -200,7 +200,7 @@ mod tests {
     /// pass this graph incorrectly.
     #[tokio::test]
     async fn distinct_2_fails_even_when_coverage_is_one() {
-        let ts = Utc::now() - ChronoDuration::hours(1);
+        let ts = Timestamp::now() - SignedDuration::from_hours(1);
         let store = seed(
             &[interaction(1, ts), interaction(2, ts), interaction(3, ts)],
             &[
@@ -217,13 +217,13 @@ mod tests {
         .await;
 
         let span = store
-            .interaction_span(&sid(), cid(10), Duration::ZERO, Utc::now())
+            .interaction_span(&sid(), cid(10), Duration::ZERO, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(span.distinct, 2);
         assert_eq!(span.coverage, 1.0);
         assert!(
-            !stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Utc::now())
+            !stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Timestamp::now())
                 .await
                 .unwrap(),
             "distinct=2 must fail even at coverage=1.0"
@@ -234,8 +234,8 @@ mod tests {
     /// fail. Constructed: supports at 0/10/20s, session extent 100s → 0.2.
     #[tokio::test]
     async fn coverage_below_0_3_fails_even_when_distinct_is_3() {
-        let t0 = Utc::now() - ChronoDuration::hours(1);
-        let t = |secs: i64| t0 + ChronoDuration::seconds(secs);
+        let t0 = Timestamp::now() - SignedDuration::from_hours(1);
+        let t = |secs: i64| t0 + SignedDuration::from_secs(secs);
         let store = seed(
             &[
                 interaction(1, t(0)),
@@ -258,7 +258,7 @@ mod tests {
         .await;
 
         let span = store
-            .interaction_span(&sid(), cid(10), Duration::ZERO, Utc::now())
+            .interaction_span(&sid(), cid(10), Duration::ZERO, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(span.distinct, 3);
@@ -268,7 +268,7 @@ mod tests {
             span.coverage
         );
         assert!(
-            !stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Utc::now())
+            !stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Timestamp::now())
                 .await
                 .unwrap(),
             "coverage < 0.3 must fail even at distinct=3; coverage={}",
@@ -280,8 +280,8 @@ mod tests {
     /// `None` status is enough — Stage 2 does not require Candidate.
     #[tokio::test]
     async fn distinct_3_with_coverage_passes_without_candidate_status() {
-        let t0 = Utc::now() - ChronoDuration::hours(1);
-        let t = |secs: i64| t0 + ChronoDuration::seconds(secs);
+        let t0 = Timestamp::now() - SignedDuration::from_hours(1);
+        let t = |secs: i64| t0 + SignedDuration::from_secs(secs);
         // Supports at 0/20/40s, session extent 80s → coverage = 0.5.
         let store = seed(
             &[
@@ -305,7 +305,7 @@ mod tests {
         .await;
 
         let span = store
-            .interaction_span(&sid(), cid(10), Duration::ZERO, Utc::now())
+            .interaction_span(&sid(), cid(10), Duration::ZERO, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(span.distinct, 3);
@@ -315,7 +315,7 @@ mod tests {
             span.coverage
         );
         assert!(
-            stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Utc::now())
+            stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Timestamp::now())
                 .await
                 .unwrap(),
             "None-status node with span evidence must pass; coverage={}",
@@ -329,8 +329,8 @@ mod tests {
     /// so a `>=` → `>` regression survives them.
     #[tokio::test]
     async fn coverage_exactly_0_3_passes() {
-        let t0 = Utc::now() - ChronoDuration::hours(1);
-        let t = |secs: i64| t0 + ChronoDuration::seconds(secs);
+        let t0 = Timestamp::now() - SignedDuration::from_hours(1);
+        let t = |secs: i64| t0 + SignedDuration::from_secs(secs);
         let store = seed(
             &[
                 interaction(1, t(0)),
@@ -353,7 +353,7 @@ mod tests {
         .await;
 
         let span = store
-            .interaction_span(&sid(), cid(10), Duration::ZERO, Utc::now())
+            .interaction_span(&sid(), cid(10), Duration::ZERO, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(span.distinct, 3);
@@ -362,7 +362,7 @@ mod tests {
             "fixture premise: 30s of a 100s extent is exactly the floor"
         );
         assert!(
-            stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Utc::now())
+            stage2_passes(&store, &sid(), cid(10), Duration::ZERO, Timestamp::now())
                 .await
                 .unwrap(),
             "coverage exactly at the floor must pass (>=, not >)"
@@ -376,8 +376,8 @@ mod tests {
     /// (it was caught only in the store suites).
     #[tokio::test]
     async fn fresh_edges_from_aged_interactions_do_not_pass() {
-        let now = Utc::now();
-        let t = |secs: i64| now - ChronoDuration::seconds(secs);
+        let now = Timestamp::now();
+        let t = |secs: i64| now - SignedDuration::from_secs(secs);
         let min_age = Duration::from_secs(60);
         let store = seed(
             &[
@@ -420,8 +420,8 @@ mod tests {
     /// just now.
     #[tokio::test]
     async fn aged_edges_from_fresh_interactions_do_not_pass() {
-        let now = Utc::now();
-        let t = |secs: i64| now - ChronoDuration::seconds(secs);
+        let now = Timestamp::now();
+        let t = |secs: i64| now - SignedDuration::from_secs(secs);
         let min_age = Duration::from_secs(60);
         let store = seed(
             // Interactions are brand new; the edges below are aged.
@@ -464,10 +464,10 @@ mod tests {
     /// still fail; the same graph passes at `min_age = 0`.
     #[tokio::test]
     async fn fresh_burst_does_not_inflate_at_min_age_60s() {
-        let now = Utc::now();
-        let start = now - ChronoDuration::seconds(300);
-        let aged1 = now - ChronoDuration::seconds(200);
-        let aged2 = now - ChronoDuration::seconds(180);
+        let now = Timestamp::now();
+        let start = now - SignedDuration::from_secs(300);
+        let aged1 = now - SignedDuration::from_secs(200);
+        let aged2 = now - SignedDuration::from_secs(180);
         let min_age = Duration::from_secs(60);
 
         let store = seed(
@@ -544,7 +544,7 @@ mod tests {
             .id;
 
         let span = store
-            .interaction_span(&sid, api, Duration::ZERO, Utc::now())
+            .interaction_span(&sid, api, Duration::ZERO, Timestamp::now())
             .await
             .unwrap();
         assert_eq!(span.distinct, 3, "distinct={}", span.distinct);
@@ -560,14 +560,14 @@ mod tests {
                 &sid,
                 api,
                 Duration::ZERO,
-                Utc::now(),
+                Timestamp::now(),
                 crate::store::DEFAULT_COVERAGE_WINDOW,
             )
             .await
             .unwrap();
         assert_eq!(capped, span, "api layer: capped span must equal raw");
         assert!(
-            stage2_passes(&store, &sid, api, Duration::ZERO, Utc::now())
+            stage2_passes(&store, &sid, api, Duration::ZERO, Timestamp::now())
                 .await
                 .unwrap(),
             "api layer must pass at min_age=0; span={span:?}"
@@ -576,7 +576,7 @@ mod tests {
         // Fixture timestamps are 2026-08-10 ISO dates — older than 60s vs now.
         let min_age = crate::Config::default().canonization_edge_min_age;
         assert!(
-            stage2_passes(&store, &sid, api, min_age, Utc::now())
+            stage2_passes(&store, &sid, api, min_age, Timestamp::now())
                 .await
                 .unwrap(),
             "api layer must pass at default min_age={min_age:?}"
@@ -601,7 +601,7 @@ mod tests {
         assert_eq!(us.canonization_status, CanonizationStatus::Canonical);
 
         let span = store
-            .interaction_span(&sid, us.id, Duration::ZERO, Utc::now())
+            .interaction_span(&sid, us.id, Duration::ZERO, Timestamp::now())
             .await
             .unwrap();
         // #36: six concepts depend on it (interactions 3..8) and its eight
@@ -620,14 +620,14 @@ mod tests {
                 &sid,
                 us.id,
                 Duration::ZERO,
-                Utc::now(),
+                Timestamp::now(),
                 crate::store::DEFAULT_COVERAGE_WINDOW,
             )
             .await
             .unwrap();
         assert_eq!(capped, span, "user schema: capped span must equal raw");
         assert!(
-            stage2_passes(&store, &sid, us.id, Duration::ZERO, Utc::now())
+            stage2_passes(&store, &sid, us.id, Duration::ZERO, Timestamp::now())
                 .await
                 .unwrap(),
             "Canonical user schema must still pass Stage 2; span={span:?}"

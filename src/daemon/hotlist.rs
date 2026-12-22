@@ -86,7 +86,7 @@
 //! already holds (the daemon's `RwLock<Graph>` is not reentrant; spec §6.4
 //! lock discipline).
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use std::cmp::Ordering;
 use std::collections::{HashMap, HashSet};
 use std::fmt;
@@ -164,8 +164,7 @@ pub use crate::types::HotListPayload;
 /// minutes later. Returning the payload (rather than a bool) is what makes the
 /// refresh unavoidable: there is no way to re-validate an entry without also
 /// updating what it says.
-pub type ConditionCheck =
-    Arc<dyn Fn(&Graph, DateTime<Utc>) -> Option<HotListPayload> + Send + Sync>;
+pub type ConditionCheck = Arc<dyn Fn(&Graph, Timestamp) -> Option<HotListPayload> + Send + Sync>;
 
 /// One hot-list entry: the node, its condition kind, the payload recall
 /// renders, and the predicate that decides whether the condition still holds.
@@ -191,7 +190,7 @@ impl HotListEntry {
         node: NodeId,
         condition: Condition,
         payload: HotListPayload,
-        holds: impl Fn(&Graph, DateTime<Utc>) -> Option<HotListPayload> + Send + Sync + 'static,
+        holds: impl Fn(&Graph, Timestamp) -> Option<HotListPayload> + Send + Sync + 'static,
     ) -> Self {
         Self {
             node,
@@ -470,7 +469,7 @@ impl HotList {
     /// `now` is the caller's clock: recall passes its own, so an entry whose
     /// recency window elapsed between detection and this read is dropped here
     /// rather than surviving forever against a captured instant.
-    pub fn revalidate(&mut self, graph: &Graph, node: NodeId, now: DateTime<Utc>) -> bool {
+    pub fn revalidate(&mut self, graph: &Graph, node: NodeId, now: Timestamp) -> bool {
         let mut any_valid = false;
         self.entries.retain_mut(|e| {
             if e.node != node {
@@ -509,7 +508,7 @@ impl HotList {
         &mut self,
         graph: &Graph,
         members: impl IntoIterator<Item = NodeId>,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> HashMap<NodeId, Vec<HotListPayload>> {
         let ids: HashSet<NodeId> = members.into_iter().collect();
         let mut payloads: HashMap<NodeId, Vec<HotListPayload>> = HashMap::new();
@@ -667,8 +666,8 @@ mod tests {
     }
 
     /// Whole-second timestamp helper.
-    fn t(s: i64) -> DateTime<Utc> {
-        chrono::TimeZone::timestamp_opt(&Utc, 1_700_000_000 + s, 0).unwrap()
+    fn t(s: i64) -> Timestamp {
+        Timestamp::new(1_700_000_000 + s, 0).unwrap()
     }
 
     /// An entry whose predicate is a plain flag (mocked "condition state"),
@@ -702,13 +701,13 @@ mod tests {
 
     /// An entry whose predicate re-derives `seconds_ago` from the `now` it is
     /// handed — the shape every real detector uses.
-    fn clock_reading_entry(node: NodeId, written_at: DateTime<Utc>, window: i64) -> HotListEntry {
+    fn clock_reading_entry(node: NodeId, written_at: Timestamp, window: i64) -> HotListEntry {
         HotListEntry::new(
             node,
             Condition::Conflict,
             conflict_payload(0),
-            move |_, at: DateTime<Utc>| {
-                let age = (at - written_at).num_seconds();
+            move |_, at: Timestamp| {
+                let age = at.duration_since(written_at).as_secs();
                 (age >= 0 && age <= window).then(|| HotListPayload::Conflict {
                     agents: vec![AgentId::from("agent-a"), AgentId::from("agent-b")],
                     writer: AgentId::from("agent-b"),
@@ -969,19 +968,19 @@ mod tests {
         // nid(1): live (write 11s before now, 30s window).
         let _ = list.insert(clock_reading_entry(
             nid(1),
-            now - chrono::Duration::seconds(11),
+            now - crate::time::SignedDuration::from_secs(11),
             30,
         ));
         // nid(2): lapsed (write 31s before now).
         let _ = list.insert(clock_reading_entry(
             nid(2),
-            now - chrono::Duration::seconds(31),
+            now - crate::time::SignedDuration::from_secs(31),
             30,
         ));
         // nid(4): lapsed too, but not a recall member, so not re-validated.
         let _ = list.insert(clock_reading_entry(
             nid(4),
-            now - chrono::Duration::seconds(31),
+            now - crate::time::SignedDuration::from_secs(31),
             30,
         ));
 
@@ -1062,7 +1061,7 @@ mod tests {
             node,
             Condition::Conflict,
             conflict_payload(11),
-            move |g: &Graph, _at: DateTime<Utc>| {
+            move |g: &Graph, _at: Timestamp| {
                 g.incident_edges(node)
                     .iter()
                     .any(|e| e.edge_type == EdgeType::Derives)

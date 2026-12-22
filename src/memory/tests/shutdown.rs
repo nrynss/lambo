@@ -249,7 +249,7 @@ impl GraphStore for AdverseStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.inner
             .blast_radius(session, node, min_edge_age, now)
@@ -260,7 +260,7 @@ impl GraphStore for AdverseStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner
             .interaction_span(session, node, min_age, now)
@@ -271,7 +271,7 @@ impl GraphStore for AdverseStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.inner
@@ -1292,7 +1292,7 @@ async fn in_flight_retract_refuses_after_replay_is_discarded() {
             crate::types::WriteIntentOutcome {
                 tag: "applied".into(),
                 summary: String::new(),
-                consumed_at: Utc::now(),
+                consumed_at: Timestamp::now(),
             },
             start,
             Arc::new(crate::store::replay_flush::Completion::default()),

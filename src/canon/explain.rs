@@ -26,7 +26,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use serde::Serialize;
 
 use crate::canon::policy::{
@@ -197,7 +197,7 @@ pub fn admission_inputs(
     graph: &Graph,
     node: NodeId,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Option<AdmissionInputs> {
     admission_inputs_with(graph, node, params, now, &Writers::unresolved())
 }
@@ -210,7 +210,7 @@ pub(crate) fn admission_inputs_with(
     graph: &Graph,
     node: NodeId,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     writers: &Writers,
 ) -> Option<AdmissionInputs> {
     let Some(Node::Concept(c)) = graph.node(node) else {
@@ -285,7 +285,7 @@ impl Measurements {
         session: &SessionId,
         node: NodeId,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
         span: bool,
         blast: bool,
     ) -> Result<Self, StoreError> {
@@ -333,7 +333,7 @@ impl Measurements {
         session: &SessionId,
         inputs: &AdmissionInputs,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<(), StoreError> {
         if inputs.hold.is_empty() {
             return Ok(());
@@ -369,7 +369,7 @@ pub async fn explain_admission(
     session: &SessionId,
     inputs: &AdmissionInputs,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Admission, StoreError> {
     let (span, blast) = inputs.needs();
     let mut m =
@@ -384,7 +384,7 @@ pub async fn explain_admission(
 pub fn explain_measured(
     inputs: &AdmissionInputs,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     m: &Measurements,
 ) -> Admission {
     let c = &inputs.concept;
@@ -538,17 +538,19 @@ fn solo_check(stage: u8, score: f64, bar: f64) -> AdmissionCheck {
 /// Seconds of re-promotion cooldown left, `0.0` when clear. Mirrors
 /// `stage3::in_repromotion_cooldown`, including its conservative answer for
 /// an unrepresentable cooldown (still cooling: infinite).
-fn cooldown_left(last: Option<DateTime<Utc>>, cooldown: Duration, now: DateTime<Utc>) -> f64 {
+fn cooldown_left(last: Option<Timestamp>, cooldown: Duration, now: Timestamp) -> f64 {
     if !in_repromotion_cooldown(last, cooldown, now) {
         return 0.0;
     }
     let until = last.and_then(|t| {
-        chrono::Duration::from_std(cooldown)
+        SignedDuration::try_from(cooldown)
             .ok()
-            .and_then(|d| t.checked_add_signed(d))
+            .and_then(|d| t.checked_add(d).ok())
     });
     match until {
-        Some(until) => ((until - now).num_milliseconds() as f64 / 1000.0).max(f64::MIN_POSITIVE),
+        Some(until) => {
+            (until.duration_since(now).as_millis() as f64 / 1000.0).max(f64::MIN_POSITIVE)
+        }
         None => f64::INFINITY,
     }
 }
@@ -595,9 +597,7 @@ pub(crate) fn render_last_demotion(graph: &Graph, node: NodeId) -> Option<String
         .iter()
         .rev()
         .find(|e| e.node_id == node && e.is_demotion())?;
-    let at = event
-        .occurred_at
-        .to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let at = event.occurred_at.to_secs_z_text();
     let why = match event.demotion_reason()? {
         crate::types::DemotionReason::Budget => "budget".to_string(),
         crate::types::DemotionReason::Superseded { by } => {
@@ -644,7 +644,7 @@ pub(crate) async fn explain_node(
     store: &dyn GraphStore,
     node: NodeId,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Option<Admission>, StoreError> {
     let (session, inputs) = {
         let g = graph.read();

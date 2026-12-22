@@ -9,7 +9,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, TimeZone, Utc};
+use crate::time::Timestamp;
 use uuid::Uuid;
 
 use super::*;
@@ -35,8 +35,8 @@ fn origin() -> NodeId {
     NodeId(Uuid::from_u64_pair(8, 1))
 }
 
-fn ts(minutes: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_760_000_000, 0).unwrap() + chrono::Duration::minutes(minutes)
+fn ts(minutes: i64) -> Timestamp {
+    Timestamp::new(1_760_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(minutes)
 }
 
 const EFFICACY: &str = "Dogfood finding (2026-08-20, DOGFOOD-FINDINGS.md): 92 of 100 concepts \
@@ -124,7 +124,7 @@ impl Fixture {
         source: u64,
         target: u64,
         edge_type: EdgeType,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> &mut Self {
         self.g
             .upsert_edge(Edge {

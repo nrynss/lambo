@@ -175,7 +175,7 @@ fn fixture_batch(sid: &SessionId, epoch: u64) -> (Fixture, MutationBatch) {
             text,
             Some(embedder.embed_sync(text)),
         )));
-        let now = Utc::now();
+        let now = Timestamp::now();
         mutations.push(Mutation::UpsertEdge {
             edge: crate::types::Edge {
                 event_time: None,
@@ -198,7 +198,7 @@ fn fixture_batch(sid: &SessionId, epoch: u64) -> (Fixture, MutationBatch) {
         "synthetic vectorless fact",
         None,
     )));
-    let now = Utc::now();
+    let now = Timestamp::now();
     mutations.push(Mutation::UpsertEdge {
         edge: crate::types::Edge {
             event_time: None,

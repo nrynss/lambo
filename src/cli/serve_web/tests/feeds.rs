@@ -16,7 +16,7 @@ fn canon_event_feed_ties_break_on_node_canonical_key_ahead_of_id() {
     let node_beta = NodeId(uuid::Uuid::from_u64_pair(5, 1)); // key "beta api"
                                                              // One shared instant: the cycle's `now` that every event in the batch
                                                              // carries. The actual value is irrelevant; only its equality is.
-    let at = Utc::now();
+    let at = Timestamp::now();
     let snap = GraphSnapshot {
         session_id: sid.clone(),
         concepts: vec![

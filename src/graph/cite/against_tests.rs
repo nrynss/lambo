@@ -388,7 +388,7 @@ fn a_similarity_merge_keeps_the_contradiction() {
     written.by_content.insert(NEWER.into(), newer);
     written.merged_into.insert(newer, belief);
     let stamp = Stamp {
-        created_at: chrono::Utc::now(),
+        created_at: crate::time::Timestamp::now(),
         event_time: None,
     };
     let sid = g.session_id().clone();

@@ -405,7 +405,7 @@ async fn a_malformed_scoped_intent_settles_failed_and_the_replay_goes_on() {
     let sid = SessionId::new("repo-poison");
     let agent = AgentId::new("agent-a");
     let interaction = NodeId::new();
-    let now = Utc::now();
+    let now = Timestamp::now();
     let derive = WriteIntentPayload::Derive {
         receipt_destination: None,
         concepts: vec![("src/main.rs".into(), ConceptType::Resource)],

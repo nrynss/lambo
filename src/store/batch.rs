@@ -82,7 +82,7 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use crate::types::{
     CanonizationStatus, Concept, Edge, EdgeType, Interaction, Mutation, Node, NodeId, SessionId,
@@ -140,7 +140,7 @@ pub struct AccessUpdate<'a> {
     /// Total access count (the adapter keeps the larger of this and the row's).
     pub access_count: i32,
     /// Latest access (the adapter keeps the later of this and the row's).
-    pub last_accessed: DateTime<Utc>,
+    pub last_accessed: Timestamp,
 }
 
 /// The three canonization columns, snapshotted from a concept upsert.
@@ -151,7 +151,7 @@ pub struct AccessUpdate<'a> {
 pub struct CanonizationColumns {
     pub status: CanonizationStatus,
     pub blast_radius: Option<i32>,
-    pub last_demotion_time: Option<DateTime<Utc>>,
+    pub last_demotion_time: Option<Timestamp>,
 }
 
 impl<'a> ConceptRow<'a> {
@@ -585,7 +585,6 @@ type EdgeKey = (NodeId, NodeId, EdgeType);
 mod tests {
     use super::*;
     use crate::types::{AgentId, CanonizationEvent, ConceptType, SessionId};
-    use chrono::TimeZone;
 
     const LIMITS: BulkLimits = BulkLimits {
         interactions: 1,
@@ -594,8 +593,8 @@ mod tests {
         accesses: 256,
     };
 
-    fn ts(secs: i64) -> DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000 + secs, 0).unwrap()
+    fn ts(secs: i64) -> Timestamp {
+        Timestamp::new(1_752_000_000 + secs, 0).unwrap()
     }
 
     fn sid() -> SessionId {

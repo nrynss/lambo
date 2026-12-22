@@ -174,8 +174,8 @@ pub(crate) fn reject_closing_edge(
 mod tests {
     use super::super::{derive, derive_after_validation, ParentOf};
     use super::*;
+    use crate::time::Timestamp;
     use crate::types::{AgentId, Interaction, SessionId};
-    use chrono::{TimeZone, Utc};
 
     fn graph() -> (Graph, NodeId) {
         let mut g = Graph::new(SessionId::from("cycles"));
@@ -186,7 +186,7 @@ mod tests {
             agent_id: AgentId::from("agent-a"),
             prompt_text: Some("hierarchy".into()),
             previous_id: None,
-            created_at: Utc.timestamp_opt(1_752_000_000, 0).unwrap(),
+            created_at: Timestamp::new(1_752_000_000, 0).unwrap(),
         };
         let iid = i.id;
         g.insert_interaction(i).unwrap();
@@ -368,7 +368,7 @@ mod tests {
                     &[],
                     &ParentOf::from_pairs(&call),
                     10,
-                    Utc.timestamp_opt(1_752_000_000, 0).unwrap(),
+                    Timestamp::new(1_752_000_000, 0).unwrap(),
                     None,
                     session,
                     &mut std::collections::HashMap::new(),

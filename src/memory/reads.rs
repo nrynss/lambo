@@ -20,7 +20,7 @@
 ))]
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use tokio::sync::broadcast;
 
 use super::{CanonicalMemory, GcStats, GcSweepSummary, Memory, MemoryStats, MissingVectors};
@@ -39,7 +39,7 @@ use crate::types::{
 };
 
 // Allow twice the hybrid I/O budget for fresh writes before advising repair.
-const MISSING_VECTOR_GRACE: TimeDelta = TimeDelta::seconds(60);
+const MISSING_VECTOR_GRACE: SignedDuration = SignedDuration::from_secs(60);
 
 pub(super) fn expects_text_vectors(config: &Config, store: &dyn GraphStore) -> bool {
     config.match_strategy == MatchStrategy::Hybrid
@@ -48,7 +48,7 @@ pub(super) fn expects_text_vectors(config: &Config, store: &dyn GraphStore) -> b
 
 pub(super) fn concept_stats(
     graph: &Graph,
-    now: DateTime<Utc>,
+    now: Timestamp,
     expect_vectors: bool,
 ) -> (usize, usize, Option<MissingVectors>) {
     let mut canonical = 0;
@@ -60,10 +60,10 @@ pub(super) fn concept_stats(
         if concept.embedding.is_some() {
             embedded += 1;
         } else if expect_vectors && concept.embedding_source.is_none() {
-            let age = now - concept.created_at;
+            let age = now.duration_since(concept.created_at);
             if age >= MISSING_VECTOR_GRACE {
                 missing += 1;
-                oldest_age_secs = oldest_age_secs.max(age.num_seconds() as u64);
+                oldest_age_secs = oldest_age_secs.max(age.as_secs() as u64);
             }
         }
     }
@@ -292,7 +292,7 @@ impl Memory {
     /// [`AccessLedger::close`](crate::daemon::access::AccessLedger::close)). "A clean close loses nothing" means nothing
     /// noted before that point.
     pub(crate) fn note_accesses(&self, ids: impl IntoIterator<Item = NodeId>) {
-        self.accesses.record(ids, Utc::now());
+        self.accesses.record(ids, Timestamp::now());
     }
 
     /// The canonical ("saints") memories — spec §10's `Canonical` nodes.

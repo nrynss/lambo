@@ -8,7 +8,6 @@ use crate::store::load::{load_session, load_session_async};
 #[cfg(feature = "store-memory")]
 use crate::store::memory::MemoryStore;
 use crate::types::{AgentId, CanonizationStatus, ConceptType, EdgeType, Node as NodeKind};
-use chrono::TimeZone;
 
 mod access;
 mod connection;
@@ -25,7 +24,7 @@ mod schema;
 // #176: store-wide rows and the canary pin across a reopen.
 mod store_meta;
 mod structural;
-// #362: the TEXT timestamp columns, pinned ahead of the chrono-to-jiff move.
+// #362: the TEXT timestamp columns, pinned across the chrono-to-jiff move.
 mod timestamps;
 mod vectors;
 // #55: packed f32 vectors and the transcode of text-codec stores.
@@ -43,7 +42,7 @@ fn plant_concept(
     origin: NodeId,
     content: &str,
     concept_type: ConceptType,
-    ts: DateTime<Utc>,
+    ts: Timestamp,
 ) -> Mutation {
     Mutation::UpsertNode {
         node: NodeKind::Concept(Concept {
@@ -69,12 +68,7 @@ fn plant_concept(
     }
 }
 
-fn plant_interaction(
-    sid: &SessionId,
-    id: NodeId,
-    prev: Option<NodeId>,
-    ts: DateTime<Utc>,
-) -> Mutation {
+fn plant_interaction(sid: &SessionId, id: NodeId, prev: Option<NodeId>, ts: Timestamp) -> Mutation {
     Mutation::UpsertNode {
         node: NodeKind::Interaction(Interaction {
             event_time: None,

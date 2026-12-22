@@ -1,7 +1,7 @@
 //! #181's predicates: the normalization, the text guard, the vetoes and
 //! each redundancy signal on its own.
 
-use chrono::{TimeZone, Utc};
+use crate::time::Timestamp;
 use uuid::Uuid;
 
 use super::*;
@@ -31,7 +31,7 @@ fn concept(n: u64, content: &str, ty: ConceptType, embedding: Option<Vec<f32>>) 
         concept_type: ty,
         origin_interaction: origin(),
         origin_agent: AgentId::from("agent-a"),
-        created_at: Utc.timestamp_opt(1_760_000_000, 0).unwrap(),
+        created_at: Timestamp::new(1_760_000_000, 0).unwrap(),
         access_count: 0,
         last_accessed: None,
         gc_survived: 0,
@@ -61,7 +61,7 @@ fn graph(concepts: &[Concept]) -> Graph {
         agent_id: AgentId::from("agent-a"),
         prompt_text: None,
         previous_id: None,
-        created_at: Utc.timestamp_opt(1_760_000_000, 0).unwrap(),
+        created_at: Timestamp::new(1_760_000_000, 0).unwrap(),
     })
     .unwrap();
     for c in concepts {
@@ -71,7 +71,7 @@ fn graph(concepts: &[Concept]) -> Graph {
 }
 
 fn edge(n: u64, source: NodeId, target: NodeId, edge_type: EdgeType) -> Edge {
-    let at = Utc.timestamp_opt(1_760_000_100, 0).unwrap();
+    let at = Timestamp::new(1_760_000_100, 0).unwrap();
     Edge {
         event_time: None,
         id: NodeId(Uuid::from_u64_pair(6, n)),
@@ -484,7 +484,7 @@ fn a_session_without_a_contract_gives_no_cosine_evidence() {
         agent_id: AgentId::from("agent-a"),
         prompt_text: None,
         previous_id: None,
-        created_at: Utc.timestamp_opt(1_760_000_000, 0).unwrap(),
+        created_at: Timestamp::new(1_760_000_000, 0).unwrap(),
     })
     .unwrap();
     g.insert_concept(concept(1, "alpha one", ConceptType::Logic, None), origin())

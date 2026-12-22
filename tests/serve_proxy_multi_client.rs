@@ -538,7 +538,8 @@ fn two_clients_over_stdio_both_work_through_one_hub() {
     // The byte-pipe proxy must not rebuild or drop the arguments. The holder's
     // final flush makes the persisted interaction observable from a third
     // process, proving the proxied derive retained its historical about-time.
-    let expected_event_time = "2017-06-07T08:09:10Z".parse().expect("RFC3339");
+    let expected_event_time =
+        lambo::time::Timestamp::parse_lenient("2017-06-07T08:09:10Z").expect("RFC3339");
     let snapshot = tokio::runtime::Runtime::new()
         .expect("runtime")
         .block_on(async {
@@ -555,7 +556,7 @@ fn two_clients_over_stdio_both_work_through_one_hub() {
             interaction.prompt_text.as_deref() == Some("a write that crossed the proxy hop")
         })
         .expect("proxied derive interaction persisted");
-    assert_eq!(interaction.event_time, Some(expected_event_time));
+    assert_eq!(interaction.event_time, Some(expected_event_time.into()));
     assert_eq!(interaction.about_time(), expected_event_time);
 }
 

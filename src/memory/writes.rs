@@ -18,7 +18,7 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use super::{DryRun, ImpactReport, Memory};
 use crate::graph::action::{record_action as graph_record_action, Action, ActionOutcome};
@@ -258,7 +258,7 @@ impl Memory {
     /// the interaction behave as if D never happened.
     pub async fn derive_for_ingest(
         &self,
-        event_time: DateTime<Utc>,
+        event_time: Timestamp,
         concepts: &[(&str, ConceptType)],
         parent_of: &ParentOf<'_>,
     ) -> Result<DeriveOutcome, LamboError> {
@@ -272,7 +272,7 @@ impl Memory {
     pub async fn derive_for_ingest_as(
         &self,
         agent: &AgentId,
-        event_time: Option<DateTime<Utc>>,
+        event_time: Option<Timestamp>,
         concepts: &[(&str, ConceptType)],
         parent_of: &ParentOf<'_>,
     ) -> Result<DeriveOutcome, LamboError> {
@@ -305,7 +305,7 @@ impl Memory {
     pub async fn derive_cited_for_ingest_as(
         &self,
         agent: &AgentId,
-        event_time: Option<DateTime<Utc>>,
+        event_time: Option<Timestamp>,
         concepts: &[(&str, ConceptType)],
         parent_of: &ParentOf<'_>,
         citations: &[ConceptCitations],
@@ -593,7 +593,7 @@ impl Memory {
         agent: &AgentId,
         concepts: &[(&str, ConceptType)],
         parent_of: &ParentOf<'_>,
-        event_time: Option<DateTime<Utc>>,
+        event_time: Option<Timestamp>,
     ) -> Result<Submitted, LamboError> {
         self.derive_cited_async_scoped(
             agent,
@@ -624,7 +624,7 @@ impl Memory {
         concepts: &[(&str, ConceptType)],
         parent_of: &ParentOf<'_>,
         citations: &[ConceptCitations],
-        event_time: Option<DateTime<Utc>>,
+        event_time: Option<Timestamp>,
     ) -> Result<Submitted, LamboError> {
         self.derive_cited_async_scoped(
             agent,
@@ -655,7 +655,7 @@ impl Memory {
         concepts: &[(&str, ConceptType)],
         parent_of: &ParentOf<'_>,
         citations: &[ConceptCitations],
-        event_time: Option<DateTime<Utc>>,
+        event_time: Option<Timestamp>,
         foreign: &dyn ForeignScopes,
         deliver_to: Option<&SessionId>,
     ) -> Result<Submitted, LamboError> {
@@ -976,7 +976,7 @@ impl Memory {
         let durable = tokio::time::timeout(
             RETRACT_IO_TIMEOUT,
             self.store
-                .blast_radius(&self.session, node, Duration::ZERO, Utc::now()),
+                .blast_radius(&self.session, node, Duration::ZERO, Timestamp::now()),
         )
         .await;
         let durable_blast_radius = match durable {
@@ -1066,7 +1066,7 @@ impl Memory {
         let _writing = self.begin_write_sync()?;
         let mut g = self.graph.write();
         g.ensure_replay_writable()?;
-        graph_reserve(&mut g, node, agent, ttl, Utc::now())
+        graph_reserve(&mut g, node, agent, ttl, Timestamp::now())
     }
 
     /// Release this agent's soft lock on `node` — the pair of
@@ -1096,7 +1096,7 @@ impl Memory {
     /// caller (P6 review F18: every concept and edge below this interaction
     /// inherits the timestamp, and backdating by 61s would neuter the
     /// `canonization_edge_min_age` inflation guard). `self.clock` *is* that
-    /// process clock: [`Utc::now`] everywhere except `lambo demo`, which pins
+    /// process clock: [`Timestamp::now`] everywhere except `lambo demo`, which pins
     /// it at construction (see [`MemoryBuilder::clock`](super::MemoryBuilder::clock)).
     ///
     /// Reading the chain tail and inserting happen under one write lock, so two
@@ -1118,7 +1118,7 @@ impl Memory {
         &self,
         agent: &AgentId,
         prompt: Option<String>,
-        event_time: Option<DateTime<Utc>>,
+        event_time: Option<Timestamp>,
     ) -> Result<NodeId, LamboError> {
         let id = NodeId::new();
         let created_at = (self.clock)();
@@ -1132,7 +1132,7 @@ impl Memory {
             prompt_text: prompt,
             previous_id,
             created_at,
-            event_time,
+            event_time: event_time.map(Into::into),
         })?;
         Ok(id)
     }

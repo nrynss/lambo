@@ -32,7 +32,7 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::{EventTime, Timestamp};
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
@@ -78,7 +78,7 @@ pub struct DryRunParams {
     /// The evaluator's parameters; `promotion_policy` picks the policy.
     pub eval: EvalParams,
     /// The evaluation clock at the first cycle.
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
     /// How far the clock advances per cycle.
     pub step: Duration,
     /// The fewest consecutive empty cycles that end the run.
@@ -102,7 +102,7 @@ pub struct DryRunParams {
 
 impl DryRunParams {
     /// Defaults for `policy` at `now`.
-    pub fn new(policy: PromotionPolicy, now: DateTime<Utc>) -> Self {
+    pub fn new(policy: PromotionPolicy, now: Timestamp) -> Self {
         Self {
             eval: EvalParams {
                 promotion_policy: policy,
@@ -340,7 +340,7 @@ pub struct DryRunReport {
     /// The session.
     pub session: SessionId,
     /// The evaluation clock at the first cycle.
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
     /// Concepts, interactions, edges.
     pub concepts: usize,
     /// Interactions in the session.
@@ -456,7 +456,7 @@ async fn survey(
     graph: &RwLock<Graph>,
     store: &dyn GraphStore,
     params: &DryRunParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Survey, LamboError> {
     let (session, inputs) = {
         let g = graph.read();
@@ -609,7 +609,7 @@ pub fn quiet_needed(g: &Graph, params: &DryRunParams) -> usize {
 }
 
 /// Whether any concept is inside its re-promotion cooldown at `now`.
-pub fn cooling(g: &Graph, params: &DryRunParams, now: DateTime<Utc>) -> bool {
+pub fn cooling(g: &Graph, params: &DryRunParams, now: Timestamp) -> bool {
     g.concepts()
         .any(|c| in_repromotion_cooldown(c.last_demotion_time, params.eval.cooldown, now))
 }
@@ -643,7 +643,7 @@ pub async fn run(
     let (tx, _rx) = crate::daemon::events::event_channel();
     let mut ev = Evaluator::new();
     let mut at = params.now;
-    let step = chrono::Duration::from_std(params.step)
+    let step = crate::time::SignedDuration::try_from(params.step)
         .map_err(|e| LamboError::Config(format!("dry-run step: {e}")))?;
     let (mut cycles, mut idle) = (0usize, 0usize);
     let mut first_cycle = BTreeMap::new();
@@ -709,7 +709,14 @@ pub async fn run(
         if cycles == 1 {
             first_cycle = hops.clone();
         }
-        at += step;
+        // Checked: `--at` may sit at the end of the timestamp range, where the
+        // `+` operator would panic.
+        at = at.checked_add(step).map_err(|e| {
+            LamboError::Config(format!(
+                "dry-run clock: cannot advance past {} after {cycles} cycle(s): {e}",
+                at.to_offset_text()
+            ))
+        })?;
         if out.is_empty() && !cool {
             idle += 1;
             if idle >= quiet {
@@ -913,8 +920,8 @@ impl RowsAfterClock {
 /// invariant failure, not a usage refusal: the clock is well-formed, the
 /// report still shows what was measured, and the command exits 1 so the
 /// result cannot pass for a real dry run.
-pub fn clock_check(snap: &GraphSnapshot, at: DateTime<Utc>) -> (Invariant, RowsAfterClock) {
-    let later = |a: DateTime<Utc>, b: Option<DateTime<Utc>>| a > at || b.is_some_and(|b| b > at);
+pub fn clock_check(snap: &GraphSnapshot, at: Timestamp) -> (Invariant, RowsAfterClock) {
+    let later = |a: Timestamp, b: Option<EventTime>| a > at || b.is_some_and(|b| b > at);
     let rows = RowsAfterClock {
         interactions: snap
             .interactions
@@ -938,7 +945,7 @@ pub fn clock_check(snap: &GraphSnapshot, at: DateTime<Utc>) -> (Invariant, RowsA
     } else {
         format!(
             "--at {} is earlier than the data: {} interactions, {} edges and {} demotions are dated after it and would be left out; pin --at at or after the newest row (the backup's time), or omit it",
-            at.to_rfc3339(),
+            at.to_offset_text(),
             rows.interactions,
             rows.edges,
             rows.demotions

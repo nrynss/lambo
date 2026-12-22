@@ -23,7 +23,10 @@ Reservations are advisory: they produce a "Reserved by" warning on recall and
 
 Boundary: one node's reservation alone; how recall renders the "Reserved by"
 warning, the reservation's persistence, and the clock are not modelled (`now`
-is an input).
+is an input). Nor is the refusal of a TTL the Rust cannot date: `reserve`
+answers `ReserveError` and changes nothing when `ttl` does not fit
+`SignedDuration` or `now + ttl` is after the last `Timestamp` (the checked
+addition), so every expiry here is one a `Timestamp` holds.
 -/
 
 namespace Lambo.Reserve

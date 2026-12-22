@@ -152,7 +152,7 @@ pub struct AliasPreviewReport {
     /// The session.
     pub session: SessionId,
     /// The evaluation clock at the first cycle.
-    pub at: chrono::DateTime<chrono::Utc>,
+    pub at: crate::time::Timestamp,
     /// Concepts in the session.
     pub concepts: usize,
     /// Interactions in the session.
@@ -503,7 +503,7 @@ pub fn render_alias_preview(r: &AliasPreviewReport, verbose: bool) -> String {
         out,
         "canon alias-preview: session={} at={} concepts={} interactions={} edges={} pairs_from={:?} (preview only: nothing is applied)",
         r.session,
-        r.at.to_rfc3339(),
+        r.at.to_offset_text(),
         r.concepts,
         r.interactions,
         r.edges,

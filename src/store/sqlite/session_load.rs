@@ -10,7 +10,8 @@
 use sqlx::Row;
 
 use super::codec::{
-    db_err, node_id, node_id_str, session_embedding_from_parts, text_to_enum, text_to_ts,
+    db_err, node_id, node_id_str, session_embedding_from_parts, text_to_enum, text_to_event,
+    text_to_ts,
 };
 use super::SqliteStore;
 use crate::store::vector::decode_vector_blob;
@@ -129,7 +130,7 @@ pub(super) async fn load_interactions(
             prompt_text: prompt,
             previous_id: prev.as_deref().map(node_id_str).transpose()?,
             created_at: text_to_ts(&created)?,
-            event_time: event_time.as_deref().map(text_to_ts).transpose()?,
+            event_time: event_time.as_deref().map(text_to_event).transpose()?,
         });
     }
     Ok(out)
@@ -243,7 +244,7 @@ pub(super) async fn load_edges(
             reinforcements,
             created_at: text_to_ts(&created)?,
             last_reinforced: text_to_ts(&last_reinforced)?,
-            event_time: event_time.as_deref().map(text_to_ts).transpose()?,
+            event_time: event_time.as_deref().map(text_to_event).transpose()?,
         });
     }
     Ok(out)

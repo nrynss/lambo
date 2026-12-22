@@ -344,7 +344,7 @@ async fn a_backfilled_write_inverts_the_direction() {
         let tail = *g.temporal_chain().last().unwrap();
         let mut i = interaction(9, Some(tail), 30, "backfill");
         i.session_id = sid(SESS);
-        i.event_time = Some(ts(5));
+        i.event_time = Some(ts(5).into());
         let id = i.id;
         g.insert_interaction(i).unwrap();
         id

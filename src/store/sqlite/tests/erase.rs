@@ -232,7 +232,7 @@ async fn a_pre_erase_token_cannot_write_or_recreate_the_session() {
         to_status: CanonizationStatus::Candidate,
         blast_radius: None,
         last_demotion_time: None,
-        occurred_at: Utc::now(),
+        occurred_at: Timestamp::now(),
         reason: None,
     };
     let err = store

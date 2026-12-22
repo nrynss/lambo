@@ -929,10 +929,11 @@ impl SessionRegistry {
                 // Taken between the probe and the acquire. No election wait
                 // on the request path (design §3.2): the caller retries once
                 // the holder's lease could lapse.
-                let lapses_in = (held.current.expires_at - chrono::Utc::now())
-                    .to_std()
-                    .unwrap_or_default()
-                    .max(Duration::from_secs(1));
+                let lapses_in = Duration::try_from(
+                    held.current.expires_at.until(crate::time::Timestamp::now()),
+                )
+                .unwrap_or_default()
+                .max(Duration::from_secs(1));
                 tracing::info!(
                     session = %id,
                     holder = %held.current.holder,
@@ -1984,7 +1985,7 @@ fn held_elsewhere(row: &crate::store::LeaseInfo, mine: &str) -> Option<Duration>
         return None;
     }
     // A lapsed lease converts to an error: the acquire takes it over.
-    let left = (row.expires_at - chrono::Utc::now()).to_std().ok()?;
+    let left = Duration::try_from(row.expires_at.until(crate::time::Timestamp::now())).ok()?;
     Some(left.max(Duration::from_secs(1)))
 }
 

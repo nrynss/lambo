@@ -529,7 +529,7 @@ fn plant_image_intent(store: &MemoryStore, session: &str, declared: EmbeddingCon
                 agent_id: agent(),
                 prompt_text: Some(content.clone()),
                 previous_id: None,
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
             }],
             write_intents: vec![WriteIntent {
                 session_id: sid,
@@ -554,7 +554,7 @@ fn plant_image_intent(store: &MemoryStore, session: &str, declared: EmbeddingCon
                         },
                     },
                 },
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
                 outcome: None,
             }],
             ..GraphSnapshot::default()
@@ -640,7 +640,7 @@ async fn a_replayed_image_intent_whose_id_is_taken_settles_failed_with_the_fix()
     let receipt = plant_image_intent(&store, session, live());
     let mut planted = store.load_session(&SessionId::new(session)).await.unwrap();
     planted.interactions[0].previous_id = Some(head);
-    let now = Utc::now();
+    let now = Timestamp::now();
     snap.edges.push(crate::types::Edge {
         id: NodeId::new(),
         session_id: SessionId::new(session),

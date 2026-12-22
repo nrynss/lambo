@@ -7,8 +7,8 @@ fn row(holder: &str, endpoint: Option<&str>) -> LeaseInfo {
     LeaseInfo {
         holder: holder.to_string(),
         token: 1,
-        acquired_at: Utc::now(),
-        expires_at: Utc::now(),
+        acquired_at: Timestamp::now(),
+        expires_at: Timestamp::now().into(),
         endpoint: endpoint.map(str::to_string),
     }
 }

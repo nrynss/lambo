@@ -10,7 +10,7 @@ use crate::memory::{GcStats, MemoryStats};
 pub(super) fn gc_summary_line(g: &crate::memory::GcStats) -> String {
     let at = g
         .last_gc_at
-        .map(|t| t.to_rfc3339())
+        .map(|t| t.to_offset_text())
         .unwrap_or_else(|| "never".into());
     match &g.last_sweep {
         None => format!(
@@ -35,7 +35,7 @@ pub(super) fn gc_summary_line(g: &crate::memory::GcStats) -> String {
 /// this process has swept.
 pub(super) fn gc_stats_json(g: &crate::memory::GcStats) -> serde_json::Value {
     json!({
-        "last_gc_at": g.last_gc_at.map(|t| t.to_rfc3339()),
+        "last_gc_at": g.last_gc_at.map(|t| t.to_offset_text()),
         "last_gc_epoch": g.last_gc_epoch,
         "last_sweep": g.last_sweep.as_ref().map(|s| json!({
             "trigger": s.trigger.map(|t| t.as_str()),

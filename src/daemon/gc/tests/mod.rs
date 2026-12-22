@@ -5,7 +5,6 @@ use crate::graph::Graph;
 use crate::types::{
     AgentId, CanonizationEvent, ConceptType, Edge, Interaction, Mutation, Node, SessionId,
 };
-use chrono::TimeZone;
 use uuid::Uuid;
 
 mod cap_and_bumps;
@@ -17,8 +16,8 @@ mod score_cut;
 mod suspected;
 mod triggers;
 
-fn ts(m: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_700_000_000 + m * 60, 0).unwrap()
+fn ts(m: i64) -> Timestamp {
+    Timestamp::new(1_700_000_000 + m * 60, 0).unwrap()
 }
 
 fn sid() -> SessionId {
@@ -43,7 +42,7 @@ fn default_params() -> GcParams {
 /// recency is time since last touch, not position in the session span).
 fn aged_params() -> GcParams {
     GcParams {
-        now: ts(0) + GC_RECENCY_WINDOW + ChronoDuration::days(1),
+        now: ts(0) + GC_RECENCY_WINDOW + crate::time::days(1),
         ..Default::default()
     }
 }

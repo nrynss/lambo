@@ -7,8 +7,6 @@
 //! scores and Stage 1 candidates on the graph, the Solo score, and Stage 2
 //! and Stage 3 on a store at both edge ages.
 
-use chrono::Duration as ChronoDuration;
-
 use crate::config::ScoringWeights;
 use crate::graph::Graph;
 use crate::store::{GraphStore, MemoryStore};
@@ -97,7 +95,7 @@ async fn contradictions_change_no_store_side_stage_verdict() {
 
     let sid = case::session();
     let now = case::now();
-    let cooldown = ChronoDuration::seconds(300).to_std().unwrap();
+    let cooldown = std::time::Duration::from_secs(300);
     let mut x_passes_stage3 = false;
     for name in ["X", "Q"] {
         let node = case::concept_id(name);
@@ -231,7 +229,7 @@ async fn contradictions_written_through_against_change_no_score_or_verdict() {
         .await
         .unwrap();
     let sid = case::session();
-    let cooldown = ChronoDuration::seconds(300).to_std().unwrap();
+    let cooldown = std::time::Duration::from_secs(300);
     for name in ["X", "Q"] {
         let node = case::concept_id(name);
         for age in [case::MIN_AGE, std::time::Duration::ZERO] {

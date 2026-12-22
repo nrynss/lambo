@@ -5,11 +5,11 @@
 //! ("Case folding" and "Structural queries"); they are locked by the
 //! `tests::structural` agreement matrix.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use sqlx::Row;
 use std::time::Duration;
 
-use super::codec::{cutoff_text, db_err, node_id, text_to_ts};
+use super::codec::{cutoff_text, db_err, node_id, text_to_event, text_to_ts};
 use super::SqliteStore;
 use crate::store::evidence::{DependentEvidence, DependentEvidenceRow};
 use crate::types::{InteractionSpan, NodeId, Scored, SessionId, StoreError};
@@ -24,16 +24,20 @@ use crate::types::{InteractionSpan, NodeId, Scored, SessionId, StoreError};
 /// node, session, cutoff. Callers join the result to `concepts` in the
 /// session and drop the node itself (self-loop).
 ///
+/// About-times are compared here and below with the collation
+/// `LAMBO_ABOUT_TIME` ([`super::codec::about_time_order`]): text order, except
+/// that a signed year sorts by the instant it names.
+///
 /// Twin of Postgres/Cockroach's `DEPENDENTS_CTE` in `src/store/pg/sql.rs` and
 /// of `MemoryStore::aged_dependents`.
 pub(super) const DEPENDENTS_CTE: &str = "dependents AS ( \
      SELECT e.source AS id FROM edges e \
      WHERE e.target = ? AND e.session_id = ? AND e.edge_type = 'Dependency' \
-       AND COALESCE(e.event_time, e.created_at) <= ? \
+       AND COALESCE(e.event_time, e.created_at) <= ? COLLATE LAMBO_ABOUT_TIME \
      UNION \
      SELECT e.target AS id FROM edges e \
      WHERE e.source = ? AND e.session_id = ? AND e.edge_type = 'Hierarchical' \
-       AND COALESCE(e.event_time, e.created_at) <= ? \
+       AND COALESCE(e.event_time, e.created_at) <= ? COLLATE LAMBO_ABOUT_TIME \
  )";
 
 /// §4.1 blast radius under the #36 errata: the number of `node`'s dependents
@@ -75,20 +79,20 @@ pub(super) const INTERACTION_SPAN_SQL: &str = "WITH {DEPENDENTS_CTE}, \
      JOIN concepts c ON c.id = d.id AND c.session_id = ? \
      JOIN interactions i ON i.id = c.origin_interaction AND i.session_id = ? \
      WHERE d.id <> ? \
-       AND COALESCE(i.event_time, i.created_at) <= ? \
+       AND COALESCE(i.event_time, i.created_at) <= ? COLLATE LAMBO_ABOUT_TIME \
        AND NOT EXISTS ( \
            SELECT 1 FROM concepts own \
            WHERE own.id = ? AND own.session_id = ? AND own.origin_interaction = i.id) \
  ), \
  extent AS ( \
-     SELECT min(COALESCE(event_time, created_at)) AS lo, \
-            max(COALESCE(event_time, created_at)) AS hi \
+     SELECT min(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME) AS lo, \
+            max(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME) AS hi \
      FROM interactions WHERE session_id = ? \
  ) \
  SELECT \
      (SELECT count(*) FROM span), \
-     (SELECT min(about_ts) FROM span), \
-     (SELECT max(about_ts) FROM span), \
+     (SELECT min(about_ts COLLATE LAMBO_ABOUT_TIME) FROM span), \
+     (SELECT max(about_ts COLLATE LAMBO_ABOUT_TIME) FROM span), \
      extent.lo, extent.hi \
  FROM extent";
 
@@ -117,7 +121,7 @@ pub(super) const EVIDENCE_OWN_ORIGIN_SQL: &str =
 /// The session's about-time extent, Stage 2's denominator (#20). Binds:
 /// session.
 pub(super) const EVIDENCE_EXTENT_SQL: &str = "SELECT \
-     min(COALESCE(event_time, created_at)), max(COALESCE(event_time, created_at)) \
+     min(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME), max(COALESCE(event_time, created_at) COLLATE LAMBO_ABOUT_TIME) \
  FROM interactions WHERE session_id = ?";
 
 /// Expand `{DEPENDENTS_CTE}` in one of the structural queries above.
@@ -223,7 +227,7 @@ impl SqliteStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         // Spec §4.1 with the #36 errata ported to `?` placeholders; the cutoff
         // is computed in Rust (SQLite has no INTERVAL) and bound as the fixed
@@ -257,7 +261,7 @@ impl SqliteStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         crate::store::validate_coverage_window(window)?;
@@ -297,18 +301,18 @@ impl SqliteStore {
 
         let coverage = match (span_lo, span_hi) {
             (Some(lo_s), Some(hi_s)) => {
-                let lo = text_to_ts(&lo_s)?;
-                let hi = text_to_ts(&hi_s)?;
+                let lo = text_to_event(&lo_s)?;
+                let hi = text_to_event(&hi_s)?;
                 let sess_lo = match sess_lo {
-                    Some(s) => text_to_ts(&s)?,
+                    Some(s) => text_to_event(&s)?,
                     None => lo,
                 };
                 let sess_hi = match sess_hi {
-                    Some(s) => text_to_ts(&s)?,
+                    Some(s) => text_to_event(&s)?,
                     None => hi,
                 };
-                let sess_span = (sess_hi - sess_lo).num_milliseconds().max(0);
-                let span = (hi - lo).num_milliseconds().max(0);
+                let sess_span = (sess_hi.duration_since(sess_lo).as_millis() as i64).max(0);
+                let span = (hi.duration_since(lo).as_millis() as i64).max(0);
                 crate::store::span::coverage(span, sess_span, window)
             }
             _ => 0.0,
@@ -347,7 +351,7 @@ impl SqliteStore {
             .fetch_all(self.pool())
             .await
             .map_err(err)?;
-        let ts = |s: Option<String>| s.as_deref().map(text_to_ts).transpose();
+        let event = |s: Option<String>| s.as_deref().map(text_to_event).transpose();
         let mut out = Vec::with_capacity(rows.len());
         for row in rows {
             let edge: String = row.try_get(0).map_err(err)?;
@@ -360,11 +364,11 @@ impl SqliteStore {
             out.push(DependentEvidenceRow {
                 edge: node_id(&edge, "edge id")?,
                 edge_created: text_to_ts(&edge_created)?,
-                edge_event: ts(edge_event)?,
+                edge_event: event(edge_event)?,
                 dependent: node_id(&dependent, "concept id")?,
                 origin: node_id(&origin, "origin interaction")?,
-                origin_dates: match ts(origin_created)? {
-                    Some(created) => Some((created, ts(origin_event)?)),
+                origin_dates: match origin_created.as_deref().map(text_to_ts).transpose()? {
+                    Some(created) => Some((created, event(origin_event)?)),
                     None => None,
                 },
             });
@@ -376,7 +380,7 @@ impl SqliteStore {
             .map_err(err)?;
         let lo: Option<String> = extent.try_get(0).map_err(err)?;
         let hi: Option<String> = extent.try_get(1).map_err(err)?;
-        let extent = match (ts(lo)?, ts(hi)?) {
+        let extent = match (event(lo)?, event(hi)?) {
             (Some(lo), Some(hi)) => Some((lo, hi)),
             _ => None,
         };

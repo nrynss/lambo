@@ -382,7 +382,7 @@ mod tests {
             _: &SessionId,
             _: NodeId,
             _: std::time::Duration,
-            _: chrono::DateTime<chrono::Utc>,
+            _: crate::time::Timestamp,
         ) -> Result<u64, StoreError> {
             unreachable!("selection is I/O-free")
         }
@@ -391,7 +391,7 @@ mod tests {
             _: &SessionId,
             _: NodeId,
             _: std::time::Duration,
-            _: chrono::DateTime<chrono::Utc>,
+            _: crate::time::Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             unreachable!("selection is I/O-free")
         }
@@ -400,7 +400,7 @@ mod tests {
             _: &SessionId,
             _: NodeId,
             _: std::time::Duration,
-            _: chrono::DateTime<chrono::Utc>,
+            _: crate::time::Timestamp,
             _window: std::time::Duration,
         ) -> Result<InteractionSpan, StoreError> {
             unreachable!("selection is I/O-free")
@@ -485,7 +485,7 @@ mod tests {
                 s: &SessionId,
                 n: NodeId,
                 a: std::time::Duration,
-                now: chrono::DateTime<chrono::Utc>,
+                now: crate::time::Timestamp,
             ) -> Result<u64, StoreError> {
                 self.0.blast_radius(s, n, a, now).await
             }
@@ -494,7 +494,7 @@ mod tests {
                 s: &SessionId,
                 n: NodeId,
                 a: std::time::Duration,
-                now: chrono::DateTime<chrono::Utc>,
+                now: crate::time::Timestamp,
             ) -> Result<InteractionSpan, StoreError> {
                 self.0.interaction_span(s, n, a, now).await
             }
@@ -503,7 +503,7 @@ mod tests {
                 s: &SessionId,
                 n: NodeId,
                 a: std::time::Duration,
-                now: chrono::DateTime<chrono::Utc>,
+                now: crate::time::Timestamp,
                 window: std::time::Duration,
             ) -> Result<InteractionSpan, StoreError> {
                 self.0

@@ -14,10 +14,10 @@ use crate::store::lease::{LeaseHolder, LEASE_TTL};
 use crate::store::{
     Capabilities, EraseOutcome, LeaseInfo, LeaseOutcome, RecallBackfillReport, SessionFlushStats,
 };
+use crate::time::Timestamp;
 use crate::types::{
     AgentId, CanonizationEvent, GraphSnapshot, MutationBatch, NodeId, Scored, SessionId, StoreError,
 };
-use chrono::{DateTime, Utc};
 
 /// `Arc<MemoryStore>` as a `GraphStore`, so the serve under test and the
 /// test's other writer share one store, as two processes share a database.
@@ -298,7 +298,7 @@ impl GraphStore for Shared {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.2.note("blast_radius", session.as_str());
         self.0.blast_radius(session, node, min_edge_age, now).await
@@ -308,7 +308,7 @@ impl GraphStore for Shared {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.2.note("interaction_span", session.as_str());
         self.0.interaction_span(session, node, min_age, now).await
@@ -318,7 +318,7 @@ impl GraphStore for Shared {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<crate::types::InteractionSpan, StoreError> {
         self.2
@@ -419,7 +419,7 @@ impl GraphStore for Shared {
     async fn pending_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<crate::store::lease::LeaseRefusal>, StoreError> {
         self.2.note("pending_lease_refusals", session.as_str());
         self.0.pending_lease_refusals(session, since).await

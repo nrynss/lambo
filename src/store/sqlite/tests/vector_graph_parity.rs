@@ -72,7 +72,7 @@ fn concept_with(
     embedding: Option<Vec<f32>>,
 ) -> [Mutation; 2] {
     let id = NodeId::new();
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let Mutation::UpsertNode {
         node: NodeKind::Concept(mut concept),
     } = plant_concept(sid, id, origin, content, concept_type, ts)
@@ -125,7 +125,7 @@ async fn vector_graph_parity_ties_missing_vectors_and_limits() {
     store.init_schema().await.unwrap();
     let sid = SessionId::from("graph-parity-ties");
     let contract = vec_contract(DIM);
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let origin = NodeId::new();
 
     let mut mutations = vec![
@@ -206,7 +206,7 @@ async fn vector_graph_parity_refusals_and_empty_answers() {
     store.init_schema().await.unwrap();
     let contract = vec_contract(DIM);
     let probe = [1.0f32, 0.0, 0.0, 0.0];
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
 
     // A session with a contract and vectors.
     let sid = SessionId::from("graph-parity-refusals");

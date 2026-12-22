@@ -614,7 +614,7 @@ pub struct VerifyArgs {
     pub top_k: Option<usize>,
     pub max_tokens: Option<usize>,
     pub traversal_depth: Option<usize>,
-    pub at: Option<chrono::DateTime<chrono::Utc>>,
+    pub at: Option<crate::time::Timestamp>,
     /// Sessions that appear only as counts (`--aggregate-only`, repeatable).
     pub aggregate_only: Vec<String>,
 }
@@ -739,7 +739,7 @@ fn verify_summary(report: &crate::session::VerifyReport, path: &Path) -> String 
         report.split_algorithm_version,
         report.projects.len(),
         p.top_k,
-        p.at.to_rfc3339_opts(chrono::SecondsFormat::Millis, true),
+        p.at.to_millis_z_text(),
         report.pinned.len(),
         report.default_session,
         if report.aggregate_only.is_empty() {
@@ -1719,6 +1719,32 @@ mod tests {
                         serde_json::from_slice(&std::fs::read(i.dir.join(&name)).unwrap()).unwrap();
                     assert_eq!(report["params"]["at"], pin.auto_z, "{report}");
                 }
+                std::fs::remove_dir_all(&i.dir).unwrap();
+            }
+
+            /// #362: split and verify take a source whose `event_time` is past
+            /// the timestamp range. Read as the end of the range, it was no
+            /// whole millisecond and both refused it.
+            #[tokio::test(flavor = "multi_thread")]
+            async fn an_event_time_past_the_timestamp_range_splits_and_verifies() {
+                let i = inputs();
+                let event =
+                    serde_json::from_value(serde_json::json!("9999-12-31T12:00:00Z")).unwrap();
+                let mut late = source();
+                late.interactions[0].event_time = event;
+                late.edges[0].event_time = event;
+                std::fs::write(&i.snapshot, serde_json::to_vec(&late).unwrap()).unwrap();
+                std::fs::write(&i.args.plan, serde_json::to_vec(&plan_for(&late)).unwrap())
+                    .unwrap();
+                let (output, queries) = split_output(&i).await;
+                verify(
+                    &i,
+                    &i.snapshot,
+                    &output,
+                    verify_args(&i, &queries, "late.json"),
+                )
+                .await
+                .unwrap();
                 std::fs::remove_dir_all(&i.dir).unwrap();
             }
 

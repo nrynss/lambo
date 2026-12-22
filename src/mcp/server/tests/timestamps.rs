@@ -128,12 +128,12 @@ fn event_time_accepts_and_refuses_like_the_lenient_reader() {
         let derive = serde_json::from_value::<DeriveParams>(json!({
             "agent_id": "a", "concepts": [], "event_time": pin.input
         }))
-        .map(|p| p.event_time.expect("given"));
+        .map(|p| p.event_time.expect("given").0);
         assert_eq!(read_of(derive), pin.lenient, "lambo_derive {:?}", pin.input);
         let action = serde_json::from_value::<RecordActionParams>(json!({
             "agent_id": "a", "action": "merged", "event_time": pin.input
         }))
-        .map(|p| p.event_time.expect("given"));
+        .map(|p| p.event_time.expect("given").0);
         assert_eq!(
             read_of(action),
             pin.lenient,
@@ -144,13 +144,42 @@ fn event_time_accepts_and_refuses_like_the_lenient_reader() {
             "agent_id": "a", "caption": "c", "concept_type": "entity",
             "event_time": pin.input
         }))
-        .map(|p| p.event_time.expect("given"));
+        .map(|p| p.event_time.expect("given").0);
         assert_eq!(
             read_of(image),
             pin.lenient,
             "lambo_derive_image {:?}",
             pin.input
         );
+    }
+    // #362: a date outside the timestamp range is refused, and the refusal
+    // names the limit it is past.
+    for (text, limit) in [
+        (
+            "9999-12-31T23:59:59Z",
+            "after the latest supported instant, 9999-12-30T22:00:00.999999999Z",
+        ),
+        (
+            "+010000-01-01T00:00:00Z",
+            "after the latest supported instant, 9999-12-30T22:00:00.999999999Z",
+        ),
+        (
+            "-9999-01-01T00:00:00Z",
+            "before the earliest supported instant, -009999-01-02T01:59:59Z",
+        ),
+    ] {
+        let err = serde_json::from_value::<DeriveParams>(json!({
+            "agent_id": "a", "concepts": [], "event_time": text
+        }))
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains(limit), "{text}: {err}");
+        let err = serde_json::from_value::<RecordActionParams>(json!({
+            "agent_id": "a", "action": "merged", "event_time": text
+        }))
+        .unwrap_err()
+        .to_string();
+        assert!(err.contains(limit), "{text}: {err}");
     }
     for pin in TEXT_PINS {
         for text in [pin.offset, pin.auto_z] {
@@ -159,7 +188,7 @@ fn event_time_accepts_and_refuses_like_the_lenient_reader() {
             }))
             .unwrap();
             assert_eq!(
-                read_of(p.event_time.ok_or(())),
+                read_of(p.event_time.map(|t| t.0).ok_or(())),
                 Read::At(pin.secs, pin.nanos)
             );
         }

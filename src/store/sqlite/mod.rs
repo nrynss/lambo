@@ -128,12 +128,15 @@
 //! ## Dialect notes (T3.1 handoff, binding)
 //!
 //! - **Timestamps** are stored as fixed ISO-8601 UTC text via
-//!   `to_rfc3339_opts(SecondsFormat::Millis, true)` →
-//!   `YYYY-MM-DDTHH:MM:SS.SSSZ` (24 chars, milliseconds always present, `Z`
-//!   not `+00:00`). RFC 3339 ordering equals lexicographic ordering, so every
-//!   age/span comparison is a TEXT `<`/`<=` in SQL. chrono's default
-//!   `to_rfc3339()` is NOT used (variable-width fraction + `+00:00` would
-//!   break lex comparisons).
+//!   `Timestamp::to_millis_z_text` → `YYYY-MM-DDTHH:MM:SS.SSSZ` (24 chars,
+//!   milliseconds always present, `Z` not `+00:00`). RFC 3339 ordering equals
+//!   lexicographic ordering, so every age/span comparison is a TEXT `<`/`<=`
+//!   in SQL. `to_offset_text` is NOT used (variable-width fraction + `+00:00`
+//!   would break lex comparisons). The one exception is an `event_time` outside
+//!   years 0000 to 9999, whose year carries a sign (`-0752-...`): the about-time
+//!   comparisons use the collation `LAMBO_ABOUT_TIME`
+//!   (`codec::about_time_order`), registered on every connection the store
+//!   opens, and never part of the schema.
 //! - **Placeholders** are `?` (positional). **Intervals** don't exist in
 //!   SQLite: cutoff timestamps are computed in Rust and bound as TEXT (T3.6
 //!   doc note — twin-shaped with Cockroach).
@@ -155,7 +158,7 @@
 //!   single-writer model. sqlx's `:memory:` uses a shared-cache URI, but one
 //!   connection removes all cross-connection state questions.
 //! - **Millisecond precision is the round-trip contract.** The fixed format
-//!   truncates sub-millisecond instants; `Utc::now()` timestamps therefore do
+//!   truncates sub-millisecond instants; `Timestamp::now()` timestamps therefore do
 //!   NOT round-trip exactly (write `2026-…T12:00:00.867Z`, read back the same
 //!   — never `.867053068Z`). Whole-second or ms-aligned instants are exact.
 //! - **Cross-runtime pool quirk (affects `load_session`, see `load.rs`).**
@@ -296,8 +299,8 @@ mod structural;
 mod vector_candidates;
 mod write_rows;
 
+use crate::time::Timestamp;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use sqlx::sqlite::{SqliteConnectOptions, SqliteJournalMode, SqlitePool, SqlitePoolOptions};
 use std::str::FromStr;
 use std::sync::OnceLock;
@@ -345,7 +348,8 @@ pub struct SqliteStore {
 impl SqliteStore {
     pub fn new(options: SqliteConnectOptions) -> Self {
         Self {
-            options,
+            // The structural queries compare about-times with this collation.
+            options: options.collation(codec::ABOUT_TIME_COLLATION, codec::about_time_order),
             pool: OnceLock::new(),
             // The configured embedder width is the process's statement of the width
             // SQLite will persist; absent a caller-supplied one, use the same default
@@ -644,7 +648,7 @@ impl GraphStore for SqliteStore {
     async fn pending_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<crate::store::lease::LeaseRefusal>, StoreError> {
         self.select_lease_refusals(session, since).await
     }
@@ -717,7 +721,7 @@ impl GraphStore for SqliteStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.count_blast_radius(session, node, min_edge_age, now)
             .await
@@ -728,10 +732,10 @@ impl GraphStore for SqliteStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
-        // Preserve the raw accessor: chrono's full timestamp domain spans
-        // less than i64::MAX milliseconds, so this cap cannot shorten it.
+        // Preserve the raw accessor: the whole timestamp range spans less
+        // than i64::MAX milliseconds, so this cap cannot shorten it.
         self.select_interaction_span(
             session,
             node,
@@ -747,7 +751,7 @@ impl GraphStore for SqliteStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.select_interaction_span(session, node, min_age, now, window)

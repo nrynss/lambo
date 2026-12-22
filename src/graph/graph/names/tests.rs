@@ -13,7 +13,7 @@ fn related(g: &mut Graph, source: NodeId, target: NodeId, kind: EdgeType) -> Edg
         weight: 0.7,
         reinforcements: 3,
         created_at: now,
-        event_time: Some(now - chrono::Duration::days(2)),
+        event_time: Some((now - crate::time::days(2)).into()),
         last_reinforced: now,
     };
     g.upsert_edge(edge.clone()).unwrap();

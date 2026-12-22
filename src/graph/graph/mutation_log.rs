@@ -61,7 +61,7 @@ impl Graph {
     /// drained batch's stamp. The caller (the daemon) calls this inside the
     /// same write guard as the sweep, so the mark and the sweep's mutations
     /// drain — and so persist — together.
-    pub fn record_gc_sweep(&mut self, epoch_after: u64, at: chrono::DateTime<chrono::Utc>) {
+    pub fn record_gc_sweep(&mut self, epoch_after: u64, at: crate::time::Timestamp) {
         self.gc_mark = self.gc_mark.merge(GcMark {
             last_gc_epoch: epoch_after,
             last_gc_at: Some(at),
@@ -111,7 +111,7 @@ impl Graph {
     /// away. `last_gc_epoch` is untouched. The caller (the daemon) decides when
     /// a stored time is "in the future" — see
     /// [`crate::daemon::gc::gc_clock_ahead`].
-    pub fn reanchor_gc_clock(&mut self, at: chrono::DateTime<chrono::Utc>) {
+    pub fn reanchor_gc_clock(&mut self, at: crate::time::Timestamp) {
         self.gc_mark.last_gc_at = Some(at);
         self.gc_mark.last_gc_at_reset = true;
     }
@@ -120,7 +120,7 @@ impl Graph {
     /// (issue #29): a no-op once [`GcMark::last_gc_at`] is set. The first timed
     /// sweep is then due a full interval after a writer first observed the
     /// session, never immediately on attach.
-    pub fn anchor_gc_clock(&mut self, at: chrono::DateTime<chrono::Utc>) {
+    pub fn anchor_gc_clock(&mut self, at: crate::time::Timestamp) {
         if self.gc_mark.last_gc_at.is_none() {
             self.gc_mark.last_gc_at = Some(at);
         }

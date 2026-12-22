@@ -2,7 +2,7 @@
 
 #![cfg(test)]
 
-use chrono::{TimeZone, Utc};
+use crate::time::Timestamp;
 
 use crate::graph::derive::{derive, ParentOf};
 use crate::graph::Graph;
@@ -20,7 +20,7 @@ pub fn graph(sid: &str) -> (Graph, NodeId) {
         agent_id: AgentId::from("agent-a"),
         prompt_text: Some("citations".into()),
         previous_id: None,
-        created_at: Utc.timestamp_opt(1_752_000_000, 0).unwrap(),
+        created_at: Timestamp::new(1_752_000_000, 0).unwrap(),
     };
     let id = i.id;
     g.insert_interaction(i).unwrap();
@@ -62,7 +62,7 @@ pub fn concept_with_id(
         concept_type,
         origin_interaction: i,
         origin_agent: AgentId::from("agent-a"),
-        created_at: Utc.timestamp_opt(1_752_000_060, 0).unwrap(),
+        created_at: Timestamp::new(1_752_000_060, 0).unwrap(),
         access_count: 0,
         last_accessed: None,
         gc_survived: 0,

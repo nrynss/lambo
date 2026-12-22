@@ -2,10 +2,10 @@
 
 use super::*;
 use crate::graph::Graph;
+use crate::time::Timestamp;
 use crate::types::{
     AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, Interaction, SessionId,
 };
-use chrono::{TimeZone, Utc};
 use uuid::Uuid;
 
 mod conditions;
@@ -13,8 +13,8 @@ mod gc_triggers;
 mod loop_control;
 mod recall;
 
-fn ts(m: i64) -> chrono::DateTime<Utc> {
-    Utc.timestamp_opt(1_700_000_000 + m * 60, 0).unwrap()
+fn ts(m: i64) -> crate::time::Timestamp {
+    Timestamp::new(1_700_000_000 + m * 60, 0).unwrap()
 }
 
 fn sid() -> SessionId {
@@ -98,15 +98,15 @@ async fn wait_until(cond: impl Fn() -> bool) {
 // GC runs on the interval, receivers never block the loop.
 // ------------------------------------------------------------------
 
-fn wall_ts(secs_ago: i64) -> chrono::DateTime<Utc> {
-    Utc::now() - chrono::Duration::seconds(secs_ago)
+fn wall_ts(secs_ago: i64) -> crate::time::Timestamp {
+    Timestamp::now() - crate::time::SignedDuration::from_secs(secs_ago)
 }
 
 fn interaction_at(
     id: u64,
     prev: Option<u64>,
     agent: &str,
-    at: chrono::DateTime<Utc>,
+    at: crate::time::Timestamp,
 ) -> Interaction {
     Interaction {
         event_time: None,
@@ -124,7 +124,7 @@ fn concept_at(
     origin: NodeId,
     agent: &str,
     content: &str,
-    at: chrono::DateTime<Utc>,
+    at: crate::time::Timestamp,
 ) -> Concept {
     Concept {
         id: NodeId(Uuid::from_u64_pair(1, id)),
@@ -148,7 +148,7 @@ fn concept_at(
     }
 }
 
-fn dep_edge_at(id: u64, source: NodeId, target: NodeId, at: chrono::DateTime<Utc>) -> Edge {
+fn dep_edge_at(id: u64, source: NodeId, target: NodeId, at: crate::time::Timestamp) -> Edge {
     Edge {
         event_time: None,
         id: NodeId(Uuid::from_u64_pair(3, id)),

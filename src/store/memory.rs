@@ -6,8 +6,9 @@
 //! - Structural queries take the age cutoff's anchor from the **caller** (`now`), never a
 //!   wall clock of their own — one canonization cycle must read exactly one clock.
 
+use crate::store::lease_expiry::LeaseExpiry;
+use crate::time::{SignedDuration, Timestamp};
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use parking_lot::RwLock;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -34,8 +35,8 @@ struct LeaseRow {
     /// Monotonic fencing token (GitHub issue #1): minted on takeover, preserved
     /// on refresh. `0` == "never leased yet" (seed / fixture parity bypass).
     current_token: u64,
-    acquired_at: DateTime<Utc>,
-    expires_at: DateTime<Utc>,
+    acquired_at: Timestamp,
+    expires_at: LeaseExpiry,
     /// Where the holder can be reached (J2). `None` for every writer that is
     /// not a `lambo serve` process — see `store::lease::LeaseHolder::endpoint`.
     endpoint: Option<String>,
@@ -515,9 +516,10 @@ impl MemoryStore {
                         row.payload = settled;
                     }
                 }
-                let cutoff = outcome.consumed_at
-                    - chrono::Duration::from_std(crate::types::WRITE_INTENT_RETENTION)
-                        .unwrap_or_else(|_| chrono::Duration::seconds(300));
+                let cutoff = outcome.consumed_at.saturating_sub(
+                    SignedDuration::try_from(crate::types::WRITE_INTENT_RETENTION)
+                        .unwrap_or(SignedDuration::from_secs(300)),
+                );
                 snap.write_intents.retain(|i| match &i.outcome {
                     Some(o) => o.consumed_at >= cutoff,
                     None => true,
@@ -529,10 +531,10 @@ impl MemoryStore {
 
     /// `now - age`. An age too long for the duration type, or one that reaches
     /// before the earliest timestamp, is an error and never a panic.
-    fn cutoff(now: DateTime<Utc>, age: Duration) -> Result<DateTime<Utc>, StoreError> {
-        let d = chrono::Duration::from_std(age)
+    fn cutoff(now: Timestamp, age: Duration) -> Result<Timestamp, StoreError> {
+        let d = SignedDuration::try_from(age)
             .map_err(|e| StoreError::Backend(format!("age duration out of range: {e}")))?;
-        now.checked_sub_signed(d).ok_or_else(|| {
+        now.checked_sub(d).map_err(|_| {
             StoreError::Backend(format!(
                 "age duration out of range: {age:?} reaches before the earliest timestamp"
             ))
@@ -548,7 +550,7 @@ impl MemoryStore {
     fn aged_dependents(
         data: &SessionData,
         node: NodeId,
-        min_created: DateTime<Utc>,
+        min_created: Timestamp,
     ) -> HashSet<NodeId> {
         let concept_ids: HashSet<NodeId> = data.snapshot.concepts.iter().map(|c| c.id).collect();
         data.snapshot
@@ -568,7 +570,9 @@ impl MemoryStore {
     #[cfg(test)]
     pub(crate) fn force_expire_lease(&self, session: &SessionId) {
         if let Some(row) = self.leases.write().get_mut(&session.0) {
-            row.expires_at = Utc::now() - chrono::Duration::seconds(1);
+            row.expires_at = Timestamp::now()
+                .saturating_sub(SignedDuration::from_secs(1))
+                .into();
         }
     }
 }
@@ -612,17 +616,22 @@ impl GraphStore for MemoryStore {
         // In-process clock (this IS the store) and one map lock held for the
         // whole decision — the same atomicity the SQL backends get from a single
         // `INSERT ... ON CONFLICT`: no reader can observe a half-applied steal.
-        let now = Utc::now();
-        let expires_at = now
-            + chrono::Duration::from_std(ttl)
-                .map_err(|e| StoreError::Backend(format!("lease ttl out of range: {e}")))?;
+        let now = Timestamp::now();
+        let expires_at: LeaseExpiry = SignedDuration::try_from(ttl)
+            .map_err(|e| StoreError::Backend(format!("lease ttl out of range: {e}")))
+            .and_then(|ttl| {
+                now.checked_add(ttl)
+                    .map_err(|e| StoreError::Backend(format!("lease ttl out of range: {e}")))
+            })?
+            .into();
         let token = holder.token();
         crate::store::lease::refuse_reserved_holder(&token)?;
         let mut leases = self.leases.write();
         match leases.get(&session.0).cloned() {
             // A live lease held by someone else — refuse, fail closed.
             Some(row) if row.expires_at > now && row.holder != token => {
-                let age = (now - row.acquired_at).to_std().unwrap_or(Duration::ZERO);
+                let age = std::time::Duration::try_from(now.duration_since(row.acquired_at))
+                    .unwrap_or(Duration::ZERO);
                 Ok(LeaseOutcome::Held {
                     current: row_info(&row),
                     age,
@@ -716,7 +725,7 @@ impl GraphStore for MemoryStore {
             && row.holder == token
         {
             row.holder = crate::store::lease::RELEASED_HOLDER.to_string();
-            row.expires_at = Utc::now();
+            row.expires_at = Timestamp::now().into();
             row.endpoint = None;
         }
         Ok(())
@@ -732,10 +741,11 @@ impl GraphStore for MemoryStore {
         refused_by: &str,
         current_holder: &str,
     ) -> Result<(), StoreError> {
-        let now = Utc::now();
-        let cutoff = now
-            - chrono::Duration::from_std(crate::store::lease::LEASE_REFUSAL_RETENTION)
-                .unwrap_or_else(|_| chrono::Duration::seconds(3600));
+        let now = Timestamp::now();
+        let cutoff = now.saturating_sub(
+            SignedDuration::try_from(crate::store::lease::LEASE_REFUSAL_RETENTION)
+                .unwrap_or(SignedDuration::from_secs(3600)),
+        );
         // #23: never against an erased session's tombstone. Lock order:
         // `leases` before `refusals`, as in `erase_session`.
         let leases = self.leases.read();
@@ -756,7 +766,7 @@ impl GraphStore for MemoryStore {
     async fn pending_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<crate::store::lease::LeaseRefusal>, StoreError> {
         Ok(self
             .refusals
@@ -795,7 +805,7 @@ impl GraphStore for MemoryStore {
         // Lock order: `inner` before `leases`, matching `flush` / `erase_session` / `session_readable`.
         let map = self.inner.read();
         let leases = self.leases.read();
-        let now = Utc::now();
+        let now = Timestamp::now();
 
         let mut session_ids: Vec<&String> = map
             .keys()
@@ -818,8 +828,8 @@ impl GraphStore for MemoryStore {
                         let snap = &data.snapshot;
                         let mut canon = crate::store::CanonizationCounts::default();
                         let mut embedded = 0u64;
-                        let mut last_write: Option<DateTime<Utc>> = None;
-                        let mut bump = |ts: DateTime<Utc>| {
+                        let mut last_write: Option<Timestamp> = None;
+                        let mut bump = |ts: Timestamp| {
                             last_write = Some(match last_write {
                                 Some(prev) => prev.max(ts),
                                 None => ts,
@@ -1091,7 +1101,7 @@ impl GraphStore for MemoryStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         // #36 read-time dependents semantics (spec §4.1 errata): count the
         // distinct concepts that declare an aged dependence on `node` — the
@@ -1113,10 +1123,10 @@ impl GraphStore for MemoryStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
-        // Preserve the raw accessor: chrono's full timestamp domain spans
-        // less than i64::MAX milliseconds, so this cap cannot shorten it.
+        // Preserve the raw accessor: the whole timestamp range spans less
+        // than i64::MAX milliseconds, so this cap cannot shorten it.
         self.interaction_span_with_window(
             session,
             node,
@@ -1132,7 +1142,7 @@ impl GraphStore for MemoryStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         super::validate_coverage_window(window)?;
@@ -1196,8 +1206,8 @@ impl GraphStore for MemoryStore {
                 .collect();
             let sess_lo = all.iter().min().copied().unwrap_or(lo);
             let sess_hi = all.iter().max().copied().unwrap_or(hi);
-            let sess_span = (sess_hi - sess_lo).num_milliseconds().max(0);
-            let span = (hi - lo).num_milliseconds().max(0);
+            let sess_span = (sess_hi.duration_since(sess_lo).as_millis() as i64).max(0);
+            let span = (hi.duration_since(lo).as_millis() as i64).max(0);
             super::span::coverage(span, sess_span, window)
         };
         Ok(InteractionSpan { distinct, coverage })
@@ -1227,7 +1237,7 @@ impl GraphStore for MemoryStore {
         eraser: &LeaseHolder,
     ) -> Result<EraseOutcome, StoreError> {
         crate::store::lease::refuse_reserved_holder(&eraser.token())?;
-        let now = Utc::now();
+        let now = Timestamp::now();
         let mut map = self.inner.write();
         let mut leases = self.leases.write();
         let prior = leases.get(&session.0).cloned();
@@ -1240,7 +1250,8 @@ impl GraphStore for MemoryStore {
         );
         let EraseGate::Proceed { replaces_lease } = gate else {
             let row = prior.expect("a refusal always has a live row");
-            let age = (now - row.acquired_at).to_std().unwrap_or(Duration::ZERO);
+            let age = std::time::Duration::try_from(now.duration_since(row.acquired_at))
+                .unwrap_or(Duration::ZERO);
             return Ok(EraseOutcome::Held {
                 current: row_info(&row),
                 age,
@@ -1391,7 +1402,6 @@ mod tests {
         AgentId, CanonizationStatus, Concept, ConceptType, Edge, EdgeType, EmbeddingContract,
         Interaction,
     };
-    use chrono::TimeZone;
     use std::sync::Arc;
 
     fn holder(agent: &str, pid: u32) -> LeaseHolder {
@@ -1407,10 +1417,10 @@ mod tests {
     /// timestamp is refused with the error the other out-of-range ages get.
     #[test]
     fn an_age_cutoff_before_the_earliest_timestamp_is_an_error_not_a_panic() {
-        let now = Utc.with_ymd_and_hms(2026, 12, 22, 10, 0, 0).unwrap();
+        let now = Timestamp::from_ymd_hms(2026, 12, 22, 10, 0, 0).unwrap();
         assert_eq!(
             MemoryStore::cutoff(now, Duration::from_secs(90)).unwrap(),
-            now - chrono::Duration::seconds(90)
+            now - crate::time::SignedDuration::from_secs(90)
         );
         for secs in [10_000_000_000_000, u64::MAX] {
             let err = MemoryStore::cutoff(now, Duration::from_secs(secs)).unwrap_err();
@@ -1682,7 +1692,7 @@ mod tests {
         id: NodeId,
         i1: NodeId,
         content: &str,
-        ts: DateTime<Utc>,
+        ts: Timestamp,
     ) -> Mutation {
         Mutation::UpsertNode {
             node: Node::Concept(Concept {
@@ -1712,7 +1722,7 @@ mod tests {
     async fn flush_and_load_roundtrip() {
         let store = MemoryStore::new();
         let (sid, i1, c1, _) = sample_session();
-        let ts = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 1, 1, 0, 0, 0).unwrap();
         let batch = MutationBatch {
             mutation_epoch: 0,
             gc_mark: Default::default(),
@@ -1749,7 +1759,7 @@ mod tests {
     async fn replaying_an_older_transition_does_not_regress_the_status() {
         let store = MemoryStore::new();
         let (sid, i1, c1, _) = sample_session();
-        let ts = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 1, 1, 0, 0, 0).unwrap();
         store
             .flush(
                 &MutationBatch {
@@ -1790,7 +1800,7 @@ mod tests {
         let hop2 = hop(
             CanonizationStatus::Candidate,
             CanonizationStatus::Venerable,
-            ts + chrono::Duration::seconds(60),
+            ts + crate::time::SignedDuration::from_secs(60),
         );
         store.record_canonization(&hop1, None).await.unwrap();
         store.record_canonization(&hop2, None).await.unwrap();
@@ -1835,7 +1845,7 @@ mod tests {
         m: Mutation,
         status: CanonizationStatus,
         blast: Option<i32>,
-        last_demotion_time: Option<DateTime<Utc>>,
+        last_demotion_time: Option<Timestamp>,
     ) -> Mutation {
         match m {
             Mutation::UpsertNode {
@@ -1867,7 +1877,7 @@ mod tests {
     async fn stale_upsert_before_a_recorded_transition_does_not_regress_the_status() {
         let store = MemoryStore::new();
         let (sid, i1, c1, _) = sample_session();
-        let ts = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 1, 1, 0, 0, 0).unwrap();
         let plant = plant_concept(&sid, c1, i1, "user schema", ts);
         store
             .flush(
@@ -1947,7 +1957,7 @@ mod tests {
     async fn stale_upsert_before_a_recorded_demotion_does_not_erase_the_cooldown() {
         let store = MemoryStore::new();
         let (sid, i1, c1, _) = sample_session();
-        let ts = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 1, 1, 0, 0, 0).unwrap();
         let plant = plant_concept(&sid, c1, i1, "user schema", ts);
         store
             .flush(
@@ -1987,7 +1997,7 @@ mod tests {
         };
         store.record_canonization(&promote, None).await.unwrap();
 
-        let demote_at = ts + chrono::Duration::minutes(5);
+        let demote_at = ts + crate::time::SignedDuration::from_mins(5);
         let demote = CanonizationEvent {
             id: NodeId::new(),
             session_id: sid.clone(),
@@ -2050,7 +2060,7 @@ mod tests {
     #[tokio::test]
     async fn session_isolation() {
         let store = MemoryStore::new();
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         let s1 = SessionId::from("s1");
         let s2 = SessionId::from("s2");
         let i1 = NodeId::new();
@@ -2109,7 +2119,7 @@ mod tests {
     async fn keyword_empty_token_matches_nothing() {
         let store = MemoryStore::new();
         let (sid, i1, c1, _) = sample_session();
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         store
             .flush(
                 &MutationBatch {
@@ -2145,7 +2155,7 @@ mod tests {
     async fn keyword_candidates_match() {
         let store = MemoryStore::new();
         let (sid, i1, c1, _) = sample_session();
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         store
             .flush(
                 &MutationBatch {
@@ -2213,8 +2223,8 @@ mod tests {
     async fn record_access_is_monotonic_and_touches_only_the_access_columns() {
         let store = MemoryStore::new();
         let sid = SessionId::from("issue-30-memory");
-        let t0 = Utc::now() - chrono::Duration::hours(1);
-        let t = |s: i64| t0 + chrono::Duration::seconds(s);
+        let t0 = Timestamp::now() - crate::time::SignedDuration::from_hours(1);
+        let t = |s: i64| t0 + crate::time::SignedDuration::from_secs(s);
         let (i1, c1) = (NodeId::new(), NodeId::new());
         let mut batch = MutationBatch::new();
         batch.push(Mutation::UpsertNode {
@@ -2339,7 +2349,7 @@ mod tests {
         // 0.0 — canonization Stage 2 relies on it in short sessions.
         let store = MemoryStore::new();
         let sid = SessionId::from("single-span");
-        let ts = Utc.with_ymd_and_hms(2026, 8, 10, 9, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 8, 10, 9, 0, 0).unwrap();
         let i1 = NodeId::new();
         let pillar = NodeId::new();
         let orphan = NodeId::new();
@@ -2389,7 +2399,7 @@ mod tests {
         });
         store.flush(&batch, None).await.unwrap();
         let span = store
-            .interaction_span(&sid, orphan, Duration::from_secs(0), Utc::now())
+            .interaction_span(&sid, orphan, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap();
         assert_eq!(span.distinct, 1);
@@ -2397,7 +2407,7 @@ mod tests {
 
         // The unsupported case still reports 0.0: no interaction matches.
         let empty_span = store
-            .interaction_span(&sid, pillar, Duration::from_secs(0), Utc::now())
+            .interaction_span(&sid, pillar, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap();
         assert_eq!(empty_span.distinct, 0);
@@ -2412,7 +2422,7 @@ mod tests {
         // provenance (Derives/Temporal) edges (T1.4).
         let store = MemoryStore::new();
         let sid = SessionId::from("br-provenance");
-        let ts = Utc::now() - chrono::Duration::hours(1);
+        let ts = Timestamp::now() - crate::time::SignedDuration::from_hours(1);
         let i1 = NodeId::new();
         let pillar = NodeId::new();
         let orphan = NodeId::new();
@@ -2463,7 +2473,7 @@ mod tests {
         });
         store.flush(&batch, None).await.unwrap();
         let r = store
-            .blast_radius(&sid, pillar, Duration::from_secs(0), Utc::now())
+            .blast_radius(&sid, pillar, Duration::from_secs(0), Timestamp::now())
             .await
             .unwrap();
         assert_eq!(r, 1, "Derives provenance must not un-orphan the dependent");
@@ -2472,7 +2482,7 @@ mod tests {
     #[tokio::test]
     async fn delete_is_session_scoped_not_global() {
         let store = MemoryStore::new();
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         let s1 = SessionId::from("d1");
         let s2 = SessionId::from("d2");
         let i1 = NodeId::new();
@@ -2540,7 +2550,7 @@ mod tests {
                 let sid = SessionId::from(format!("c{n}"));
                 let i1 = NodeId::new();
                 let c1 = NodeId::new();
-                let ts = Utc::now();
+                let ts = Timestamp::now();
                 s.flush(
                     &MutationBatch {
                         mutation_epoch: 0,
@@ -2583,7 +2593,7 @@ mod tests {
         // public flush routing. Instead verify invariant on mismatched node session:
         let store = MemoryStore::new();
         let s1 = SessionId::from("s1");
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         let i1 = NodeId::new();
         store
             .flush(
@@ -2630,7 +2640,7 @@ mod tests {
         // leak through.
         let store = MemoryStore::new();
         let (sid, i1, c1, _) = sample_session();
-        let ts = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let ts = Timestamp::from_ymd_hms(2026, 1, 1, 0, 0, 0).unwrap();
 
         // Seed a session with one interaction.
         store
@@ -2732,7 +2742,7 @@ mod tests {
         let ttl = Duration::from_secs(30);
         store.acquire_lease(&sid, &a, ttl).await.unwrap();
         let (i1, c1) = (NodeId::new(), NodeId::new());
-        let ts = Utc::now();
+        let ts = Timestamp::now();
 
         let batch = MutationBatch {
             mutation_epoch: 0,
@@ -2771,7 +2781,7 @@ mod tests {
         let b = holder("agent-b", 200);
         let ttl = Duration::from_secs(30);
         let (i1, c1) = (NodeId::new(), NodeId::new());
-        let ts = Utc::now();
+        let ts = Timestamp::now();
 
         let LeaseOutcome::Acquired(ra) = store.acquire_lease(&sid, &a, ttl).await.unwrap() else {
             panic!("holder a must acquire the lease");
@@ -2818,7 +2828,7 @@ mod tests {
         let store = MemoryStore::new();
         let sid = SessionId::from("fenced-deletes");
         let (i1, c1) = (NodeId::new(), NodeId::new());
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         let plant = MutationBatch {
             mutation_epoch: 0,
             gc_mark: Default::default(),
@@ -2873,7 +2883,7 @@ mod tests {
     async fn a_node_delete_is_fenced_on_the_session_of_an_incident_edge() {
         let store = MemoryStore::new();
         let (a, b) = (SessionId::from("fence-a"), SessionId::from("fence-b"));
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         let (origin_a, shared, plain, cross) =
             (NodeId::new(), NodeId::new(), NodeId::new(), NodeId::new());
         let plant = MutationBatch {
@@ -2966,7 +2976,7 @@ mod tests {
         let a = holder("agent-a", 100);
         let ttl = Duration::from_secs(30);
         let (i1, c1) = (NodeId::new(), NodeId::new());
-        let ts = Utc::now();
+        let ts = Timestamp::now();
 
         let LeaseOutcome::Acquired(r1) = store.acquire_lease(&sid, &a, ttl).await.unwrap() else {
             panic!("holder must acquire the lease");
@@ -3065,7 +3075,7 @@ mod tests {
                     session_id: sid.clone(),
                     node_id: NodeId::new(),
                     agent_id: AgentId::from("erase-test"),
-                    expires_at: Utc::now() + chrono::Duration::hours(1),
+                    expires_at: Timestamp::now() + crate::time::SignedDuration::from_hours(1),
                 });
             }
             store
@@ -3255,8 +3265,8 @@ mod tests {
             endpoint: None,
         };
 
-        let t1 = Utc::now() - chrono::Duration::seconds(120);
-        let t2 = Utc::now() - chrono::Duration::seconds(30);
+        let t1 = Timestamp::now() - crate::time::SignedDuration::from_secs(120);
+        let t2 = Timestamp::now() - crate::time::SignedDuration::from_secs(30);
         let ia = NodeId::new();
         let c1 = NodeId::new();
         let c2 = NodeId::new();

@@ -5,14 +5,12 @@ use crate::canon::stage2_passes;
 use crate::types::{
     AgentId, Concept, ConceptType, DaemonEvent, Edge, EdgeType, Interaction, Scored, SessionId,
 };
-#[cfg(feature = "store-memory")]
-use chrono::TimeZone;
 use std::collections::HashSet;
 use uuid::Uuid;
 
 #[cfg(feature = "store-memory")]
-fn ts() -> DateTime<Utc> {
-    Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+fn ts() -> Timestamp {
+    Timestamp::new(1_752_000_000, 0).unwrap()
 }
 
 #[cfg(feature = "store-memory")]
@@ -35,7 +33,7 @@ fn eid(id: u64) -> NodeId {
 }
 
 #[cfg(feature = "store-memory")]
-fn interaction(id: u64, prev: Option<u64>, at: DateTime<Utc>) -> Interaction {
+fn interaction(id: u64, prev: Option<u64>, at: Timestamp) -> Interaction {
     Interaction {
         event_time: None,
         id: iid(id),
@@ -174,7 +172,8 @@ fn gather_dispatches_on_the_configured_promotion_policy() {
     let mut prev = None;
     for n in 1..=4u64 {
         let mut turn = interaction(n, prev, ts());
-        turn.event_time = Some(ts() - chrono::Duration::hours(48 * (4 - n) as i64));
+        turn.event_time =
+            Some((ts() - crate::time::SignedDuration::from_hours(48 * (4 - n) as i64)).into());
         g.insert_interaction(turn).unwrap();
         prev = Some(n);
     }
@@ -192,7 +191,9 @@ fn gather_dispatches_on_the_configured_promotion_policy() {
             reinforcements: 1,
             created_at: ts(),
             last_reinforced: ts(),
-            event_time: Some(ts() - chrono::Duration::hours(48 * (4 - n) as i64)),
+            event_time: Some(
+                (ts() - crate::time::SignedDuration::from_hours(48 * (4 - n) as i64)).into(),
+            ),
         })
         .unwrap();
     }

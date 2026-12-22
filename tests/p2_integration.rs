@@ -12,8 +12,8 @@ use lambo::types::{AgentId, Concept, ConceptType, Interaction, Mutation, Node, N
 use std::collections::HashSet;
 use std::time::Duration;
 
-fn ts() -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::<chrono::Utc>::from_timestamp(1_752_000_000, 0).unwrap()
+fn ts() -> lambo::time::Timestamp {
+    lambo::time::Timestamp::new(1_752_000_000, 0).unwrap()
 }
 
 fn fresh_graph() -> (Graph, NodeId) {
@@ -146,9 +146,14 @@ fn write_paths_interleave_with_mutation_log_and_invariants() {
     assert_eq!(obs.len(), 2);
 
     // reserve: agent-b locks user schema for 60s.
-    let t0 = chrono::Utc::now();
+    let t0 = lambo::time::Timestamp::now();
     reserve(&mut g, us, &agent_b, Duration::from_secs(60), t0).unwrap();
-    assert!(active_reservation(&g, us, t0 + chrono::Duration::seconds(30)).is_some());
+    assert!(active_reservation(
+        &g,
+        us,
+        t0.saturating_add(lambo::time::SignedDuration::from_secs(30))
+    )
+    .is_some());
     // Cross-agent re-reserve while live is denied.
     assert!(reserve(&mut g, us, &agent_a, Duration::from_secs(60), t0).is_err());
 
@@ -184,7 +189,12 @@ fn write_paths_interleave_with_mutation_log_and_invariants() {
     h.assert_invariants().unwrap();
     assert_eq!(h.node_count(), g.node_count());
     assert_eq!(h.edge_count(), g.edge_count());
-    assert!(active_reservation(&h, us, t0 + chrono::Duration::seconds(30)).is_some());
+    assert!(active_reservation(
+        &h,
+        us,
+        t0.saturating_add(lambo::time::SignedDuration::from_secs(30))
+    )
+    .is_some());
 
     // The action concept is a Resource with a Derives edge (structural).
     let action_node = concept_of(&g, ao.action_node);
@@ -192,5 +202,10 @@ fn write_paths_interleave_with_mutation_log_and_invariants() {
 
     // Owner release works; a non-owner is denied.
     release(&mut g, us, &agent_b).unwrap();
-    assert!(active_reservation(&g, us, t0 + chrono::Duration::seconds(30)).is_none());
+    assert!(active_reservation(
+        &g,
+        us,
+        t0.saturating_add(lambo::time::SignedDuration::from_secs(30))
+    )
+    .is_none());
 }

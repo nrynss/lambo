@@ -8,7 +8,7 @@ fn plant_concept_with_vector(
     id: NodeId,
     origin: NodeId,
     content: &str,
-    ts: DateTime<Utc>,
+    ts: Timestamp,
     embedding: Vec<f32>,
 ) -> Mutation {
     let Mutation::UpsertNode {
@@ -30,7 +30,7 @@ pub(super) async fn seed_vectors(
     contract: &EmbeddingContract,
     vectors: &[(NodeId, &str, Vec<f32>)],
 ) {
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let origin = NodeId::new();
     let mut mutations = vec![
         plant_interaction(sid, origin, None, ts),
@@ -152,7 +152,7 @@ async fn vector_candidates_score_exact_cosine_in_rank_order() {
 
     // A concept with no vector is not a candidate at all (NULL, not score 0).
     let bare = NodeId::new();
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let origin = store.load_session(&sid).await.unwrap().interactions[0].id;
     store
         .flush(
@@ -455,7 +455,7 @@ async fn vector_candidates_are_empty_before_the_first_vector() {
     // A session with rows but no durable contract: legacy vectors are quarantined
     // at materialization, so an unstamped session is an empty pool.
     let sid = SessionId::from("vec-unstamped");
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let origin = NodeId::new();
     store
         .flush(
@@ -569,7 +569,7 @@ async fn vector_write_gate_refuses_a_concept_of_the_wrong_width() {
     store.init_schema().await.unwrap();
     let sid = SessionId::from("vec-write-gate");
     let contract = vec_contract(4);
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let origin = NodeId::new();
     let good = NodeId::new();
     let bad = NodeId::new();
@@ -632,7 +632,7 @@ async fn vector_write_gate_refuses_a_concept_of_the_wrong_width() {
 async fn vector_write_gate_reads_the_contract_each_step_sees() {
     let store = vec_test_store(4);
     store.init_schema().await.unwrap();
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
 
     // (a) Stamp-then-upsert inside ONE batch passes: the concepts are planned
     // after the barrier, so they are validated against the width just stamped —
@@ -736,7 +736,7 @@ async fn vector_write_gate_reads_the_contract_each_step_sees() {
 async fn vector_write_gate_restamp_inside_one_batch_cannot_orphan_earlier_vectors() {
     let store = vec_test_store(4);
     store.init_schema().await.unwrap();
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let sid = SessionId::from("gate-restamp-one-batch");
     let origin = NodeId::new();
     let wide = NodeId::new();
@@ -791,7 +791,7 @@ async fn vector_write_gate_restamp_inside_one_batch_cannot_orphan_earlier_vector
 async fn vector_write_gate_restamp_across_two_flushes_cannot_orphan_earlier_vectors() {
     let store = vec_test_store(4);
     store.init_schema().await.unwrap();
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let sid = SessionId::from("gate-restamp-two-flushes");
     let origin = NodeId::new();
     let wide = NodeId::new();

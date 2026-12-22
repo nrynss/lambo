@@ -309,7 +309,7 @@ impl<D: Dialect> PgStore<D> {
     pub(super) async fn read_store_health(
         &self,
     ) -> Result<Vec<crate::store::SessionHealth>, StoreError> {
-        use chrono::{DateTime, Utc};
+        use crate::time::Timestamp;
         let pool = &self.pool().await?;
         let rows = sqlx::query(STORE_HEALTH_SQL)
             .bind(ERASED_HOLDER)
@@ -389,10 +389,10 @@ impl<D: Dialect> PgStore<D> {
             let lease_holder: Option<String> = row
                 .try_get("lease_holder")
                 .map_err(|e| backend(format!("read store health: lease_holder: {e}")))?;
-            let lease_acquired: Option<DateTime<Utc>> = row
+            let lease_acquired: Option<Timestamp> = row
                 .try_get("lease_acquired_at")
                 .map_err(|e| backend(format!("read store health: lease_acquired_at: {e}")))?;
-            let lease_expires: Option<DateTime<Utc>> = row
+            let lease_expires: Option<crate::store::lease::LeaseExpiry> = row
                 .try_get("lease_expires_at")
                 .map_err(|e| backend(format!("read store health: lease_expires_at: {e}")))?;
             let lease = match (lease_holder, lease_acquired, lease_expires) {
@@ -418,9 +418,9 @@ impl<D: Dialect> PgStore<D> {
                 "max_edge_reinforced_at",
                 "max_event_at",
             ];
-            let mut last_write_at: Option<DateTime<Utc>> = None;
+            let mut last_write_at: Option<Timestamp> = None;
             for col in ts_cols {
-                let ts: Option<DateTime<Utc>> = row
+                let ts: Option<Timestamp> = row
                     .try_get(col)
                     .map_err(|e| backend(format!("read store health: {col}: {e}")))?;
                 if let Some(parsed) = ts {
@@ -705,8 +705,9 @@ async fn held(
         .await
         .map_err(backend)?;
     let current = lease_info_from_ts(row)?;
-    let age = (chrono::Utc::now() - current.acquired_at)
-        .to_std()
-        .unwrap_or(std::time::Duration::ZERO);
+    let age = std::time::Duration::try_from(
+        crate::time::Timestamp::now().duration_since(current.acquired_at),
+    )
+    .unwrap_or(std::time::Duration::ZERO);
     Ok(EraseOutcome::Held { current, age })
 }

@@ -13,7 +13,7 @@
 //! `union_check_rejects_written` (the old union check refused it), and
 //! `hierarchical_cycle_not_loadOk` / `dependency_cycle_not_loadOk`.
 
-use chrono::{TimeZone, Utc};
+use crate::time::Timestamp;
 
 use super::*;
 use crate::graph::action::{record_action, Action};
@@ -39,7 +39,7 @@ fn graph(sid: &str) -> (Graph, NodeId) {
         agent_id: agent(),
         prompt_text: Some("mixed cycle".into()),
         previous_id: None,
-        created_at: Utc.timestamp_opt(1_752_000_000, 0).unwrap(),
+        created_at: Timestamp::new(1_752_000_000, 0).unwrap(),
     };
     let id = i.id;
     g.insert_interaction(i).unwrap();

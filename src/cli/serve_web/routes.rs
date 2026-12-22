@@ -338,7 +338,7 @@ pub(super) async fn api_inspect(
     };
     // Scoped so the (`!Send`) read guard provably never spans the await for
     // the gate-progress query below.
-    let now = chrono::Utc::now();
+    let now = crate::time::Timestamp::now();
     let eval_params = EvalParams::from_config(&state.backends.config);
     let found = {
         let g = view.reader.graph.read();

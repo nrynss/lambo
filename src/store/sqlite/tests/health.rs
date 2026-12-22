@@ -18,10 +18,10 @@ async fn store_health_empty_and_multi_session_with_leases_coverage_and_erased_om
     let sid_leased_empty = SessionId::from("delta-empty-leased");
     let sid_erased = SessionId::from("gamma-erased");
 
-    let t1 = Utc.timestamp_opt(1_700_000_010, 0).unwrap();
-    let t2 = Utc.timestamp_opt(1_700_000_020, 0).unwrap();
-    let t3 = Utc.timestamp_opt(1_700_000_050, 0).unwrap();
-    let t4 = Utc.timestamp_opt(1_700_000_090, 0).unwrap();
+    let t1 = Timestamp::new(1_700_000_010, 0).unwrap();
+    let t2 = Timestamp::new(1_700_000_020, 0).unwrap();
+    let t3 = Timestamp::new(1_700_000_050, 0).unwrap();
+    let t4 = Timestamp::new(1_700_000_090, 0).unwrap();
 
     let ia = NodeId::new();
     let c_none = NodeId::new();
@@ -285,7 +285,7 @@ async fn store_health_fails_closed_on_unknown_canonization_status() {
     let sid = SessionId::from("corrupt");
     let i = NodeId::new();
     let c = NodeId::new();
-    let ts = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_700_000_000, 0).unwrap();
     store
         .flush(
             &MutationBatch {
@@ -363,7 +363,7 @@ async fn connect_existing_read_only_reads_chmod_0444_wal_db_without_mutation() {
     let dir = crate::test_util::ScratchDir::new("lambo-sqlite-health-0444");
     let path = dir.join("store.db");
     let sid = SessionId::from("ro-session");
-    let ts = Utc.timestamp_opt(1_700_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_700_000_000, 0).unwrap();
     let i1 = NodeId::new();
     let c1 = NodeId::new();
     {

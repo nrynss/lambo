@@ -114,7 +114,7 @@
 use std::collections::HashMap;
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use parking_lot::RwLock;
 
 use crate::canon::stage3;
@@ -326,7 +326,7 @@ struct CyclePlan {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 struct Stage3Probe {
     node: NodeId,
-    last_demotion_time: Option<DateTime<Utc>>,
+    last_demotion_time: Option<Timestamp>,
 }
 
 /// The store's answers for one [`CyclePlan`], computed with no lock held.
@@ -405,7 +405,7 @@ impl Evaluator {
         scores: &ScoreTable,
         events: &EventSender,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
         token: Option<u64>,
     ) -> Result<EvalOutcome, EvalError> {
         // 1. Gather — read guard, released before the first await.
@@ -537,7 +537,7 @@ impl Evaluator {
         graph: &Graph,
         scores: &ScoreTable,
         params: &EvalParams,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> CyclePlan {
         let session = graph.session_id().clone();
 
@@ -775,7 +775,7 @@ async fn verdicts(
     store: &dyn GraphStore,
     plan: &CyclePlan,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<Verdicts, StoreError> {
     // #20: supersession first, each node's evidence read once
     // per cycle. A store without `dependent_evidence` gives no verdicts and
@@ -903,7 +903,7 @@ async fn stage2_verdict(
     session: &crate::types::SessionId,
     node: crate::types::NodeId,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     missing: &mut Option<String>,
 ) -> Result<bool, StoreError> {
     match stage2_passes_with_window(
@@ -947,7 +947,7 @@ fn apply(
     plan: &CyclePlan,
     verdicts: &Verdicts,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &supersession::Timeline,
     outcome: &mut EvalOutcome,
 ) -> Result<(), LamboError> {
@@ -1183,7 +1183,7 @@ pub async fn eval_cycle(
     scores: &ScoreTable,
     events: &EventSender,
     params: &EvalParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<EvalOutcome, EvalError> {
     // Free-function test/utility form: no lease context, so no token is
     // presented (unleased stores permit it). The assembled loop calls the
@@ -1215,7 +1215,7 @@ fn promotion_event(
     from: CanonizationStatus,
     to: CanonizationStatus,
     blast_radius: Option<i32>,
-    now: DateTime<Utc>,
+    now: Timestamp,
     id: NodeId,
 ) -> CanonizationEvent {
     let blast_radius = match blast_radius {
@@ -1253,9 +1253,9 @@ pub(super) struct EventIds {
 }
 
 impl EventIds {
-    pub(super) fn new(now: DateTime<Utc>) -> Self {
+    pub(super) fn new(now: Timestamp) -> Self {
         Self {
-            millis: u64::try_from(now.timestamp_millis()).unwrap_or(0),
+            millis: u64::try_from(now.as_millisecond()).unwrap_or(0),
             seq: 0,
         }
     }

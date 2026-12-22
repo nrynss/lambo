@@ -39,7 +39,7 @@
 
 #![cfg(test)]
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use crate::types::{
@@ -75,8 +75,8 @@ fn interaction_id(name: &str) -> NodeId {
 }
 
 /// The instant the case is evaluated at.
-pub fn now() -> DateTime<Utc> {
-    chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 10, 1, 12, 0, 0).unwrap()
+pub fn now() -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 10, 1, 12, 0, 0).unwrap()
 }
 
 /// The age floor under which `W`'s edge and `iy` are young.
@@ -122,8 +122,8 @@ const CONCEPTS: [(&str, &str, ConceptType); 17] = [
     ("Q", "i6", ConceptType::Resource),
 ];
 
-fn at(minutes_before: i64) -> DateTime<Utc> {
-    now() - ChronoDuration::minutes(minutes_before)
+fn at(minutes_before: i64) -> Timestamp {
+    now() - SignedDuration::from_mins(minutes_before)
 }
 
 fn interaction(name: &str, minutes_before: i64) -> Interaction {
@@ -133,7 +133,7 @@ fn interaction(name: &str, minutes_before: i64) -> Interaction {
         session()
     };
     Interaction {
-        event_time: (name == "ie").then(|| at(EVENT_TIMED)),
+        event_time: (name == "ie").then(|| at(EVENT_TIMED)).map(Into::into),
         id: interaction_id(name),
         session_id: session,
         agent_id: AgentId::from("agent-36"),
@@ -217,7 +217,7 @@ fn edges() -> Vec<(Edge, bool)> {
         (edge(19, c("X"), c("V"), EdgeType::Hierarchical, 100), true),
         (
             Edge {
-                event_time: Some(at(EVENT_TIMED)),
+                event_time: Some(at(EVENT_TIMED).into()),
                 ..edge(20, c("E"), c("X"), EdgeType::Dependency, 0)
             },
             true,
@@ -251,7 +251,7 @@ pub fn store_batch() -> MutationBatch {
 /// and an own-origin dependent must not contribute. IDs do not collide with
 /// the ordinary dependents case, including on persistent live adapters.
 pub fn window_batch() -> MutationBatch {
-    let start = now() - ChronoDuration::days(60);
+    let start = now() - crate::time::days(60);
     let iid = |n| NodeId(Uuid::from_u64_pair(0x36_04, n));
     let cid = |n| NodeId(Uuid::from_u64_pair(0x36_05, n));
     let mut batch = MutationBatch::new();
@@ -270,9 +270,9 @@ pub fn window_batch() -> MutationBatch {
         let mut i = interaction("i1", 0);
         i.id = iid(n);
         i.session_id = window_session();
-        i.created_at = start + ChronoDuration::seconds(seconds);
+        i.created_at = start + SignedDuration::from_secs(seconds);
         if (1..=3).contains(&n) {
-            i.event_time = Some(i.created_at);
+            i.event_time = Some(i.created_at.into());
             i.created_at = now();
         }
         batch.push(Mutation::UpsertNode {
@@ -299,7 +299,7 @@ pub fn window_batch() -> MutationBatch {
             e.id = NodeId(Uuid::from_u64_pair(0x36_06, n));
             e.session_id = window_session();
             // n=5 is an unaged edge; n=6 has an aged edge but a young origin.
-            e.event_time = (n != 5).then_some(start);
+            e.event_time = (n != 5).then_some(start.into());
             batch.push(Mutation::UpsertEdge { edge: e });
         }
     }
@@ -357,7 +357,7 @@ pub async fn check_window_case(store: &dyn crate::store::GraphStore) {
             .await
             .unwrap()
     );
-    let later = now() + ChronoDuration::days(30);
+    let later = now() + crate::time::days(30);
     // The two young rows (c5's edge, c6's origin) now qualify: five origins,
     // coverage saturates, never exceeds one.
     let later_span = store
@@ -377,7 +377,7 @@ pub async fn check_window_case(store: &dyn crate::store::GraphStore) {
             &sid,
             pillar,
             MIN_AGE,
-            now() - ChronoDuration::days(70),
+            now() - crate::time::days(70),
             crate::store::DEFAULT_COVERAGE_WINDOW,
         )
         .await
@@ -404,7 +404,7 @@ pub async fn check_window_case(store: &dyn crate::store::GraphStore) {
 fn extents_batch(
     session: &SessionId,
     tag: u64,
-    start: DateTime<Utc>,
+    start: Timestamp,
     offsets: &[i64],
     supports: &[usize],
 ) -> MutationBatch {
@@ -414,7 +414,7 @@ fn extents_batch(
         let mut i = interaction("i1", 0);
         i.id = iid(n);
         i.session_id = session.clone();
-        i.created_at = start + ChronoDuration::seconds(*seconds);
+        i.created_at = start + SignedDuration::from_secs(*seconds);
         batch.push(Mutation::UpsertNode {
             node: Node::Interaction(i),
         });
@@ -497,7 +497,7 @@ pub async fn check_extents_case(store: &dyn crate::store::GraphStore) {
     // Single-point extent: four interactions at one instant, thirty days
     // old. Three supports cover the whole (zero-length) session: 1.0.
     let point = SessionId::from("deps-extent-point");
-    let start = now() - ChronoDuration::days(30);
+    let start = now() - crate::time::days(30);
     store
         .flush(
             &extents_batch(&point, 1, start, &[0, 0, 0, 0], &[1, 2, 3]),
@@ -508,7 +508,7 @@ pub async fn check_extents_case(store: &dyn crate::store::GraphStore) {
     // Exactly fourteen days: three supports spread 4.2 days. Raw and capped
     // denominators coincide, so both land exactly on the 0.3 bar.
     let fortnight = SessionId::from("deps-extent-fortnight");
-    let start14 = now() - ChronoDuration::days(20);
+    let start14 = now() - crate::time::days(20);
     store
         .flush(
             &extents_batch(
@@ -525,7 +525,7 @@ pub async fn check_extents_case(store: &dyn crate::store::GraphStore) {
     // A sixty-day session: a pillar with no dependents (zero points), and
     // a pillar whose only support is one interaction (one point, spread 0).
     let long = SessionId::from("deps-extent-long");
-    let start60 = now() - ChronoDuration::days(70);
+    let start60 = now() - crate::time::days(70);
     store
         .flush(
             &extents_batch(&long, 3, start60, &[0, 30 * day, 60 * day], &[]),
@@ -706,15 +706,15 @@ pub fn expected_graph() -> Vec<(&'static str, Vec<&'static str>)> {
 /// `distinct` are 2 at [`MIN_AGE`] and 4 with no floor.
 pub fn cutoff_graph() -> crate::graph::Graph {
     let sid = SessionId::from("deps-cutoff");
-    let cutoff = now() - ChronoDuration::from_std(MIN_AGE).unwrap();
-    let young = cutoff + ChronoDuration::seconds(1);
-    let hour = now() - ChronoDuration::hours(1);
+    let cutoff = now() - SignedDuration::try_from(MIN_AGE).unwrap();
+    let young = cutoff + SignedDuration::from_secs(1);
+    let hour = now() - SignedDuration::from_hours(1);
     let id = |hi: u64, lo: u64| NodeId(Uuid::from_u64_pair(hi, lo));
     let mut g = crate::graph::Graph::new(sid.clone());
     let interactions = [
-        ("c0", now() - ChronoDuration::hours(2)),
+        ("c0", now() - SignedDuration::from_hours(2)),
         ("co", hour),
-        ("co2", hour + ChronoDuration::seconds(1)),
+        ("co2", hour + SignedDuration::from_secs(1)),
         ("cc", cutoff),
         ("cy", young),
     ];
@@ -732,7 +732,7 @@ pub fn cutoff_graph() -> crate::graph::Graph {
         previous = Some(i.id);
         g.insert_interaction(i).unwrap();
     }
-    let concept = |n: u64, origin: usize, t: DateTime<Utc>| Concept {
+    let concept = |n: u64, origin: usize, t: Timestamp| Concept {
         id: id(0x36_12, n),
         session_id: sid.clone(),
         content: format!("cutoff concept {n}"),

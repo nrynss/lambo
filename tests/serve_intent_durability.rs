@@ -37,8 +37,8 @@ use std::process::{ChildStdin, Command, Stdio};
 use std::sync::mpsc;
 use std::time::Duration;
 
-use chrono::Utc;
 use lambo::store::{GraphStore, SqliteStore};
+use lambo::time::Timestamp;
 use lambo::types::{
     AgentId, ConceptType, EmbeddingContract, GraphSnapshot, Interaction, NodeId, SessionId,
     WriteIntent, WriteIntentPayload,
@@ -82,7 +82,7 @@ fn intent(
         lane_seq: seq,
         issued_ms: 1_755_000_000_000,
         payload,
-        created_at: Utc::now(),
+        created_at: Timestamp::now(),
         outcome: None,
     }
 }
@@ -312,7 +312,7 @@ impl Rig {
                     agent_id: AgentId::new("agent-a"),
                     prompt_text: Some("seeded by the intent-durability test".into()),
                     previous_id: None,
-                    created_at: Utc::now(),
+                    created_at: Timestamp::now(),
                 }],
                 write_intents: intents,
                 ..GraphSnapshot::default()

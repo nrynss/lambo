@@ -44,7 +44,7 @@ pub mod gc;
 pub mod hotlist;
 pub mod score;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use parking_lot::RwLock;
 use std::collections::hash_map::Entry;
 use std::collections::{HashMap, HashSet};
@@ -235,10 +235,10 @@ impl Phase1Gather<'_> {
 /// The daemon cycle's `now` source (the regression seam for an idle session
 /// aging into staleness).
 ///
-/// Production uses [`Utc::now`]; tests swap in a controllable clock
+/// Production uses [`Timestamp::now`]; tests swap in a controllable clock
 /// ([`Daemon::with_clock`]) so an idle session can be aged past a detector
 /// window (e.g. staleness) without waiting on the wall clock.
-pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+pub type Clock = Arc<dyn Fn() -> Timestamp + Send + Sync>;
 
 /// Background scorer + detector + event publisher. Spawn with
 /// [`Daemon::spawn`].
@@ -398,7 +398,7 @@ impl Daemon {
             suspected_line: crate::recall::suspected::SuspectedLine::default(),
             fusion: crate::recall::fusion::RecallFusion::default(),
             redundancy: None,
-            clock: Arc::new(Utc::now),
+            clock: Arc::new(Timestamp::now),
             started: AtomicBool::new(false),
             #[cfg(test)]
             rescore_faults: Arc::default(),
@@ -1209,7 +1209,7 @@ fn detect_into_hot_list(
     h: &mut HotList,
     g: &Graph,
     params: &CycleParams,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Detected {
     h.sync_cycle(|h| {
         // #19(c): hot-list only, so its pairs keep their entries below but

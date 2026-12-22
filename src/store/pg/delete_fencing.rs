@@ -13,7 +13,7 @@
 
 use std::time::Duration;
 
-use chrono::Utc;
+use crate::time::Timestamp;
 use uuid::Uuid;
 
 use super::{Dialect, PgStore};
@@ -51,7 +51,7 @@ fn holder(agent: &str, pid: u32) -> LeaseHolder {
 /// end, so it is safe on a shared cluster.
 pub(crate) async fn check_delete_only_batch_is_fenced<D: Dialect>(store: &PgStore<D>) {
     let sid = SessionId::from(format!("fenced-deletes-{}", Uuid::new_v4()));
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let (origin, concept, derives) = (NodeId::new(), NodeId::new(), NodeId::new());
     let planted = MutationBatch {
         mutation_epoch: 1,
@@ -198,7 +198,7 @@ async fn check_incident_edge_is_fenced<D: Dialect>(store: &PgStore<D>) {
         SessionId::from(format!("fenced-edge-a-{tag}")),
         SessionId::from(format!("fenced-edge-b-{tag}")),
     );
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let (origin_a, shared, plain, origin_b, cross) = (
         NodeId::new(),
         NodeId::new(),

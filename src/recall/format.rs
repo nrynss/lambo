@@ -308,10 +308,10 @@ pub fn excerpt(content: &str) -> String {
 pub fn contradiction_warning(
     by: NodeId,
     writer: &AgentId,
-    at: chrono::DateTime<chrono::Utc>,
+    at: crate::time::Timestamp,
     by_content: Option<&str>,
 ) -> String {
-    let at = at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let at = at.to_secs_z_text();
     match by_content {
         Some(content) => format!(
             "⚠ Contradicted at {at} by {writer}: \"{}\" (id {})",
@@ -410,10 +410,10 @@ pub fn possibly_superseded_warning(by: NodeId, by_content: &str) -> String {
 /// left out; the id still names it.
 pub fn superseded_warning(
     by: NodeId,
-    at: chrono::DateTime<chrono::Utc>,
+    at: crate::time::Timestamp,
     by_content: Option<&str>,
 ) -> String {
-    let at = at.to_rfc3339_opts(chrono::SecondsFormat::Secs, true);
+    let at = at.to_secs_z_text();
     match by_content {
         Some(content) => format!(
             "⤓ Superseded at {at} by \"{}\" (id {})",
@@ -429,8 +429,7 @@ pub fn reservation_warning(r: &Reservation) -> String {
     format!(
         "Reserved by {} until {}",
         r.agent_id,
-        r.expires_at
-            .to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+        r.expires_at.to_secs_z_text()
     )
 }
 
@@ -505,7 +504,7 @@ pub fn default_token_count(s: &str) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, TimeZone, Utc};
+    use crate::time::Timestamp;
     use uuid::Uuid;
 
     /// #19(c): excerpts are one line, at most
@@ -524,7 +523,7 @@ mod tests {
 
     #[test]
     fn contradiction_lines_name_the_other_side_by_short_id() {
-        let at = Utc.timestamp_opt(1_760_000_000, 0).unwrap();
+        let at = Timestamp::new(1_760_000_000, 0).unwrap();
         let by = NodeId(Uuid::from_u64_pair(0xabcd_ef01_0000_0000, 1));
         let line = contradiction_warning(by, &AgentId::from("agent-b"), at, Some("runs\ntrue"));
         assert_eq!(
@@ -547,9 +546,9 @@ mod tests {
 
     use crate::types::{CanonizationStatus, Concept, ConceptType, Interaction, SessionId};
 
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn sid() -> SessionId {

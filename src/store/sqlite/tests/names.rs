@@ -7,7 +7,7 @@ async fn names_provision_upgrades_a_populated_legacy_store() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("legacy-names-provision");
-    let at = Utc.timestamp_opt(1_790_000_000, 0).unwrap();
+    let at = Timestamp::new(1_790_000_000, 0).unwrap();
     let i = NodeId::new();
     let c = NodeId::new();
     let mut batch = MutationBatch::new();

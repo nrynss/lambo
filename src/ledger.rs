@@ -677,7 +677,7 @@ fn write_batch(path: &Path, batch: &[u8]) -> std::io::Result<()> {
 fn head(kind: &str) -> Value {
     json!({
         "v": LINE_VERSION,
-        "ts": chrono::Utc::now().to_rfc3339(),
+        "ts": crate::time::Timestamp::now().to_offset_text(),
         "kind": kind,
     })
 }

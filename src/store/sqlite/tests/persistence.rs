@@ -87,7 +87,7 @@ async fn root_goal_roundtrips_flush_and_load() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("goal-roundtrip");
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let goal = serde_json::json!(["launch the product", "ship the API"]);
     let batch = MutationBatch {
         mutation_epoch: 0,
@@ -166,7 +166,7 @@ async fn embedding_contract_roundtrips_flush_and_load() {
                         &sid,
                         NodeId::new(),
                         None,
-                        Utc.timestamp_opt(1_752_000_000, 0).unwrap(),
+                        Timestamp::new(1_752_000_000, 0).unwrap(),
                     ),
                     Mutation::SetEmbedding {
                         session_id: sid.clone(),
@@ -235,8 +235,8 @@ async fn concept_embedding_roundtrips_flush_and_load() {
     let i1 = NodeId::new();
     let c1 = NodeId::new();
     // Whole-second timestamps: the SQLite round-trip contract truncates to
-    // milliseconds, so a fresh Utc::now() would break snapshot equality.
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    // milliseconds, so a fresh Timestamp::now() would break snapshot equality.
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let emb = vec![0.25, -0.5, 1.0, 0.0];
     let batch = MutationBatch {
         mutation_epoch: 0,
@@ -298,7 +298,7 @@ async fn legacy_vectors_without_contract_are_quarantined_on_materialization() {
     let sid = SessionId::from("legacy-vector-upgrade");
     let interaction = NodeId::new();
     let concept = NodeId::new();
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     let mut concept_mutation = plant_concept(
         &sid,
         concept,
@@ -405,7 +405,7 @@ async fn seed_load_preserves_embedding_contract() {
     let sid = SessionId::from("seed-embed-contract");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
     // `dim` matches the seeded concept's vector width below. It used to read
     // 1024 against a 3-wide vector — incidental to what this test asserts
     // (contract persistence + embedding round-trip), but a snapshot no
@@ -474,7 +474,7 @@ async fn seed_load_preserves_embedding_contract() {
                     &sid,
                     NodeId::new(),
                     None,
-                    Utc.timestamp_opt(1_752_003_600, 0).unwrap(),
+                    Timestamp::new(1_752_003_600, 0).unwrap(),
                 )],
             },
             None,
@@ -549,8 +549,8 @@ async fn flush_load_roundtrip_deep_equals_graph() {
     let mut g = crate::graph::Graph::new(sid.clone());
 
     let ts = |minutes: i64| {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     };
     let i1 = NodeId::new();
     g.insert_interaction(Interaction {
@@ -687,7 +687,7 @@ async fn flush_stamps_and_load_resumes_the_mutation_epoch() {
     let sid = SessionId::from("mutation-epoch");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 20, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 20, 12, 0, 0).unwrap();
     let batch = MutationBatch {
         mutation_epoch: 42,
         gc_mark: Default::default(),
@@ -728,8 +728,8 @@ async fn flush_stamps_and_load_resumes_the_gc_mark() {
 
     let sid = SessionId::from("gc-mark");
     let i1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 20, 12, 0, 0).unwrap();
-    let swept = Utc.with_ymd_and_hms(2026, 10, 7, 9, 30, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 20, 12, 0, 0).unwrap();
+    let swept = Timestamp::from_ymd_hms(2026, 10, 7, 9, 30, 0).unwrap();
     let flush = |mark: GcMark, prev: Option<NodeId>| MutationBatch {
         mutation_epoch: 1,
         gc_mark: mark,
@@ -769,7 +769,7 @@ async fn flush_stamps_and_load_resumes_the_gc_mark() {
         },
         GcMark {
             last_gc_epoch: 39,
-            last_gc_at: Some(swept - chrono::Duration::days(1)),
+            last_gc_at: Some(swept - crate::time::days(1)),
             last_gc_at_reset: false,
         },
     ] {
@@ -799,7 +799,7 @@ async fn flush_stamps_and_load_resumes_the_gc_mark() {
     );
     let later = GcMark {
         last_gc_epoch: 90,
-        last_gc_at: Some(swept + chrono::Duration::days(1)),
+        last_gc_at: Some(swept + crate::time::days(1)),
         last_gc_at_reset: false,
     };
     store.flush(&flush(later, Some(i1)), None).await.unwrap();
@@ -811,11 +811,11 @@ async fn flush_stamps_and_load_resumes_the_gc_mark() {
     // epoch stays a max, and the stored mark never carries the flag.
     let future = GcMark {
         last_gc_epoch: 95,
-        last_gc_at: Some(swept + chrono::Duration::days(400)),
+        last_gc_at: Some(swept + crate::time::days(400)),
         last_gc_at_reset: false,
     };
     store.flush(&flush(future, Some(i1)), None).await.unwrap();
-    let corrected = swept + chrono::Duration::days(2);
+    let corrected = swept + crate::time::days(2);
     let plain = GcMark {
         last_gc_epoch: 95,
         last_gc_at: Some(corrected),
@@ -858,7 +858,7 @@ async fn flush_stamps_and_load_resumes_the_gc_mark() {
     // the max-merge, exactly as `GcMark::apply_to_stored` does.
     let newer_sweep = GcMark {
         last_gc_epoch: 120,
-        last_gc_at: Some(corrected + chrono::Duration::days(1)),
+        last_gc_at: Some(corrected + crate::time::days(1)),
         last_gc_at_reset: false,
     };
     store
@@ -897,8 +897,8 @@ async fn canonization_events_append_and_update_concept() {
     let i1 = NodeId::new();
     let c1 = NodeId::new();
     // Whole-second clock: the store persists ms precision (a fixed
-    // format), so Utc::now()'s nanoseconds would not round-trip.
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 12, 0, 0).unwrap();
+    // format), so Timestamp::now()'s nanoseconds would not round-trip.
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 12, 0, 0).unwrap();
     store
         .flush(
             &MutationBatch {
@@ -955,7 +955,7 @@ async fn canonization_events_append_and_update_concept() {
         to_status: CanonizationStatus::Venerable,
         blast_radius: Some(4),
         last_demotion_time: None,
-        occurred_at: ts + chrono::Duration::minutes(1),
+        occurred_at: ts + crate::time::SignedDuration::from_mins(1),
         reason: None,
     };
     store.record_canonization(&ev2, None).await.unwrap();
@@ -1017,7 +1017,7 @@ async fn demotion_event_sets_and_roundtrips_last_demotion_time() {
     let sid = SessionId::from("demote-canon");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 12, 0, 0).unwrap();
     store
         .flush(
             &MutationBatch {
@@ -1033,7 +1033,7 @@ async fn demotion_event_sets_and_roundtrips_last_demotion_time() {
         .await
         .unwrap();
 
-    let demote_at = ts + chrono::Duration::minutes(5);
+    let demote_at = ts + crate::time::SignedDuration::from_mins(5);
     let ev = CanonizationEvent {
         id: NodeId::new(),
         session_id: sid.clone(),
@@ -1066,7 +1066,7 @@ async fn demotion_event_sets_and_roundtrips_last_demotion_time() {
         to_status: CanonizationStatus::Candidate,
         blast_radius: Some(2),
         last_demotion_time: None,
-        occurred_at: demote_at + chrono::Duration::minutes(1),
+        occurred_at: demote_at + crate::time::SignedDuration::from_mins(1),
         reason: None,
     };
     store.record_canonization(&promo, None).await.unwrap();
@@ -1092,7 +1092,7 @@ fn with_stale_canonization(
     m: Mutation,
     status: CanonizationStatus,
     blast: Option<i32>,
-    last_demotion_time: Option<DateTime<Utc>>,
+    last_demotion_time: Option<Timestamp>,
 ) -> Mutation {
     match m {
         Mutation::UpsertNode {
@@ -1128,7 +1128,7 @@ async fn stale_upsert_before_a_recorded_transition_does_not_regress_the_status()
     let sid = SessionId::from("r2-1-status");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 12, 0, 0).unwrap();
     let plant = plant_concept(&sid, c1, i1, "pillar", ConceptType::Entity, ts);
     store
         .flush(
@@ -1204,7 +1204,7 @@ async fn a_repeated_concept_in_one_batch_collapses_like_row_by_row_replay() {
     let sid = SessionId::from("l82-1-dedupe");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 14, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 14, 12, 0, 0).unwrap();
 
     // The concept is born mid-progression: its first appearance in the
     // batch already carries a status, and a later appearance (a GC
@@ -1278,7 +1278,7 @@ async fn a_repeated_interaction_does_not_outrun_the_row_that_chains_onto_it() {
     let store = test_store();
     store.init_schema().await.unwrap();
 
-    let ts = Utc.with_ymd_and_hms(2026, 8, 15, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 15, 12, 0, 0).unwrap();
 
     // CONTROL FIRST, so that it still executes when the assertion below
     // fails: the same duplicate, adjacent. Nothing is relocated past i2
@@ -1359,7 +1359,7 @@ async fn a_batch_larger_than_the_chunk_limit_round_trips_whole() {
 
     let sid = SessionId::from("l82-1-chunking");
     let i1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 14, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 14, 12, 0, 0).unwrap();
     // Several chunks' worth on both buckets.
     let concepts = BULK_LIMITS.concepts * 3 + 7;
     let mut mutations = vec![plant_interaction(&sid, i1, None, ts)];
@@ -1434,7 +1434,7 @@ async fn stale_upsert_before_a_recorded_demotion_does_not_erase_the_cooldown() {
     let sid = SessionId::from("r2-1-cooldown");
     let i1 = NodeId::new();
     let c1 = NodeId::new();
-    let ts = Utc.with_ymd_and_hms(2026, 8, 10, 12, 0, 0).unwrap();
+    let ts = Timestamp::from_ymd_hms(2026, 8, 10, 12, 0, 0).unwrap();
     let plant = plant_concept(&sid, c1, i1, "pillar", ConceptType::Entity, ts);
     store
         .flush(
@@ -1466,7 +1466,7 @@ async fn stale_upsert_before_a_recorded_demotion_does_not_erase_the_cooldown() {
         .await
         .unwrap();
 
-    let demote_at = ts + chrono::Duration::minutes(5);
+    let demote_at = ts + crate::time::SignedDuration::from_mins(5);
     let demote = CanonizationEvent {
         id: NodeId::new(),
         session_id: sid.clone(),
@@ -1517,8 +1517,8 @@ async fn timestamps_fixed_format_and_lex_ordering() {
     store.init_schema().await.unwrap();
 
     let sid = SessionId::from("ts");
-    let t1 = Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap();
-    let t2 = t1 + chrono::Duration::milliseconds(250);
+    let t1 = Timestamp::from_ymd_hms(2026, 1, 1, 12, 0, 0).unwrap();
+    let t2 = t1 + crate::time::SignedDuration::from_millis(250);
     store
         .flush(
             &MutationBatch {
@@ -1578,8 +1578,8 @@ async fn event_time_survives_the_flush_load_round_trip() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("event-time-roundtrip");
-    let about = Utc.with_ymd_and_hms(1999, 12, 31, 23, 59, 59).unwrap();
-    let flushed = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+    let about = Timestamp::from_ymd_hms(1999, 12, 31, 23, 59, 59).unwrap();
+    let flushed = Timestamp::from_ymd_hms(2026, 1, 2, 3, 4, 5).unwrap();
 
     let i_stamped = NodeId::new();
     let i_plain = NodeId::new();
@@ -1587,9 +1587,9 @@ async fn event_time_survives_the_flush_load_round_trip() {
     let e_plain = NodeId::new();
 
     let interaction =
-        |id: NodeId, prev: Option<NodeId>, et: Option<DateTime<Utc>>| Mutation::UpsertNode {
+        |id: NodeId, prev: Option<NodeId>, et: Option<Timestamp>| Mutation::UpsertNode {
             node: NodeKind::Interaction(Interaction {
-                event_time: et,
+                event_time: et.map(Into::into),
                 id,
                 session_id: sid.clone(),
                 agent_id: AgentId::from("a"),
@@ -1598,9 +1598,9 @@ async fn event_time_survives_the_flush_load_round_trip() {
                 created_at: flushed,
             }),
         };
-    let edge = |id: NodeId, et: Option<DateTime<Utc>>| Mutation::UpsertEdge {
+    let edge = |id: NodeId, et: Option<Timestamp>| Mutation::UpsertEdge {
         edge: Edge {
-            event_time: et,
+            event_time: et.map(Into::into),
             id,
             session_id: sid.clone(),
             source: NodeId::new(),
@@ -1636,7 +1636,7 @@ async fn event_time_survives_the_flush_load_round_trip() {
         .iter()
         .find(|i| i.id == i_stamped)
         .expect("stamped interaction loaded");
-    assert_eq!(stamped_i.event_time, Some(about));
+    assert_eq!(stamped_i.event_time, Some(about.into()));
     // Distinct from created_at by construction: a bind that swaps them fails.
     assert_eq!(stamped_i.created_at, flushed);
     let plain_i = loaded
@@ -1647,7 +1647,7 @@ async fn event_time_survives_the_flush_load_round_trip() {
     assert_eq!(plain_i.event_time, None);
 
     let stamped_e = loaded.edges.iter().find(|e| e.id == e_stamped).unwrap();
-    assert_eq!(stamped_e.event_time, Some(about));
+    assert_eq!(stamped_e.event_time, Some(about.into()));
     assert_eq!(stamped_e.created_at, flushed);
     let plain_e = loaded.edges.iter().find(|e| e.id == e_plain).unwrap();
     assert_eq!(plain_e.event_time, None);
@@ -1663,7 +1663,7 @@ async fn human_confirmed_survives_the_flush_load_round_trip() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("human-confirmed-roundtrip");
-    let flushed = Utc.with_ymd_and_hms(2026, 1, 2, 3, 4, 5).unwrap();
+    let flushed = Timestamp::from_ymd_hms(2026, 1, 2, 3, 4, 5).unwrap();
 
     let iid = NodeId::new();
     let c_confirmed = NodeId::new();
@@ -1959,7 +1959,7 @@ async fn a_missing_table_is_a_permanent_flush_error() {
         .unwrap();
     let sid = SessionId::from("missing-table");
     let i1 = NodeId::new();
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let err = store
         .flush(
             &MutationBatch {

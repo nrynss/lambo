@@ -381,8 +381,11 @@ mod tests {
             );
         }
         // About a value: bad character, untranslatable character, division
-        // by zero, cardinality, WITH CHECK OPTION, a row too big.
-        for code in ["22021", "22P05", "22012", "21000", "44000", "54000"] {
+        // by zero, a date before the column's range (an `event_time` before
+        // 4714 BC), cardinality, WITH CHECK OPTION, a row too big.
+        for code in [
+            "22021", "22P05", "22012", "22008", "21000", "44000", "54000",
+        ] {
             assert_eq!(classify_sqlstate(code), ErrorClass::ValueRejected, "{code}");
         }
         for code in ["23505", "23P01"] {

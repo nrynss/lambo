@@ -133,7 +133,7 @@
 //! [`MIN_EDGE_WEIGHT`]), so step 1's predicate never touches them. With the
 //! drops, the pair is unreachable and collected.
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use std::collections::HashSet;
 
 use crate::config::ScoringWeights;
@@ -165,7 +165,7 @@ use crate::types::{CanonizationStatus, Concept, ConceptType, EdgeType, NodeId};
 /// `cooccurrence_edges_sit_exactly_on_the_step_one_bar_and_survive` pins both.
 pub const MIN_EDGE_WEIGHT: f64 = 0.5;
 /// An edge untouched for this long is "past `gc_edge_ttl`" (step 1).
-pub const GC_EDGE_TTL: ChronoDuration = ChronoDuration::seconds(3600);
+pub const GC_EDGE_TTL: SignedDuration = SignedDuration::from_secs(3600);
 /// Below this daemon composite score, a concept is sub-threshold (step 2).
 /// v0.6.0's value is not in-repo — v0.1 decision, **recalibrated**.
 ///
@@ -244,7 +244,7 @@ pub const GC_IDLE_FLOOR: u64 = 100;
 /// whose sensitivity table is the 90-day-era measurement) and was widened
 /// to a year by operator decision once
 /// Observations left the cut.
-pub const GC_RECENCY_WINDOW: ChronoDuration = ChronoDuration::days(365);
+pub const GC_RECENCY_WINDOW: SignedDuration = crate::time::days(365);
 
 /// Step 2+3 collection cap as a fraction of the sweep's unprotected concepts
 /// (issue #29); see [`collection_cap`].
@@ -269,12 +269,12 @@ pub const GC_SURVIVOR_BUMP_CHUNK: usize = 500;
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct GcParams {
     /// The clock for TTL evaluation — tests control it (mocked time).
-    pub now: DateTime<Utc>,
+    pub now: Timestamp,
     /// Step 1: remove edges with `weight < min_edge_weight` **and** untouched
     /// for `gc_edge_ttl`.
     pub min_edge_weight: f64,
     /// Step 1: age anchor — `now - last_reinforced > gc_edge_ttl`.
-    pub gc_edge_ttl: ChronoDuration,
+    pub gc_edge_ttl: SignedDuration,
     /// Step 2: daemon composite score below this is sub-threshold. Scaled per
     /// concept type by [`crate::types::ConceptType::eviction_resistance`] — see
     /// [`MIN_CONCEPT_SCORE`].
@@ -293,7 +293,7 @@ pub struct GcParams {
     /// [`GcOutcome::survivors_pending`].
     pub max_survivor_bumps: usize,
     /// Step 2: the eviction recency window ([`GC_RECENCY_WINDOW`]).
-    pub recency_window: ChronoDuration,
+    pub recency_window: SignedDuration,
     /// Steps 2+3: collection cap fraction ([`GC_MAX_COLLECT_FRACTION`]).
     pub max_collect_fraction: f64,
     /// Steps 2+3: collection cap floor ([`GC_MIN_COLLECT_CAP`]).
@@ -308,7 +308,7 @@ pub struct GcParams {
 impl Default for GcParams {
     fn default() -> Self {
         Self {
-            now: Utc::now(),
+            now: Timestamp::now(),
             min_edge_weight: MIN_EDGE_WEIGHT,
             gc_edge_ttl: GC_EDGE_TTL,
             min_concept_score: MIN_CONCEPT_SCORE,
@@ -339,7 +339,7 @@ impl Default for GcParams {
 /// enough to matter — an hour, a day, a wrong year — is caught on the next
 /// cycle. Not configurable: it is a sanity bound on the host clock, not a
 /// cadence.
-pub const GC_CLOCK_SKEW_TOLERANCE: ChronoDuration = ChronoDuration::minutes(5);
+pub const GC_CLOCK_SKEW_TOLERANCE: SignedDuration = SignedDuration::from_mins(5);
 
 /// Is the mark's `last_gc_at` later than `now` by more than
 /// [`GC_CLOCK_SKEW_TOLERANCE`]? (Issue #29.)
@@ -352,9 +352,9 @@ pub const GC_CLOCK_SKEW_TOLERANCE: ChronoDuration = ChronoDuration::minutes(5);
 /// the one regression path the store merge allows
 /// ([`crate::types::GcMark::last_gc_at_reset`]). The mutation trigger and
 /// `last_gc_epoch` are unaffected.
-pub fn gc_clock_ahead(mark: crate::types::GcMark, now: DateTime<Utc>) -> bool {
+pub fn gc_clock_ahead(mark: crate::types::GcMark, now: Timestamp) -> bool {
     match mark.last_gc_at {
-        Some(at) => at.signed_duration_since(now) > GC_CLOCK_SKEW_TOLERANCE,
+        Some(at) => at.duration_since(now) > GC_CLOCK_SKEW_TOLERANCE,
         None => false,
     }
 }
@@ -402,7 +402,7 @@ impl GcTrigger {
 pub fn sweep_due(
     epoch: u64,
     mark: crate::types::GcMark,
-    now: DateTime<Utc>,
+    now: Timestamp,
     gc_interval: u64,
     gc_max_interval: std::time::Duration,
     gc_idle_floor: u64,
@@ -414,9 +414,9 @@ pub fn sweep_due(
     if since < gc_idle_floor {
         return None;
     }
-    let bound = ChronoDuration::from_std(gc_max_interval).unwrap_or(ChronoDuration::MAX);
+    let bound = SignedDuration::try_from(gc_max_interval).unwrap_or(SignedDuration::MAX);
     match mark.last_gc_at {
-        Some(at) if now.signed_duration_since(at) >= bound => Some(GcTrigger::Elapsed),
+        Some(at) if now.duration_since(at) >= bound => Some(GcTrigger::Elapsed),
         _ => None,
     }
 }
@@ -740,7 +740,7 @@ fn has_gc_connection(graph: &Graph, node: NodeId) -> bool {
 /// **written** by the sweep's `now`
 /// ([`crate::daemon::contradiction::written_by`]): a write after the clock
 /// protects nothing yet, even with an earlier `event_time`.
-fn contradicts_a_promoted_concept(graph: &Graph, node: NodeId, now: DateTime<Utc>) -> bool {
+fn contradicts_a_promoted_concept(graph: &Graph, node: NodeId, now: Timestamp) -> bool {
     graph
         .out_neighbors_typed(node, EdgeType::Contradicts)
         .into_iter()
@@ -967,19 +967,16 @@ pub fn resources_with_dependents(graph: &Graph) -> HashSet<NodeId> {
 /// regains recency. A future-dated touch (clock skew) counts as `now`; a
 /// non-positive window degrades to 0 for every concept rather than dividing by
 /// zero.
-pub fn eviction_recency(c: &Concept, now: DateTime<Utc>, window: ChronoDuration) -> f64 {
+pub fn eviction_recency(c: &Concept, now: Timestamp, window: SignedDuration) -> f64 {
     let last_touch = match c.last_accessed {
         Some(at) => at.max(c.created_at),
         None => c.created_at,
     };
-    let window_ms = window.num_milliseconds();
+    let window_ms = window.as_millis();
     if window_ms <= 0 {
         return 0.0;
     }
-    let age_ms = now
-        .signed_duration_since(last_touch)
-        .num_milliseconds()
-        .max(0);
+    let age_ms = now.duration_since(last_touch).as_millis().max(0);
     (1.0 - age_ms as f64 / window_ms as f64).clamp(0.0, 1.0)
 }
 
@@ -1096,7 +1093,7 @@ fn dead_edge_ids(graph: &Graph, params: GcParams) -> Vec<NodeId> {
             for tgt in graph.out_neighbors_typed(node, ty) {
                 if let Some(e) = graph.edge_between(node, tgt, ty)
                     && e.weight < params.min_edge_weight
-                    && params.now.signed_duration_since(e.last_reinforced) > params.gc_edge_ttl
+                    && params.now.duration_since(e.last_reinforced) > params.gc_edge_ttl
                 {
                     dead.push(e.id);
                 }

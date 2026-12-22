@@ -87,7 +87,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use crate::time::{EventTime, Timestamp};
 
 use crate::graph::canonical::CanonicalizeResult;
 use crate::graph::cite::PinnedCitations;
@@ -585,8 +585,8 @@ fn derive_after_validation(
     concepts: &[(&str, ConceptType)],
     parent_of: &ParentOf,
     max_cooccurrence_per_derive: usize,
-    interaction_created_at: DateTime<Utc>,
-    interaction_event_time: Option<DateTime<Utc>>,
+    interaction_created_at: Timestamp,
+    interaction_event_time: Option<EventTime>,
     session_id: SessionId,
     by_content: &mut HashMap<String, NodeId>,
 ) -> Result<DeriveOutcome, LamboError> {
@@ -773,7 +773,7 @@ fn resolve_concept(
     concept_type: ConceptType,
     interaction: NodeId,
     agent: &AgentId,
-    created_at: DateTime<Utc>,
+    created_at: Timestamp,
     session_id: &SessionId,
     written_this_call: &mut HashSet<NodeId>,
     outcome: &mut DeriveOutcome,
@@ -1013,16 +1013,16 @@ fn reject_second_hierarchical_parent(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{DateTime, TimeZone, Utc};
+    use crate::time::Timestamp;
     use uuid::Uuid;
 
     use crate::graph::canonical::canonical_key;
     use crate::graph::demote::demote;
     use crate::types::{Interaction, Mutation};
 
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn sid() -> SessionId {

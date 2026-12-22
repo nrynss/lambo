@@ -22,7 +22,7 @@ fn graph_with_about_times(about: [Option<i64>; 3]) -> (Arc<RwLock<Graph>>, [Node
     for (k, at) in [0, 10, 20].into_iter().enumerate() {
         let mut i = interaction(k as u64 + 1, prev, at, "notes");
         i.session_id = sid(SESS);
-        i.event_time = about[k].map(ts);
+        i.event_time = about[k].map(ts).map(Into::into);
         ids[k] = i.id;
         prev = Some(i.id);
         g.insert_interaction(i).unwrap();

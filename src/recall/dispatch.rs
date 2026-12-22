@@ -851,7 +851,7 @@ mod tests {
     #[cfg(feature = "fixtures")]
     use std::sync::Arc;
 
-    use chrono::{TimeZone, Utc};
+    use crate::time::Timestamp;
 
     use super::*;
     use crate::graph::Graph;
@@ -863,8 +863,8 @@ mod tests {
         SessionId::from("t9-exhibit")
     }
 
-    fn ts(min: i64) -> chrono::DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000, 0).unwrap() + chrono::Duration::minutes(min)
+    fn ts(min: i64) -> crate::time::Timestamp {
+        Timestamp::new(1_752_000_000, 0).unwrap() + crate::time::SignedDuration::from_mins(min)
     }
 
     fn concept(id: u64, content: &str, ty: ConceptType) -> Concept {

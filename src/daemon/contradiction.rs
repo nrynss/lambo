@@ -105,7 +105,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 
 use crate::daemon::conflict::{attribute_at, SharedTimeline, WriterTimeline};
 use crate::daemon::hotlist::{Condition, HotList, HotListEntry, HotListPayload};
@@ -122,7 +122,7 @@ pub struct ContradictionHit {
     /// The agent that declared the contradiction.
     pub writer: AgentId,
     /// The declaring write's about-time.
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
 }
 
 /// When an edge's declaration counts as made: its about-time
@@ -134,15 +134,15 @@ pub struct ContradictionHit {
 /// in between; a backdated one keeps its earlier date, which is the point of
 /// about-time (owner-approved dating, option A). The same date drives the
 /// detector, recall and GC's protection (`daemon::gc`).
-pub(crate) fn declared_at(e: &Edge) -> DateTime<Utc> {
-    e.about_time().min(e.created_at)
+pub(crate) fn declared_at(e: &Edge) -> Timestamp {
+    e.about_time().capped_at(e.created_at)
 }
 
 /// Whether `e` had been written at `now`: its write time, not its
 /// about-time, is what says a declaration exists yet. `declared_at <= now`
 /// alone let an edge written after `now` with an earlier `event_time` count
 /// (PR #154 review). Shared with GC's protection.
-pub(crate) fn written_by(e: &Edge, now: DateTime<Utc>) -> bool {
+pub(crate) fn written_by(e: &Edge, now: Timestamp) -> bool {
     e.created_at <= now
 }
 
@@ -160,7 +160,7 @@ pub fn contradiction_at(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Option<ContradictionHit> {
     // Cheap exits before the timeline is built.
     concept(graph, node)?;
@@ -208,34 +208,36 @@ fn contradiction_at_with(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &WriterTimeline,
 ) -> Option<ContradictionHit> {
     #[cfg(test)]
     CONTRADICTION_EVALUATIONS.with(|count| count.set(count.get() + 1));
     let target = concept(graph, node)?;
     // Evidence written at or before this instant is old enough to count.
-    // `None` when `now - min_age` is out of chrono's range (as Stage 1's
+    // `None` when `now - min_age` is before the earliest timestamp (as Stage 1's
     // `age_cutoff`): then no evidence is eligible.
     // A `min_age` too long for the signed duration is the same case
     // (`Conflict.cutoff_durationOf` in
     // `formal/LamboProofs/Conflict/Contradiction.lean`), and where the range
     // starts changes no verdict on evidence it holds
     // (`Conflict.contradictionAt_lo_irrelevant`); `formal/time-library.md`
-    // lists the calls that keep this so under jiff (#362).
-    let cutoff = ChronoDuration::from_std(min_age)
+    // lists the calls that keep this so (#362). The subtraction is the checked
+    // one and never the saturating one: a cutoff at `Timestamp::MIN` would
+    // make evidence written at that instant eligible.
+    let cutoff = SignedDuration::try_from(min_age)
         .ok()
-        .and_then(|age| now.checked_sub_signed(age));
+        .and_then(|age| now.checked_sub(age).ok());
     // With no eligible evidence, the node's own origin about-time (clamped
     // like every date here) is the baseline a contradiction must be newer
     // than.
     let baseline = match graph.node(target.origin_interaction) {
-        Some(Node::Interaction(i)) => i.about_time().min(i.created_at),
+        Some(Node::Interaction(i)) => i.about_time().capped_at(i.created_at),
         _ => target.created_at,
     };
 
     // Eligible evidence: (about-time, dependent, writers).
-    let mut evidence: Vec<(DateTime<Utc>, NodeId, HashSet<AgentId>)> = Vec::new();
+    let mut evidence: Vec<(Timestamp, NodeId, HashSet<AgentId>)> = Vec::new();
     for e in graph.incident_edges(node) {
         let Some((pillar, dependent)) = e.dependence() else {
             continue;
@@ -264,7 +266,7 @@ fn contradiction_at_with(
         evidence.push((about, dependent, writers));
     }
 
-    let mut best: Option<(DateTime<Utc>, &Concept, AgentId)> = None;
+    let mut best: Option<(Timestamp, &Concept, AgentId)> = None;
     for e in graph.incident_edges(node) {
         if e.edge_type != EdgeType::Contradicts || e.target != node || e.source == node {
             continue;
@@ -291,7 +293,7 @@ fn contradiction_at_with(
                 *dependent != by.id && !ev_writers.iter().any(|w| declarers.contains(w))
             })
             .map(|(about, _, _)| *about)
-            .fold(baseline, DateTime::max);
+            .fold(baseline, Timestamp::max);
         if at <= latest {
             continue;
         }
@@ -319,7 +321,7 @@ fn contradiction_at_with(
 /// deterministic, in node-id order. Only targets of a `Contradicts` edge are
 /// examined, so a graph without contradictions costs one pass over its
 /// edges.
-pub fn detect(graph: &Graph, min_age: Duration, now: DateTime<Utc>) -> Vec<ContradictionHit> {
+pub fn detect(graph: &Graph, min_age: Duration, now: Timestamp) -> Vec<ContradictionHit> {
     let mut targets: Vec<NodeId> = graph
         .edges()
         .filter(|e| e.edge_type == EdgeType::Contradicts && e.source != e.target)
@@ -369,11 +371,7 @@ pub fn direct_citation(graph: &Graph, e: &Edge) -> Option<(NodeId, NodeId)> {
 /// the edge test [`stale_citations`] applies, and the one its inverse
 /// (#208's "who cites the concept just contradicted") must apply, so both
 /// directions exclude a self-contradicting citer the same way.
-pub fn supporting_citation(
-    graph: &Graph,
-    e: &Edge,
-    now: DateTime<Utc>,
-) -> Option<(NodeId, NodeId)> {
+pub fn supporting_citation(graph: &Graph, e: &Edge, now: Timestamp) -> Option<(NodeId, NodeId)> {
     if !written_by(e, now) {
         return None;
     }
@@ -389,7 +387,7 @@ pub fn stale_dependents(
     graph: &Graph,
     cited: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<NodeId> {
     stale_dependents_with(graph, cited, min_age, now, &WriterTimeline::of(graph))
 }
@@ -398,7 +396,7 @@ fn stale_dependents_with(
     graph: &Graph,
     cited: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &WriterTimeline,
 ) -> Vec<NodeId> {
     if !has_inbound_contradiction(graph, cited)
@@ -452,7 +450,7 @@ pub fn stale_report(
     graph: &Graph,
     targets: impl IntoIterator<Item = NodeId>,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> StaleReport {
     stale_report_page(graph, targets, min_age, now, 0)
 }
@@ -461,7 +459,7 @@ pub fn stale_report_page(
     graph: &Graph,
     targets: impl IntoIterator<Item = NodeId>,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     offset: usize,
 ) -> StaleReport {
     let mut targets: Vec<_> = targets.into_iter().collect();
@@ -510,7 +508,7 @@ pub fn stale_citations(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<ContradictionHit> {
     stale_citations_memo(
         graph,
@@ -532,7 +530,7 @@ pub(crate) fn stale_citations_memo(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     shared: &SharedTimeline,
     memo: &mut HashMap<NodeId, Option<ContradictionHit>>,
 ) -> Vec<ContradictionHit> {
@@ -570,7 +568,7 @@ fn contradiction_at_shared(
     graph: &Graph,
     node: NodeId,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     shared: &SharedTimeline,
 ) -> Option<ContradictionHit> {
     concept(graph, node)?;
@@ -590,7 +588,7 @@ pub fn insert_contradictions(
     hot: &mut HotList,
     graph: &Graph,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<ContradictionHit> {
     let hits = detect(graph, min_age, now);
     // One timeline for every entry this pass inserts, rebuilt only when the
@@ -606,7 +604,7 @@ pub fn insert_contradictions(
     let _ = hot.insert_many(order.into_iter().map(|hit| {
         let node = hit.node;
         let shared = shared.clone();
-        let holds = move |g: &Graph, at: DateTime<Utc>| {
+        let holds = move |g: &Graph, at: Timestamp| {
             contradiction_at_shared(g, node, min_age, at, &shared).map(payload_of)
         };
         HotListEntry::new(

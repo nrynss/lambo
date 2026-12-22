@@ -809,7 +809,7 @@ mod tests {
             canonical_key: "k".into(),
             content: "c".into(),
             concept_type: "entity".into(),
-            created_at: chrono::Utc::now(),
+            created_at: crate::time::Timestamp::now(),
             embedding: vec![1.0, 0.0],
             v,
         }

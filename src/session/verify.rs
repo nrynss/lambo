@@ -42,7 +42,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use parking_lot::RwLock;
 use serde::{Deserialize, Serialize};
 
@@ -143,13 +143,13 @@ pub struct VerifyParams {
     pub traversal_depth: usize,
     /// The clock every session's detectors and hot-list re-validation run
     /// at. Pinned so a rerun gives the same report.
-    pub at: DateTime<Utc>,
+    pub at: Timestamp,
 }
 
 /// The newest timestamp a source carries: the default clock of a replay,
 /// so detectors see the store as it was when the backup was taken.
-pub fn newest_row(snapshot: &GraphSnapshot) -> Option<DateTime<Utc>> {
-    let mut times: Vec<DateTime<Utc>> = Vec::new();
+pub fn newest_row(snapshot: &GraphSnapshot) -> Option<Timestamp> {
+    let mut times: Vec<Timestamp> = Vec::new();
     times.extend(snapshot.interactions.iter().map(|i| i.created_at));
     for c in &snapshot.concepts {
         times.push(c.created_at);
@@ -437,7 +437,7 @@ impl Replay {
         snapshot: GraphSnapshot,
         config: &Config,
         embedding: &EmbeddingContract,
-        at: DateTime<Utc>,
+        at: Timestamp,
     ) -> Result<Self, VerifyError> {
         let name = snapshot.session_id.0.clone();
         assert_session_embedding_compatible(snapshot.embedding.as_ref(), embedding)

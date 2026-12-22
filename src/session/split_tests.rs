@@ -1,6 +1,6 @@
 //! Synthetic alpha/beta coverage for the offline split (#33 D2). No rig data.
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use super::split::build_validated;
@@ -16,8 +16,8 @@ pub(crate) fn id(n: u64) -> NodeId {
     NodeId(Uuid::from_u64_pair(0xd2, n))
 }
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + Duration::minutes(minutes)
+fn at(minutes: i64) -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 3, 1, 9, 0, 0).unwrap() + SignedDuration::from_mins(minutes)
 }
 
 /// Interaction primaries: 1 alpha, 2 beta, 3 alpha, 4 alpha, 5 general,
@@ -180,7 +180,7 @@ pub(crate) fn source() -> GraphSnapshot {
             // 5 and 6 share an instant; 4 is a historical ingest whose event
             // time is earlier than 3's.
             created_at: at(n.min(5) as i64 + n.saturating_sub(6) as i64),
-            event_time: (n == 4).then(|| at(-60)),
+            event_time: (n == 4).then(|| at(-60)).map(Into::into),
         });
     }
     for (n, ty, content, origin, _, _) in CONCEPTS {
@@ -219,7 +219,7 @@ pub(crate) fn source() -> GraphSnapshot {
         reinforcements: (n % 3) as i32,
         created_at: at(from.min(30) as i64),
         last_reinforced: at(40),
-        event_time: (n == 205).then(|| at(-30)),
+        event_time: (n == 205).then(|| at(-30)).map(Into::into),
     };
     for k in 2..=8 {
         s.edges.push(edge(100 + k, k, k - 1, EdgeType::Temporal));
@@ -921,7 +921,7 @@ fn unplaceable_or_unrepresentable_sources_are_refused() {
     assert!(refusal(&source).contains("cyclic"));
 
     let mut source = self::source();
-    source.concepts[0].last_accessed = Some(at(1) + Duration::nanoseconds(1));
+    source.concepts[0].last_accessed = Some(at(1) + SignedDuration::from_nanos(1));
     assert!(refusal(&source).contains("sub-millisecond"));
 
     let mut source = self::source();
@@ -1088,6 +1088,52 @@ mod sqlite {
         assert!(seen > 0);
         store.finish_split_destination().await.unwrap();
         std::fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// #362: an `event_time` past the timestamp range, or in a signed year, is a
+    /// whole millisecond like any other: the split takes it, the import stores
+    /// it, and the reloaded target has the built digest, so it verifies.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_event_time_past_the_timestamp_range_splits_and_imports_exactly() {
+        for text in [
+            "9999-12-31T12:00:00Z",
+            "9999-12-31T23:59:59.999Z",
+            "+10000-01-01T00:00:00Z",
+            "-0752-04-21T00:00:00Z",
+        ] {
+            let mut source = source();
+            let event = serde_json::from_value(serde_json::json!(text)).unwrap();
+            source.interactions[0].event_time = event;
+            for e in &mut source.edges {
+                if e.source == id(1) || e.id == id(205) {
+                    e.event_time = event;
+                }
+            }
+            let out = build_split(&plan_for(&source), &source).unwrap();
+            let dir = temp_dir();
+            let store = new_destination(&dir.join("split.db")).await;
+            import_all(&store, &out).await;
+            let mut seen = 0;
+            for t in &out.targets {
+                let loaded = store
+                    .load_session(&SessionId::from(t.session.as_str()))
+                    .await
+                    .unwrap();
+                assert_eq!(target_sha256(&loaded).unwrap(), t.sha256, "{}", t.session);
+                seen += loaded
+                    .edges
+                    .iter()
+                    .filter(|e| e.event_time == event)
+                    .count();
+            }
+            assert!(seen > 1, "{text}: {seen}");
+            assert!(import_all(&store, &out)
+                .await
+                .iter()
+                .all(|o| *o == SplitImportOutcome::AlreadyPresent));
+            store.finish_split_destination().await.unwrap();
+            std::fs::remove_dir_all(dir).unwrap();
+        }
     }
 
     #[tokio::test(flavor = "multi_thread")]
@@ -1400,7 +1446,7 @@ mod sqlite {
         // A sub-millisecond instant is stored truncated, so the re-read on
         // the import transaction differs and the whole target rolls back.
         let mut t = out.targets[0].clone();
-        t.snapshot.concepts[0].last_accessed = Some(at(100) + Duration::nanoseconds(5));
+        t.snapshot.concepts[0].last_accessed = Some(at(100) + SignedDuration::from_nanos(5));
         let err = store
             .import_split_target(&receipt(&out, &t), &t.snapshot, &names(&out))
             .await

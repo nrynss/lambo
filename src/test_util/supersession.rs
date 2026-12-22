@@ -31,7 +31,7 @@
 
 #![cfg(test)]
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{SignedDuration, Timestamp};
 use uuid::Uuid;
 
 use crate::store::GraphStore;
@@ -50,16 +50,16 @@ fn other_session() -> SessionId {
 }
 
 /// The instant the case is evaluated at.
-pub fn now() -> DateTime<Utc> {
-    chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 10, 1, 12, 0, 0).unwrap()
+pub fn now() -> Timestamp {
+    Timestamp::from_ymd_hms(2026, 10, 1, 12, 0, 0).unwrap()
 }
 
 /// The age floor.
 pub const MIN_AGE: std::time::Duration = std::time::Duration::from_secs(60);
 
 /// `minutes` before [`now`].
-pub fn at(minutes: i64) -> DateTime<Utc> {
-    now() - ChronoDuration::minutes(minutes)
+pub fn at(minutes: i64) -> Timestamp {
+    now() - SignedDuration::from_mins(minutes)
 }
 
 const INTERACTIONS: [(&str, i64); 10] = [
@@ -192,7 +192,7 @@ fn edges() -> Vec<(Edge, bool)> {
         (edge(5, "Dy", "C", Dependency, 0), true),
         (
             Edge {
-                event_time: Some(at(10)),
+                event_time: Some(at(10).into()),
                 ..edge(6, "Db", "C", Dependency, 0)
             },
             true,
@@ -263,7 +263,7 @@ pub type LatestCase = (
     &'static str,
     std::time::Duration,
     Vec<NodeId>,
-    Option<DateTime<Utc>>,
+    Option<Timestamp>,
 );
 
 /// The watermark expectations.
@@ -288,7 +288,7 @@ pub fn expected_latest() -> Vec<LatestCase> {
 
 /// `(node, since, distinct, coverage)` for the span after a cutoff, at
 /// [`MIN_AGE`] and the default fourteen-day cap.
-pub fn expected_span() -> Vec<(&'static str, DateTime<Utc>, u64, f64)> {
+pub fn expected_span() -> Vec<(&'static str, Timestamp, u64, f64)> {
     vec![
         // i3, i4, i6: Sd's origin is older than the cutoff, Se shares i3, Sf
         // is own-origin, Sg is foreign and Sh's origin is young. 80 of 200.
@@ -395,7 +395,7 @@ fn event(
         to_status: to,
         blast_radius: None,
         last_demotion_time: demotion.then(|| at(30)),
-        occurred_at: at(40) + ChronoDuration::seconds(n as i64),
+        occurred_at: at(40) + SignedDuration::from_secs(n as i64),
         reason: None,
     }
 }

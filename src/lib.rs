@@ -117,6 +117,7 @@ pub mod store;
 pub mod surface;
 #[cfg(test)]
 pub mod test_util;
+pub mod time;
 #[cfg(test)]
 mod timestamp_text_tests;
 pub mod types;

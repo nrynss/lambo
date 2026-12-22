@@ -3,10 +3,10 @@
 //! Runs a single read-only SQL statement over one snapshot and one store-clock
 //! instant (`clock` CTE), never acquiring a lease or mutating any row.
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 use sqlx::Row;
 
-use super::codec::{db_err, text_to_ts};
+use super::codec::{db_err, text_to_expiry, text_to_ts};
 use super::SqliteStore;
 use crate::store::erase::ERASED_HOLDER;
 use crate::store::lease::RELEASED_HOLDER;
@@ -209,7 +209,7 @@ impl SqliteStore {
                 (Some(holder), Some(acquired), Some(expires)) => Some(ActiveSessionLease {
                     holder,
                     acquired_at: text_to_ts(&acquired)?,
-                    expires_at: text_to_ts(&expires)?,
+                    expires_at: text_to_expiry(&expires)?,
                 }),
                 (None, None, None) => None,
                 _ => {
@@ -226,7 +226,7 @@ impl SqliteStore {
                 "max_edge_reinforced_at",
                 "max_event_at",
             ];
-            let mut last_write_at: Option<DateTime<Utc>> = None;
+            let mut last_write_at: Option<Timestamp> = None;
             for col in ts_cols {
                 let raw: Option<String> = row
                     .try_get(col)

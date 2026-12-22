@@ -294,7 +294,7 @@ pub fn report(plan: &RekeyPlan) -> String {
 /// re-keyed; the checks look only at `sid`.
 #[cfg(all(test, any(feature = "store-sqlite", feature = "store-postgres")))]
 pub(crate) mod testkit {
-    use chrono::Utc;
+    use crate::time::Timestamp;
 
     use crate::graph::canonical::{canonical_key, legacy_canonical_key};
     use crate::store::GraphStore;
@@ -315,7 +315,7 @@ pub(crate) mod testkit {
                 agent_id: AgentId::new("rekey-test"),
                 prompt_text: Some("q".into()),
                 previous_id: None,
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
             }),
         }];
         for content in CONTENTS {
@@ -328,7 +328,7 @@ pub(crate) mod testkit {
                     concept_type: ConceptType::Entity,
                     origin_interaction: origin,
                     origin_agent: AgentId::new("rekey-test"),
-                    created_at: Utc::now(),
+                    created_at: Timestamp::now(),
                     access_count: 0,
                     last_accessed: None,
                     gc_survived: 0,

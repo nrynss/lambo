@@ -17,7 +17,7 @@
 //!   than the node.
 //! * **Eligible** by write time: the edge was written at or before
 //!   `now - min_age` (#19(c): a backdated `event_time` does not
-//!   skip the floor). A cutoff outside chrono's range makes nothing eligible.
+//!   skip the floor). A cutoff outside the timestamp range makes nothing eligible.
 //! * **Own origin**: a dependent written by the node's own origin
 //!   interaction never supports it.
 //! * **Dated** by `declared_at`: the about-time clamped to the write time,
@@ -35,7 +35,7 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
-use chrono::{DateTime, Duration as ChronoDuration, Utc};
+use crate::time::{EventTime, SignedDuration, Timestamp};
 
 use crate::graph::Graph;
 #[cfg(feature = "store-memory")]
@@ -48,9 +48,9 @@ pub struct DependentEvidenceRow {
     /// The dependence edge.
     pub edge: NodeId,
     /// The edge's write time.
-    pub edge_created: DateTime<Utc>,
+    pub edge_created: Timestamp,
     /// The edge's `event_time`, when the write gave one.
-    pub edge_event: Option<DateTime<Utc>>,
+    pub edge_event: Option<EventTime>,
     /// The dependent concept.
     pub dependent: NodeId,
     /// The dependent's origin interaction.
@@ -58,7 +58,7 @@ pub struct DependentEvidenceRow {
     /// That interaction's `(created_at, event_time)` when it is an
     /// interaction of the session; `None` otherwise (a foreign or missing
     /// origin, which never counts toward the span).
-    pub origin_dates: Option<(DateTime<Utc>, Option<DateTime<Utc>>)>,
+    pub origin_dates: Option<(Timestamp, Option<EventTime>)>,
 }
 
 /// One node's dependent evidence as a store returns it
@@ -73,25 +73,25 @@ pub struct DependentEvidence {
     pub rows: Vec<DependentEvidenceRow>,
     /// The session's temporal extent on about-times (Stage 2's denominator),
     /// `None` for a session without interactions.
-    pub extent: Option<(DateTime<Utc>, DateTime<Utc>)>,
+    pub extent: Option<(EventTime, EventTime)>,
 }
 
 /// About-time clamped to write time (`daemon::contradiction::declared_at`'s
 /// rule, for a row).
-pub(crate) fn declared(created: DateTime<Utc>, event: Option<DateTime<Utc>>) -> DateTime<Utc> {
-    event.unwrap_or(created).min(created)
+pub(crate) fn declared(created: Timestamp, event: Option<EventTime>) -> Timestamp {
+    event.map_or(created, |event| event.capped_at(created))
 }
 
-fn cutoff(now: DateTime<Utc>, min_age: Duration) -> Option<DateTime<Utc>> {
-    ChronoDuration::from_std(min_age)
+fn cutoff(now: Timestamp, min_age: Duration) -> Option<Timestamp> {
+    SignedDuration::try_from(min_age)
         .ok()
-        .and_then(|age| now.checked_sub_signed(age))
+        .and_then(|age| now.checked_sub(age).ok())
 }
 
 fn eligible<'a>(
     rows: &'a DependentEvidence,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> impl Iterator<Item = &'a DependentEvidenceRow> + 'a {
     let cutoff = cutoff(now, min_age);
     rows.rows.iter().filter(move |r| {
@@ -104,9 +104,9 @@ fn eligible<'a>(
 pub(crate) fn latest_at(
     rows: &DependentEvidence,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     exclude: &[NodeId],
-) -> Option<DateTime<Utc>> {
+) -> Option<Timestamp> {
     eligible(rows, min_age, now)
         .filter(|r| !exclude.contains(&r.edge))
         .map(|r| declared(r.edge_created, r.edge_event))
@@ -119,9 +119,9 @@ pub(crate) fn latest_at(
 fn counted<'a>(
     rows: &'a DependentEvidence,
     min_age: Duration,
-    now: DateTime<Utc>,
-    since: DateTime<Utc>,
-) -> impl Iterator<Item = (&'a DependentEvidenceRow, DateTime<Utc>)> + 'a {
+    now: Timestamp,
+    since: Timestamp,
+) -> impl Iterator<Item = (&'a DependentEvidenceRow, Timestamp)> + 'a {
     let cutoff = cutoff(now, min_age);
     eligible(rows, min_age, now).filter_map(move |r| {
         if declared(r.edge_created, r.edge_event) <= since {
@@ -141,9 +141,9 @@ fn counted<'a>(
 pub(crate) fn newest_counted(
     rows: &DependentEvidence,
     min_age: Duration,
-    now: DateTime<Utc>,
-    since: DateTime<Utc>,
-) -> Option<DateTime<Utc>> {
+    now: Timestamp,
+    since: Timestamp,
+) -> Option<Timestamp> {
     counted(rows, min_age, now, since)
         .map(|(r, _)| declared(r.edge_created, r.edge_event))
         .max()
@@ -154,20 +154,20 @@ pub(crate) fn newest_counted(
 pub(crate) fn span_since(
     rows: &DependentEvidence,
     min_age: Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     window: Duration,
-    since: DateTime<Utc>,
+    since: Timestamp,
 ) -> InteractionSpan {
-    let mut origins: HashMap<NodeId, DateTime<Utc>> = HashMap::new();
+    let mut origins: HashMap<NodeId, Timestamp> = HashMap::new();
     for (r, at) in counted(rows, min_age, now, since) {
         origins.insert(r.origin, at);
     }
     let distinct = origins.len() as u64;
     let coverage = match (origins.values().min(), origins.values().max()) {
         (Some(&lo), Some(&hi)) => {
-            let (sess_lo, sess_hi) = rows.extent.unwrap_or((lo, hi));
-            let sess_span = (sess_hi - sess_lo).num_milliseconds().max(0);
-            let span = (hi - lo).num_milliseconds().max(0);
+            let (sess_lo, sess_hi) = rows.extent.unwrap_or((lo.into(), hi.into()));
+            let sess_span = (sess_hi.duration_since(sess_lo).as_millis() as i64).max(0);
+            let span = (hi.duration_since(lo).as_millis() as i64).max(0);
             super::span::coverage(span, sess_span, window)
         }
         _ => 0.0,
@@ -183,9 +183,9 @@ impl DependentEvidence {
     pub fn latest_structural_evidence_at(
         &self,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         exclude: &[NodeId],
-    ) -> Option<DateTime<Utc>> {
+    ) -> Option<Timestamp> {
         latest_at(self, min_age, now, exclude)
     }
 
@@ -195,9 +195,9 @@ impl DependentEvidence {
     pub fn interaction_span_since(
         &self,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<InteractionSpan, crate::types::StoreError> {
         super::validate_coverage_window(window)?;
         Ok(span_since(self, min_age, now, window, since))
@@ -208,9 +208,9 @@ impl DependentEvidence {
     pub fn newest_counted_at(
         &self,
         min_age: Duration,
-        now: DateTime<Utc>,
-        since: DateTime<Utc>,
-    ) -> Option<DateTime<Utc>> {
+        now: Timestamp,
+        since: Timestamp,
+    ) -> Option<Timestamp> {
         newest_counted(self, min_age, now, since)
     }
 }
@@ -253,7 +253,7 @@ pub(crate) fn rows_from_graph(graph: &Graph, node: NodeId) -> DependentEvidence 
             origin_dates,
         });
     }
-    let mut extent: Option<(DateTime<Utc>, DateTime<Utc>)> = None;
+    let mut extent: Option<(EventTime, EventTime)> = None;
     for i in graph.interactions() {
         let at = i.about_time();
         extent = Some(match extent {
@@ -312,7 +312,7 @@ pub(crate) fn rows_from_snapshot(snap: &GraphSnapshot, node: NodeId) -> Dependen
         .collect();
     let extent = snap.interactions.iter().map(|i| i.about_time()).fold(
         None,
-        |acc: Option<(DateTime<Utc>, DateTime<Utc>)>, at| {
+        |acc: Option<(EventTime, EventTime)>, at| {
             Some(acc.map_or((at, at), |(lo, hi)| (lo.min(at), hi.max(at))))
         },
     );
@@ -327,9 +327,8 @@ pub(crate) fn rows_from_snapshot(snap: &GraphSnapshot, node: NodeId) -> Dependen
 mod tests {
     use super::*;
 
-    fn t(min: i64) -> DateTime<Utc> {
-        chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 10, 1, 12, 0, 0).unwrap()
-            + ChronoDuration::minutes(min)
+    fn t(min: i64) -> Timestamp {
+        Timestamp::from_ymd_hms(2026, 10, 1, 12, 0, 0).unwrap() + SignedDuration::from_mins(min)
     }
 
     fn id(n: u64) -> NodeId {
@@ -351,7 +350,7 @@ mod tests {
         DependentEvidence {
             own_origin: Some(id(1000)),
             rows: rs,
-            extent: Some((t(0), t(100))),
+            extent: Some((t(0).into(), t(100).into())),
         }
     }
 
@@ -367,17 +366,17 @@ mod tests {
     #[test]
     fn the_watermark_is_the_newest_eligible_declaration() {
         let mut late = row(3, 50, 3, 50);
-        late.edge_event = Some(t(90)); // future about-time: clamped to the write
+        late.edge_event = Some(t(90).into()); // future about-time: clamped to the write
         let mut backdated = row(4, 99, 4, 99); // written too late for the floor
-        backdated.edge_event = Some(t(10));
+        backdated.edge_event = Some(t(10).into());
         let r = rows(vec![row(1, 20, 1, 20), row(2, 40, 0, 40), late, backdated]);
         // Row 2 is own-origin; row 4 was written after now - 60s.
         assert_eq!(
-            latest_at(&r, MIN, t(99) + ChronoDuration::seconds(30), &[]),
+            latest_at(&r, MIN, t(99) + SignedDuration::from_secs(30), &[]),
             Some(t(50))
         );
         assert_eq!(
-            latest_at(&r, MIN, t(99) + ChronoDuration::seconds(30), &[id(3)]),
+            latest_at(&r, MIN, t(99) + SignedDuration::from_secs(30), &[id(3)]),
             Some(t(20)),
             "an excluded edge does not count"
         );
@@ -408,7 +407,7 @@ mod tests {
         let old_origin = row(1, 80, 1, 10);
         // A backdated new edge whose origin is new.
         let mut backdated = row(2, 80, 2, 80);
-        backdated.edge_event = Some(t(20));
+        backdated.edge_event = Some(t(20).into());
         // A foreign origin.
         let mut foreign = row(3, 80, 3, 80);
         foreign.origin_dates = None;

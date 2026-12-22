@@ -45,6 +45,7 @@
 //! carries it to the store (deduped on event id). Cancellation can lose the
 //! immediacy of the durable write, never the transition.
 
+use crate::time::Timestamp;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
@@ -115,7 +116,7 @@ impl CanonizationTask {
             events,
             params,
             interval,
-            clock: Arc::new(chrono::Utc::now),
+            clock: Arc::new(Timestamp::now),
             wake: Arc::new(Notify::new()),
             shared: Arc::new(Shared::default()),
             token: None,
@@ -335,15 +336,15 @@ mod tests {
     use crate::daemon::events::event_channel;
     use crate::store::MemoryStore;
     use crate::test_util::capture_logs;
+    use crate::time::Timestamp;
     use crate::types::{
         AgentId, CanonizationStatus, Concept, ConceptType, DaemonEvent, Interaction, Mutation,
         MutationBatch, Node, NodeId, Scored, SessionId,
     };
-    use chrono::{DateTime, TimeZone, Utc};
     use uuid::Uuid;
 
-    fn ts() -> DateTime<Utc> {
-        Utc.timestamp_opt(1_752_000_000, 0).unwrap()
+    fn ts() -> Timestamp {
+        Timestamp::new(1_752_000_000, 0).unwrap()
     }
 
     fn sid() -> SessionId {
@@ -564,7 +565,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, crate::types::StoreError> {
             self.inner
                 .blast_radius(session, node, min_edge_age, now)
@@ -575,7 +576,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
             self.inner
                 .interaction_span(session, node, min_age, now)
@@ -586,7 +587,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
             self.inner

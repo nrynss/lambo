@@ -145,7 +145,7 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::{DateTime, Utc};
+use crate::time::Timestamp;
 
 use crate::config::RecallWeights;
 use crate::graph::reserve::active_reservation;
@@ -182,7 +182,7 @@ pub(crate) fn assemble<F>(
     hot_payloads: &HashMap<NodeId, Vec<HotListPayload>>,
     query: &RecallQuery,
     weights: RecallWeights,
-    now: DateTime<Utc>,
+    now: Timestamp,
     token_fn: F,
 ) -> DetailedRecall
 where
@@ -234,7 +234,7 @@ pub(crate) fn assemble_with_legs<F>(
     contradiction_min_age: std::time::Duration,
     suspected_line: bool,
     redundancy: Option<Redundancy>,
-    now: DateTime<Utc>,
+    now: Timestamp,
     token_fn: F,
 ) -> DetailedRecall
 where
@@ -276,7 +276,7 @@ pub(crate) fn assemble_with_graph_relevance<F>(
     contradiction_min_age: std::time::Duration,
     suspected_line: bool,
     redundancy: Option<Redundancy>,
-    now: DateTime<Utc>,
+    now: Timestamp,
     token_fn: F,
 ) -> DetailedRecall
 where
@@ -758,7 +758,7 @@ fn stale_citation_lines(
     graph: &Graph,
     hit: NodeId,
     min_age: std::time::Duration,
-    now: DateTime<Utc>,
+    now: Timestamp,
     timeline: &crate::daemon::conflict::SharedTimeline,
     memo: &mut HashMap<NodeId, Option<crate::daemon::contradiction::ContradictionHit>>,
 ) -> Vec<String> {
@@ -787,9 +787,8 @@ fn stale_citation_lines(
 /// audit was a supersession, with its source and time. One pass over the
 /// audit per assembly; a later budget demotion replaces an earlier
 /// supersession (the line names why it is down now).
-fn superseded_by(graph: &Graph) -> HashMap<NodeId, (NodeId, chrono::DateTime<chrono::Utc>)> {
-    let mut latest: HashMap<NodeId, Option<(NodeId, chrono::DateTime<chrono::Utc>)>> =
-        HashMap::new();
+fn superseded_by(graph: &Graph) -> HashMap<NodeId, (NodeId, crate::time::Timestamp)> {
+    let mut latest: HashMap<NodeId, Option<(NodeId, crate::time::Timestamp)>> = HashMap::new();
     for e in graph.canonization_events() {
         match e.demotion_reason() {
             Some(crate::types::DemotionReason::Superseded { by }) => {
@@ -1175,15 +1174,14 @@ pub(crate) mod formal_oracle {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use uuid::Uuid;
 
     use crate::daemon::hotlist::{Condition, HotList, HotListEntry};
     use crate::types::{AgentId, Concept, ConceptType, Interaction, Reservation, SessionId};
 
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn sid() -> SessionId {
@@ -1253,7 +1251,7 @@ mod tests {
         hot: &mut HotList,
         g: &Graph,
         expanded: &ExpandedSet,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> HashMap<NodeId, Vec<HotListPayload>> {
         hot.revalidate_members(
             g,
@@ -1740,7 +1738,7 @@ mod tests {
         node: NodeId,
         writer: AgentId,
         agents: Vec<AgentId>,
-        write_at: DateTime<Utc>,
+        write_at: Timestamp,
         window_secs: i64,
     ) -> HotListEntry {
         HotListEntry::new(
@@ -1752,7 +1750,7 @@ mod tests {
                 seconds_ago: 999, // stale sentinel: must be rebuilt before render
             },
             move |_, now| {
-                let secs = (now - write_at).num_seconds();
+                let secs = now.duration_since(write_at).as_secs();
                 if (0..=window_secs).contains(&secs) {
                     Some(HotListPayload::Conflict {
                         agents: agents.clone(),
@@ -1795,7 +1793,7 @@ mod tests {
             uid(1),
             writer.clone(),
             agents.clone(),
-            now - chrono::Duration::seconds(11),
+            now - crate::time::SignedDuration::from_secs(11),
             30,
         ));
         // c2: lapsed (write 31s before now) -> dropped by re-validation.
@@ -1803,7 +1801,7 @@ mod tests {
             uid(2),
             writer,
             agents,
-            now - chrono::Duration::seconds(31),
+            now - crate::time::SignedDuration::from_secs(31),
             30,
         ));
 
@@ -1932,7 +1930,7 @@ mod tests {
             vec![
                 format!(
                     "⚠ Contradicted at {} by agent-c: \"concept 5\" (id {short})",
-                    ts(30).to_rfc3339_opts(chrono::SecondsFormat::Secs, true)
+                    ts(30).to_secs_z_text()
                 ),
                 format!(
                     "⚠ Contradicts \"concept 1\" (id {})",
@@ -2014,7 +2012,7 @@ mod tests {
             result.warnings,
             vec![format!(
                 "⚠ Contradicted at {} by agent-c (id {})",
-                ts(30).to_rfc3339_opts(chrono::SecondsFormat::Secs, true),
+                ts(30).to_secs_z_text(),
                 format::short_id(uid(9))
             )]
         );
@@ -2456,7 +2454,7 @@ mod tests {
         let now = ts(60);
         let hot = HashMap::new();
 
-        let run = |expires_at: DateTime<Utc>| {
+        let run = |expires_at: Timestamp| {
             let mut g = graph_with(1);
             g.set_reservation(Reservation {
                 session_id: sid(),
@@ -2477,7 +2475,7 @@ mod tests {
             )
         };
 
-        let live = run(now + chrono::Duration::seconds(60));
+        let live = run(now + crate::time::SignedDuration::from_secs(60));
         assert_eq!(
             live.warnings,
             vec!["Reserved by agent-c until 2025-07-08T19:41:00Z".to_string()]
@@ -2487,7 +2485,7 @@ mod tests {
             "active line shown"
         );
 
-        let gone = run(now - chrono::Duration::seconds(60));
+        let gone = run(now - crate::time::SignedDuration::from_secs(60));
         assert!(
             gone.warnings.is_empty(),
             "expired reservation renders nothing"
@@ -2554,7 +2552,7 @@ mod tests {
             us,
             AgentId::from("agent-a"),
             vec![AgentId::from("agent-a"), AgentId::from("agent-b")],
-            now - chrono::Duration::seconds(11),
+            now - crate::time::SignedDuration::from_secs(11),
             30,
         ));
 
@@ -2900,7 +2898,7 @@ mod tests {
             session_id: sid(),
             node_id: uid(5),
             agent_id: AgentId::from("agent-c"),
-            expires_at: ts(60) + chrono::Duration::seconds(3600),
+            expires_at: ts(60) + crate::time::SignedDuration::from_secs(3600),
         });
 
         // Hot entries, re-validated at the pinned `now`: a conflict on uid(3)
@@ -2909,7 +2907,7 @@ mod tests {
         let mut hot = HotList::new();
         let agents = vec![AgentId::from("agent-a"), AgentId::from("agent-b")];
         let writer = AgentId::from("agent-a");
-        let write_at = ts(60) - chrono::Duration::seconds(11);
+        let write_at = ts(60) - crate::time::SignedDuration::from_secs(11);
         let conflict_agents = agents.clone();
         let conflict_writer = writer.clone();
         let _ = hot.insert(HotListEntry::new(
@@ -2921,7 +2919,7 @@ mod tests {
                 seconds_ago: 999, // stale sentinel: revalidate must rebuild
             },
             move |_, now| {
-                let secs = (now - write_at).num_seconds();
+                let secs = now.duration_since(write_at).as_secs();
                 if (0..=30).contains(&secs) {
                     Some(HotListPayload::Conflict {
                         agents: conflict_agents.clone(),
@@ -3397,7 +3395,7 @@ mod tests {
                 session_id: sid(),
                 node_id: uid(id),
                 agent_id: AgentId::from("agent-c"),
-                expires_at: now + chrono::Duration::seconds(60),
+                expires_at: now + crate::time::SignedDuration::from_secs(60),
             });
         }
         let scores = ScoreTable {
@@ -3462,7 +3460,7 @@ mod tests {
                 session_id: sid(),
                 node_id: id,
                 agent_id: AgentId::from("agent-c"),
-                expires_at: now + chrono::Duration::seconds(60),
+                expires_at: now + crate::time::SignedDuration::from_secs(60),
             });
         }
         // The blend shows both holders (0.50 and 0.525 against 0.45).

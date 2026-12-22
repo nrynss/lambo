@@ -46,7 +46,7 @@ async fn recording_a_lease_refusal_purges_this_sessions_expired_ones() {
         .await
         .unwrap();
 
-    let long_ago = Utc.timestamp_opt(0, 0).unwrap();
+    let long_ago = Timestamp::new(0, 0).unwrap();
     let ours: Vec<String> = store
         .pending_lease_refusals(&session, long_ago)
         .await
@@ -345,7 +345,7 @@ async fn a_stale_token_cannot_flush_a_delete_only_batch() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let sid = SessionId::from("fenced-deletes");
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let (origin, concept, derives) = (NodeId::new(), NodeId::new(), NodeId::new());
     let planted = MutationBatch {
         mutation_epoch: 1,
@@ -432,7 +432,7 @@ async fn a_node_delete_is_fenced_on_the_session_of_an_incident_edge() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let (a, b) = (SessionId::from("fence-a"), SessionId::from("fence-b"));
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let (origin_a, shared, plain, origin_b, cross) = (
         NodeId::new(),
         NodeId::new(),
@@ -529,7 +529,7 @@ async fn a_delete_batch_larger_than_one_lookup_chunk_is_still_fenced() {
     let store = test_store();
     store.init_schema().await.unwrap();
     let (free, leased) = (SessionId::from("free"), SessionId::from("leased"));
-    let ts = Utc::now();
+    let ts = Timestamp::now();
     let origin_free = NodeId::new();
     let origin_leased = NodeId::new();
     let mut mutations = vec![

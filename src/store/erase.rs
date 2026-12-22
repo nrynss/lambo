@@ -60,9 +60,9 @@
 //!
 //! [`LeaseHolder::token`]: crate::store::lease::LeaseHolder::token
 
+use crate::store::lease_expiry::LeaseExpiry;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeZone, Utc};
 use serde::Serialize;
 
 use super::lease::LeaseInfo;
@@ -85,13 +85,17 @@ pub fn is_tombstone(lease: &LeaseInfo) -> bool {
     is_erased_holder(&lease.holder)
 }
 
-/// The tombstone's expiry: the last second of year 9999, far enough that the
-/// `expires_at <= now` takeover guard can never fire, and representable in
-/// every store's timestamp type (SQLite's fixed-width text included).
-pub fn tombstone_expires_at() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(9999, 12, 31, 23, 59, 59)
-        .single()
-        .expect("9999-12-31T23:59:59Z is a valid UTC instant")
+/// The tombstone's expiry: the last second of year 9999
+/// (`9999-12-31T23:59:59Z`), far enough that the `expires_at <= now` takeover
+/// guard can never fire, and representable in every store's column type
+/// (SQLite's fixed-width text included).
+///
+/// That instant is past the last [`crate::time::Timestamp`], so it is not one:
+/// it is [`LeaseExpiry::Never`], which every store writes as this text and
+/// reads back from it (#362). A tombstone written before the timestamp type
+/// changed reads the same way.
+pub fn tombstone_expires_at() -> LeaseExpiry {
+    LeaseExpiry::Never
 }
 
 /// The stable refusal for any durable write to an erased session.
@@ -525,11 +529,17 @@ mod tests {
 
     #[test]
     fn the_tombstone_expiry_is_year_9999() {
-        // #362: stated without the timestamp library; the text of this
-        // instant is pinned in `crate::timestamp_text_tests`.
+        // #362: no `Timestamp` holds this instant, so the tombstone's expiry is
+        // `Never`, which is written as the same text and value as before.
+        // Its spellings are pinned in `crate::timestamp_text_tests`.
+        assert_eq!(tombstone_expires_at(), LeaseExpiry::Never);
         assert_eq!(
-            crate::test_util::timestamps::epoch_parts(tombstone_expires_at()),
-            (crate::test_util::timestamps::YEAR_9999_END_SECS, 0)
+            crate::store::lease_expiry::NEVER_EPOCH_SECS,
+            crate::test_util::timestamps::YEAR_9999_END_SECS
+        );
+        assert_eq!(
+            tombstone_expires_at().to_millis_z_text(),
+            "9999-12-31T23:59:59.000Z"
         );
     }
 }
@@ -569,7 +579,7 @@ pub(crate) mod testkit {
     ))]
     use std::sync::atomic::{AtomicUsize, Ordering};
 
-    use chrono::Utc;
+    use crate::time::Timestamp;
 
     use super::EraseCounts;
     use crate::types::{
@@ -617,7 +627,7 @@ pub(crate) mod testkit {
                 concept_type: ConceptType::Entity,
                 origin_interaction: origin,
                 origin_agent: AgentId::new("erase-test"),
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
                 access_count: 0,
                 last_accessed: None,
                 gc_survived: 0,
@@ -633,7 +643,7 @@ pub(crate) mod testkit {
     }
 
     fn derives(sid: &SessionId, source: NodeId, target: NodeId) -> Mutation {
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         Mutation::UpsertEdge {
             edge: Edge {
                 id: NodeId::new(),
@@ -659,7 +669,7 @@ pub(crate) mod testkit {
     /// is unique per call, so two sessions planted in one store never collide
     /// on a canonical key.
     pub(crate) fn planted_batch(sid: &SessionId, dim: usize) -> MutationBatch {
-        let ts = Utc::now();
+        let ts = Timestamp::now();
         let (i1, i2, c1, c2) = (NodeId::new(), NodeId::new(), NodeId::new(), NodeId::new());
         let interaction = |id, previous_id| Mutation::UpsertNode {
             node: Node::Interaction(Interaction {
@@ -741,7 +751,7 @@ pub(crate) mod testkit {
                         agent: AgentId::new("erase-test"),
                         interaction: i2,
                         lane_seq: 1,
-                        issued_ms: ts.timestamp_millis(),
+                        issued_ms: ts.as_millisecond(),
                         payload: WriteIntentPayload::Derive {
                             receipt_destination: None,
                             concepts: vec![("prefers linen".into(), ConceptType::Entity)],
@@ -758,7 +768,7 @@ pub(crate) mod testkit {
                         agent: AgentId::new("erase-test"),
                         interaction: i2,
                         lane_seq: 2,
-                        issued_ms: ts.timestamp_millis(),
+                        issued_ms: ts.as_millisecond(),
                         // #22: an unconsumed image derive carries its
                         // vector and source in the intent row; erase
                         // removes it with the session like any intent.
@@ -819,7 +829,7 @@ pub(crate) mod testkit {
                 agent_id: AgentId::new("erase-test"),
                 prompt_text: Some("x".into()),
                 previous_id: None,
-                created_at: Utc::now(),
+                created_at: Timestamp::now(),
             }),
         };
         let batch = |mutations| MutationBatch {
@@ -973,7 +983,7 @@ pub(crate) mod testkit {
                             to_status: CanonizationStatus::Candidate,
                             blast_radius: Some(1),
                             last_demotion_time: None,
-                            occurred_at: Utc::now(),
+                            occurred_at: Timestamp::now(),
                             reason: None,
                         },
                         token,

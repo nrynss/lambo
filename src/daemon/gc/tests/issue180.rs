@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 
-use chrono::Utc;
+use crate::time::Timestamp;
 
 use super::super::{
     eviction_score, eviction_threshold, has_gc_connection, reachable_from_temporal_chain,
@@ -71,7 +71,7 @@ async fn issue180_dogfood_ranking_and_gc_cut() {
     let (tau_log, conc_log, disc_log) = kendall(&ratio, &logged);
     let moved = rank_moves(&ratio, &recall);
 
-    let now = Utc::now();
+    let now = Timestamp::now();
     let params = GcParams {
         now,
         ..GcParams::default()
@@ -81,15 +81,15 @@ async fn issue180_dogfood_ranking_and_gc_cut() {
     // a sweep today can show an empty cut for both formulas; the aged clock
     // is the case #180 is about, where recency no longer carries the score.
     let aged = GcParams {
-        now: now + chrono::Duration::days(366),
+        now: now + crate::time::days(366),
         ..params
     };
     let gc = gc_report(&graph, params);
     let gc_aged = gc_report(&graph, aged);
     let report = serde_json::json!({
         "session": "lambo-dev",
-        "measured_at": now.to_rfc3339(),
-        "aged_at": aged.now.to_rfc3339(),
+        "measured_at": now.to_offset_text(),
+        "aged_at": aged.now.to_offset_text(),
         "concepts": graph.concepts().count(),
         "interactions": graph.interactions().count(),
         "max_derivations": ctx.max_derivations(),

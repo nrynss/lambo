@@ -35,7 +35,9 @@ include = [
 [dependencies]
 async-trait = "0.1"
 axum = "0.8"
-chrono = { version = "0.4", features = ["serde"] }
+# Timestamps (#362). No time-zone database: Lambo reads and writes UTC only.
+# No `serde` feature either: `crate::time` owns the text both ways.
+jiff = { version = "1.1.1", default-features = false, features = ["std"] }
 clap = { version = "4", features = ["derive"] }
 parking_lot = "0.13"
 # MCP server (T8.2). None of the selected SDK features reach reqwest.
@@ -54,11 +56,9 @@ rmcp = { version = "=3.17.0", default-features = false, features = [
     "transport-io",
     "transport-streamable-http-server",
 ] }
-# `chrono04` gives `DateTime<Utc>` its JSON Schema (`"format": "date-time"`),
-# which the published tool schemas carry. rmcp turned it on for every build up
-# to 3.11; from 3.12 it does so only under its own `chrono` feature, which
-# Lambo leaves off, so Lambo names it until the time types change (#362).
-schemars = { version = "1", features = ["chrono04"] }
+# No time-library feature: `crate::time::Timestamp` writes its own JSON Schema
+# (`"format": "date-time"`), the one the published tool schemas carry.
+schemars = "1"
 rust-stemmers = "1"
 serde = { version = "1", features = ["derive"] }
 # Floor at 1.0.157: RUSTSEC-2026-0649, -0650 and -0659 are fixed there.
@@ -107,7 +107,6 @@ sqlx = { version = "0.9.1", optional = true, default-features = false, features 
     "runtime-tokio",
     "tls-rustls",
     "uuid",
-    "chrono",
 ] }
 pem = { version = "4.0.1", optional = true }
 ring = { version = "0.17", optional = true }

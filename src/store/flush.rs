@@ -1297,18 +1297,18 @@ mod tests {
     use crate::store::memory::MemoryStore;
     use crate::store::Capabilities;
     use crate::test_util::{capture_logs, quiet_logs};
+    use crate::time::Timestamp;
     use crate::types::{
         AgentId, CanonizationEvent, CanonizationStatus, Concept, ConceptType, GraphSnapshot,
         Interaction, InteractionSpan, NodeId, Scored, SessionId,
     };
     use async_trait::async_trait;
-    use chrono::{DateTime, TimeZone, Utc};
     use std::future::Future;
     use uuid::Uuid;
 
-    fn ts(minutes: i64) -> DateTime<Utc> {
-        let base = Utc.timestamp_opt(1_752_000_000, 0).unwrap();
-        base + chrono::Duration::minutes(minutes)
+    fn ts(minutes: i64) -> Timestamp {
+        let base = Timestamp::new(1_752_000_000, 0).unwrap();
+        base + crate::time::SignedDuration::from_mins(minutes)
     }
 
     fn sid() -> SessionId {
@@ -1572,7 +1572,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, StoreError> {
             self.inner
                 .blast_radius(session, node, min_edge_age, now)
@@ -1584,7 +1584,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
                 .interaction_span(session, node, min_age, now)
@@ -1595,7 +1595,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
@@ -1761,7 +1761,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, StoreError> {
             self.inner
                 .blast_radius(session, node, min_edge_age, now)
@@ -1773,7 +1773,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
                 .interaction_span(session, node, min_age, now)
@@ -1784,7 +1784,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
@@ -1912,7 +1912,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, StoreError> {
             self.inner
                 .blast_radius(session, node, min_edge_age, now)
@@ -1924,7 +1924,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
                 .interaction_span(session, node, min_age, now)
@@ -1935,7 +1935,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
@@ -2074,7 +2074,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_edge_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<u64, StoreError> {
             self.inner
                 .blast_radius(session, node, min_edge_age, now)
@@ -2086,7 +2086,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
                 .interaction_span(session, node, min_age, now)
@@ -2097,7 +2097,7 @@ mod tests {
             session: &SessionId,
             node: NodeId,
             min_age: Duration,
-            now: DateTime<Utc>,
+            now: Timestamp,
             window: Duration,
         ) -> Result<InteractionSpan, StoreError> {
             self.inner
@@ -4188,7 +4188,6 @@ mod tests {
     /// restart defect #29 fixes).
     #[tokio::test(start_paused = true)]
     async fn flush_loop_carries_the_gc_mark_and_a_restart_resumes_it() {
-        use chrono::TimeZone;
         let store = Arc::new(FlakyStore::new(Arc::new(MemoryStore::new())));
         let graph = new_graph();
         let task = FlushTask::new(
@@ -4199,7 +4198,7 @@ mod tests {
         let _handle = task.spawn();
         let_task_arm().await;
 
-        let swept_at = chrono::Utc.with_ymd_and_hms(2026, 10, 7, 9, 0, 0).unwrap();
+        let swept_at = Timestamp::from_ymd_hms(2026, 10, 7, 9, 0, 0).unwrap();
         let iid = add_interaction(&graph, 1, None);
         add_concept(&graph, 1, iid);
         let epoch = graph.read().epoch();
@@ -4236,7 +4235,7 @@ mod tests {
         // Issue #29 item 3: a re-anchor after a forward clock jump is the one
         // regression of `last_gc_at` the carry and the store accept. It lands
         // with the next write and survives a restart; the epoch does not move.
-        let corrected = swept_at - chrono::Duration::days(1);
+        let corrected = swept_at - crate::time::days(1);
         graph.write().reanchor_gc_clock(corrected);
         let tail = graph.read().temporal_chain().last().copied();
         let _ = add_interaction(&graph, 3, tail);
@@ -4265,7 +4264,6 @@ mod tests {
     /// caught up).
     #[tokio::test(start_paused = true)]
     async fn a_second_reanchor_in_one_process_is_persisted() {
-        use chrono::TimeZone;
         let store = Arc::new(FlakyStore::new(Arc::new(MemoryStore::new())));
         let graph = new_graph();
         let task = FlushTask::new(
@@ -4276,7 +4274,7 @@ mod tests {
         let _handle = task.spawn();
         let_task_arm().await;
 
-        let base = chrono::Utc.with_ymd_and_hms(2026, 10, 7, 9, 0, 0).unwrap();
+        let base = Timestamp::from_ymd_hms(2026, 10, 7, 9, 0, 0).unwrap();
         let mut tail = Some(add_interaction(&graph, 1, None));
         let mut n = 1u64;
         let mut flush_one = |graph: &Arc<RwLock<Graph>>, tail: &mut Option<NodeId>| {
@@ -4285,11 +4283,8 @@ mod tests {
             n
         };
         for (round, (future, corrected)) in [
-            (base + chrono::Duration::days(400), base),
-            (
-                base + chrono::Duration::days(900),
-                base + chrono::Duration::days(1),
-            ),
+            (base + crate::time::days(400), base),
+            (base + crate::time::days(900), base + crate::time::days(1)),
         ]
         .into_iter()
         .enumerate()
@@ -4346,7 +4341,7 @@ mod tests {
                 crate::types::WriteIntentOutcome {
                     tag: "failed".into(),
                     summary: "invalid input".into(),
-                    consumed_at: chrono::Utc::now(),
+                    consumed_at: crate::time::Timestamp::now(),
                 },
                 start,
                 completion,
@@ -4381,7 +4376,7 @@ mod tests {
             WriteIntentOutcome {
                 tag: "applied_after_restart".into(),
                 summary: String::new(),
-                consumed_at: Utc::now(),
+                consumed_at: Timestamp::now(),
             },
             start,
             completion.clone(),
@@ -4442,7 +4437,7 @@ mod tests {
                 crate::types::WriteIntentOutcome {
                     tag: "applied".into(),
                     summary: String::new(),
-                    consumed_at: Utc::now(),
+                    consumed_at: Timestamp::now(),
                 },
                 start,
                 Arc::new(crate::store::replay_flush::Completion::default()),

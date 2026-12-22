@@ -131,8 +131,8 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use crate::time::Timestamp;
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use parking_lot::Mutex;
 
 use self::index::{DocOp, KnnHit, RecallIndex, SyncMarker};
@@ -1645,7 +1645,7 @@ impl GraphStore for TieredStore {
         session: &SessionId,
         node: NodeId,
         min_edge_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<u64, StoreError> {
         self.primary
             .blast_radius(session, node, min_edge_age, now)
@@ -1657,7 +1657,7 @@ impl GraphStore for TieredStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<InteractionSpan, StoreError> {
         self.primary
             .interaction_span(session, node, min_age, now)
@@ -1669,7 +1669,7 @@ impl GraphStore for TieredStore {
         session: &SessionId,
         node: NodeId,
         min_age: Duration,
-        now: DateTime<Utc>,
+        now: Timestamp,
         window: Duration,
     ) -> Result<InteractionSpan, StoreError> {
         self.primary
@@ -1866,7 +1866,7 @@ impl GraphStore for TieredStore {
     async fn pending_lease_refusals(
         &self,
         session: &SessionId,
-        since: DateTime<Utc>,
+        since: Timestamp,
     ) -> Result<Vec<LeaseRefusal>, StoreError> {
         self.primary.pending_lease_refusals(session, since).await
     }
