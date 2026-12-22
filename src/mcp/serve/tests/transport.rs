@@ -551,12 +551,48 @@ async fn rmcp_still_mints_through_create_session_with_the_same_ceiling() {
     }
 }
 
-/// The answers of rmcp's own that `formal/claims/mcp.md` ("Re-verify on an
-/// rmcp bump") lists as changed in 3.12 to 3.17, and the one
+/// A JSON-RPC request that starts nothing.
+const PING: &str = r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#;
+
+/// A `POST` of `body` carrying one `Mcp-Session-Id` per entry of
+/// `session_ids`.
+fn post(session_ids: &[&[u8]], body: impl Into<axum::body::Body>) -> axum::extract::Request {
+    let mut req = axum::http::Request::builder()
+        .method("POST")
+        .uri("/mcp")
+        .header("Host", "localhost")
+        .header("Accept", "application/json, text/event-stream")
+        .header("Content-Type", "application/json");
+    for id in session_ids {
+        req = req.header(
+            "Mcp-Session-Id",
+            axum::http::HeaderValue::from_bytes(id).expect("a header value"),
+        );
+    }
+    req.body(body.into()).expect("request")
+}
+
+/// A `GET` for the stream of the MCP session `id`.
+fn get(id: &str) -> axum::extract::Request {
+    axum::http::Request::builder()
+        .method("GET")
+        .uri("/mcp")
+        .header("Host", "localhost")
+        .header("Accept", "text/event-stream")
+        .header("Mcp-Session-Id", id)
+        .body(axum::body::Body::empty())
+        .expect("request")
+}
+
+/// The HTTP answers of rmcp's own that `formal/claims/mcp.md` ("Re-verify on
+/// an rmcp bump") lists as changed in 3.12 to 3.17, and the one
 /// `http_guards::usable_session_id` and `transport::serve_live` lean on: a
 /// request that carries `Mcp-Session-Id` twice is refused before any MCP
 /// session is minted, and a `DELETE` naming a session rmcp does not hold is
-/// a 404 like a `POST` or a `GET`.
+/// a 404 like a `POST` or a `GET`. The two the list has for a line-framed
+/// transport or Lambo's own tool list (the `tools/list` cursor, the
+/// notification before `initialize`) are pinned in `frames::tool_path`, and
+/// the idle close in `an_mcp_session_outlives_the_idle_close_only_while_a_client_listens`.
 ///
 /// If this fails after an rmcp upgrade, re-read that section and the two
 /// functions' docs against the new source before changing the assertions.
@@ -581,21 +617,6 @@ async fn rmcp_still_answers_as_the_claims_ledger_says() {
         )),
         StreamableHttpServerConfig::default(),
     );
-    let post = |session_ids: &[&[u8]], body: &'static str| {
-        let mut req = axum::http::Request::builder()
-            .method("POST")
-            .uri("/mcp")
-            .header("Host", "localhost")
-            .header("Accept", "application/json, text/event-stream")
-            .header("Content-Type", "application/json");
-        for id in session_ids {
-            req = req.header(
-                "Mcp-Session-Id",
-                axum::http::HeaderValue::from_bytes(id).expect("a header value"),
-            );
-        }
-        req.body(axum::body::Body::from(body)).expect("request")
-    };
     let text = |response: axum::response::Response| async move {
         let body = tokio::time::timeout(
             Duration::from_secs(10),
@@ -630,39 +651,122 @@ async fn rmcp_still_answers_as_the_claims_ledger_says() {
                 .await;
         assert_eq!(refused.status(), 400, "a duplicated Mcp-Session-Id");
     }
+    // Through `serve_owned`, as a serve answers it: a first value that is not
+    // an MCP session the caller opened replaces the whole header before rmcp
+    // sees it, so that request is a 404 like any other naming such a session;
+    // rmcp's 400 is left for a first value that is the caller's own session
+    // or is not visible ASCII.
+    let foreign = b"00000000-0000-4000-8000-000000000000".as_slice();
+    for (credential, ids, status) in [
+        ("scoped", [id.as_bytes(), foreign], 400),
+        ("scoped", [b"\xff".as_slice(), id.as_bytes()], 400),
+        ("scoped", [foreign, id.as_bytes()], 404),
+        ("ops", [id.as_bytes(), id.as_bytes()], 404),
+    ] {
+        let refused = crate::mcp::serve::transport::serve_owned(
+            &http,
+            &openers,
+            credential,
+            post(&ids, INITIALIZE),
+        )
+        .await;
+        assert_eq!(
+            refused.status(),
+            status,
+            "{credential} sending Mcp-Session-Id {ids:?}"
+        );
+    }
     assert_eq!(
         sessions.sessions.read().await.len(),
         1,
         "a request with a duplicated Mcp-Session-Id minted an MCP session"
     );
 
-    // A body that is not JSON: 400 with a JSON-RPC parse error (415 with a
-    // text body up to rmcp 3.11).
-    let unparsable =
-        crate::mcp::serve::transport::serve_attributed(&http, "scoped", post(&[], "not json"))
-            .await;
-    assert_eq!(unparsable.status(), 400);
-    let unparsable = text(unparsable).await;
-    assert!(unparsable.contains("-32700"), "{unparsable}");
+    // `MCP-Protocol-Version` twice, even with one value: refused too.
+    let mut versions = post(&[id.as_bytes()], PING);
+    for _ in 0..2 {
+        versions.headers_mut().append(
+            "MCP-Protocol-Version",
+            axum::http::HeaderValue::from_static("2025-06-18"),
+        );
+    }
+    let versions = crate::mcp::serve::transport::serve_attributed(&http, "scoped", versions).await;
+    assert_eq!(versions.status(), 400, "a duplicated MCP-Protocol-Version");
+    let versions = text(versions).await;
+    assert!(versions.contains("duplicate"), "{versions}");
 
-    // `arguments: null`: a JSON-RPC error before the tool runs (the probe's
-    // tool would never answer), not a call with no arguments.
-    let null_arguments = crate::mcp::serve::transport::serve_attributed(
-        &http,
-        "scoped",
-        post(
-            &[id.as_bytes()],
-            r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"wait","arguments":null}}"#,
-        ),
-    )
-    .await;
-    assert_eq!(null_arguments.status(), 200);
-    let null_arguments = text(null_arguments).await;
-    assert!(
-        null_arguments.contains("-32602")
-            && null_arguments.contains("invalid parameters for tools/call"),
-        "{null_arguments}"
-    );
+    // A body that is not a JSON-RPC message: 400 with a JSON-RPC error, a
+    // parse error when it is not JSON and an invalid request when it is (415
+    // with a text body up to rmcp 3.11).
+    for (body, code) in [
+        ("not json", "-32700"),
+        ("[]", "-32600"),
+        (r#"{"jsonrpc":"1.0","id":1,"method":"ping"}"#, "-32600"),
+    ] {
+        let refused =
+            crate::mcp::serve::transport::serve_attributed(&http, "scoped", post(&[], body)).await;
+        assert_eq!(refused.status(), 400, "{body}");
+        let refused = text(refused).await;
+        assert!(refused.contains(code), "{body}: {refused}");
+    }
+
+    // A `tools/call` whose params rmcp cannot read: a JSON-RPC error before
+    // the tool runs (the probe's tool would not answer for 30 s). A null
+    // optional field used to count as absent, so the tool ran; the other
+    // shapes were -32601, as a method rmcp did not know.
+    let mut refused = String::new();
+    for params in [
+        r#","params":{"name":"wait","arguments":null}"#,
+        r#","params":{"name":"wait","inputResponses":null}"#,
+        r#","params":{"name":"wait","requestState":null}"#,
+        r#","params":{"name":"wait","arguments":[]}"#,
+        r#","params":{"name":"wait","arguments":"{}"}"#,
+        r#","params":{"arguments":{}}"#,
+        "",
+    ] {
+        let response = crate::mcp::serve::transport::serve_attributed(
+            &http,
+            "scoped",
+            post(
+                &[id.as_bytes()],
+                format!(r#"{{"jsonrpc":"2.0","id":2,"method":"tools/call"{params}}}"#),
+            ),
+        )
+        .await;
+        assert_eq!(response.status(), 200, "{params}");
+        refused = text(response).await;
+        assert!(
+            refused.contains("-32602") && refused.contains("invalid parameters for tools/call"),
+            "{params}: {refused}"
+        );
+    }
+
+    // The stream that carried the last of those answers has ended, and a
+    // `GET` can still resume it (3.12 and later; it was gone once answered).
+    // `Last-Event-ID` names the last event the client has: what follows it is
+    // replayed and it is not (up to 3.12 it was sent again).
+    let events: Vec<&str> = refused
+        .lines()
+        .filter_map(|line| line.strip_prefix("id:").map(str::trim))
+        .collect();
+    let [opening, answer] = events[..] else {
+        panic!("an opening event and the answer, each with an id: {refused}");
+    };
+    for (last, replays) in [(opening, true), (answer, false)] {
+        let mut resume = get(&id);
+        resume.headers_mut().insert(
+            "Last-Event-ID",
+            axum::http::HeaderValue::from_str(last).expect("a header value"),
+        );
+        let resumed = crate::mcp::serve::transport::serve_attributed(&http, "scoped", resume).await;
+        assert_eq!(resumed.status(), 200, "resume after {last}");
+        let resumed = text(resumed).await;
+        assert_eq!(
+            resumed.contains("-32602"),
+            replays,
+            "resume after {last}: {resumed}"
+        );
+    }
 
     // A `DELETE` naming a session rmcp does not hold: 404 (202 up to 3.13).
     let unknown = axum::http::Request::builder()
@@ -674,4 +778,77 @@ async fn rmcp_still_answers_as_the_claims_ledger_says() {
         .expect("request");
     let unknown = crate::mcp::serve::transport::serve_attributed(&http, "scoped", unknown).await;
     assert_eq!(unknown.status(), 404, "a DELETE of an unknown MCP session");
+}
+
+/// How long an MCP session holds its place under `--max-sessions`
+/// (`docs/reference/config.mdx`, "Concurrent sessions"): one no client is
+/// connected to is closed by rmcp after five idle minutes, and one whose
+/// client keeps its `GET` stream open is not, however long it is idle (rmcp
+/// 3.13 and later). The service is built as `AttachedSession::attach` builds
+/// it, with the default session manager and `http_config`.
+#[tokio::test(start_paused = true)]
+async fn an_mcp_session_outlives_the_idle_close_only_while_a_client_listens() {
+    use rmcp::transport::streamable_http_server::session::local::LocalSessionManager;
+    use rmcp::transport::streamable_http_server::StreamableHttpService;
+
+    let probe = CancelProbe {
+        started: Arc::new(tokio::sync::Notify::new()),
+        cancelled: Arc::new(tokio::sync::Notify::new()),
+    };
+    let sessions = Arc::new(LocalSessionManager::default());
+    let http = StreamableHttpService::new(
+        move || Ok(probe.clone()),
+        Arc::new(crate::mcp::serve::openers::AttributingSessions::new(
+            Arc::clone(&sessions),
+            Arc::new(crate::mcp::serve::openers::Openers::default()),
+        )),
+        crate::mcp::serve::session::http_config(crate::mcp::serve::session::HostCheck::Loopback),
+    );
+    let mut ids = Vec::new();
+    for _ in 0..2 {
+        let opened =
+            crate::mcp::serve::transport::serve_attributed(&http, "scoped", post(&[], INITIALIZE))
+                .await;
+        assert_eq!(opened.status(), 200, "rmcp answers the initialize");
+        ids.push(
+            opened
+                .headers()
+                .get("mcp-session-id")
+                .and_then(|v| v.to_str().ok())
+                .expect("rmcp minted an MCP session and named it")
+                .to_string(),
+        );
+        // Read the answer to its end, as a client does.
+        axum::body::to_bytes(opened.into_body(), 1 << 20)
+            .await
+            .expect("the initialize answer ends");
+    }
+    let (listening, idle) = (ids[0].as_str(), ids[1].as_str());
+    let stream =
+        crate::mcp::serve::transport::serve_attributed(&http, "scoped", get(listening)).await;
+    assert_eq!(stream.status(), 200, "the GET stream opens");
+
+    let live = |id: &str| {
+        let (sessions, id) = (Arc::clone(&sessions), id.to_string());
+        async move { sessions.sessions.read().await.contains_key(id.as_str()) }
+    };
+    tokio::time::sleep(Duration::from_secs(4 * 60)).await;
+    assert!(live(idle).await, "closed before five idle minutes");
+    tokio::time::sleep(Duration::from_secs(2 * 60)).await;
+    assert!(
+        !live(idle).await,
+        "an MCP session with no client was not closed after five idle minutes"
+    );
+    tokio::time::sleep(Duration::from_secs(60 * 60)).await;
+    assert!(
+        live(listening).await,
+        "an MCP session with an open GET stream was closed for being idle"
+    );
+    // The client leaves: the session goes within five minutes.
+    drop(stream);
+    tokio::time::sleep(Duration::from_secs(6 * 60)).await;
+    assert!(
+        !live(listening).await,
+        "an MCP session outlived its client by more than five minutes"
+    );
 }

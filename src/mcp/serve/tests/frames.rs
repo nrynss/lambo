@@ -859,6 +859,40 @@ mod tool_path {
         }
     }
 
+    /// Two answers of rmcp's own over stdio that `formal/claims/mcp.md`
+    /// ("Re-verify on an rmcp bump") lists: a notification that arrives
+    /// before `initialize` is dropped and the handshake still completes
+    /// (rmcp up to 3.12.0 closed the connection), and a `tools/list` with a
+    /// `cursor` is refused, since the list is one page and issues none (rmcp
+    /// up to 3.12 ignored it).
+    ///
+    /// If this fails after an rmcp upgrade, re-read that section against the
+    /// new source before changing the assertions.
+    #[tokio::test]
+    async fn an_early_notification_is_dropped_and_a_list_cursor_is_refused() {
+        let mut client = Client::connect_after(&[
+            r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#,
+            r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":9}}"#,
+        ])
+        .await;
+        assert_eq!(
+            client.seen.len(),
+            1,
+            "only the handshake: {:?}",
+            client.seen
+        );
+        client
+            .send(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{"cursor":"1"}}"#)
+            .await;
+        let reply: serde_json::Value = serde_json::from_str(&client.response(2).await).unwrap();
+        assert_eq!(reply["error"]["code"], -32602, "{reply}");
+        client
+            .send(r#"{"jsonrpc":"2.0","id":3,"method":"tools/list","params":{}}"#)
+            .await;
+        let reply: serde_json::Value = serde_json::from_str(&client.response(3).await).unwrap();
+        assert!(reply["result"]["tools"].is_array(), "{reply}");
+    }
+
     struct Client {
         to_server: Writer,
         from_server: tokio::io::Lines<BufReader<Reader>>,
@@ -872,7 +906,12 @@ mod tool_path {
         /// Serve a fresh server over capped in-memory stdio and complete the
         /// MCP handshake.
         async fn connect() -> Self {
-            let (to_server, server_in) = tokio::io::duplex(64 * 1024);
+            Self::connect_after(&[]).await
+        }
+
+        /// [`Self::connect`], sending `early` before the `initialize`.
+        async fn connect_after(early: &[&str]) -> Self {
+            let (mut to_server, server_in) = tokio::io::duplex(64 * 1024);
             let (server_out, from_server) = tokio::io::duplex(64 * 1024);
             let (capped, out) = capped_transport(server_in, server_out, "stdio");
             let peak = capped.peak();
@@ -882,6 +921,12 @@ mod tool_path {
                     let _ = running.waiting().await;
                 }
             });
+            for frame in early {
+                to_server
+                    .write_all(format!("{frame}\n").as_bytes())
+                    .await
+                    .expect("send");
+            }
             Self::handshake(Box::new(to_server), Box::new(from_server), Some(peak)).await
         }
 
