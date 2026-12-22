@@ -695,6 +695,182 @@ mod tests {
         );
     }
 
+    const BEGIN: &str = "-----BEGIN PRIVATE KEY-----";
+    const END: &str = "-----END PRIVATE KEY-----";
+
+    /// The fixture key's base64 lines, without the two marker lines.
+    fn body() -> String {
+        let inner = TEST_RSA_PRIVATE_KEY_PEM
+            .strip_prefix(BEGIN)
+            .and_then(|rest| rest.strip_suffix(END))
+            .expect("fixture markers");
+        inner.trim().to_string()
+    }
+
+    /// `body` between the marker lines of `tag`.
+    fn armored(tag: &str, body: &str) -> String {
+        format!("-----BEGIN {tag}-----\n{body}\n-----END {tag}-----\n")
+    }
+
+    /// The fixture key in the PKCS#1 form (`RSA PRIVATE KEY`): its PKCS#8
+    /// DER without the 26-byte wrapper a 2048-bit RSA key has.
+    fn pkcs1_body() -> String {
+        use base64::engine::general_purpose::STANDARD;
+        let der = STANDARD
+            .decode(body().replace('\n', ""))
+            .expect("fixture base64");
+        STANDARD.encode(&der[26..])
+    }
+
+    /// Whether the signer takes `pem`. A key it takes must be the fixture
+    /// key, so a spelling can never select some other block's key unseen.
+    fn signer_accepts(pem: &str) -> bool {
+        let fixture = rsa_signing_key(TEST_RSA_PRIVATE_KEY_PEM).expect("fixture RSA key");
+        match rsa_signing_key(pem) {
+            Ok(key) => {
+                assert_eq!(
+                    key.public_key().as_ref(),
+                    fixture.public_key().as_ref(),
+                    "{pem:?}"
+                );
+                true
+            }
+            Err(err) => {
+                assert_eq!(
+                    err.to_string(),
+                    GoogleAuthError::Backend(
+                        "failed to parse service-account private key PEM".into()
+                    )
+                    .to_string(),
+                    "{pem:?}"
+                );
+                false
+            }
+        }
+    }
+
+    /// Which spellings of a service-account `private_key` the signer takes,
+    /// pinned so a PEM parser upgrade cannot widen or narrow the set
+    /// unnoticed (written for pem 3 to 4; every case reads the same on both).
+    #[test]
+    fn the_signer_takes_one_key_block_and_refuses_the_rest() {
+        let body = body();
+        let pkcs8 = armored("PRIVATE KEY", &body);
+        let certificate = armored("CERTIFICATE", "AQID");
+        let accepted = [
+            TEST_RSA_PRIVATE_KEY_PEM.to_string(),
+            pkcs8.clone(),
+            // Line ends: CRLF, a lone CR, none at all, and indented lines.
+            pkcs8.replace('\n', "\r\n"),
+            pkcs8.replace('\n', "\r"),
+            pkcs8.replace('\n', ""),
+            pkcs8.replace('\n', "\n  \t"),
+            // The PKCS#1 form, under its own tag.
+            armored("RSA PRIVATE KEY", &pkcs1_body()),
+            // Text around the block, as `openssl pkcs12` writes it.
+            format!("Bag Attributes\n    friendlyName: sa\n{pkcs8}trailing text\n"),
+            // The first block is the key; a later block is not read.
+            format!("{pkcs8}{certificate}"),
+            format!("{pkcs8}{}", armored("PRIVATE KEY", "not base64 *")),
+            // Header lines, which a blank line ends, and blank lines before
+            // the body.
+            armored("PRIVATE KEY", &format!("Name: value\n\n{body}")),
+            armored("PRIVATE KEY", &format!("Name: value\r\n\r\n{body}")),
+            armored("PRIVATE KEY", &format!("\r\n\r\n{body}")),
+        ];
+        for pem in &accepted {
+            assert!(signer_accepts(pem), "{pem:?}");
+        }
+
+        let mut bad_symbol = body.clone();
+        bad_symbol.replace_range(100..101, "*");
+        let mut early_padding = body.clone();
+        early_padding.replace_range(100..101, "=");
+        let short = body.lines().skip(1).collect::<Vec<_>>().join("\n");
+        let refused = [
+            String::new(),
+            " \n".to_string(),
+            // No armor, half of it, or markers that do not agree.
+            body.clone(),
+            format!("{BEGIN}\n{body}\n"),
+            format!("{body}\n{END}\n"),
+            format!("{BEGIN}\n{body}\n-----END RSA PRIVATE KEY-----\n"),
+            format!("----BEGIN PRIVATE KEY-----\n{body}\n{END}\n"),
+            format!("{BEGIN}\n{body}\n----END PRIVATE KEY-----\n"),
+            format!("{BEGIN}\n{body}\n------END PRIVATE KEY-----\n"),
+            pkcs8.to_lowercase(),
+            // A tag that is not an unencrypted RSA key's, or the other form's.
+            armored("CERTIFICATE", &body),
+            armored("PUBLIC KEY", &body),
+            armored("EC PRIVATE KEY", &body),
+            armored("ENCRYPTED PRIVATE KEY", &body),
+            armored("RSA PRIVATE KEY", &body),
+            armored("PRIVATE KEY", &pkcs1_body()),
+            // A body that is not this key's base64.
+            armored("PRIVATE KEY", ""),
+            armored("PRIVATE KEY", &bad_symbol),
+            armored("PRIVATE KEY", &early_padding),
+            armored("PRIVATE KEY", &short),
+            armored("PRIVATE KEY", &body.replace('+', "-").replace('/', "_")),
+            // A blank line inside or after the body makes what is before it
+            // header lines, which it is not.
+            armored("PRIVATE KEY", &body.replacen('\n', "\n\n", 1)),
+            armored("PRIVATE KEY", &body.replacen('\n', "\r\n\r\n", 1)),
+            armored("PRIVATE KEY", &format!("{body}\n")),
+            armored("PRIVATE KEY", &format!("{body}\r\n\r\n")),
+            // The first block decides: a key after another block is not used.
+            format!("{certificate}{pkcs8}"),
+            format!("{}{pkcs8}", armored("PRIVATE KEY", "AQID")),
+        ];
+        for pem in &refused {
+            assert!(!signer_accepts(pem), "{pem:?}");
+        }
+    }
+
+    /// What pem 4.0.1 changed for the signer. pem 3 could miss a marker when
+    /// the text just before it looked like the marker's own start: a stray
+    /// dash or a cut-off marker before `-----BEGIN ` or `-----END `, or a
+    /// stray CR before the blank CRLF line that ends a block's header lines.
+    /// pem 4.0.1 finds the first of each, whatever comes before it.
+    #[test]
+    fn a_marker_after_part_of_itself_is_found() {
+        let body = body();
+        let pkcs8 = armored("PRIVATE KEY", &body);
+        // A BEGIN line that pem 3 missed. Refused by pem 3, accepted now.
+        assert!(signer_accepts(&format!("-{pkcs8}")));
+        assert!(signer_accepts(&format!("note ---------{pkcs8}")));
+        assert!(signer_accepts(&format!("-----B{pkcs8}")));
+        // Accepted by pem 3, which read the second block; refused now, as
+        // the same text is without the dash.
+        for first in [
+            armored("CERTIFICATE", "AQID"),
+            armored("PRIVATE KEY", "AQID"),
+        ] {
+            assert!(!signer_accepts(&format!("-{first}{pkcs8}")));
+            assert!(!signer_accepts(&format!("{first}{pkcs8}")));
+        }
+
+        // A blank CRLF line after a stray CR. In or after the body, accepted
+        // by pem 3 and refused now, as a plain blank line there always was.
+        for text in [
+            body.replacen('\n', "\r\r\n\r\n", 1),
+            format!("{body}\r\r\n\r\n"),
+        ] {
+            assert!(!signer_accepts(&armored("PRIVATE KEY", &text)));
+        }
+        // After header lines, refused by pem 3 and accepted now.
+        let headed = format!("Name: value\r\r\n\r\n{body}");
+        assert!(signer_accepts(&armored("PRIVATE KEY", &headed)));
+
+        // An END marker after a dash in a header line. Accepted by pem 3,
+        // which read on to the next one; refused now, as the same text is
+        // without the dash.
+        for dash in ["-", ""] {
+            let headed = format!("Name: {dash}{END}\n\n{body}");
+            assert!(!signer_accepts(&armored("PRIVATE KEY", &headed)));
+        }
+    }
+
     /// An injected environment: `(name, value)` pairs, everything else unset.
     fn env_of<'a>(pairs: &'a [(&'a str, &'a str)]) -> impl Fn(&str) -> Option<OsString> + 'a {
         move |name| {
