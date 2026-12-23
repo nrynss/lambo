@@ -16,7 +16,7 @@ REPO = "nrynss/lambo"
 
 def run(**changes):
     value = {"id": 100, "workflow_id": 7, "path": gate.CI_PATH,
-             "head_sha": SHA, "head_branch": "main", "event": "push",
+             "head_sha": SHA, "head_branch": "main", "event": "workflow_dispatch",
              "head_repository": {"full_name": REPO}, "run_attempt": 1,
              "status": "completed", "conclusion": "success"}
     return value | changes
@@ -65,15 +65,16 @@ class GateTests(unittest.TestCase):
                                 monotonic=clock.monotonic, sleep=clock.sleep,
                                 log=lambda _: None, **options)
 
-    def test_successful_run_with_full_ci(self):
+    def test_successful_manual_full_run(self):
         self.assertEqual(self.wait(FakeAPI()), 100)
 
     def test_manual_full_run_after_the_push_run_qualifies(self):
-        api = FakeAPI([[run(), run(id=101, event="workflow_dispatch")]], jobs=[job(run_id=101)])
+        api = FakeAPI([[run(event="push"), run(id=101)]], jobs=[job(run_id=101)])
         self.assertEqual(self.wait(api), 101)
 
     def test_main_push_that_ran_only_lint_does_not_qualify(self):
-        api = FakeAPI(jobs=[job(name="lint"), job(name="docs-mirror"), job(conclusion="skipped")])
+        api = FakeAPI([[run(event="push")]],
+                      jobs=[job(name="lint"), job(name="docs-mirror"), job(conclusion="skipped")])
         with self.assertRaisesRegex(gate.GateError, "gh workflow run ci.yml --ref main"):
             self.wait(api)
 
