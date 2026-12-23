@@ -3692,20 +3692,19 @@ async fn a_store_meta_row_is_swapped_only_over_the_string_read_in_the_primary() 
     crate::store::store_meta_testkit::swap_contract(&store, "embedder_fingerprint:swap").await;
 }
 
-/// #304: an adapter that keeps the trait's default has no row to compare, so
-/// it takes the first write (no row expected) and refuses the conditional
-/// one loudly instead of dropping it.
+/// #304: the trait's default swap for an adapter that keeps no `store_meta`
+/// row: the first write (no row expected) is taken, and a swap of a row the
+/// caller believes is there is refused, because no row is.
 #[tokio::test]
-async fn the_default_conditional_store_meta_write_is_a_capability_error() {
+async fn the_default_conditional_store_meta_write_finds_no_row_to_swap() {
     let store = Shared::new(memory_primary());
     assert!(store
         .write_store_meta_if_unchanged("k", None, "one")
         .await
         .unwrap());
-    assert!(matches!(
-        store
-            .write_store_meta_if_unchanged("k", Some("one"), "two")
-            .await,
-        Err(StoreError::Capability(_))
-    ));
+    assert_eq!(store.read_store_meta("k").await.unwrap(), None);
+    assert!(!store
+        .write_store_meta_if_unchanged("k", Some("one"), "two")
+        .await
+        .unwrap());
 }

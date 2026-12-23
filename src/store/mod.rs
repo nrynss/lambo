@@ -527,11 +527,13 @@ pub trait GraphStore: Send + Sync {
     /// embedder canary fingerprint goes through this, so a writer never
     /// replaces a row it did not judge.
     ///
-    /// Default: `None` is [`Self::write_store_meta_if_absent`]; `Some(_)` is
-    /// [`StoreError::Capability`]. An adapter whose
-    /// [`Self::read_store_meta`] returns rows must implement the swap. An
-    /// adapter that keeps none (the trait defaults) is asked for `Some(_)`
-    /// only by a caller updating a row it has just inserted.
+    /// Default: `None` is [`Self::write_store_meta_if_absent`]. `Some(_)`
+    /// reads the key: with no row there the answer is `false`, because the
+    /// row is not the one the caller read, and with a row it is
+    /// [`StoreError::Capability`]. So an adapter whose
+    /// [`Self::read_store_meta`] returns rows must implement the swap, and
+    /// one that keeps none (the trait defaults) needs nothing: a caller that
+    /// updates the row it believes it just inserted is told the row is gone.
     async fn write_store_meta_if_unchanged(
         &self,
         key: &str,
@@ -540,6 +542,7 @@ pub trait GraphStore: Send + Sync {
     ) -> Result<bool, StoreError> {
         match expected {
             None => self.write_store_meta_if_absent(key, value).await,
+            Some(_) if self.read_store_meta(key).await?.is_none() => Ok(false),
             Some(_) => Err(StoreError::Capability(format!(
                 "this store cannot replace the store_meta row {key:?} only if it is unchanged \
                  (GraphStore::write_store_meta_if_unchanged is not implemented)"

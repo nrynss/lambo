@@ -443,13 +443,16 @@
   re-embed releases the writer lease before it pins, so a writer of another
   build that attaches in between and finishes its check before the pin is
   replaced stays attached. On Postgres and CockroachDB the swap is one
-  `UPDATE ... WHERE key = $2 AND value = $3`; it is compiled and
-  unit-tested, and was not run against a live database. Library callers:
-  `embed::canary::pin` is replaced by `embed::canary::repin`, which returns
-  what it did, and a `GraphStore` adapter that returns rows from
-  `read_store_meta` must implement `write_store_meta_if_unchanged` (the
-  default refuses a write over a row with a capability error).
+  `UPDATE ... WHERE key = $2 AND value = $3`; it is compiled here, and its
+  test needs a live database, so it has not been run.
   `formal/LamboProofs/Contract/Reembed.lean`'s last section is the model.
+  **Breaking (library API):** `embed::canary::pin` is removed. Its
+  replacement, `embed::canary::repin`, takes whether to replace a pin the
+  live embedder does not reproduce and returns what it did. A `GraphStore`
+  adapter that returns rows from `read_store_meta` must implement the new
+  `write_store_meta_if_unchanged`: the default refuses a write over a row
+  with a capability error, which fails the writer attach. An adapter that
+  keeps the `store_meta` defaults, and so no row, needs no change.
 - `lambo serve`: the lease release of an attach that was given up can no
   longer take the lease of a later attach of the same session (#313). This is
   the release `lambo serve` issues when an on-demand attach dies (a panic or

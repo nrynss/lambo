@@ -1562,86 +1562,96 @@ async fn an_unusable_row_replaced_by_another_unusable_row_is_pinned_over() {
     assert_eq!(attach.probe.calls(), CANARY_PHRASES.len());
 }
 
+/// A [`GraphStore`] double of which the canary can reach only `store_meta`:
+/// the methods given are the ones it implements, every other `store_meta`
+/// method is the trait's default, and the rest of the store is unreachable.
+macro_rules! store_meta_double {
+    ($double:ty { $($methods:tt)* }) => {
+        #[async_trait::async_trait]
+        impl GraphStore for $double {
+            fn capabilities(&self) -> crate::store::Capabilities {
+                crate::store::Capabilities::empty()
+            }
+            async fn init_schema(&self) -> Result<(), crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn flush(
+                &self,
+                _: &crate::types::MutationBatch,
+                _: Option<u64>,
+            ) -> Result<(), crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn load_session(
+                &self,
+                _: &crate::types::SessionId,
+            ) -> Result<crate::types::GraphSnapshot, crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn keyword_candidates(
+                &self,
+                _: &crate::types::SessionId,
+                _: &[String],
+                _: usize,
+            ) -> Result<Vec<crate::types::Scored<crate::types::NodeId>>, crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn vector_candidates(
+                &self,
+                _: &crate::types::SessionId,
+                _: &[f32],
+                _: usize,
+            ) -> Result<Vec<crate::types::Scored<crate::types::NodeId>>, crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn blast_radius(
+                &self,
+                _: &crate::types::SessionId,
+                _: crate::types::NodeId,
+                _: Duration,
+                _: crate::time::Timestamp,
+            ) -> Result<u64, crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn interaction_span(
+                &self,
+                _: &crate::types::SessionId,
+                _: crate::types::NodeId,
+                _: Duration,
+                _: crate::time::Timestamp,
+            ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn record_canonization(
+                &self,
+                _: &crate::types::CanonizationEvent,
+                _: Option<u64>,
+            ) -> Result<(), crate::types::StoreError> {
+                unreachable!()
+            }
+            async fn interaction_span_with_window(
+                &self,
+                _: &crate::types::SessionId,
+                _: crate::types::NodeId,
+                _: Duration,
+                _: crate::time::Timestamp,
+                _: Duration,
+            ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
+                unreachable!()
+            }
+            $($methods)*
+        }
+    };
+}
+
 /// A store whose `store_meta` is a [`crate::MemoryStore`]'s, except that
-/// every conditional write loses: the row "kept changing". Nothing else is
-/// reachable from the canary.
+/// every conditional write loses: the row "kept changing".
 struct RefusesSwaps {
     inner: crate::MemoryStore,
     swaps: AtomicUsize,
 }
 
-#[async_trait::async_trait]
-impl GraphStore for RefusesSwaps {
-    fn capabilities(&self) -> crate::store::Capabilities {
-        crate::store::Capabilities::empty()
-    }
-    async fn init_schema(&self) -> Result<(), crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn flush(
-        &self,
-        _: &crate::types::MutationBatch,
-        _: Option<u64>,
-    ) -> Result<(), crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn load_session(
-        &self,
-        _: &crate::types::SessionId,
-    ) -> Result<crate::types::GraphSnapshot, crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn keyword_candidates(
-        &self,
-        _: &crate::types::SessionId,
-        _: &[String],
-        _: usize,
-    ) -> Result<Vec<crate::types::Scored<crate::types::NodeId>>, crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn vector_candidates(
-        &self,
-        _: &crate::types::SessionId,
-        _: &[f32],
-        _: usize,
-    ) -> Result<Vec<crate::types::Scored<crate::types::NodeId>>, crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn blast_radius(
-        &self,
-        _: &crate::types::SessionId,
-        _: crate::types::NodeId,
-        _: Duration,
-        _: crate::time::Timestamp,
-    ) -> Result<u64, crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn interaction_span(
-        &self,
-        _: &crate::types::SessionId,
-        _: crate::types::NodeId,
-        _: Duration,
-        _: crate::time::Timestamp,
-    ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn record_canonization(
-        &self,
-        _: &crate::types::CanonizationEvent,
-        _: Option<u64>,
-    ) -> Result<(), crate::types::StoreError> {
-        unreachable!()
-    }
-    async fn interaction_span_with_window(
-        &self,
-        _: &crate::types::SessionId,
-        _: crate::types::NodeId,
-        _: Duration,
-        _: crate::time::Timestamp,
-        _: Duration,
-    ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
-        unreachable!()
-    }
+store_meta_double!(RefusesSwaps {
     async fn read_store_meta(&self, key: &str) -> Result<Option<String>, crate::types::StoreError> {
         self.inner.read_store_meta(key).await
     }
@@ -1664,7 +1674,7 @@ impl GraphStore for RefusesSwaps {
         self.swaps.fetch_add(1, Ordering::SeqCst);
         Ok(false)
     }
-}
+});
 
 impl RefusesSwaps {
     async fn holding(row: Option<&str>) -> Self {
@@ -1741,4 +1751,200 @@ async fn a_repin_that_keeps_losing_its_swap_gives_up() {
     assert_eq!(store.swaps.load(Ordering::SeqCst), REPIN_ATTEMPTS);
     assert_eq!(probe.calls(), CANARY_PHRASES.len());
     assert_eq!(row(&store).await, before);
+}
+
+/// A store whose `store_meta` is the shared [`crate::MemoryStore`]'s, except
+/// that `hook` runs once, when the first conditional write arrives and before
+/// it is applied: what another writer of the pin row does between this
+/// writer's read of the row and its swap.
+struct SwapsAfter {
+    inner: Arc<crate::MemoryStore>,
+    hook: std::sync::Mutex<Option<Hook>>,
+    swaps: AtomicUsize,
+}
+
+impl SwapsAfter {
+    fn new(
+        inner: &Arc<crate::MemoryStore>,
+        hook: impl std::future::Future<Output = ()> + Send + 'static,
+    ) -> Self {
+        Self {
+            inner: inner.clone(),
+            hook: std::sync::Mutex::new(Some(Box::pin(hook))),
+            swaps: AtomicUsize::new(0),
+        }
+    }
+}
+
+store_meta_double!(SwapsAfter {
+    async fn read_store_meta(&self, key: &str) -> Result<Option<String>, crate::types::StoreError> {
+        self.inner.read_store_meta(key).await
+    }
+    async fn write_store_meta(&self, _: &str, _: &str) -> Result<(), crate::types::StoreError> {
+        unreachable!("#304: no writer of the pin row writes it blind")
+    }
+    async fn write_store_meta_if_unchanged(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, crate::types::StoreError> {
+        self.swaps.fetch_add(1, Ordering::SeqCst);
+        let hook = self.hook.lock().unwrap().take();
+        if let Some(hook) = hook {
+            hook.await;
+        }
+        self.inner
+            .write_store_meta_if_unchanged(key, expected, value)
+            .await
+    }
+});
+
+/// #304: a writer attach of the same build stamps the row between the
+/// re-pin's read and its swap. The swap is refused, the stamped row is read
+/// and judged, and the second swap replaces it.
+///
+/// Mirrors `Contract.example_stamp_refuses_old_read`.
+#[tokio::test]
+async fn a_repin_whose_row_is_stamped_before_its_swap_reads_it_again_and_replaces_it() {
+    let inner = pinned_by_build_one().await;
+    let store = SwapsAfter::new(&inner, {
+        let inner = inner.clone();
+        async move {
+            let stamped = check(
+                inner.as_ref(),
+                &Probe::new(0.0),
+                &contract(),
+                &verify(),
+                0.85,
+            )
+            .await
+            .unwrap();
+            assert!(matches!(stamped.verdict, CanaryVerdict::Verified { .. }));
+            assert!(stored_fingerprint(&inner).await.verified_at.is_some());
+        }
+    });
+    let probe = Probe::new(0.0);
+    let done = repin(&store, &probe, &contract(), false).await.unwrap();
+    assert_eq!(done, Repin::Replaced { unconfirmed: false });
+    assert_eq!(store.swaps.load(Ordering::SeqCst), 2);
+    assert_eq!(probe.calls(), CANARY_PHRASES.len());
+    assert_eq!(
+        stored_fingerprint(&inner).await.verified_at,
+        None,
+        "the row is the fresh pin, not the stamped one"
+    );
+}
+
+/// #304: another build's pin lands between the re-pin's read and its swap.
+/// The row read first was one the live embedder reproduced; that judgement
+/// does not carry over to the row now there. Without the opt-in it is kept,
+/// and with it it is replaced and reported as unconfirmed.
+///
+/// Mirrors `Contract.swap_repin_no_silent_replace` and
+/// `Contract.pinRun_judged`.
+#[tokio::test]
+async fn a_repin_judges_again_a_pin_written_before_its_swap() {
+    for flag in [false, true] {
+        let inner = pinned_by_build_one().await;
+        let theirs = Arc::new(std::sync::Mutex::new(None));
+        let store = SwapsAfter::new(&inner, {
+            let (inner, theirs) = (inner.clone(), theirs.clone());
+            async move {
+                another_builds_repin(inner.clone()).await;
+                let now = row(inner.as_ref()).await;
+                *theirs.lock().unwrap() = now;
+            }
+        });
+        let probe = Probe::new(0.0);
+        let done = repin(&store, &probe, &contract(), flag).await.unwrap();
+        let theirs = theirs.lock().unwrap().clone();
+        assert!(theirs.is_some(), "the other build pinned");
+        if flag {
+            assert_eq!(done, Repin::Replaced { unconfirmed: true });
+            assert_eq!(store.swaps.load(Ordering::SeqCst), 2);
+            assert!(pin_is_of(inner.as_ref(), 0.0).await);
+        } else {
+            assert!(
+                matches!(done, Repin::Kept { min_cosine, .. } if min_cosine < CANARY_MIN_COSINE),
+                "{done:?}"
+            );
+            assert_eq!(store.swaps.load(Ordering::SeqCst), 1);
+            assert_eq!(
+                row(inner.as_ref()).await,
+                theirs,
+                "their pin is left as it is"
+            );
+        }
+        assert_eq!(probe.calls(), CANARY_PHRASES.len());
+    }
+}
+
+/// An adapter that keeps every `store_meta` default, so it keeps no row.
+struct KeepsNoRows;
+
+store_meta_double!(KeepsNoRows {});
+
+/// #304: a writer attach over an adapter that keeps the `store_meta`
+/// defaults is admitted in every mode and with any pairs file, as before the
+/// swap. It pins, and with a pairs file it then updates the row it believes
+/// it inserted; the default swap answers that the row is gone, not with an
+/// error that would refuse every attach for good.
+#[tokio::test]
+async fn an_attach_over_a_store_that_keeps_no_store_meta_is_admitted() {
+    let dir = Scratch::new();
+    for mode in [CanaryMode::Warn, CanaryMode::Verify] {
+        for pairs in [0, 3, 120] {
+            let options = CanaryOptions {
+                mode,
+                related_pairs: (pairs > 0).then(|| write_pairs(dir.path(), pairs, "k")),
+            };
+            let out = check(&KeepsNoRows, &Probe::new(0.0), &contract(), &options, 0.85)
+                .await
+                .unwrap_or_else(|e| panic!("{mode}, {pairs} pairs: {e:?}"));
+            assert_eq!(out.verdict, CanaryVerdict::Pinned, "{mode}, {pairs} pairs");
+            let source = if pairs < MIN_RELATED_PAIRS {
+                ThresholdSource::Configured
+            } else {
+                ThresholdSource::RelatedPairs { pairs }
+            };
+            assert_eq!(out.threshold_source, source, "{mode}, {pairs} pairs");
+        }
+    }
+}
+
+/// An adapter from before #304: it keeps rows and does not implement the
+/// swap.
+struct RowsWithoutSwap(Arc<crate::MemoryStore>);
+
+store_meta_double!(RowsWithoutSwap {
+    async fn read_store_meta(&self, key: &str) -> Result<Option<String>, crate::types::StoreError> {
+        self.0.read_store_meta(key).await
+    }
+});
+
+/// #304: an adapter that returns rows and keeps the default swap fails the
+/// attach that has to update one, rather than dropping the write.
+#[tokio::test]
+async fn an_attach_over_a_store_with_rows_and_no_swap_fails_loudly() {
+    let inner = pinned_by_build_one().await;
+    let before = row(inner.as_ref()).await;
+    let err = check(
+        &RowsWithoutSwap(inner.clone()),
+        &Probe::new(0.0),
+        &contract(),
+        &verify(),
+        0.85,
+    )
+    .await
+    .expect_err("the stamp needs the swap");
+    assert!(
+        matches!(
+            &err,
+            LamboError::Store(crate::types::StoreError::Capability(why))
+                if why.contains("write_store_meta_if_unchanged")
+        ),
+        "{err:?}"
+    );
+    assert_eq!(row(inner.as_ref()).await, before);
 }
