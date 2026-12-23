@@ -14,9 +14,9 @@
 //! A key can hold several ids (#375). Two concepts are one concept only when
 //! [`same_concept`] holds: equal keys and, unless both are labels (`Entity`,
 //! `Resource`), equal word order. So one key may carry several statements in
-//! different word orders, and beside them at most one label, or one label
-//! whose word order no statement under the key has. What it never carries is
-//! two labels, or two concepts with one word order: `insert_concept`'s gate
+//! different word orders, and beside them at most one label, whose word order
+//! is not that of any statement under the key. What it never carries is two
+//! labels, or two concepts with one word order: `insert_concept`'s gate
 //! refuses the second, and so does a load, since [`Graph::from_snapshot`]
 //! runs `assert_invariants` (which checks the same rule) before it returns.
 //! [`Graph::match_concept`] is the lookup that applies the rule;

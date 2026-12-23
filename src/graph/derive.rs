@@ -537,7 +537,7 @@ pub(crate) fn validate_planned<'a>(
     // `scripts/cloudops/_lambo.py::check_single_source` used to guard this
     // client-side — the engine now owns it). Checked here, up front, across
     // both this call and any Hierarchical parent already in the graph.
-    let mut pending_hier_parents: HashMap<End, &PlannedEnd> = HashMap::new();
+    let mut pending_hier_parents: HashMap<End, (&str, &PlannedEnd)> = HashMap::new();
     for (&(parent, child), [p, c]) in parent_of.pairs.iter().zip(&plan.pairs) {
         if parent == child {
             return Err(LamboError::Store(StoreError::Invariant(format!(
@@ -562,7 +562,13 @@ pub(crate) fn validate_planned<'a>(
                 p.key
             ))));
         }
-        reject_second_hierarchical_parent(child, c, p, graph, &mut pending_hier_parents)?;
+        reject_second_hierarchical_parent(
+            child,
+            c,
+            (parent, p),
+            graph,
+            &mut pending_hier_parents,
+        )?;
     }
     // A pair that would close a Hierarchical cycle with the graph's existing
     // edges or the call's other pairs (spec §5.7); see `cycles`.
@@ -998,29 +1004,35 @@ fn reject_repeated_observation(
 /// gap.
 ///
 /// The refusal is an [input refusal](StoreError::is_input_refusal) (#294),
-/// for the same reason as [`reject_repeated_observation`]'s.
+/// for the same reason as [`reject_repeated_observation`]'s. It names both
+/// parents by their text, and a stored one by its id too: two different
+/// parents can share a canonical key.
 fn reject_second_hierarchical_parent<'p>(
     child: &str,
     child_end: &PlannedEnd,
-    parent_end: &'p PlannedEnd,
+    (parent, parent_end): (&'p str, &'p PlannedEnd),
     graph: &Graph,
-    pending: &mut HashMap<End, &'p PlannedEnd>,
+    pending: &mut HashMap<End, (&'p str, &'p PlannedEnd)>,
 ) -> Result<(), LamboError> {
-    let parent_key = parent_end.key.as_str();
-    let second_parent = |prev_key: &str| {
+    let named = |content: &str, node: Option<NodeId>| match node {
+        Some(id) => format!("{content:?} (concept {id})"),
+        None => format!("{content:?}"),
+    };
+    let second_parent = |prev: String| {
+        let declared = named(parent, parent_end.end.node());
         LamboError::Store(StoreError::input_refusal(format!(
-            "derive: child {child:?} already has Hierarchical parent '{prev_key}'; declaring \
-             parent '{parent_key}' would give it a second Hierarchical parent. A concept has at \
+            "derive: child {child:?} already has Hierarchical parent {prev}; declaring \
+             parent {declared} would give it a second Hierarchical parent. A concept has at \
              most one Hierarchical parent: the hierarchy is a tree. Keep the existing parent \
-             '{prev_key}' and express the other relationship as a record-action edge."
+             {prev} and express the other relationship as a record-action edge."
         )))
     };
     // In-batch: the child was already assigned a (different) parent this call.
-    if let Some(prev) = pending.get(&child_end.end) {
+    if let Some((prev_parent, prev)) = pending.get(&child_end.end) {
         if prev.end == parent_end.end {
             return Ok(()); // same containment re-declared — deduped later, fine
         }
-        return Err(second_parent(&prev.key));
+        return Err(second_parent(named(prev_parent, prev.end.node())));
     }
     // Cross-call: the child's stored concept already has a Hierarchical
     // parent that is not the declared one. A child the call creates has none.
@@ -1033,10 +1045,10 @@ fn reject_second_hierarchical_parent<'p>(
                 _ => None,
             });
         if let Some(prev) = other {
-            return Err(second_parent(&prev.canonical_key));
+            return Err(second_parent(named(&prev.content, Some(prev.id))));
         }
     }
-    pending.insert(child_end.end, parent_end);
+    pending.insert(child_end.end, (parent, parent_end));
     Ok(())
 }
 
@@ -1405,7 +1417,7 @@ mod tests {
         .unwrap_err();
         let msg = err.to_string();
         assert!(
-            msg.contains("schema user"),
+            msg.contains("\"user schema\" (concept ") && msg.contains("\"auth middleware\""),
             "refusal must name the parent already claiming the child: {msg}"
         );
         assert!(
@@ -1569,7 +1581,7 @@ mod tests {
         let res = reject_second_hierarchical_parent(
             "api layer",
             &child_end,
-            &parent_end,
+            ("user schema", &parent_end),
             &g,
             &mut pending,
         );
@@ -1579,7 +1591,7 @@ mod tests {
         );
         assert_eq!(
             pending.get(&child_end.end),
-            Some(&&parent_end),
+            Some(&("user schema", &parent_end)),
             "the (child, parent) still tracks the containment"
         );
     }

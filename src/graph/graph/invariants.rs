@@ -215,7 +215,8 @@ impl Graph {
                     let both_labels = is_label(first.concept_type) && is_label(second.concept_type);
                     if both_labels || orders[a] == orders[b] {
                         v.push(format!(
-                            "concepts {} and {} share canonical_key {key:?} and {} (one                              concept per key and word order, #375; Observations exempt)",
+                            "concepts {} and {} share canonical_key {key:?} and {} (one \
+                             concept per key and word order, #375; Observations exempt)",
                             first.id,
                             second.id,
                             if both_labels {

@@ -1224,6 +1224,14 @@ async fn the_pre_pass_tells_reversed_statements_apart() {
                     err.to_string().contains("second Hierarchical parent"),
                     "{err}"
                 );
+                // Both parents have one canonical key, so the refusal tells
+                // them apart by their text and the stored ones by id.
+                for (text, id) in [(STORE, l1), (REVERSED, l2)] {
+                    assert!(
+                        err.to_string().contains(&format!("{text:?} (concept {id})")),
+                        "{err}"
+                    );
+                }
                 // The same parent again is a reinforcement, not a second.
                 derive(&mem, &[], &[(RESTATED, "a child")]).await.unwrap();
             }

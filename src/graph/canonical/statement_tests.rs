@@ -318,6 +318,7 @@ fn the_insert_gate_takes_a_reordered_statement_and_refuses_the_same_concept() {
     ] {
         let err = put(&mut g, i, id, text, kind).unwrap_err().to_string();
         assert!(err.contains("collides with concept"), "{text:?}: {err}");
+        assert!(!err.contains("  "), "{text:?}: {err}");
     }
     // A label in an order no statement has may share the key.
     let e = put(&mut g, i, 7, "depends store embedder", Entity).unwrap();
@@ -503,6 +504,7 @@ fn the_load_check_is_one_concept_per_key_and_word_order() {
     };
     // Two Logic rows with one key and one order.
     let err = rewrite(4, "Store depending on embedders", Logic).unwrap_err();
+    assert!(!err.contains("  "), "{err}");
     assert!(err.contains("have the same word order"), "{err}");
     // A statement in a label's order.
     let err = rewrite(4, "depends store embedder", Constraint).unwrap_err();

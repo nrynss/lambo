@@ -406,15 +406,19 @@ impl Graph {
             && let Some(other) = self.same_concept_other_than(&c)
         {
             return Err(invariant(format!(
-                "concept {} canonical_key {:?} collides with concept {other}: two labels, or                  two concepts with one word order, cannot share a canonical key (#375;                  Observations exempt)",
+                "concept {} canonical_key {:?} collides with concept {other}: two labels, or \
+                 two concepts with one word order, cannot share a canonical key (#375; \
+                 Observations exempt)",
                 c.id, c.canonical_key
             )));
         }
         let node = Node::Concept(c.clone());
         self.undo_node(c.id);
         // #116: only a change a hybrid plan could have read enters the
-        // node-write window; a re-upsert that rewrites counters, status or
-        // content (a canonical re-derive of an existing concept) does not.
+        // node-write window; a re-upsert that rewrites counters or status (a
+        // canonical re-derive of an existing concept) does not. A changed
+        // content does: a concept's word order comes from it, and the match
+        // depends on the word order (#375).
         let plan_relevant = match self.nodes.insert(c.id, node.clone()) {
             Some(Node::Concept(previous)) => {
                 self.unindex_key(&previous);
