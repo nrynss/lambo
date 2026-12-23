@@ -43,41 +43,33 @@
   kept one's "3 nodes depend on this" and an `also <id>` label. The rule is
   now that a hit that would carry a ⚑ line is never skipped as redundant,
   and the skip's exemption and the renderers read that from one predicate
-  (`format::load_bearing`, every Canonical hit), so Canonical hits that fit
-  in `top_k` are all shown, each with its own line. A plain copy of a
-  Canonical hit is still skipped for it. Nothing changes with the default
-  (`skip_redundant = false`). The cost: copies among Canonical hits each
-  take a slot, so each one kept displaces the lowest-ranked hit the recall
-  would otherwise have shown and its block counts against `max_tokens`, and
-  when Canonical hits fill `top_k` by themselves the setting changes
-  nothing. With the default signal that takes two Canonical concepts with
-  one text under two concept types; with `similar_signals = true` it is any
-  Canonical pair joined by a `Semantic` edge or at or above the merge
-  threshold. The Lean model's section for
-  the rule now describes the Rust (`TopK.skipsLB_spec`,
-  `TopK.load_bearing_fit_mem_emitLB`), and
-  `TopK.skipped_canonical_kept_canonical`, which described the behaviour
-  before, is deleted. The models now have 2,451 theorems in 62 files.
-- Formal models: the top-K emission model states the rule for #308 before the
-  Rust (`formal/LamboProofs/TopK.lean`, its last section). It changes no
-  behaviour: today, under `[selection] skip_redundant`, a Canonical hit can
-  still be skipped as a copy of a Canonical hit ranked above it, and its own
-  ⚑ load-bearing line, which states its own blast radius, goes with it
-  (`skipped_canonical_kept_canonical` and the example after it, both now
-  labelled as today's). The rule is that the check for a warning line of a
+  (`format::load_bearing`, every Canonical hit). So within one session's
+  recall, the Canonical hits that fit in `top_k` are all returned, each with
+  its own line. A plain copy of a Canonical hit is still skipped for it.
+  Nothing changes with the default (`skip_redundant = false`). The cost:
+  copies among Canonical hits each take a slot, so each one kept displaces
+  the lowest-ranked hit the recall would otherwise have shown and its block
+  counts against `max_tokens`, and when Canonical hits fill `top_k` by
+  themselves the setting changes nothing. With the default signal that takes
+  two Canonical concepts with one text under two concept types; with
+  `similar_signals = true` it is any Canonical pair joined by a `Semantic`
+  edge or at or above the merge threshold.
+- Formal models: the top-K emission model states the rule for #308, written
+  before the Rust that now follows it (`formal/LamboProofs/TopK.lean`, its
+  last section; the fix is the entry above). The check for a warning line of a
   hit's own also counts the ⚑ line, read from the one predicate that renders
-  it, which is every Canonical hit. Under it a hit that would carry a ⚑ line
-  is never skipped and no exemption of today's is lost (`skipsLB_spec`), over
-  one ranked list the skip never removes a ⚑ line that the walk without it
-  shows (`load_bearing_mem_emitLB`), and Canonical hits that fit in `top_k`
-  are all shown, whichever order the recall ranks in
+  it. Under the rule a hit that would carry a ⚑ line is never skipped and no
+  other exemption is lost (`skipsLB_spec`), over one ranked list the skip
+  never removes a ⚑ line that the walk without it shows
+  (`load_bearing_mem_emitLB`), and Canonical hits that fit in `top_k` are all
+  emitted, whichever order the recall ranks in
   (`load_bearing_fit_mem_emitLB`); all three hold from any state of the walk,
   so in each of assembly's passes. The cost is stated too: when Canonical hits
   fill `top_k` by themselves the rule skips nothing and the result is the one
-  without the setting, so copies among them each take a slot and the distinct
-  lower-ranked hit that today's skip lets in is not shown
-  (`emitLB_eq_emit_of_load_bearing_fill`). The models now have 2,452 theorems
-  in 62 files.
+  without the setting, so the distinct lower-ranked hit that the skip let in
+  before the fix is not shown (`emitLB_eq_emit_of_load_bearing_fill`).
+  `skipped_canonical_kept_canonical`, which described the behaviour before the
+  fix, is deleted. The models now have 2,451 theorems in 62 files.
 - Formal models: the embedding contract model states the rule for #304,
   written before the Rust that now follows it
   (`formal/LamboProofs/Contract/Reembed.lean`, its last section; the fix is

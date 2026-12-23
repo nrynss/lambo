@@ -253,8 +253,8 @@ proptest! {
     /// `TopK.emitR_free_le_topK`, `TopK.emitR_free_count`,
     /// `TopK.skipsR_spec`, `TopK.skipsR_kept_emitted`,
     /// `TopK.skipsR_kept_before`, `TopK.skipsR_not_emitted` and
-    /// `TopK.skipsR_length_le`, and with #308's `warns` (today's warning
-    /// lines or a ⚑ load-bearing line) `TopK.skipsLB_spec` and
+    /// `TopK.skipsR_length_le`, and with #308's `warns` (the other warning
+    /// lines, or a ⚑ load-bearing line) `TopK.skipsLB_spec` and
     /// `TopK.load_bearing_mem_emitLB` (`formal/LamboProofs/TopK.lean`):
     ///
     /// * the output is a subsequence of `ranked` and holds only concepts;
