@@ -67,13 +67,14 @@
 //! ([`crate::embed::canary::repin`], #304) reads the row again after the
 //! rewrite, judges that row, and replaces it only if it is still the row it
 //! judged. A pin the live embedder reproduces, or a row with no usable pin,
-//! is replaced. A pin it does not reproduce, which can only have been written
-//! during the rewrite, is replaced with `--repin-canary` (with the same
-//! line about the other sessions) and is otherwise left in place: the
-//! command then exits 1 after its durable rewrite and names the two repairs.
-//! Until one of them has run, the session must not be attached with the
-//! build that pin was taken from: the canary compares the pin with the live
-//! embedder, never with a session's vectors, so it would pass there.
+//! is replaced. A pin it does not reproduce is replaced with
+//! `--repin-canary` (with the same line about the other sessions). Without
+//! the flag, such a pin can only have been written during the rewrite (the
+//! check above refuses otherwise) and is left in place: the command then
+//! exits 1 after its durable rewrite and names the two repairs. Until one of
+//! them has run, the session must not be attached with the build that pin
+//! was taken from: the canary compares the pin with the live embedder, never
+//! with a session's vectors, so it would pass there.
 //!
 //! Not covered (#396): the writer lease is released before the pin is
 //! written, so a writer of another build can attach to the rewritten session
