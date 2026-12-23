@@ -28,13 +28,13 @@ live contract, the canary gate on `--missing-only`, a guard on the pin
 (`reembedCmdFixed`, `missingOnly_fixed_refuses_drift`, `runAll2_oneSpace`).
 
 The last section is the store's canary pin row and its writers
-(`canary::pin`, `compare_pin` and `check_at` in `src/embed/canary.rs`, over
-`GraphStore::write_store_meta`). Today a write of that row lands whatever the
-row holds (`blind_put_lands`), so a re-embed replaces a pin written during
-its rewrite (#304, `example_repin_replaces_unread`) and a writer attach's
-bookkeeping puts back a pin a re-embed replaced
-(`example_stamp_undoes_repin`). The rule for #304, which the Rust does not
-implement yet: every write of the row is a swap of the row its writer read.
+(`canary::repin`, `compare_pin` and `check_at` in `src/embed/canary.rs`, over
+`GraphStore::write_store_meta_if_unchanged`). Before #304 a write of that row
+landed whatever the row held (`blind_put_lands`), so a re-embed replaced a
+pin written during its rewrite (`example_repin_replaces_unread`) and a writer
+attach's bookkeeping put back a pin a re-embed replaced
+(`example_stamp_undoes_repin`). The rule for #304, which the Rust implements:
+every write of the row is a swap of the row its writer read.
 Under it, over every interleaving, a re-embed replaces an unconfirmed pin
 only with `--repin-canary` and a warning, and a writer attach never replaces
 a usable pin's vectors (`swap_repin_no_silent_replace`,
@@ -1896,7 +1896,7 @@ theorem runAll2_oneSpace :
 `PinState` above is what the store's pin says about the live embedder when
 the verb starts. The verb also writes pins: the `--missing-only` attach gate
 is `canary_gate`, whose `canary::check` pins a contract that has no usable
-pin (`write_fingerprint_if_absent`), and a full run that succeeded pins again
+pin (`settle`), and a full run that succeeded pins again
 from the live embedder once its rewrite is durable. Either new pin is the
 live embedder's, so afterwards it `agrees`. (When the canaries cannot be
 embedded the real gate writes nothing and the pin stays absent; the model's
@@ -2072,14 +2072,14 @@ theorem example_warn_only_after_relabel :
 
 /-! # The rule for #304: a pin row is replaced only by a swap of the row read
 
-**Not in the Rust yet.** Everything above this heading describes
-`lambo re-embed` and the canary as they are. This section adds the one piece
-of concurrency the file has, the store's pin row for one contract with any
-number of writers, states what today's writes do there, and proves what the
-rule #304's Rust change is to implement gives. `swaps` set to `true` for a
-writer describes no code that exists today.
+Everything above this heading describes one run of `lambo re-embed` or of
+the canary alone. This section adds the one piece of concurrency the file
+has, the store's pin row for one contract with any number of writers, states
+what the writes did there before #304, and proves what the rule the Rust now
+implements gives. `swaps` set to `true` for a writer is the Rust since #304;
+`false` is the Rust before it.
 
-Rust items modelled, as they are (`src/embed/canary.rs`, `src/store/`):
+Rust items modelled (`src/embed/canary.rs`, `src/store/`):
 
 * The row is `store_meta[fingerprint_key(contract)]`, one per store and
   contract: `PinRow.cell`, `none` for no row. `V` is the stored string. It is
@@ -2087,24 +2087,33 @@ Rust items modelled, as they are (`src/embed/canary.rs`, `src/store/`):
   threshold and the #191 retry, which a writer attach rewrites
   (`check_at`'s `dirty` write) while the vectors stay. `pinOf` gives the
   pinned vectors of a row, `none` for a row `check_at` would pin again
-  (another `CANARY_VERSION`, malformed vectors, unreadable JSON).
+  (another `CANARY_VERSION`, malformed vectors, unreadable JSON:
+  `usable_pin`, the one test for every read of the row).
 * A full re-embed (`re_embed::run`) reads the row before its rewrite
-  (`repin_guard`, `canary::compare_pin`) and writes it after the rewrite is
-  flushed (`canary::pin`, `write_store_meta`): `PinWriter.repin`. Its
-  decision is `repin_guard`'s: replace the row it read if the live embedder
-  reproduces it or it holds no usable pin, or `--repin-canary` was given.
+  (`repin_guard`, `canary::compare_pin`), which only refuses before anything
+  is written, and after the rewrite is flushed reads it again, judges it and
+  writes (`canary::repin`): `PinWriter.repin`, whose `look` is that second
+  read. Its decision is `repin_guard`'s: replace the row it read if the live
+  embedder reproduces it or it holds no usable pin, or `--repin-canary` was
+  given. A refused swap is another `look` (at most `REPIN_ATTEMPTS`); a
+  decision against is `Repin::Kept`, and the command exits 1.
 * A writer attach (`canary::check_at`) reads the row, embeds, and writes:
-  the first pin of an absent row (`write_store_meta_if_absent`), a pin over a
-  row with no usable pin, or its bookkeeping over a pin its embedder
-  reproduced (both `write_store_meta`): `PinWriter.attach`. In each case the
-  row it read holds no usable pin, or the row it writes carries the vectors
-  of the one it read.
-* `GraphStore::write_store_meta` is insert-or-replace in the memory, SQLite,
-  Postgres and tiered stores: `swaps i = false`, the write lands whatever the
-  row holds (`blind_put_lands`). `write_store_meta_if_absent` is already a
-  swap, of the absent row; `swaps` is per writer, so a writer attach with
-  `swaps i = false` is today's attach in its two overwrites and is given more
-  room than today's in its first pin.
+  a pin over an absent row or a row with no usable pin (`settle`), or its
+  bookkeeping over a pin its embedder reproduced: `PinWriter.attach`. In
+  each case the row it read holds no usable pin, or the row it writes
+  carries the vectors of the one it read. When the bookkeeping swap is
+  refused it reads the row again and judges that (`judgedRow`); a drift goes
+  to `canary_gate`.
+* Since #304 each of these writes is
+  `GraphStore::write_store_meta_if_unchanged`, which lands only over the
+  exact string read, or over no row when none was read, in the memory,
+  SQLite, Postgres, Cockroach and tiered stores: `swaps i = true`. Before
+  #304 they were `write_store_meta`, insert-or-replace in every store:
+  `swaps i = false`, the write lands whatever the row holds
+  (`blind_put_lands`). `write_store_meta_if_absent` was already a swap, of
+  the absent row; `swaps` is per writer, so a writer attach with
+  `swaps i = false` is the attach before #304 in its two overwrites and is
+  given more room than it had in its first pin.
 
 The model is a step function over two events per writer: `look`, in which a
 writer reads the row and decides what it will write, and `put`, in which the
@@ -2116,23 +2125,23 @@ attaches on one row. What each writer does between the two (the rewrite, the
 flush, the canary embeds) does not touch the row and is not in this section;
 it is `reembedCmdFixed` above.
 
-## What goes wrong today
+## What went wrong before #304
 
 * #304 as filed (`example_repin_replaces_unread`): a re-embed without
   `--repin-canary` reads no row, another build's writer attach pins the
-  contract during the rewrite, and the re-embed's pin replaces that pin
+  contract during the rewrite, and the re-embed's pin replaced that pin
   silently. `pinAfterFixed_no_silent_replace` above is about one run alone
   and does not see it.
 * The other direction, found while modelling
   (`example_stamp_undoes_repin`): a writer attach reads a pin its embedder
   reproduces, a re-embed given `--repin-canary` replaces that pin and says
-  so, and the attach's bookkeeping write, built from the row it read, puts
+  so, and the attach's bookkeeping write, built from the row it read, put
   the replaced pin back. The run printed that the canary was pinned again,
-  and it is not. A swap in the re-embed alone, which is what the issue
-  proposes, does not prevent this: the example runs with the re-embed
+  and it was not. A swap in the re-embed alone, which is what the issue
+  proposed, does not prevent this: the example runs with the re-embed
   swapping and the attach not.
 * A swap against the row read before the rewrite, also what the issue
-  proposes, is safe but is refused by bookkeeping alone
+  proposed, is safe but is refused by bookkeeping alone
   (`example_stamp_refuses_old_read`): under `canary = "verify"` every writer
   attach of any session under the contract rewrites the row. So the rule
   below has the re-embed read the row again after its rewrite, and swap
@@ -2160,7 +2169,8 @@ written and the writer decides again on the row now there, or gives up.
   before it is admitted. Then the pin it was admitted against is the one in
   the store when its write arrived, and the write leaves it there. A
   re-embed's swap that lands later is not caught
-  (`example_refused_stamp_rejudges`).
+  (`example_refused_stamp_rejudges`): the Rust does not close that window
+  either, and it is filed as #396.
 
 Not modelled: which build's vectors each session under the contract holds (the
 row says nothing about them, so a pin a re-embed leaves in place vouches for
@@ -2233,10 +2243,11 @@ def pinRun (swaps : Nat → Bool) (may : Nat → Option V → V → Bool) (s : P
     (evs : List (PinEv V)) : PinRow V :=
   evs.foldl (pinStep swaps may) s
 
-/-- **Today: the write lands whatever the row holds.** A writer that does not
-swap replaces the row that is there when its write arrives, which need not be
-the row it read (`write_store_meta`, behind `canary::pin` and `check_at`'s
-two overwrites). -/
+/-- **Before #304: the write lands whatever the row holds.** A writer that
+does not swap replaces the row that is there when its write arrives, which
+need not be the row it read (`write_store_meta`, which was behind
+`canary::pin` and `check_at`'s two overwrites until #304 made each a
+`write_store_meta_if_unchanged`). -/
 theorem blind_put_lands (swaps : Nat → Bool) (may : Nat → Option V → V → Bool) (s : PinRow V)
     (i : Nat) (p : PinPlan V) (hs : swaps i = false) (hp : s.plan i = some p) :
     (pinStep swaps may s (.put i)).cell = some p.put ∧
@@ -2421,25 +2432,28 @@ def exMay (i : Nat) : Option Nat → Nat → Bool := (exWho i).may exPinOf
 
 /-- **#304 as filed.** The re-embed (writer 0, no `--repin-canary`) reads no
 row; during its rewrite build 1's writer attach pins the contract; the
-re-embed's pin then replaces build 1's pin, having judged only the absent
-row, and prints no warning. With every writer swapping the pin stays, and
-when the re-embed looks again it decides against replacing it. -/
+re-embed's pin then replaced build 1's pin, having judged only the absent
+row, and printed no warning (`before`: no writer swaps, the Rust before
+#304). With every writer swapping (`ruled`, the Rust since) the pin stays,
+and when the re-embed looks again it decides against replacing it:
+`Repin::Kept`, and the command exits 1. -/
 theorem example_repin_replaces_unread :
     let race : List (PinEv Nat) := [.look 0 20, .look 1 10, .put 1, .put 0]
-    let today := pinRun (fun _ => false) exMay (PinRow.init none) race
+    let before := pinRun (fun _ => false) exMay (PinRow.init none) race
     let ruled := pinRun (fun _ => true) exMay (PinRow.init none)
       (race ++ [.look 0 20, .put 0])
-    today.cell = some 20 ∧ today.log.head? = some ⟨0, some 10, none, 20⟩ ∧
+    before.cell = some 20 ∧ before.log.head? = some ⟨0, some 10, none, 20⟩ ∧
       exSays (some 10) = .drifted ∧
-      today.log.head?.map (repinWarnsSwap exSays) = some false ∧
+      before.log.head?.map (repinWarnsSwap exSays) = some false ∧
       ruled.cell = some 10 ∧ ruled.log = [⟨1, none, none, 10⟩] := by decide
 
 /-- **A swap in the re-embed alone is not enough.** Build 1's writer attach
 (writer 1) reads build 1's pin and will write its bookkeeping; the re-embed
 (writer 2, `--repin-canary`, swapping) replaces the pin with build 2's and
-warns; the attach's write, which does not swap, puts build 1's pin back.
-With every writer swapping the attach's write is refused and build 2's pin
-stays. -/
+warns; the attach's write, which does not swap, puts build 1's pin back
+(`proposed`: the swap in the re-embed alone that the issue proposed, which
+was never the Rust). With every writer swapping (`ruled`, the Rust since
+#304) the attach's write is refused and build 2's pin stays. -/
 theorem example_stamp_undoes_repin :
     let race : List (PinEv Nat) := [.look 1 11, .look 2 20, .put 2, .put 1]
     let proposed := pinRun (fun i => i == 2) exMay (PinRow.init (some 10)) race
@@ -2453,9 +2467,10 @@ theorem example_stamp_undoes_repin :
 `--repin-canary`) puts build 2's pin there; the attach's swap is refused. The
 row it has to judge is then build 2's, which build 1 does not reproduce, so
 the attach is refused under `canary = "verify"`; keeping the verdict on the
-row it read would let it in. The half this does not catch: the attach's stamp
-lands first, on the pin it verified, and the re-embed's swap (after a read of
-the stamped row) replaces the pin under an attach already admitted. -/
+row it read would let it in. The half this does not catch (#396): the
+attach's stamp lands first, on the pin it verified, and the re-embed's swap
+(after a read of the stamped row) replaces the pin under an attach already
+admitted. -/
 theorem example_refused_stamp_rejudges :
     let all : Nat → Bool := fun _ => true
     let race := pinRun all exMay (PinRow.init (some 10)) [.look 1 11, .look 2 20, .put 2]
