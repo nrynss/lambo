@@ -286,7 +286,7 @@ open Lambo
 #print axioms Contract.pinAfterFixed_changes_to_live
 #print axioms Contract.pinAfterFixed_no_silent_replace
 #print axioms Contract.blind_put_lands
--- The rule for #304 (not in the Rust yet)
+-- The rule for #304: a pin row is replaced only by a swap of the row read
 #print axioms Contract.pinRun_judged
 #print axioms Contract.swap_repin_no_silent_replace
 #print axioms Contract.swap_attach_keeps_pin

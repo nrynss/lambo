@@ -2093,10 +2093,11 @@ Rust items modelled (`src/embed/canary.rs`, `src/store/`):
   (`repin_guard`, `canary::compare_pin`), which only refuses before anything
   is written, and after the rewrite is flushed reads it again, judges it and
   writes (`canary::repin`): `PinWriter.repin`, whose `look` is that second
-  read. Its decision is `repin_guard`'s: replace the row it read if the live
-  embedder reproduces it or it holds no usable pin, or `--repin-canary` was
-  given. A refused swap is another `look` (at most `REPIN_ATTEMPTS`); a
-  decision against is `Repin::Kept`, and the command exits 1.
+  read. `canary::repin` decides, by the test `repin_guard` applies: replace
+  the row it read if the live embedder reproduces it or it holds no usable
+  pin, or `--repin-canary` was given. A refused swap is another `look` (at
+  most `REPIN_ATTEMPTS`); a decision against is `Repin::Kept`, and the
+  command exits 1.
 * A writer attach (`canary::check_at`) reads the row, embeds, and writes:
   a pin over an absent row or a row with no usable pin (`settle`), or its
   bookkeeping over a pin its embedder reproduced: `PinWriter.attach`. In
@@ -2331,9 +2332,10 @@ inductive PinWriter (V : Type) where
 
 /-- What a writer decides on the row it read. A re-embed replaces a row its
 embedder reproduces or that holds no usable pin, and any row with
-`--repin-canary` (`repin_guard`). An attach writes over a row with no usable
-pin, or writes a row carrying the pin it read (`pinOf`: the pinned vectors,
-`none` for a row `check_at` would pin again). -/
+`--repin-canary` (`canary::repin`, by the test `repin_guard` applies before the
+rewrite). An attach writes over a row with no usable pin, or writes a row
+carrying the pin it read (`pinOf`: the pinned vectors, `none` for a row
+`check_at` would pin again). -/
 def PinWriter.may (pinOf : V → Option P) : PinWriter V → Option V → V → Bool
   | .repin says flag, c, _ => flag || (says c).safeToReplace
   | .attach, c, w =>
