@@ -290,6 +290,7 @@ open Lambo
 #print axioms Contract.pinRun_judged
 #print axioms Contract.swap_repin_no_silent_replace
 #print axioms Contract.swap_attach_keeps_pin
+#print axioms Contract.swap_attach_judges_stored_pin
 #print axioms Contract.runAll2_keeps
 #print axioms Contract.contract_change_explicit2
 #print axioms Contract.runAll2_oneSpace

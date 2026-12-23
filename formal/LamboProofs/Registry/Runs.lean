@@ -259,20 +259,26 @@ lease while the release is pending. -/
 example : (runG cfgEx s0 dropRun).isNone = true := by decide
 example : (runG cfgEx s0 lateRun).isNone = true := by decide
 
-/-- What happens instead: the second attach waits inside its acquire until
-the release has landed, then takes the row at the next token, and its
+/-- What happens instead: the second attach waits, before it takes a permit,
+until the release has landed, then takes the row at the next token, and its
 heartbeat finds its own generation. -/
 example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
-    .start 1 true, .fPermit 1, .fProbe 1 false none, .abandRun 1, .fAdmit 1 true, .beat 1]).any
+    .start 1 true, .abandRun 1, .fPermit 1, .fProbe 1 false none, .fAdmit 1 true, .beat 1]).any
     (fun s => s.rows 1 == ⟨.me, 2⟩ && s.aband == [] && match s.slots 1 with
       | some (.live h) => h.token == 2 && !h.fenced
       | _ => false) = true := by decide
 
-/-- A waiting attach can still time out, without a grant (`took = false`);
-its own release is then a second pending entry. -/
+/-- A waiting attach can still time out. It holds no permit and never asked
+the store, so it issues no release of its own: the one entry stays the only
+one, and another session attaches meanwhile. -/
 example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
-    .start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 false true]).any
-    (fun s => s.aband == [1, 1] && s.slots 1 == none && s.free == 2) = true := by decide
+    .start 1 true, .start 2 true, .fPermit 2, .fProbe 2 false none, .fAdmit 2 true,
+    .fTimeout 1 false true]).any
+    (fun s => s.aband == [1] && s.slots 1 == none && s.free == 2 && match s.slots 2 with
+      | some (.live h) => !h.fenced
+      | _ => false) = true := by decide
+/-- Were an attach to reach its acquire with the release still pending, the
+rule grants it nothing there either. -/
 example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
     .start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true]).isNone = true := by
   decide
@@ -362,8 +368,8 @@ example : (run cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true)
       | some (.live h) => h.token == 2 && h.fenced
       | _ => false) = true := by decide
 
-/-- Under the rule for #313 (not in the Rust yet) the next round's acquire
-waits for the release instead. -/
+/-- Under the rule for #313 (not in the Rust yet) the next round is not
+granted the lease while the release is pending. -/
 example : (runG cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true), .tick 5000,
     .rRound, .rStart, .rPermit, .rResult .acquired]).isNone = true := by decide
 

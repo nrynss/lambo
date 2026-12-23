@@ -226,12 +226,13 @@ rust = [
 # checked read and the canary. Left out: the ordinary write's lines in
 # src/graph/hybrid.rs, cited by line range only; record_action_against is the
 # entry point the section names. The canary.rs and store-meta refs are the
-# writers of the pin row, as they are before #304: the model's last section
+# writers of the pin row, as they are before #304, down to each store's write
+# (the model says every one is insert-or-replace): the model's last section
 # states the rule for #304 ahead of the Rust, so these drift when it lands.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
 read_against = "c4415ed7"
-read_digest = "v2:sha256:7c643eed75688cad81503ccbd63786c43a4604e0afd8fda7e537010b60fc887f"
+read_digest = "v2:sha256:bca03d7800a834e4f2e5fb2f2516f1d2f9bc35cc3f5b53e480763dd48e419271"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
@@ -243,6 +244,12 @@ rust = [
   "src/store/mod.rs#GraphStore::read_store_meta",
   "src/store/mod.rs#GraphStore::write_store_meta",
   "src/store/mod.rs#GraphStore::write_store_meta_if_absent",
+  "src/store/memory.rs#MemoryStore::write_store_meta",
+  "src/store/memory.rs#MemoryStore::write_store_meta_if_absent",
+  "src/store/sqlite/meta.rs",
+  "src/store/pg/meta.rs",
+  "src/store/tiered/mod.rs#TieredStore::write_store_meta",
+  "src/store/tiered/mod.rs#TieredStore::write_store_meta_if_absent",
   "src/graph/action.rs#record_action_against",
   "src/store/load.rs#quarantine_legacy_vectors",
   "src/graph/vector_source.rs#graph_vector_candidates",

@@ -57,9 +57,10 @@ the erase's claim, 503s and commit (`eClaim_fences`, `eClaim_refuses_busy`,
 `eEnd_commit`). `stale_release_fences` is part of the dropped-flight race
 `Runs.lean` replays. The rule for #313, which the Rust does not implement yet
 (`gated`: no grant of a session's lease while a `release_abandoned` of it is
-pending): under it no session with a pending release has a handle, so the
-release takes no handle's lease, over every interleaving
-(`gated_release_no_handle`, `gated_release_spares_handles`).
+pending): under it no session with a pending release has a handle in its slot
+(live, detaching, or attached and being erased), so the release takes no such
+handle's lease, over every interleaving (`gated_release_no_handle`,
+`gated_release_spares_handles`).
 
 Boundary: not modelled are the MCP transport, the endpoints, rate limits, the
 layer stack, `LiveSessions` and `--max-sessions`; logging, the ledger and
@@ -2581,18 +2582,25 @@ does not know its token at all. Both together fail the same way.
 
 The rule that does: the store call of a `release_abandoned` is never dropped,
 the session counts as having a release pending from before its slot is given
-up until that call has returned, and `SessionRegistry::acquire` does not ask
-the store for a session's lease while one is pending. In the model the pending
-releases are `aband`, an entry is added in the step that gives the slot up,
-and `gated` disables every event in which the store grants this process the
-lease of a session that has an entry. -/
+up until that call has returned, and this process does not ask the store for a
+session's lease while one is pending. In the model the pending releases are
+`aband`, an entry is added in the step that gives the slot up, and `gated`
+disables every event in which the store grants this process the lease of a
+session that has an entry.
+
+The rule says when a grant may happen, not where the attach waits. The Rust is
+to wait before the attach takes its permit (`fPermit`, `rPermit`), so that a
+slow release of one session holds no permit and evicts nothing for another.
+That is enough: only the attach that owns the slot opens a release, so none
+can become pending between that check and the acquire. Waiting there takes
+further runs away and adds none, so what holds over `ReachG` holds for it. -/
 
 /-- The rule: an event in which the store grants this process session `i`'s
 lease (`fAdmit`, the pinned retry's `acquired`, and a flight that had been
 granted the lease when it died or timed out) is not enabled while a
-`release_abandoned` of `i` is pending. The attach waits inside `acquire`, so
-time passes, its `ATTACH_TIMEOUT` can fire and the shutdown can win, each
-without a grant. -/
+`release_abandoned` of `i` is pending. Every other event stays enabled: while
+the attach waits time passes, its `ATTACH_TIMEOUT` can fire and the shutdown
+can win, each without a grant. -/
 def gated (s : St) : Ev → Bool
   | .fAdmit i _ => decide (i ∉ s.aband)
   | .fTimeout i took _ => !took || decide (i ∉ s.aband)
@@ -2616,31 +2624,38 @@ theorem reachG_reach {c : Cfg} {s : St} (h : ReachG c s) : Reach c s := by
   | init hi _ => exact Reach.init hi
   | step e _ _ hs ih => exact Reach.step e ih hs
 
-/-- No session with a release pending has a live or detaching handle. -/
-def Spared (s : St) : Prop := ∀ j ∈ s.aband, ldHandle (s.slots j) = none
+/-- The handle of a session's slot (`Slot.handle`): live, detaching, or
+attached and being erased. `ldHandle` above leaves the last out, because no
+task of the handle runs there. -/
+def slotHandle : Option Slot → Option H
+  | some x => x.handle
+  | none => none
 
-theorem ld_upd {f : Nat → Option Slot} {k j : Nat} {x : Option Slot}
-    (hx : ldHandle x = none) (hj : ldHandle (f j) = none) : ldHandle (upd f k x j) = none := by
+/-- No session with a release pending has a handle in its slot. -/
+def Spared (s : St) : Prop := ∀ j ∈ s.aband, slotHandle (s.slots j) = none
+
+theorem handle_upd {f : Nat → Option Slot} {k j : Nat} {x : Option Slot}
+    (hx : slotHandle x = none) (hj : slotHandle (f j) = none) : slotHandle (upd f k x j) = none := by
   by_cases e : j = k
   · subst e; simpa using hx
   · rw [upd_ne _ _ e]; exact hj
 
-theorem ld_upd_ne {f : Nat → Option Slot} {k j : Nat} {x : Option Slot}
-    (e : j ≠ k) (hj : ldHandle (f j) = none) : ldHandle (upd f k x j) = none := by
+theorem handle_upd_ne {f : Nat → Option Slot} {k j : Nat} {x : Option Slot}
+    (e : j ≠ k) (hj : slotHandle (f j) = none) : slotHandle (upd f k x j) = none := by
   rw [upd_ne _ _ e]; exact hj
 
-theorem ld_mapLD {x : Option Slot} {f : H → H} (h : ldHandle x = none) :
-    ldHandle (mapLD x f) = none := by
-  unfold mapLD; split <;> simp_all [ldHandle]
+theorem handle_mapLD {x : Option Slot} {f : H → H} (h : slotHandle x = none) :
+    slotHandle (mapLD x f) = none := by
+  unfold mapLD; split <;> simp_all [slotHandle, Slot.handle]
 
-theorem ld_updMap {f : Nat → Option Slot} {k j : Nat} {g : H → H}
-    (hj : ldHandle (f j) = none) : ldHandle (upd f k (mapLD (f k) g) j) = none := by
+theorem handle_updMap {f : Nat → Option Slot} {k j : Nat} {g : H → H}
+    (hj : slotHandle (f j) = none) : slotHandle (upd f k (mapLD (f k) g) j) = none := by
   by_cases e : j = k
-  · subst e; simp only [upd_same]; exact ld_mapLD hj
-  · exact ld_upd_ne e hj
+  · subst e; simp only [upd_same]; exact handle_mapLD hj
+  · exact handle_upd_ne e hj
 
-theorem ld_wake {f : Nat → Option Slot} {i j : Nat} {w : Option Nat}
-    (hj : ldHandle (f j) = none) : ldHandle (wake f i w j) = none := by
+theorem handle_wake {f : Nat → Option Slot} {i j : Nat} {w : Option Nat}
+    (hj : slotHandle (f j) = none) : slotHandle (wake f i w j) = none := by
   cases w with
   | none => exact hj
   | some w =>
@@ -2653,20 +2668,20 @@ theorem ld_wake {f : Nat → Option Slot} {i j : Nat} {w : Option Nat}
         cases p with
         | evicting v =>
           by_cases hv : v = i
-          · simp only [e, hv, ite_true]; exact ld_upd rfl hj
+          · simp only [e, hv, ite_true]; exact handle_upd rfl hj
           · simpa [e, hv] using hj
         | _ => simpa [e] using hj
       | _ => simpa [e] using hj
 
-theorem ld_replaceHeld {f : Nat → Option Slot} {i j : Nat} {x : Slot}
-    (hx : ldHandle (some x) = none) (hj : ldHandle (f j) = none) :
-    ldHandle (replaceHeld f i x j) = none := by
+theorem handle_replaceHeld {f : Nat → Option Slot} {i j : Nat} {x : Slot}
+    (hx : slotHandle (some x) = none) (hj : slotHandle (f j) = none) :
+    slotHandle (replaceHeld f i x j) = none := by
   unfold replaceHeld
   cases e : f i with
   | none => simpa [e] using hj
   | some y =>
     cases y with
-    | held r q => exact ld_upd hx hj
+    | held r q => exact handle_upd hx hj
     | _ => simpa [e] using hj
 
 variable {s' : St}
@@ -2683,7 +2698,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     change evStart c s i cr = some s' at h
     unfold evStart at h
     split at h
-    · cases h; exact ld_upd rfl (hJ j hj)
+    · cases h; exact handle_upd rfl (hJ j hj)
     · cases h
   | enter i =>
     change evEnter s i = some s' at h
@@ -2694,7 +2709,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
       have := hJ j hj
       by_cases e : j = i
       · subst e; rw [heq] at this; cases this
-      · exact ld_upd_ne e (this)
+      · exact handle_upd_ne e (this)
     · cases h
   | leave i =>
     change evLeave s i = some s' at h
@@ -2707,7 +2722,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
         have := hJ j hj
         by_cases e : j = i
         · subst e; rw [heq] at this; cases this
-        · exact ld_upd_ne e (this)
+        · exact handle_upd_ne e (this)
     · cases h
   | write i =>
     change evWrite s i = some s' at h
@@ -2722,12 +2737,12 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     unfold evFPermit at h
     split at h
     · split at h
-      · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h; exact handle_upd rfl (hJ j hj)
       · split at h
         · cases h
         · split at h
-          · cases h; exact ld_upd rfl (hJ j hj)
-          · cases h; exact ld_upd rfl (hJ j hj)
+          · cases h; exact handle_upd rfl (hJ j hj)
+          · cases h; exact handle_upd rfl (hJ j hj)
     · cases h
   | fProbe i err v =>
     change evFProbe c s i err v = some s' at h
@@ -2735,13 +2750,13 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
       intro cr s1 h1 j hj
       unfold reserve at h1
       split at h1
-      · cases h1; exact ld_upd rfl (hJ j hj)
+      · cases h1; exact handle_upd rfl (hJ j hj)
       · split at h1
-        · cases h1; exact ld_upd rfl (hJ j hj)
+        · cases h1; exact handle_upd rfl (hJ j hj)
         · split at h1
           · rename_i v _ hv heq
             cases h1
-            refine ld_upd rfl ?_
+            refine handle_upd rfl ?_
             have := hJ j hj
             by_cases e : j = v
             · subst e
@@ -2749,18 +2764,18 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
               split at heq
               · rename_i hl; rw [hl] at this; cases this
               · cases heq
-            · exact ld_upd_ne e (this)
+            · exact handle_upd_ne e (this)
           · cases h1
     unfold evFProbe at h
     split at h
     · split at h
-      · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h; exact handle_upd rfl (hJ j hj)
       · split at h
-        · cases h; exact ld_upd rfl (hJ j hj)
-        · cases h; exact ld_upd rfl (hJ j hj)
+        · cases h; exact handle_upd rfl (hJ j hj)
+        · cases h; exact handle_upd rfl (hJ j hj)
         · split at h
           · exact hres _ _ h j hj
-          · cases h; exact ld_upd rfl (hJ j hj)
+          · cases h; exact handle_upd rfl (hJ j hj)
         · exact hres _ _ h j hj
     · cases h
   | fGo i =>
@@ -2768,11 +2783,11 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     unfold evFGo at h
     split at h
     · split at h
-      · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h; exact handle_upd rfl (hJ j hj)
       · cases h
     · split at h
-      · cases h; exact ld_upd rfl (hJ j hj)
-      · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h; exact handle_upd rfl (hJ j hj)
+      · cases h; exact handle_upd rfl (hJ j hj)
     · cases h
   | fTimeout i took late =>
     change evFTimeout s i took late = some s' at h
@@ -2782,10 +2797,10 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
       · split at h
         · cases h
           by_cases e : j = i
-          · subst e; simp [endFlight, ldHandle]
-          · exact ld_upd rfl (hJ j ((List.mem_cons.1 hj).resolve_left e))
-        · cases h; exact ld_upd rfl (hJ j hj)
-      · cases h; exact ld_upd rfl (hJ j hj)
+          · subst e; simp [endFlight, slotHandle]
+          · exact handle_upd rfl (hJ j ((List.mem_cons.1 hj).resolve_left e))
+        · cases h; exact handle_upd rfl (hJ j hj)
+      · cases h; exact handle_upd rfl (hJ j hj)
     · cases h
   | fDrop i took =>
     change evFDrop s i took = some s' at h
@@ -2793,8 +2808,8 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     split at h
     · cases h
       by_cases e : j = i
-      · subst e; simp [endFlight, ldHandle]
-      · exact ld_upd rfl (hJ j ((List.mem_cons.1 hj).resolve_left e))
+      · subst e; simp [endFlight, slotHandle]
+      · exact handle_upd rfl (hJ j ((List.mem_cons.1 hj).resolve_left e))
     · cases h
   | fAdmit i ok =>
     change evFAdmit c s i ok = some s' at h
@@ -2802,12 +2817,12 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     unfold evFAdmit at h
     split at h
     · split at h
-      · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h; exact handle_upd rfl (hJ j hj)
       · split at h
         · cases h
           have e : j ≠ i := fun e => hi (e ▸ hj)
-          exact ld_upd_ne e (hJ j hj)
-        · cases h; exact ld_upd rfl (hJ j hj)
+          exact handle_upd_ne e (hJ j hj)
+        · cases h; exact handle_upd rfl (hJ j hj)
     · cases h
   | abandRun i =>
     change evAbandRun s i = some s' at h
@@ -2838,9 +2853,9 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
         · split at h
           · split at h
             · split at h
-              · cases h; exact ld_upd rfl (hJ j hj)
-              · cases h; exact ld_upd rfl (hJ j hj)
-            · cases h; exact ld_upd rfl (hJ j hj)
+              · cases h; exact handle_upd rfl (hJ j hj)
+              · cases h; exact handle_upd rfl (hJ j hj)
+            · cases h; exact handle_upd rfl (hJ j hj)
           · cases h; exact hJ j hj
     · cases h
   | rResult o =>
@@ -2856,43 +2871,43 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
         split at h
         · split at h
           · cases h
-            exact ld_upd_ne (fun e => hi (e ▸ hj)) (hJ j hj)
+            exact handle_upd_ne (fun e => hi (e ▸ hj)) (hJ j hj)
           · cases h
             first
               | exact hJ j hj
-              | exact ld_upd_ne (fun e => hi (e ▸ hj)) (hJ j hj)
+              | exact handle_upd_ne (fun e => hi (e ▸ hj)) (hJ j hj)
         · cases h
       | held =>
         simp only at h
         split at h
-        · cases h; exact ld_replaceHeld rfl (hJ j hj)
+        · cases h; exact handle_replaceHeld rfl (hJ j hj)
         · cases h
-      | transient => simp only at h; cases h; exact ld_replaceHeld rfl (hJ j hj)
+      | transient => simp only at h; cases h; exact handle_replaceHeld rfl (hJ j hj)
       | erased =>
         simp only at h
         split at h
-        · cases h; exact ld_replaceHeld rfl (hJ j hj)
+        · cases h; exact handle_replaceHeld rfl (hJ j hj)
         · cases h
       | permanent =>
         simp only at h
         split at h
         · cases h
-        · cases h; exact ld_replaceHeld rfl (hJ j hj)
+        · cases h; exact handle_replaceHeld rfl (hJ j hj)
       | shutdown => simp only at h; cases h; exact hJ j hj
       | timeout late =>
         simp only at h
         cases h
         by_cases e : j = i
         · subst e
-          show ldHandle (replaceHeld s.slots j _ j) = none
+          show slotHandle (replaceHeld s.slots j _ j) = none
           rcases replaceHeld_at (f := s.slots) (i := j) (x := .held (s.now + c.pr) none) with e | e
           · rw [e]
             revert hheld
             cases s.slots j with
             | none => simp
-            | some x => cases x <;> simp [ldHandle]
+            | some x => cases x <;> simp [slotHandle, Slot.handle]
           · rw [e]; rfl
-        · refine ld_replaceHeld rfl (hJ j ?_)
+        · refine handle_replaceHeld rfl (hJ j ?_)
           cases late
           · exact hj
           · exact (List.mem_cons.1 hj).resolve_left e
@@ -2904,7 +2919,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     split at h
     · cases h
       have := hJ j hj
-      show ldHandle (sweepSlot c s.now j (s.slots j)) = none
+      show slotHandle (sweepSlot c s.now j (s.slots j)) = none
       unfold sweepSlot
       split
       · rename_i heq; rw [heq] at this; cases this
@@ -2916,7 +2931,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     split at h
     · split at h
       · cases h
-        exact ld_updMap (hJ j hj)
+        exact handle_updMap (hJ j hj)
       · cases h
     · cases h
   | watchFire i =>
@@ -2925,7 +2940,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     split at h
     · split at h
       · cases h
-        exact ld_updMap (hJ j hj)
+        exact handle_updMap (hJ j hj)
       · cases h
     · cases h
   | lostRun i watched =>
@@ -2939,7 +2954,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
           have := hJ j hj
           by_cases e : j = i
           · subst e; rw [heq] at this; cases this
-          · exact ld_upd_ne e this
+          · exact handle_upd_ne e this
         · cases h; exact hJ j hj
       · cases h; exact hJ j hj
     · cases h
@@ -2949,8 +2964,8 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     split at h
     · dsimp only at h
       split at h
-      · cases h; exact ld_wake (ld_upd rfl (hJ j hj))
-      · cases h; exact ld_wake (ld_upd rfl (hJ j hj))
+      · cases h; exact handle_wake (handle_upd rfl (hJ j hj))
+      · cases h; exact handle_wake (handle_upd rfl (hJ j hj))
     · cases h
   | strayDrop k =>
     change evStrayDrop s k = some s' at h
@@ -2975,7 +2990,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
       · split at h
         · cases h; exact hJ j hj
         · cases h
-          exact ld_updMap (hJ j hj)
+          exact handle_updMap (hJ j hj)
     · cases h
   | stale i =>
     change evStale s i = some s' at h
@@ -2983,26 +2998,34 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     split at h
     · split at h
       · cases h
-        exact ld_updMap (hJ j hj)
+        exact handle_updMap (hJ j hj)
       · cases h
     · cases h
   | eClaim i =>
     change evEClaim c s i = some s' at h
     unfold evEClaim at h
     split at h
-    · split at h <;> cases h <;> exact ld_upd rfl (hJ j hj)
+    · split at h
+      · rename_i h0 heq
+        cases h
+        have := hJ j hj
+        by_cases e : j = i
+        · subst e; rw [heq] at this; cases this
+        · exact handle_upd_ne e this
+      all_goals cases h
+      all_goals exact handle_upd rfl (hJ j hj)
     · cases h
   | eEnd i err =>
     change evEEnd c s i err = some s' at h
-    have hp : ∀ p : Prior, ldHandle p.slot = none := by intro p; cases p <;> rfl
-    have hm : ∀ f : Nat → Option Slot, ldHandle (f j) = none →
-        ldHandle (markErased c f i j) = none := by
-      intro f hf; unfold markErased; split <;> exact ld_upd rfl hf
-    have ha : ∀ (s1 : St) (h0 : H), ldHandle (s1.slots j) = none →
-        ldHandle ((afterFailed c s1 i h0).slots j) = none := by
+    have hp : ∀ p : Prior, slotHandle p.slot = none := by intro p; cases p <;> rfl
+    have hm : ∀ f : Nat → Option Slot, slotHandle (f j) = none →
+        slotHandle (markErased c f i j) = none := by
+      intro f hf; unfold markErased; split <;> exact handle_upd rfl hf
+    have ha : ∀ (s1 : St) (h0 : H), slotHandle (s1.slots j) = none →
+        slotHandle ((afterFailed c s1 i h0).slots j) = none := by
       intro s1 h0 h1
       unfold afterFailed
-      split <;> exact ld_upd rfl h1
+      split <;> exact handle_upd rfl h1
     have haa : ∀ (s1 : St) (h0 : H), (afterFailed c s1 i h0).aband = s1.aband := by
       intro s1 h0; unfold afterFailed; split <;> rfl
     unfold evEEnd at h
@@ -3014,11 +3037,11 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
         · cases h; rw [haa] at hj; exact ha _ _ (hJ j hj)
         · cases h; exact hm _ (hJ j hj)
     · split at h
-      · cases h; exact ld_upd (hp _) (hJ j hj)
-      · cases h; exact ld_upd (hp _) (hJ j hj)
+      · cases h; exact handle_upd (hp _) (hJ j hj)
+      · cases h; exact handle_upd (hp _) (hJ j hj)
       · cases h; exact hm _ (hJ j hj)
       · split at h
-        · cases h; exact ld_upd (hp _) (hJ j hj)
+        · cases h; exact handle_upd (hp _) (hJ j hj)
         · cases h; exact hm _ (hJ j hj)
     · cases h
   | negEvict i =>
@@ -3034,7 +3057,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
     split at h
     · cases h
       have := hJ j hj
-      show ldHandle (match s.slots j with | some (.live _) => none | x => x) = none
+      show slotHandle (match s.slots j with | some (.live _) => none | x => x) = none
       split
       · rfl
       · exact this
@@ -3042,18 +3065,21 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
 
 
 /-- **Under the rule, a session with an abandoned release pending has no
-handle**, over every interleaving: its slot is neither live nor detaching.
-So the hypotheses of `stale_release_fences` never hold together. -/
+handle**, over every interleaving: its slot is not live, not detaching, and
+not the erase of an attached session. So the hypotheses of
+`stale_release_fences` never hold together, and no such release is pending
+while an attached session is erased, so none opens the lease gap that
+`registry/erase.rs` keeps shut. -/
 theorem gated_release_no_handle (hc : WF c) (h : ReachG c s) : Spared s := by
   induction h with
   | init _ ha => intro j hj; rw [ha] at hj; cases hj
   | step e hr hg hs ih => exact spared_step (reach_inv hc (reachG_reach hr)) ih hg hs
 
 /-- **Under the rule, an abandoned release takes no handle's lease**: when it
-lands, the row of every session that has a live or detaching handle is as it
-was, and no slot changes. -/
+lands, the row of every session whose slot holds a handle, live, detaching or
+being erased, is as it was, and no slot changes. -/
 theorem gated_release_spares_handles (hc : WF c) (h : ReachG c s) {i j : Nat} {hd : H}
-    (hl : ldHandle (s.slots j) = some hd) (he : evAbandRun s i = some s') :
+    (hl : slotHandle (s.slots j) = some hd) (he : evAbandRun s i = some s') :
     s'.rows j = s.rows j ∧ s'.slots = s.slots := by
   unfold evAbandRun at he
   split at he

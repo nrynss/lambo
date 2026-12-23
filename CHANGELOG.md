@@ -54,7 +54,7 @@
   fill `top_k` by themselves the rule skips nothing and the result is the one
   without the setting, so copies among them each take a slot and the distinct
   lower-ranked hit that today's skip lets in is not shown
-  (`emitLB_eq_emit_of_load_bearing_fill`). The models now have 2,449 theorems
+  (`emitLB_eq_emit_of_load_bearing_fill`). The models now have 2,452 theorems
   in 62 files.
 - Formal models: the embedding contract model states the rule for #304 before
   the Rust (`formal/LamboProofs/Contract/Reembed.lean`, its last section). It
@@ -75,7 +75,11 @@
   pin the live embedder does not reproduce only with `--repin-canary` and its
   warning, and a writer attach never replaces a usable pin's vectors
   (`pinRun_judged`, `swap_repin_no_silent_replace`, `swap_attach_keeps_pin`).
-  The models now have 2,444 theorems in 62 files.
+  A writer attach whose swap is refused judges the row now there before it is
+  admitted, so it is admitted against the pin the store holds when its write
+  arrives (`swap_attach_judges_stored_pin`). A pin replaced after that is not
+  caught: the attach stays admitted (`example_refused_stamp_rejudges`). The
+  models now have 2,447 theorems in 62 files.
 - Formal models: the serve registry model states the rule for #313 before the
   Rust (`formal/LamboProofs/Registry/`). It changes no behaviour: today a
   `release_abandoned` that lands after its session is attached again still
@@ -91,10 +95,13 @@
   flight's, because a same-holder acquire keeps the token. The rule the model
   proves sufficient is that the store grants this process no lease on a
   session while an abandoned release of it is pending (`gated`). Under it a
-  session with a pending release has no handle, so the release takes no
-  handle's lease, over every interleaving (`gated_release_no_handle`,
-  `gated_release_spares_handles`). The models now have 2,435 theorems in 62
-  files.
+  session with a pending release has no handle in its slot, live, detaching or
+  attached and being erased, so the release takes no such handle's lease, over
+  every interleaving (`gated_release_no_handle`,
+  `gated_release_spares_handles`). It covers `release_abandoned` only: a
+  close's, a failed erase's and a failed load's own releases are other calls,
+  which the model applies in their event's own step. The models now have 2,435
+  theorems in 62 files.
 - Formal models: a model of statement identity, written before the Rust
   for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
   states the rule the fix implements (the first entry under Fixed, below). The

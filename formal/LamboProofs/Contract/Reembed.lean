@@ -38,7 +38,9 @@ implement yet: every write of the row is a swap of the row its writer read.
 Under it, over every interleaving, a re-embed replaces an unconfirmed pin
 only with `--repin-canary` and a warning, and a writer attach never replaces
 a usable pin's vectors (`swap_repin_no_silent_replace`,
-`swap_attach_keeps_pin`).
+`swap_attach_keeps_pin`) and, judging the row again when its swap is refused,
+is admitted against the pin the store then holds
+(`swap_attach_judges_stored_pin`).
 
 Boundary: a vector is its producer's contract label; the model does not
 compute embeddings or read the store's rows (that is `Store.lean`). The only
@@ -2153,11 +2155,21 @@ written and the writer decides again on the row now there, or gives up.
   pin's vectors: it pins where there was no usable pin, or rewrites the
   bookkeeping around the pin that is there. This is
   `gatePinAfter_only_creates` over every interleaving.
+* `swap_attach_judges_stored_pin`: an attach's refused swap also says that the
+  pin it verified against may be gone, so the attach judges the row now there
+  before it is admitted. Then the pin it was admitted against is the one in
+  the store when its write arrived, and the write leaves it there. A
+  re-embed's swap that lands later is not caught
+  (`example_refused_stamp_rejudges`).
 
-Not modelled: a store call that takes effect after it has returned; a row
-deleted by hand (the Rust has no delete, the model lets `cell` be anything a
-writer wrote); how many times a refused swap is tried again (a schedule may
-hold any number of `look`s). -/
+Not modelled: which build's vectors each session under the contract holds (the
+row says nothing about them, so a pin a re-embed leaves in place vouches for
+the build that wrote it, not for the session just rewritten); an attach that
+never compares, because its embedder did not answer or a recent check stands
+under `canary = "warn"`; a store call that takes effect after it has returned;
+a row deleted by hand (the Rust has no delete, the model lets `cell` be
+anything a writer wrote); how many times a refused swap is tried again (a
+schedule may hold any number of `look`s). -/
 
 section PinRow
 
@@ -2274,6 +2286,19 @@ theorem pinStep_judged {swaps : Nat → Bool} {may : Nat → Option V → V → 
           exact hsw.symm
         · exact h.2 c hc
 
+/-- Every schedule from a row with no writer in flight keeps `Judged`. -/
+theorem pinRun_keeps_judged (swaps : Nat → Bool) (may : Nat → Option V → V → Bool)
+    (c0 : Option V) (evs : List (PinEv V)) :
+    (pinRun swaps may (PinRow.init c0) evs).Judged swaps may := by
+  have key : ∀ (evs : List (PinEv V)) (s : PinRow V), s.Judged swaps may →
+      (pinRun swaps may s evs).Judged swaps may := by
+    intro evs
+    induction evs with
+    | nil => intro s h; exact h
+    | cons ev rest ih => intro s h; exact ih _ (pinStep_judged h ev)
+  exact key evs (PinRow.init c0)
+    ⟨fun i p hp => by simp [PinRow.init] at hp, fun c hc => by simp [PinRow.init] at hc⟩
+
 /-- **Every change was judged.** Over every schedule from a row with no
 writer in flight, each change of the row was approved by its writer for the
 row it had read; and a writer that swaps replaced exactly the row it had
@@ -2281,15 +2306,8 @@ read, so it approved the replacement of the row it replaced. -/
 theorem pinRun_judged (swaps : Nat → Bool) (may : Nat → Option V → V → Bool) (c0 : Option V)
     (evs : List (PinEv V)) :
     ∀ c ∈ (pinRun swaps may (PinRow.init c0) evs).log,
-      may c.who c.read c.new = true ∧ (swaps c.who = true → c.read = c.old) := by
-  have key : ∀ (evs : List (PinEv V)) (s : PinRow V), s.Judged swaps may →
-      (pinRun swaps may s evs).Judged swaps may := by
-    intro evs
-    induction evs with
-    | nil => intro s h; exact h
-    | cons ev rest ih => intro s h; exact ih _ (pinStep_judged h ev)
-  exact (key evs (PinRow.init c0)
-    ⟨fun i p hp => by simp [PinRow.init] at hp, fun c hc => by simp [PinRow.init] at hc⟩).2
+      may c.who c.read c.new = true ∧ (swaps c.who = true → c.read = c.old) :=
+  (pinRun_keeps_judged swaps may c0 evs).2
 
 /-- Who writes a pin row. -/
 inductive PinWriter (V : Type) where
@@ -2345,6 +2363,37 @@ theorem swap_attach_keeps_pin (pinOf : V → Option P) (who : Nat → PinWriter 
   simp only [hw, PinWriter.may, hro, hp, beq_iff_eq] at hmay
   exact hmay
 
+/-- The row a writer attach's verdict is about once its write `p` has reached
+the store: the row it read, if the write landed; if the swap was refused, the
+row now there, which the attach reads again and judges with the canary vectors
+it already has. The model puts that second read in the step of the refusal. -/
+def PinRow.judgedRow (swaps : Nat → Bool) (s : PinRow V) (i : Nat) (p : PinPlan V) : Option V :=
+  if swaps i && decide (s.cell ≠ p.read) then s.cell else p.read
+
+/-- **An attach is admitted against the pin the store holds, over every
+interleaving.** A writer attach that read a usable pin, swaps, and judges the
+row again when its swap is refused, has judged the pin that is in the store
+when its write arrives, and its write leaves that pin there. Nothing is said
+about later: a re-embed whose swap lands after that replaces the pin under an
+attach already admitted (`example_refused_stamp_rejudges`, second half). -/
+theorem swap_attach_judges_stored_pin (pinOf : V → Option P) (who : Nat → PinWriter V)
+    (swaps : Nat → Bool) (c0 : Option V) (evs : List (PinEv V)) (i : Nat) (p : PinPlan V)
+    (hplan : (pinRun swaps (fun i => (who i).may pinOf) (PinRow.init c0) evs).plan i = some p)
+    (hw : who i = .attach) (hs : swaps i = true) (q : P) (hq : p.read.bind pinOf = some q) :
+    let s := pinRun swaps (fun i => (who i).may pinOf) (PinRow.init c0) evs
+    (s.judgedRow swaps i p).bind pinOf = s.cell.bind pinOf ∧
+      (pinStep swaps (fun i => (who i).may pinOf) s (.put i)).cell.bind pinOf =
+        s.cell.bind pinOf := by
+  intro s
+  have hmay := (pinRun_keeps_judged swaps (fun i => (who i).may pinOf) c0 evs).1 i p hplan
+  simp only [hw, PinWriter.may, hq, beq_iff_eq] at hmay
+  simp only [pinStep, s, hplan, PinRow.put, PinRow.judgedRow]
+  split
+  · exact ⟨rfl, rfl⟩
+  · rename_i hsw
+    simp only [hs, Bool.true_and, decide_eq_true_eq, Decidable.not_not] at hsw
+    rw [hsw, hq]; exact ⟨rfl, hmay⟩
+
 end PinRow
 
 /-! ### Concrete runs on one pin row
@@ -2398,6 +2447,25 @@ theorem example_stamp_undoes_repin :
     proposed.cell = some 11 ∧
       proposed.log = [⟨1, some 20, some 10, 11⟩, ⟨2, some 10, some 10, 20⟩] ∧
       ruled.cell = some 20 ∧ ruled.log = [⟨2, some 10, some 10, 20⟩] := by decide
+
+/-- **A refused stamp is a verdict to take again.** Build 1's writer attach
+(writer 1) reads build 1's pin and reproduces it; the re-embed (writer 2,
+`--repin-canary`) puts build 2's pin there; the attach's swap is refused. The
+row it has to judge is then build 2's, which build 1 does not reproduce, so
+the attach is refused under `canary = "verify"`; keeping the verdict on the
+row it read would admit it. The half this does not catch: the attach's stamp
+lands first, on the pin it verified, and the re-embed's swap (after a read of
+the stamped row) replaces the pin under an attach already admitted. -/
+theorem example_refused_stamp_rejudges :
+    let all : Nat → Bool := fun _ => true
+    let race := pinRun all exMay (PinRow.init (some 10)) [.look 1 11, .look 2 20, .put 2]
+    let first := pinRun all exMay (PinRow.init (some 10)) [.look 1 11]
+    let later := pinRun all exMay first [.put 1, .look 2 20, .put 2]
+    (race.plan 1).map (·.read) = some (some 10) ∧
+      (race.plan 1).map (race.judgedRow all 1) = some (some 20) ∧
+      exPinOf 20 ≠ exPinOf 10 ∧
+      (first.plan 1).map (first.judgedRow all 1) = some (some 10) ∧
+      later.cell = some 20 := by decide
 
 /-- **The swap is against a read made after the rewrite.** The re-embed
 (writer 0) reads build 2's own pin before its rewrite; a writer attach
