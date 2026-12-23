@@ -453,10 +453,10 @@
   refused before the ack when the pair joins that concept to itself. It was
   acknowledged and then failed on its receipt every time, with nothing
   written, because the check before the ack read the stored graph and not the
-  call's own concepts. An end that names both a path and a statement, one of
-  which the call creates, is refused with the new
-  `ReferenceRefusalKind::AmbiguousInCall`, which says to declare the end; the
-  refusal used to list the id of a concept that was then not written.
+  call's own concepts. An end that names both a path and a concept that is
+  not a Resource, at least one of which the call creates, is refused with the
+  new `ReferenceRefusalKind::AmbiguousInCall`, which says to declare the end;
+  the refusal used to list the id of a concept that was then not written.
 - A synchronous write refused for its input leaves nothing in the session.
   `Memory::derive` (and `lambo derive`), `derive_image_as` and
   `record_action` opened their interaction before some of the checks, so a

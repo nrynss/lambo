@@ -587,6 +587,10 @@ fn a_scoped_end_that_is_a_concept_of_the_same_call_is_seen_by_the_dry_run() {
         };
         assert_eq!(r.field, ReferenceField::ParentOf);
         assert_eq!(r.kind, ReferenceRefusalKind::AmbiguousInCall);
-        assert!(err.to_string().contains("add it to concepts"), "{err}");
+        let msg = err.to_string();
+        assert!(
+            msg.contains("this call creates at least one of them; add it to concepts"),
+            "{msg}"
+        );
     }
 }

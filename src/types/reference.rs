@@ -120,8 +120,8 @@ pub enum ReferenceRefusalKind {
         /// The concepts it matched, in a stable order.
         candidates: Vec<ReferenceCandidate>,
     },
-    /// It answers to several concepts, and one of them is a concept this
-    /// call itself creates, so there is no id to choose it by: an undeclared
+    /// It answers to several concepts, and at least one of them is a concept
+    /// this call itself creates, so there is no id to choose it by: an undeclared
     /// `parent_of` end that names both a path and a non-Resource concept
     /// under a repo scope.
     AmbiguousInCall,
@@ -288,8 +288,8 @@ impl fmt::Display for ReferenceRefusal {
             ReferenceRefusalKind::AmbiguousInCall => write!(
                 f,
                 "{field} {r}{on} matches both a path in this repository and a concept that is \
-                 not a Resource, and this call creates one of them; add it to concepts with the \
-                 type you mean, or reword it"
+                 not a Resource, and this call creates at least one of them; add it to concepts \
+                 with the type you mean, or reword it"
             ),
             ReferenceRefusalKind::NotAConcept => write!(
                 f,

@@ -221,8 +221,8 @@ impl<'a> ParentOf<'a> {
                         candidates: crate::surface::resolve::candidates(graph, &ids),
                     }
                 } else {
-                    // One of them is a concept this call creates: it has no
-                    // id to name it by.
+                    // At least one of them is a concept this call creates: it
+                    // has no id to name it by.
                     ReferenceRefusalKind::AmbiguousInCall
                 };
                 Err(crate::surface::resolve::refusal(
