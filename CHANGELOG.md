@@ -36,6 +36,28 @@
 
 ### Changes
 
+- Under `[selection] skip_redundant`, a Canonical hit is no longer skipped as
+  a copy of a hit ranked above it (#308). A Canonical hit carries a ⚑
+  load-bearing line that states its own blast radius, and the copy kept does
+  not state it: a skipped pillar with 10 dependents was reported through a
+  kept one's "3 nodes depend on this" and an `also <id>` label. The rule is
+  now that a hit that would carry a ⚑ line is never skipped as redundant,
+  and the skip's exemption and the renderers read that from one predicate
+  (`format::load_bearing`, every Canonical hit), so Canonical hits that fit
+  in `top_k` are all shown, each with its own line. A plain copy of a
+  Canonical hit is still skipped for it. Nothing changes with the default
+  (`skip_redundant = false`). The cost: copies among Canonical hits each
+  take a slot, so each one kept displaces the lowest-ranked hit the recall
+  would otherwise have shown and its block counts against `max_tokens`, and
+  when Canonical hits fill `top_k` by themselves the setting changes
+  nothing. With the default signal that takes two Canonical concepts with
+  one text under two concept types; with `similar_signals = true` it is any
+  Canonical pair joined by a `Semantic` edge or at or above the merge
+  threshold. The Lean model's section for
+  the rule now describes the Rust (`TopK.skipsLB_spec`,
+  `TopK.load_bearing_fit_mem_emitLB`), and
+  `TopK.skipped_canonical_kept_canonical`, which described the behaviour
+  before, is deleted. The models now have 2,451 theorems in 62 files.
 - Formal models: the top-K emission model states the rule for #308 before the
   Rust (`formal/LamboProofs/TopK.lean`, its last section). It changes no
   behaviour: today, under `[selection] skip_redundant`, a Canonical hit can

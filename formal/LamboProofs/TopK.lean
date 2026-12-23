@@ -74,26 +74,18 @@ covered).
 * `skipsR_not_emitted`: a skipped member is not emitted (the companion step
   after emission, not modelled, can still bring it back as a contradiction
   companion; `assemble.rs` drops it from the skip list then).
-* `skipped_canonical_kept_canonical`: today (#308 is not in the Rust yet), in
-  `rank_members` order a skipped Canonical member was skipped for a Canonical
-  hit, so a ⚑ banner, which `warns` does not count, is still present: the
-  kept copy's. The skipped member's own ⚑ line, which states its own blast
-  radius (`radii.get(&c.id)`), is not shown; only the kept copy's count and
-  an `also <id>` label remain.
 
-## The rule for #308 (not in the Rust yet)
+## The rule for #308
 
-The last section states the rule #308's Rust change is to implement: the
-`warns` closure also counts the ⚑ load-bearing line, from the predicate the
-renderer reads (`warnsLB`). Under it a member that would carry a ⚑ line is
-never skipped (`skipsLB_spec`), the skip never removes a ⚑ line the walk
-without it shows (`load_bearing_mem_emitLB`), and Canonical members that fit
-in `top_k` are all shown (`load_bearing_fit_mem_emitLB`), from any state of
-the walk and so in each of assembly's passes. The cost is
+The last section is the rule of #308: the `warns` closure also counts the ⚑
+load-bearing line, from the predicate the renderers read
+(`format::load_bearing`; `warnsLB` here). Under it a member that would carry
+a ⚑ line is never skipped (`skipsLB_spec`), the skip never removes a ⚑ line
+the walk without it shows (`load_bearing_mem_emitLB`), and Canonical members
+that fit in `top_k` are all shown (`load_bearing_fit_mem_emitLB`), from any
+state of the walk and so in each of assembly's passes. The cost is
 `emitLB_eq_emit_of_load_bearing_fill`: when Canonical members fill `top_k`
-the rule skips nothing, so copies among them each take a slot. Until the Rust
-lands, `skipped_canonical_kept_canonical` and its example are the Rust's
-behaviour and these four are not.
+the rule skips nothing, so copies among them each take a slot.
 
 Boundary: `forced` is an input (`Hotlist/Recall.lean` derives it); the
 redundancy signals are not modelled (`red` and `warns` are parameters), nor
@@ -511,8 +503,10 @@ budget: a pair is judged once per assembly and memoized, and once
 `PAIR_BUDGET` verdicts exist an unjudged pair is not redundant from then on,
 so within one assembly each pair gets one fixed answer, and the passes behave
 as `emitR` with that (run-dependent) sub-relation of `Redundancy::signal`.
-`warns` is the `warns` closure (hot-list payload, active reservation,
-suspected pair, non-Canonical supersession line, #207 stale citation). The
+`warns` is the `warns` closure (the ⚑ load-bearing line of #308, hot-list
+payload, active reservation, suspected pair, non-Canonical supersession line,
+#207 stale citation); the last section splits it as `warnsLB`, the ⚑ line
+apart from the rest. The
 signals themselves (`normalized_content`, `distinct_claims`,
 `never_redundant`, cosine) are not modelled. `selection = None` is
 `emitR` with `win = 0` or with `red` never true (`emitR_window_zero`,
@@ -1442,76 +1436,25 @@ example : emitR (fun _ => true) (fun _ => false) (fun i => i == 2) exPair 2 (win
 example : skipsR (fun _ => true) (fun i => i == 1) (fun _ => false) exPair 1 (window 1) windowMax
     0 0 [] [1, 2, 3] = [(1, 2)] := by decide
 
-/-! ## Redundancy and Canonical-first
-
-Today's Rust, until #308's change lands (the next section states that rule).
-
-`warns` does not include the ⚑ load-bearing line every Canonical hit carries,
-so a Canonical member can be skipped. Under today's `rank_members` a ⚑ banner
-is still present: a skipped Canonical member was skipped for a Canonical hit,
-which carries one. It is the kept copy's, not the skipped member's own line:
-each ⚑ line states its own concept's blast radius (`radii.get(&c.id)` in
-`assemble`), so of two Canonical copies with 10 and 3 dependents where the
-second ranks first, only "3 nodes depend on this" is shown, with an
-`also <id>` label naming the skipped copy. -/
-
-/-- **A skipped Canonical member is skipped only for a Canonical hit** when the
-ranked list is in `rank_members` order. -/
-theorem skipped_canonical_kept_canonical {σ κ : Type} (isConcept forced warns : ι → Bool)
-    (red : ι → ι → Bool) (topK win wmax : Nat) (isCanonical : ι → Bool)
-    (scoreCmp : σ → σ → Ordering) (score : ι → σ) (keyCmp : κ → κ → Ordering)
-    (key : ι → Option κ) (idCmp : ι → ι → Ordering) {ranked : List ι}
-    (hsorted : ranked.Pairwise (fun a b =>
-      Order.rankMembers isCanonical scoreCmp score keyCmp key idCmp a b = .lt))
-    {k x : ι} (hkx : (k, x) ∈ skipsR isConcept forced warns red topK win wmax 0 0 [] ranked)
-    (hx : isCanonical x = true) : isCanonical k = true := by
-  have hR := skipsR_pairwise isConcept forced warns red topK win wmax hsorted hkx
-  cases hk : isCanonical k
-  · have : Order.rankMembers isCanonical scoreCmp score keyCmp key idCmp k x = .gt := by
-      show (Order.boolCmp (isCanonical x) (isCanonical k)).then
-        (Order.scoreThenTie scoreCmp score keyCmp key idCmp k x) = .gt
-      rw [hx, hk]
-      rfl
-    rw [this] at hR
-    exact absurd hR (by decide)
-  · rfl
-
-/-- Canonical `1`, `2` (one text) and a plain `3`, in `rank_members` order. -/
-def exCanon (i : Nat) : Bool := i ≤ 2
-
-def exCanonScore : Nat → Nat
-  | 1 => 90
-  | 2 => 80
-  | _ => 70
-
-def exCanonDup (a b : Nat) : Bool := (a == 1 && b == 2) || (a == 2 && b == 1)
-
-/-- `skipped_canonical_kept_canonical` at work: the Canonical `2` is skipped
-for the Canonical `1`, whose ⚑ line (not `2`'s) is the one shown. -/
-example : [1, 2, 3].Pairwise (fun a b =>
-      Order.rankMembers exCanon Order.natCmp exCanonScore Order.natCmp (fun _ => none)
-        Order.natCmp a b = .lt) ∧
-    skipsR (fun _ => true) (fun _ => false) (fun _ => false) exCanonDup 2 (window 2) windowMax
-      0 0 [] [1, 2, 3] = [(1, 2)] ∧
-    emitR (fun _ => true) (fun _ => false) (fun _ => false) exCanonDup 2 (window 2) windowMax
-      0 0 [] [1, 2, 3] = [1, 3] ∧
-    exCanon 1 = true ∧ exCanon 2 = true := by decide
-
 /-! ## The rule for #308: a member that would carry a ⚑ line is never skipped
 
-**Not in the Rust yet.** Everything above this heading describes
-`src/recall/assemble.rs` and `src/recall/redundancy.rs` as they are. This
-section states the rule #308's Rust change is to implement and proves what it
-gives. `warnsLB` describes no closure that exists today.
+Before #308 the `warns` closure did not count the ⚑ line, so a Canonical
+member could be skipped as a copy of a Canonical member ranked above it, and
+its own ⚑ line, which states its own blast radius (`radii.get(&c.id)` in
+`assemble`), was not shown: of two Canonical copies with 10 and 3 dependents
+where the second ranks first, only "3 nodes depend on this" was shown, with
+an `also <id>` label naming the skipped copy.
 
-`lb x` says that `x`, when shown, carries a ⚑ load-bearing line. In `assemble`
-that is `c.canonization_status == Canonical` (the `if canonical` before
-`format::blast_radius_warning`): the line is rendered for every Canonical hit,
-whatever its count, zero included. The rule: the `warns` closure also answers
-`true` when `lb` does, read from the one predicate the renderer reads.
-`emitted` itself does not change, so `emitR` and `skipsR` are still its model,
-with `warnsLB warns lb` where today's closure is `warns`; every theorem above
-holds of it, being stated for every `warns`.
+`lb x` says that `x`, when shown, carries a ⚑ load-bearing line. In the Rust
+that is `format::load_bearing` (`c.canonization_status == Canonical`), which
+`assemble` and `dispatch` render the line from, through the hit's
+`blast_radius: Some`: the line is rendered for every Canonical hit, whatever
+its count, zero included. The rule: the `warns` closure in
+`assemble_with_graph_relevance` also answers `true` when `lb` does, read from
+that one predicate. `emitted` itself did not change for it, so `emitR` and
+`skipsR` are its model, with `warnsLB warns lb` as the closure, where `warns`
+is every other line the closure counts; every theorem above holds of it,
+being stated for every `warns`.
 
 The theorems are stated from any state `(slots, checked, prev)`, for any
 `forced`, any ranked list and any verdict relation, so they hold of each of
@@ -1520,11 +1463,12 @@ one, which differ in `forced` and in the order) and under the pair budget.
 Assembly reads one graph snapshot and has no concurrency to model.
 
 * `skipsLB_spec`: under the rule a skipped member carries no ⚑ line and none
-  of today's warning lines.
+  of the other warning lines.
 * `load_bearing_mem_emitLB`: over one ranked list, a member with a ⚑ line
   that the walk without the skip shows is shown with it, so the skip never
-  removes a ⚑ line. Today's rule does not give this (the example above: `2`
-  is Canonical, shown without the skip, and skipped with it).
+  removes a ⚑ line. The rule before #308 did not give this (the first
+  example below: `2` is Canonical, shown without the skip, and was skipped
+  with it).
 * `load_bearing_fit_mem_emitLB`: when the members with a ⚑ line come first in
   rank (all Canonical members do, in `rank_members` order) and fit in
   `top_k`, every one of them is shown. This one compares no two walks, so it
@@ -1534,11 +1478,13 @@ Assembly reads one graph snapshot and has no concurrency to model.
   line that come first in rank (all Canonical members do, in `rank_members`
   order) fill `top_k` by themselves, the rule skips nothing and the result is
   the one without the skip: near-duplicate Canonical members each take a slot,
-  and the distinct lower-ranked members today's skip lets in are not shown.
+  and the distinct lower-ranked members the skip let in before #308 are not
+  shown.
 -/
 
-/-- The `warns` closure under the rule for #308: today's warning lines, or a
-⚑ load-bearing line (`lb`, the predicate the renderer reads). -/
+/-- The `warns` closure under the rule for #308: the other warning lines
+(`warns`), or a ⚑ load-bearing line (`lb`, the predicate the renderers read,
+`format::load_bearing`). -/
 def warnsLB (warns lb : ι → Bool) : ι → Bool := fun i => warns i || lb i
 
 section LoadBearing
@@ -1546,8 +1492,10 @@ section LoadBearing
 variable (isConcept forced warns lb : ι → Bool) (red : ι → ι → Bool) (topK win wmax : Nat)
 
 /-- **Under the rule, a member that would carry a ⚑ line is never skipped**,
-and no exemption of today's is lost: a skipped member carries neither a ⚑
-line nor any of the lines `warns` counts. From any state, so in every pass. -/
+and no other exemption is lost: a skipped member carries neither a ⚑ line nor
+any of the lines `warns` counts. From any state, so in every pass. Tests
+`a_canonical_duplicate_keeps_its_own_load_bearing_line` and the `emitted`
+property in `src/recall/assemble/proptests.rs`. -/
 theorem skipsLB_spec (k x : ι) (ranked : List ι) (slots checked : Nat) (prev : List ι)
     (h : (k, x) ∈ skipsR isConcept forced (warnsLB warns lb) red topK win wmax slots checked
       prev ranked) :
@@ -1705,7 +1653,7 @@ all carry a ⚑ line (`pre`; in `rank_members` order every Canonical member
 comes before every other) and the ordinary concepts among them fill the free
 slots, the rule skips none of them and the result is exactly the one without
 the skip: copies among them each take a slot, and no lower-ranked member
-takes one in a copy's place, as it does today. -/
+takes one in a copy's place, as it did before #308. -/
 theorem emitLB_eq_emit_of_load_bearing_fill :
     ∀ (pre post : List ι) (slots checked : Nat) (prev : List ι),
       (∀ x ∈ pre, lb x = true) →
@@ -1748,10 +1696,16 @@ theorem emitLB_eq_emit_of_load_bearing_fill :
 
 end LoadBearing
 
-/-- #308 on the example above (Canonical `1`, `2` with one text, a plain `3`,
-`top_k = 2`). Without the skip both pillars are shown. Today the skip drops
-`2` and its ⚑ line and shows `3`. Under the rule `2` keeps its slot and
-nothing is skipped, which is the cost: `3` is not shown. -/
+/-- Canonical `1`, `2` (one text) and a plain `3`. -/
+def exCanon (i : Nat) : Bool := i ≤ 2
+
+def exCanonDup (a b : Nat) : Bool := (a == 1 && b == 2) || (a == 2 && b == 1)
+
+/-- #308 on Canonical `1`, `2` with one text and a plain `3`, `top_k = 2`.
+Without the skip both pillars are shown. Before #308 (`warns` without the ⚑
+line) the skip dropped `2` and its ⚑ line and showed `3`. Under the rule `2`
+keeps its slot and nothing is skipped, which is the cost: `3` is not shown.
+Test `a_canonical_duplicate_keeps_its_own_load_bearing_line`. -/
 example :
     emit (fun _ => true) (fun _ => false) 2 0 [1, 2, 3] = [1, 2] ∧
     emitR (fun _ => true) (fun _ => false) (fun _ => false) exCanonDup 2 (window 2) windowMax
@@ -1762,7 +1716,8 @@ example :
       (window 2) windowMax 0 0 [] [1, 2, 3] = [] := by decide
 
 /-- Under the rule a plain copy of a pillar is still skipped for it: only `1`
-is Canonical, its copy `2` is skipped and `3` takes the slot. -/
+is Canonical, its copy `2` is skipped and `3` takes the slot. Test
+`a_plain_copy_of_a_canonical_hit_is_still_skipped`. -/
 example :
     emitR (fun _ => true) (fun _ => false) (warnsLB (fun _ => false) (fun i => i == 1))
       exCanonDup 2 (window 2) windowMax 0 0 [] [1, 2, 3] = [1, 3] ∧
