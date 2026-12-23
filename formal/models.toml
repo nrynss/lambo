@@ -234,8 +234,8 @@ rust = [
 # before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "f5de8e0c"
-read_digest = "v2:sha256:bc6e53007e3b2169b84779c0a7878c4a8d46f72e8b57b3ddb682bef9c53b0b6a"
+read_against = "27b07c1f"
+read_digest = "v2:sha256:8881effafc0180ed5582caabc2f7c93e841c4e56f46999978c97cd9b078b4924"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
