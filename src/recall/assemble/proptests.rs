@@ -181,8 +181,9 @@ const CONTENTS: [&str; 4] = ["alpha beta", "Alpha  beta", "gamma", "delta 7"];
 
 /// One ranked entry: which member (`< n` a concept, `n` the origin
 /// interaction, more a phantom), whether it is forced, whether it would
-/// carry a warning line of its own.
-type Entry = (usize, bool, bool);
+/// carry a warning line of its own, and whether it would carry a ⚑
+/// load-bearing line (#308), which `warns` counts too.
+type Entry = (usize, bool, bool, bool);
 
 /// `n` concepts' contents, the ranked entries (distinct members, any
 /// order), `top_k`, and the selection: none, or `similar_signals` off/on.
@@ -209,7 +210,11 @@ fn emit_case() -> impl Strategy<Value = (Vec<usize>, Vec<Entry>, usize, Option<b
                         (
                             Just(ids),
                             vec(
-                                (proptest::bool::weighted(0.3), proptest::bool::weighted(0.1)),
+                                (
+                                    proptest::bool::weighted(0.3),
+                                    proptest::bool::weighted(0.1),
+                                    proptest::bool::weighted(0.1),
+                                ),
                                 k,
                             ),
                         )
@@ -217,7 +222,7 @@ fn emit_case() -> impl Strategy<Value = (Vec<usize>, Vec<Entry>, usize, Option<b
                     .prop_map(|(ids, flags)| {
                         ids.into_iter()
                             .zip(flags)
-                            .map(|(i, (f, w))| (i, f, w))
+                            .map(|(i, (f, w, lb))| (i, f, w, lb))
                             .collect::<Vec<Entry>>()
                     }),
                 prop_oneof![1 => 0usize..6, 4 => Just(1usize), 1 => Just(2usize)],
@@ -230,10 +235,10 @@ fn emit_case() -> impl Strategy<Value = (Vec<usize>, Vec<Entry>, usize, Option<b
             if lead
                 && let Some(at) = entries
                     .iter()
-                    .position(|&(i, _, _)| i < n && contents[i] == 0)
+                    .position(|&(i, ..)| i < n && contents[i] == 0)
             {
-                let (i, _, w) = entries.remove(at);
-                entries.insert(0, (i, true, w));
+                let (i, _, w, lb) = entries.remove(at);
+                entries.insert(0, (i, true, w, lb));
             }
             (contents, entries, top_k, selection)
         })
@@ -248,7 +253,9 @@ proptest! {
     /// `TopK.emitR_free_le_topK`, `TopK.emitR_free_count`,
     /// `TopK.skipsR_spec`, `TopK.skipsR_kept_emitted`,
     /// `TopK.skipsR_kept_before`, `TopK.skipsR_not_emitted` and
-    /// `TopK.skipsR_length_le` (`formal/LamboProofs/TopK.lean`):
+    /// `TopK.skipsR_length_le`, and with #308's `warns` (today's warning
+    /// lines or a ⚑ load-bearing line) `TopK.skipsLB_spec` and
+    /// `TopK.load_bearing_mem_emitLB` (`formal/LamboProofs/TopK.lean`):
     ///
     /// * the output is a subsequence of `ranked` and holds only concepts;
     /// * every forced concept is emitted, at any `top_k`, never skipped;
@@ -259,7 +266,10 @@ proptest! {
     ///   redundant (by `Redundancy::signal`) with a hit emitted ahead of it,
     ///   is not itself emitted, and at most `window(top_k)` are skipped;
     /// * `TopK.emitR_eq_emit_of_skipsR_nil`: when nothing is skipped the hits
-    ///   are exactly the ones `emitted` gives without a selection.
+    ///   are exactly the ones `emitted` gives without a selection;
+    /// * a skipped member would carry no ⚑ line, and every member with a ⚑
+    ///   line that `emitted` returns without a selection, over the same
+    ///   ranked list and forced set, is returned with one.
     #[test]
     fn emitted_keeps_forced_caps_free_and_keeps_order(
         (contents, entries, top_k, selection) in emit_case()
@@ -274,16 +284,18 @@ proptest! {
             i => phantom(i as u64),
         };
         let ranked: Vec<Scored<NodeId>> =
-            entries.iter().map(|&(i, _, _)| Scored::new(id(i), 0.5)).collect();
+            entries.iter().map(|&(i, ..)| Scored::new(id(i), 0.5)).collect();
         let forced_set: HashSet<NodeId> =
-            entries.iter().filter(|e| e.1).map(|&(i, _, _)| id(i)).collect();
+            entries.iter().filter(|e| e.1).map(|&(i, ..)| id(i)).collect();
         let warn_set: HashSet<NodeId> =
-            entries.iter().filter(|e| e.2).map(|&(i, _, _)| id(i)).collect();
+            entries.iter().filter(|e| e.2).map(|&(i, ..)| id(i)).collect();
+        let lb_set: HashSet<NodeId> =
+            entries.iter().filter(|e| e.3).map(|&(i, ..)| id(i)).collect();
         let forced = |x: NodeId| forced_set.contains(&x);
         let is_concept = |x: NodeId| matches!(g.node(x), Some(Node::Concept(_)));
 
         let redundancy = selection.map(|similar| Redundancy { threshold: 0.85, similar });
-        let mut warns = |x: NodeId| warn_set.contains(&x);
+        let mut warns = |x: NodeId| warn_set.contains(&x) || lb_set.contains(&x);
         let mut sel = redundancy.as_ref().map(|r| Selection {
             redundancy: r,
             warns: &mut warns,
@@ -334,8 +346,9 @@ proptest! {
                     _ => unreachable!("checked is_concept"),
                 };
                 for &(kept, x) in &skips {
-                    // skipsR_spec
+                    // skipsR_spec, skipsLB_spec
                     prop_assert!(is_concept(x) && !forced(x) && !warn_set.contains(&x));
+                    prop_assert!(!lb_set.contains(&x), "a member with a ⚑ line was skipped");
                     let (kc, xc) = (concept(kept), concept(x));
                     let (kn, xn) = (
                         redundancy::normalized_content(&kc.content),
@@ -347,11 +360,15 @@ proptest! {
                     prop_assert!(pos(kept) < pos(x));
                     prop_assert!(!out.contains(&x));
                 }
+                let plain = emitted(&g, &ranked, forced, top_k, None);
+                let plain: Vec<NodeId> = plain.hits.iter().map(|s| s.item).collect();
                 // emitR_eq_emit_of_skipsR_nil
                 if skips.is_empty() {
-                    let plain = emitted(&g, &ranked, forced, top_k, None);
-                    let plain: Vec<NodeId> = plain.hits.iter().map(|s| s.item).collect();
                     prop_assert_eq!(&out, &plain, "nothing skipped, yet the hits differ");
+                }
+                // load_bearing_mem_emitLB
+                for x in plain.iter().filter(|x| lb_set.contains(x)) {
+                    prop_assert!(out.contains(x), "the skip removed the ⚑ line of {}", x);
                 }
             }
         }

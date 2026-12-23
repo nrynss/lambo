@@ -748,7 +748,7 @@ pub(crate) fn try_structural_with(
         let crate::types::Node::Concept(c) = graph.node(s.item)? else {
             continue;
         };
-        let canonical = c.canonization_status == CanonizationStatus::Canonical;
+        let canonical = format::load_bearing(c);
         let hit = RecallHit {
             node_id: c.id,
             content: c.content.clone(),
@@ -772,10 +772,11 @@ pub(crate) fn try_structural_with(
         detailed_hit.names = graph.display_names(c.id);
         // Canonical structural hits render the §13 load-bearing-pillar warning
         // exactly as the blended pipeline does (assemble), so the structural
-        // and blend surfaces look identical.
+        // and blend surfaces look identical: the line follows from the one
+        // predicate (`format::load_bearing`) through `blast_radius: Some`.
         let mut lines: Vec<String> = Vec::new();
-        if canonical {
-            let text = format::blast_radius_warning(hit.blast_radius.unwrap_or_default());
+        if let Some(count) = hit.blast_radius {
+            let text = format::blast_radius_warning(count);
             detailed_hit
                 .annotations
                 .push(Annotation::new(AnnotationKind::LoadBearing, text.clone()));
@@ -1966,6 +1967,29 @@ mod tests {
             .find(|h| h.content == "payments handler")
             .unwrap();
         assert!(payments.annotations.is_empty());
+        // #308: the chain `format::load_bearing` feeds. A structural hit is
+        // Canonical exactly when it carries a blast radius, and exactly then
+        // it carries the load-bearing line, which states that radius.
+        for (hit, d) in result.hits.iter().zip(&result.detailed) {
+            assert_eq!(hit.node_id, d.node_id);
+            assert_eq!(hit.is_canonical, hit.blast_radius.is_some(), "{hit:?}");
+            assert_eq!(
+                hit.is_canonical,
+                d.status == Some(CanonizationStatus::Canonical)
+            );
+            let lines: Vec<String> = d
+                .annotations
+                .iter()
+                .filter(|a| a.kind == AnnotationKind::LoadBearing)
+                .map(|a| a.text.clone())
+                .collect();
+            let want: Vec<String> = hit
+                .blast_radius
+                .map(format::blast_radius_warning)
+                .into_iter()
+                .collect();
+            assert_eq!(lines, want, "{hit:?}");
+        }
         assert!(result.detailed.iter().all(|h| h.included_in_context));
         // Response-global explanations never appear as hit annotations.
         assert!(result.detailed.iter().all(|h| !h

@@ -226,6 +226,18 @@ pub fn short_id(id: NodeId) -> String {
     id.0.simple().to_string()[..SHORT_ID_CHARS].to_string()
 }
 
+/// Whether a hit for `c` carries the ⚑ load-bearing line
+/// ([`blast_radius_warning`]): exactly when `c` is Canonical, whatever its
+/// count of dependents, zero included.
+///
+/// The one condition for that line. The renderers (`assemble` and
+/// `dispatch`) read it, and so does the redundancy skip's exemption (#181,
+/// #308: a member that would carry the line is never skipped), so the two
+/// cannot drift apart. Lean: `lb` in `formal/LamboProofs/TopK.lean`.
+pub fn load_bearing(c: &crate::types::Concept) -> bool {
+    c.canonization_status == crate::types::CanonizationStatus::Canonical
+}
+
 /// The spec §13 load-bearing-pillar warning, verbatim except for the count.
 pub fn blast_radius_warning(count: u64) -> String {
     format!("⚑ Load-bearing pillar — {count} nodes depend on this. Modify with caution.")
