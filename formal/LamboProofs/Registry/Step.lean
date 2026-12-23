@@ -438,7 +438,7 @@ inductive ROut where
   | erased
   | permanent
   | shutdown
-  | timeout (late : Bool)
+  | timeout (took late : Bool)
   | abandoned
   deriving DecidableEq, Repr
 
@@ -738,8 +738,8 @@ def retryDone (s : St) : St := { s with retry := none, free := s.free + 1 }
 /-- `retry` from its acquire on. `acquired`: `admit_if` over a
 `HeldElsewhere` slot, else the attach is closed and its lease released.
 `held`, `transient`, `timeout`: tried again in `PINNED_RETRY` (a timeout
-releases first; `late` as in `evFTimeout`: the release outlived
-`LEASE_RELEASE_GRACE` and lands later). `erased` (the tombstone read back) and `permanent`: the slot
+releases first; `took` and `late` as in `evFTimeout`: the store had granted
+the acquire, and the release outlived `LEASE_RELEASE_GRACE` and lands later). `erased` (the tombstone read back) and `permanent`: the slot
 is `Erased` or `Failed`. `shutdown`: a failure while the process exits leaves
 the slot. `abandoned`: the shutdown won the race; the lease is released. -/
 def evRResult (c : Cfg) (s : St) (o : ROut) : Option St :=
@@ -767,10 +767,11 @@ def evRResult (c : Cfg) (s : St) (o : ROut) : Option St :=
       if (s.rows i).holder = .tomb then none
       else some { retryDone s with slots := replaceHeld s.slots i .failed }
     | .shutdown => some (retryDone s)
-    | .timeout late =>
+    | .timeout took late =>
       some { retryDone s with
         slots := replaceHeld s.slots i (.held (s.now + c.pr) none),
-        rows := if late = true then s.rows else upd s.rows i (relMe (s.rows i)),
+        rows := upd s.rows i (if late = true then grant (s.rows i) took
+                              else relMe (grant (s.rows i) took)),
         aband := if late = true then i :: s.aband else s.aband }
     | .abandoned => some { retryDone s with rows := upd s.rows i (relMe (s.rows i)) }
   | _ => none
@@ -2553,7 +2554,7 @@ theorem rResult_slot {i : Nat} {o : ROut} (hr : s.retry = some (i, true))
   | shutdown =>
     simp only at he
     cases he; exact Or.inl rfl
-  | timeout late =>
+  | timeout took late =>
     simp only at he
     cases he
     rcases rh (.held (s.now + c.pr) none) with e | e
@@ -2630,9 +2631,9 @@ over `ReachG`. -/
 
 /-- The rule (`SessionRegistry::release_settled` and `release_pending`, #313):
 an event in which the store grants this process session `i`'s lease (`fAdmit`,
-the pinned retry's `acquired`, and a flight that had been granted the lease
-when it died or timed out) is not enabled while a `release_abandoned` of `i`
-is pending. Every other event stays enabled: while
+the pinned retry's `acquired`, and a flight or a pinned retry that had been
+granted the lease when it died or timed out) is not enabled while a
+`release_abandoned` of `i` is pending. Every other event stays enabled: while
 the attach waits time passes, its `ATTACH_TIMEOUT` can fire and the shutdown
 can win, each without a grant. -/
 def gated (s : St) : Ev → Bool
@@ -2642,6 +2643,10 @@ def gated (s : St) : Ev → Bool
   | .rResult .acquired =>
     match s.retry with
     | some (i, _) => decide (i ∉ s.aband)
+    | none => true
+  | .rResult (.timeout took _) =>
+    match s.retry with
+    | some (i, _) => !took || decide (i ∉ s.aband)
     | none => true
   | _ => true
 
@@ -2928,7 +2933,7 @@ theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = tr
         · cases h
         · cases h; exact handle_replaceHeld rfl (hJ j hj)
       | shutdown => simp only at h; cases h; exact hJ j hj
-      | timeout late =>
+      | timeout took late =>
         simp only at h
         cases h
         by_cases e : j = i

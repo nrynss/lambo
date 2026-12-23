@@ -2453,7 +2453,7 @@ theorem example_stamp_undoes_repin :
 `--repin-canary`) puts build 2's pin there; the attach's swap is refused. The
 row it has to judge is then build 2's, which build 1 does not reproduce, so
 the attach is refused under `canary = "verify"`; keeping the verdict on the
-row it read would admit it. The half this does not catch: the attach's stamp
+row it read would let it in. The half this does not catch: the attach's stamp
 lands first, on the pin it verified, and the re-embed's swap (after a read of
 the stamped row) replaces the pin under an attach already admitted. -/
 theorem example_refused_stamp_rejudges :

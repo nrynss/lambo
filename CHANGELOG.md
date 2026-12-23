@@ -446,7 +446,7 @@
   an attach the shutdown interrupts holds up the taking of the attached
   sessions, so one release costs the shutdown 10 s in all and its longest run
   is unchanged. Not covered: the releases issued elsewhere under a bounded
-  wait, which can still land after a later attach. They are the releases of a
+  wait, which can still land after a later attach (#395). They are the releases of a
   session close that ran past its deadline (its own and the one issued after
   it), the release after a failed in-serve erase, and the release an attach
   issues itself when its load fails, if the 60 s attach time then cuts that

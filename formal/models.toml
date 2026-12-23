@@ -81,13 +81,15 @@ rust = [
 
 # The last section states the rule for #308 ahead of the Rust (the `warns`
 # closure in assemble counts the load-bearing line). `emitted` does not change
-# for it; redundancy.rs's module doc does, so the entry drifts when it lands.
+# for it; `assemble_with_graph_relevance`, which holds that closure, and
+# redundancy.rs's module doc do, so the entry drifts when it lands.
 [[model]]
 lean = "formal/LamboProofs/TopK.lean"
 read_against = "514da8d7"
-read_digest = "v2:sha256:ea34f715fa6c2fe5582c13d6733c9c4b824c39a8bf7b2e0141a081cab6102ebb"
+read_digest = "v2:sha256:4b5fb3a1e60b2a13d99ae16d7ac5d7fdddd451a135834d7c97f59e8740b981de"
 rust = [
   "src/recall/assemble.rs#emitted",
+  "src/recall/assemble.rs#assemble_with_graph_relevance",
   "src/recall/redundancy.rs",
 ]
 
