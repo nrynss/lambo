@@ -3,6 +3,7 @@
 import importlib.util
 import json
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -23,7 +24,11 @@ class PathClassification(unittest.TestCase):
             "src/lib.rs", "tests/regression.rs", "migrations/001.sql",
             "fixtures/golden.json", "examples/demo.rs", "web/app.js",
             "Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "lambo.example.toml",
-            "build.rs", ".cargo/config.toml",
+            "build.rs", ".cargo/config.toml", "rustfmt.toml",
+            # Run by a test in src/cli/provision.rs.
+            "scripts/provision.sh",
+            # Scanned by tests/eval_set.rs.
+            "evidence/eval-set/README.md",
             "evidence/issue-87-calibration/calibration.json",
             "evidence/issue-198-trigger/cosines-bge-m3-self.json",
             "evidence/issue-221/calibration-qwen3-4b-2560.json",
@@ -44,6 +49,26 @@ class PathClassification(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertTrue(classifier.classify_paths([path])["rust"])
 
+    def test_every_included_file_runs_rust(self):
+        # scripts/pre-push.sh skips the test suites on this answer, so a file
+        # the crate embeds must never be missing from the lists.
+        root = SCRIPT.parents[2]
+        pattern = re.compile(
+            r'include_(?:str|bytes)!\(\s*(concat!\(\s*env!\("CARGO_MANIFEST_DIR"\),\s*)?"([^"]+)"')
+        seen = 0
+        for top in ("src", "tests", "examples"):
+            for source in sorted((root / top).rglob("*.rs")):
+                for from_root, name in pattern.findall(source.read_text(encoding="utf-8")):
+                    target = Path(f"{root}{name}") if from_root else source.parent / name
+                    target = target.resolve()
+                    if not target.is_file():
+                        continue  # an example in a comment
+                    seen += 1
+                    path = target.relative_to(root).as_posix()
+                    with self.subTest(source=source.name, path=path):
+                        self.assertTrue(classifier.classify_paths([path])["rust"])
+        self.assertGreater(seen, 50)
+
     def test_mirror_only_does_not_start_rust(self):
         paths = [f"{prefix}/{page}.mdx" for prefix in ["docs/reference", "site/src/content/docs"]
                  for page in ["cli", "mcp", "installation", "config", "api", "migration",
@@ -59,10 +84,10 @@ class PathClassification(unittest.TestCase):
             with self.subTest(path=path):
                 self.assertEqual(classifier.classify_paths([path]), {"rust": False, "mirror": True})
 
-    def test_unrelated_docs_and_evidence_stay_lightweight(self):
+    def test_unrelated_docs_stay_lightweight(self):
         self.assertEqual(classifier.classify_paths([
             "README.md", "docs/operations/dogfood-rig.md", "site/src/components/MdxNote.astro",
-            "evidence/issue-221/README.md", "scripts/loadtest/mcp_load.py",
+            "scripts/loadtest/mcp_load.py",
             # formal/ outside the models the Rust tests read (#291).
             "formal/README.md", "formal/lakefile.toml", "formal/lean-toolchain",
             "formal/LamboProofs.lean", "formal/OracleExport/Order.lean",

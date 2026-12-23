@@ -15,6 +15,10 @@ from urllib.parse import urlencode
 
 CI_PATH = ".github/workflows/ci.yml"
 PENDING = {"queued", "in_progress", "waiting", "pending", "requested"}
+# A push to main runs formatting and clippy only, so full CI is always a run
+# someone starts.
+START_FULL_CI = ("Start it with `gh workflow run ci.yml --ref main` while main is at this "
+                 "commit, and rerun this job once it has passed")
 
 
 class GateError(RuntimeError):
@@ -114,9 +118,9 @@ def wait_for_ci(api, sha, *, timeout=1800, poll_interval=15, missing_grace=60,
         elapsed = monotonic() - started
         pending = run and run.get("status") in PENDING
         if runs and not pending:
-            raise GateError(f"No successful full CI for {sha}; ci.yml/full-ci must both pass on main")
+            raise GateError(f"No successful full CI for {sha}; ci.yml/full-ci must both pass on main. {START_FULL_CI}")
         if not runs and elapsed >= missing_grace:
-            raise GateError(f"No main push/manual ci.yml run for {sha}. Run full CI on main for this commit before retrying the release")
+            raise GateError(f"No main ci.yml run for {sha}. {START_FULL_CI}")
         if elapsed >= timeout:
             raise GateError(f"Timed out waiting for full CI for {sha}")
         message = (f"Waiting for full main CI for {sha}" if runs else

@@ -26,6 +26,25 @@
   `{{resolve:secretsmanager:secret-id:SecretString:json-key}}` with
   `asm-exec` so the secret resolves at runtime without entering context.
 
+## Before every push
+
+- **Run `scripts/pre-push.sh` and push only when it ends with `All checks passed`.** It
+  runs formatting, clippy on the ship, default and Postgres-only feature sets, the
+  rustdoc build, every test suite (ship, default, SQLite only, candle), and the docs and
+  CI script checks. CI does not repeat the tests: a pull request and a push to `main` run
+  only formatting, clippy, and the docs and Lean checks, and the full set runs only for a
+  release. A test you break and do not run is found on release day.
+- Run it on the tree you push. If you change anything afterwards, a review fix or a
+  merge from `main` included, run it again. It skips the cargo checks by itself when
+  nothing Rust reads has changed; do not skip them by hand.
+- A failure is yours to fix before you push, also when your change did not cause it.
+  Never push past one, delete or `#[ignore]` the test, or report a check you did not run
+  as passed. If a check cannot run on your machine, say which one in the pull request.
+- For a change under `formal/`, also run what `formal/README.md` lists for the models:
+  `lake build --wfail`, and `scripts/formal/check-oracle.sh` when a vector could move.
+- To release, start full CI on `main` and tag only after it passes: `scripts/ci/README.md`,
+  "Releasing".
+
 ## Lambo project notes
 
 - Authority, highest first: the source, then the reference docs (`docs/reference/`, mirrored in `site/src/content/docs/`; keep each pair in sync with `scripts/docs/check-mirror-drift.sh`), then memory. Operational runbooks live in `docs/operations/`.

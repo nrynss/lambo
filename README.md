@@ -375,7 +375,10 @@ calibration benchmarks, and negative research results are summarized on the
 ## Development
 
 Run `cargo test` for the core test suite, or enable feature combinations such as
-`--features ship` or `--features store-sqlite,fixtures`. Raw captures behind every claim
+`--features ship` or `--features store-sqlite,fixtures`. Before you push, run
+[`scripts/pre-push.sh`](https://github.com/nrynss/lambo/blob/main/scripts/pre-push.sh):
+CI runs the tests only for a release, not on a pull request
+([what runs when](https://github.com/nrynss/lambo/blob/main/scripts/ci/README.md)). Raw captures behind every claim
 live in [`evidence/`](https://github.com/nrynss/lambo/tree/main/evidence) (indexed in its
 [README](https://github.com/nrynss/lambo/blob/main/evidence/README.md)), the reference
 docs live in [`docs/reference/`](https://github.com/nrynss/lambo/tree/main/docs/reference)

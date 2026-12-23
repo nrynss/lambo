@@ -13,6 +13,9 @@ import sys
 RUST_PREFIXES = (
     "src/", "tests/", "migrations/", "fixtures/", "examples/", "web/",
     ".cargo/", ".github/workflows/", "scripts/ci/",
+    # Tests read calibrations, runs and notes under it by name, and
+    # tests/eval_set.rs scans evidence/eval-set/ for private text.
+    "evidence/",
     # The Lean models: src/formal_constants_tests.rs include_str!s them (#291).
     "formal/LamboProofs/",
     # The differential-oracle vectors: src/formal_oracle_tests.rs include_str!s
@@ -24,18 +27,10 @@ RUST_PREFIXES = (
 RUST_FILES = {
     "Cargo.toml", "Cargo.lock", "rust-toolchain", "rust-toolchain.toml", "build.rs",
     "lambo.example.toml",
-    # Committed inputs read by the regular test suite, outside fixtures/.
-    "evidence/issue-87-calibration/calibration.json",
-    "evidence/issue-198-trigger/cosines-bge-m3-self.json",
-    "evidence/issue-221/calibration-qwen3-4b-2560.json",
-    "evidence/issue-221/calibration-qwen3-4b-1024.json",
-    "evidence/issue-221/repro-8concept-qwen3-4b-2560.json",
-    "evidence/issue-221/repro-8concept-qwen3-4b-1024.json",
-    "evidence/issue-237/calibration-elastic-jina-v3-1024.json",
-    "evidence/157-layer-tuning/README.md",
-    "evidence/issue-221/runs/qwen3-4b-2560.json",
-    "evidence/issue-221/runs/qwen3-4b-1024.json",
-    "evidence/issue-237/runs/elastic-jina-v3-1024.json",
+    # `cargo fmt --check` reads it.
+    "rustfmt.toml",
+    # Run by a test in src/cli/provision.rs.
+    "scripts/provision.sh",
 }
 # The `mirror` output starts the docs job: the mirror drift check and the
 # docs' source checks (scripts/docs/check-doc-anchors.py and
@@ -86,7 +81,7 @@ def classify_event(event_name, event, repo="."):
     except (OSError, subprocess.CalledProcessError):
         # A force-push can make the old SHA unavailable even in a full clone.
         # Running all validation is safe; silently skipping it is not.
-        print("Unable to compare the event base; running full validation", file=sys.stderr)
+        print("Unable to compare the event base; running every check for this event", file=sys.stderr)
         return {"rust": True, "mirror": True}
     paths = [os.fsdecode(path) for path in diff.stdout.split(b"\0") if path]
     return classify_paths(paths)
@@ -104,7 +99,7 @@ def main():
             raise ValueError("event must be an object")
         result = classify_event(args.event_name, event)
     except (OSError, ValueError, TypeError, AttributeError):
-        print("Unable to read the event; running full validation", file=sys.stderr)
+        print("Unable to read the event; running every check for this event", file=sys.stderr)
         result = {"rust": True, "mirror": True}
     print(json.dumps(result, sort_keys=True))
     if args.output:

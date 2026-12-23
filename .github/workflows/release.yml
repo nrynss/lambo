@@ -11,8 +11,9 @@ name: release
 #
 # Versioning: the version lives ONLY in Cargo.toml [package] version. A tag
 # must be v<version>; preflight asserts that before building and requires full,
-# successful main CI for that exact commit. To release: bump Cargo.toml, push, then
-# `git tag v<version> && git push origin v<version>`.
+# successful main CI for that exact commit. To release: bump Cargo.toml, merge to
+# main, start full CI there (`gh workflow run ci.yml --ref main`: a push runs only
+# lint) and wait for it to pass, then `git tag v<version> && git push origin v<version>`.
 #
 # Dry run (workflow_dispatch): Actions -> release -> "Run workflow" on any
 # branch builds, checksums and uploads every matrix asset as a workflow artifact,

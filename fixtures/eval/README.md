@@ -23,7 +23,7 @@ the owner settles it.
 | `related_pairs.json` | Generated export in the `[embedder] related_pairs` format (`[{"a", "b"}]`): the 173 adjudicated `related_distinct` pairs outside #198 (no `p-198-*` pair is exported). Point `related_pairs` at it to derive the merge threshold (#87). |
 | `authoring/` | The sources: `t_*.py` topic modules (one `C()` per concept with its queries, rewordings, contrasts and facets), `dogfood_texts.json` (the public dogfood texts, from `extract_dogfood_texts.py`) and `build.py`, which writes the four files above deterministically. |
 
-`tests/eval_set.rs` checks all of it in CI: the schema (required fields,
+`tests/eval_set.rs` checks all of it in the Rust test suite: the schema (required fields,
 unique ids and texts, known families, splits and relations, grades 1 or 2,
 every text non-empty and within `MAX_CONTENT_BYTES`), the sizes below, that
 the export equals the adjudicated `related_distinct` pairs outside #198

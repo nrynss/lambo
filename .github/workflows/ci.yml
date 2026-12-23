@@ -18,8 +18,14 @@ name: ci
 # scoped to their own ref, and they pushed the repo over the 10 GiB cache limit,
 # evicting main's entries. PRs restore main's caches.
 
-# Every event gets a lightweight classifier. A documentation-only success must
-# never qualify as full Rust validation for a release; see the full-ci job.
+# What runs when (scripts/ci/README.md):
+#   * Pull requests and pushes run the classifier, then `lint` (formatting and
+#     clippy) for Rust inputs and `docs-mirror` for the docs' inputs. No tests:
+#     scripts/pre-push.sh runs them on the author's machine before every push.
+#   * A manual run (workflow_dispatch) is the full validation a release needs:
+#     every job but `lint`, whose checks `check` and the `ship` row repeat.
+# Only a full run reaches full-ci, so nothing lighter can qualify a commit for
+# a release; see that job and scripts/ci/release_gate.py.
 on:
   push:
     branches: [main, master, 'phase/**', 'lambo-for-mooshik']
@@ -58,9 +64,47 @@ jobs:
         id: classify
         run: python3 scripts/ci/classify_changes.py
 
+  # The one Rust job on pull requests and pushes. Clippy type-checks every
+  # target, tests included, with the release feature set and the fixtures: all
+  # the stores and every embedder but candle. On main it also saves the cache
+  # that pull requests restore.
+  lint:
+    needs: changes
+    if: github.event_name != 'workflow_dispatch' && needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@d5e4d57b030548f435d0befec15ff413a2c60eff # 1.100.0
+        with:
+          components: rustfmt, clippy
+
+      - name: Keep only the pinned toolchain
+        run: |
+          keep="$(rustup show active-toolchain | cut -d' ' -f1)"
+          for t in $(rustup toolchain list --quiet); do
+            if [ "$t" != "$keep" ]; then rustup toolchain uninstall "$t"; fi
+          done
+          rustup toolchain list
+
+      - name: Cache cargo
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
+
+      - name: fmt
+        run: cargo fmt --all -- --check
+
+      - name: clippy
+        run: cargo clippy --locked --all-targets --features ship,fixtures -- -D warnings
+
+  # Full validation starts here: check, feature-matrix and candle-metal run
+  # only when the workflow is started by hand, for a release.
   check:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -140,7 +184,7 @@ jobs:
   feature-matrix:
     name: feature-matrix (${{ matrix.name }})
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -214,13 +258,13 @@ jobs:
   #
   # KNOWN UNCOVERED, deliberately: `embed-candle-cuda`. Compiling it needs the
   # CUDA toolkit (cudarc's build script wants nvcc), which no runner here has
-  # and which would mean a third-party toolkit action on every push. It is
+  # and which would mean a third-party toolkit action in every full run. It is
   # built and exercised on the NVIDIA rig instead. The risk this accepts is
   # named rather than hidden: a change made on a Mac can break the CUDA cfg
   # arms and CI will stay green until that rig next builds.
   candle-metal:
     needs: changes
-    if: needs.changes.outputs.rust == 'true'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -241,12 +285,12 @@ jobs:
         env:
           RUSTFLAGS: -D warnings
 
-  # Release checks this exact job as well as the workflow conclusion. Skipped
-  # Rust jobs cannot earn a full-ci success; failed/cancelled dependencies fail
-  # the aggregate even though always() allows this job to report the result.
+  # Release checks this exact job as well as the workflow conclusion. Pull
+  # requests and pushes skip it, and a job skipped in a full run fails it, as do
+  # failed/cancelled dependencies: always() only lets it report the result.
   full-ci:
     needs: [changes, check, feature-matrix, candle-metal]
-    if: ${{ always() && needs.changes.outputs.rust == 'true' }}
+    if: ${{ always() && github.event_name == 'workflow_dispatch' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

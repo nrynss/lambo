@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Development
+
+- Pull requests and pushes to `main` run only formatting and clippy for Rust,
+  beside the docs and Lean checks. The test suites and the other feature builds
+  run in CI for a release only, started by hand on `main`.
+  `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
+  every push.
+
 ## 0.17.0 (2026-12-23)
 
 ### Highlights
