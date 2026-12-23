@@ -1,6 +1,6 @@
 ---
 title: "Lambo 0.17.0"
-description: "Statements that differ only in word order stay separate, a late lease release or canary pin no longer undoes newer work, and every dependency is up to date."
+description: "Statements that differ only in word order stay separate, late lease releases and canary pins no longer undo newer work in two known cases, and dependencies are updated."
 sidebar:
   label: "0.17.0"
   order: -22
@@ -16,19 +16,27 @@ Released 2026-12-23.
 
 <Badge text="Breaking change" variant="danger" />
 
-Stop every writer and back up the store. Keep the 0.16.0 binary and its configuration. With
-the 0.17.0 binary, run `lambo --config lambo.toml provision`, then restart the writer.
-Provisioning replaces the index on canonical keys. SQLite and PostgreSQL stores refuse the
-new binary until it has run. CockroachDB does not refuse, and a later write can fail there
-if you skip it.
+1. Stop every writer and back up the store. Keep the 0.16.0 binary and its configuration.
+2. With the 0.17.0 binary, run `lambo --config lambo.toml provision`. It replaces the index on
+   canonical keys. SQLite and PostgreSQL stores refuse the new binary until it has run.
+3. If the store was first written before 0.12.0, import its legacy synonyms in each session.
+   `lambo names migrate` only previews until you add `--apply`. See
+   [Import surviving synonyms](/lambo/migration/#import-surviving-synonyms).
+4. Start 0.17.0 in every process that opens the store, including `lambo serve-web`.
 
-If the store was first written before 0.12.0, also run
-[`lambo names migrate`](/lambo/migration/#import-surviving-synonyms) before the new binary
-takes writes.
-
-Once a session holds two statements with the same words in different orders, 0.16.0 cannot
-open it. To roll back, restore the backup. Writes made after it are lost. See
+On PostgreSQL, 0.16.0 refuses the store as soon as it has been provisioned. On any store,
+0.16.0 can no longer open a session that holds a statement and its reverse. To roll back,
+restore the backup. Writes made after it are lost. See
 [Upgrade a store](/lambo/migration/#upgrade-a-store).
+
+## Provision CockroachDB from a v0.17.0 checkout
+
+<Badge text="Breaking change" variant="danger" />
+
+On CockroachDB, `lambo provision` applies the migration from the Lambo checkout you run it in.
+Check out the `v0.17.0` tag first. An older checkout reports success but keeps the old index,
+and nothing stops the writer from starting. The store can then reject a whole batch of writes
+that Lambo already accepted, and that batch is lost.
 
 ## Reversed statements are kept apart
 
@@ -36,42 +44,55 @@ open it. To roll back, restore the backup. Writes made after it are lost. See
 
 “The store depends on the embedder” and “the embedder depends on the store” are now two
 concepts. Earlier versions took the second for a repeat of the first and lost it. A statement
-that repeats a durable name’s words in another order is refused, with nothing written. See
+that reaches a durable name in a word order that is neither the name’s nor the named concept’s
+is refused, with nothing written.
+
+Cite statements by id or durable name. A `depends_on` or `against` text with a statement’s
+words in another order no longer reaches it. `lambo_derive` refuses the call, and
+`lambo_record_action` creates a new Entity. See
 [Statements and word order](/lambo/migration/#statements-and-word-order).
 
-## Check MCP clients that send null or malformed arguments
+## Check MCP clients and HTTP session limits
 
 <Badge text="Behavior change" variant="caution" />
 
-A tool call whose `arguments` is `null` or is not an object is now a JSON-RPC error. Omit
-`arguments` or send an object. Some HTTP error codes changed too. The
+A tool call whose `arguments` is `null` is now refused. It used to count as omitted. Omit
+`arguments` or send an object. Some JSON-RPC and HTTP error codes changed too. The
 [changelog entry](https://github.com/nrynss/lambo/blob/v0.17.0/CHANGELOG.md#0170-2026-12-23)
 lists each one. The tool schemas are unchanged.
+
+Over HTTP, an idle MCP session keeps its place while its client is connected. Raise
+`--max-sessions` if you serve more long-lived clients than its default of 32.
 
 ## Update Rust code that uses the library
 
 <Badge text="Breaking change" variant="danger" />
 
-Public timestamps are `lambo::time::Timestamp` instead of chrono’s `DateTime<Utc>`.
-`canonicalize` takes the concept type, `Graph::concept_by_key` is no longer public, and
-`embed::canary::repin` replaces `embed::canary::pin`. A custom `GraphStore` that stores
-metadata rows must implement `write_store_meta_if_unchanged`.
+Public timestamps are `lambo::time::Timestamp` instead of chrono’s `DateTime<Utc>`. Stored
+event times are `EventTime` and lease expiries are `LeaseExpiry`. `canonicalize` takes the
+concept type, `Graph::concept_by_key` is no longer public, and `embed::canary::repin` replaces
+`embed::canary::pin`. A custom `GraphStore` that stores
+metadata rows must implement `write_store_meta_if_unchanged`, and any unique constraint it has
+on canonical keys must cover only Entity and Resource concepts. The changelog lists the
+remaining changes.
 
-## Sessions keep their lease after a slow release
+## A late release no longer takes a new attach’s lease
 
 <Badge text="Enhancement" variant="note" />
 
-When `lambo serve` gave up on attaching a session, its late lease release could take the
+When an attach in `lambo serve` timed out or died, its late lease release could take the
 lease of the next attach and cost that session its unflushed writes. The next attach now
-waits for the release to finish.
+waits for that release to finish. Releases from a timed-out close, a failed erase, or a failed
+load are [not covered yet](https://github.com/nrynss/lambo/issues/395).
 
 ## Re-embedding leaves another build’s canary pin alone
 
 <Badge text="Enhancement" variant="note" />
 
 If another build pins the embedder canary while `lambo re-embed` is running, the command
-leaves that pin in place, exits with status 1, and names the repairs. Pass `--repin-canary`
-to replace it. See [Re-embed stored concepts](/lambo/cli/#re-embed-stored-concepts).
+leaves that pin in place, exits with status 1, and names the repairs. To replace the pin, rerun
+the command with `--rewrite-same-contract --repin-canary`. Until a repair has run, do not
+attach the session with the other build. See [Re-embed stored concepts](/lambo/cli/#re-embed-stored-concepts).
 
 ## Canonical hits keep their load-bearing line
 
@@ -86,6 +107,6 @@ hits each take a place in the results. The setting is off by default. See
 
 <Badge text="Enhancement" variant="note" />
 
-Every dependency moved to a current version, apart from a few held back for compatibility.
-The update includes a serde_json fix for deeply nested JSON that can crash a process
+Dependencies are updated, apart from hf-hub, tokenizers, ureq, and zune-jpeg, which are held
+back for compatibility. The update includes a serde_json fix for deeply nested JSON that can crash a process
 ([RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html)).

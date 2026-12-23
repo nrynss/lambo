@@ -8,57 +8,87 @@
 
 - Two statements with the same words in another order are two concepts. The
   second used to be taken for the first and lost (#375).
-- `lambo serve` no longer loses a healthy session's lease to the late release
-  of an attach it gave up (#313).
+- The lease release that `lambo serve` issues for an attach that timed out or
+  died can no longer take the lease of a later attach of that session (#313).
 - `lambo re-embed` and writer attaches no longer replace an embedder canary
   pin they did not judge (#304).
-- Recall with `skip_redundant` on never skips a Canonical hit, so its
-  load-bearing line is shown with it (#308).
-- Dependencies are current, with the serde_json fix for RUSTSEC-2026-0650, and
+- Recall with `skip_redundant` on never skips a Canonical hit as a duplicate,
+  so its load-bearing line is not lost with it (#308).
+- Dependencies are updated, with the serde_json fix for RUSTSEC-2026-0650, and
   chrono is gone in favour of jiff (#362).
 
 ### Upgrading from 0.16.0
 
-- **Statements and word order (#375). Back up first.** Let accepted writes
-  finish, stop every writer, and take a consistent backup; keep the 0.16.0
-  binary and its configuration. Then run `lambo --config lambo.toml provision`
-  with the new binary. It replaces the unique index on canonical keys with one
-  over Entity and Resource concepts only. On SQLite and PostgreSQL the new
-  binary refuses to attach until that has run. On CockroachDB nothing refuses
-  the attach, and a cluster that was not provisioned again fails the flush of
-  the second statement stored under one key, so do not skip it there.
-- **Run `lambo names migrate` before the new binary takes writes**, on every
+- **Provision the store (#375). Back up first.** Let accepted writes finish,
+  stop every writer, and take a consistent backup; keep the 0.16.0 binary and
+  its configuration. Then run `lambo --config lambo.toml provision` with the
+  new binary. It replaces the unique index on canonical keys with one over
+  Entity and Resource concepts only. On SQLite and PostgreSQL the new binary
+  refuses to attach until that has run.
+- **CockroachDB: provision from a v0.17.0 checkout.** There `lambo provision`
+  runs the `scripts/provision.sh` and the migration of the Lambo checkout the
+  current directory is in, not DDL from the binary, and checks no version. From
+  an older checkout it reports success and leaves the old index in place.
+  Nothing refuses the attach afterwards. While the old index is there, the
+  second statement stored under one key makes the store reject a whole batch of
+  writes that were already acknowledged, unrelated ones included, and the batch
+  is dropped. After provisioning, check that `concepts` has
+  `concepts_key_label_idx` and no longer has `concepts_key_non_obs_idx`.
+- **Import legacy synonyms before the new binary takes writes**, in every
   session whose legacy synonym rows were never imported as durable names (a
-  store first written before 0.12.0). A synonym row no longer makes a
-  statement the row's target. A Logic, an action text or a `depends_on` text
-  that is a synonym of a stored Logic becomes a new concept under the same
-  key, unless the row's text is a durable name of that Logic, which is what
-  the import makes it.
+  store first written before 0.12.0). For each session, preview with
+  `lambo --config lambo.toml names migrate --session <id>`, then run it again
+  with `--apply --expect-epoch <source_epoch from the preview>`. Without
+  `--apply` nothing is written. A synonym row no longer makes a statement the
+  row's target. A Logic, an action text or a `depends_on` text that is a
+  synonym of a stored Logic becomes a new concept under the same key, unless
+  the row's text is a durable name of that Logic, which is what the import
+  makes it.
 
   If that was missed and such a text was written, the import refuses as
   ambiguous for every remaining row onto that key and imports nothing. Run
-  `lambo names assign --name <the row's text> --target <the intended concept's
-  id>` for each remaining row onto the key (the refusal names one row at a
-  time), then run the import again. The extra concepts already written stay.
-- **An older binary may not open the store afterwards.** Once two statements
-  share a canonical key, a build before this change fails to provision the
-  store and refuses to load the session. There is no downgrade step: rolling
-  back is restoring the backup, and writes made since it are lost.
-- **Nothing stored is rewritten.** Every existing store loads as it is.
-  Statements that an earlier version merged are not separated: the second text
-  was never stored. Derive it again if you need it. The steps are in the
-  migration guide, under "Statements and word order".
-- **MCP clients.** A `tools/call` whose `arguments` is `null` or not an object
-  is now a JSON-RPC error, and several HTTP answers changed. The rmcp entry
-  under Changes lists them.
+  `lambo names assign --session <id> --name <the row's text> --target <the
+  intended concept's full id>` for each remaining row onto the key (the refusal
+  names one row at a time), previewing and applying it the same way, then run
+  the import again. The extra concepts already written stay.
+- **Upgrade every process on the store together**, readers such as
+  `lambo serve-web` included. On PostgreSQL a 0.16.0 binary refuses the store
+  as soon as it has been provisioned. On every store, once two concepts other
+  than Observations share a canonical key (two reversed statements, or a
+  statement and an Entity written with its words in another order), a build
+  before this change refuses to load the session and may fail to provision the
+  store. There is no downgrade step: rolling back is restoring the backup, and
+  writes made since it are lost.
+- **No concept's text is rewritten.** Every existing store loads as it is once
+  provisioned. Statements that an earlier version merged are not separated: the
+  second text was never stored. Derive it again if you need it. The steps are
+  in the migration guide, under "Statements and word order".
+- **Agents that cite by text.** Cite a stored statement by its id or durable
+  name. A `depends_on` or `against` text with a stored Logic's or Constraint's
+  words in another order used to reach it. `lambo_derive` now refuses the call,
+  and `lambo_record_action` creates a new Entity for such a `depends_on` text.
+  A statement that reaches a durable name in a word order that is neither the
+  name's nor the named concept's is refused too.
+- **MCP clients.** A `tools/call` whose `arguments` is `null` is now refused; a
+  `null` used to count as omitted. Omit it or send an object. Several error
+  codes and HTTP answers changed too; the rmcp entry under Changes lists them.
+- **HTTP servers.** An idle MCP session keeps its place under `--max-sessions`
+  (default 32, shared among the credentials) while its client is connected; it
+  used to close after five idle minutes. Raise the limit if you serve more
+  long-lived clients than that.
 - **Timestamps.** An `event_time` or `--at` outside
   `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00.999999999Z` is refused,
   and a second written `:60` is read as `:59` (#362).
-- **Rust library.** Public timestamps are `lambo::time::Timestamp` (#362);
-  `canonicalize` takes the concept type and `Graph::concept_by_key` is no
-  longer public (#375); `embed::canary::repin` replaces `embed::canary::pin`,
-  and a `GraphStore` that returns rows from `read_store_meta` must implement
-  `write_store_meta_if_unchanged` (#304).
+- **Rust library.** Public timestamps are `lambo::time::Timestamp`, stored
+  event times `EventTime` and lease expiries `LeaseExpiry`; chrono durations
+  are jiff's `SignedDuration` (#362). `canonicalize` takes the concept type,
+  `Graph::concept_by_key` is no longer public, `MergeGuarded` and
+  `SimilarGuarded` have a new `word_order` field, and `store::rekey::KeyRow`
+  has `concept_type` in place of `observation` (#375). `embed::canary::repin`
+  replaces `embed::canary::pin` (#304). In a `GraphStore` of your own, limit
+  any unique constraint on `(session_id, canonical_key)` to Entity and Resource
+  concepts, and implement `write_store_meta_if_unchanged` if `read_store_meta`
+  returns rows.
 
 ### Changes
 
