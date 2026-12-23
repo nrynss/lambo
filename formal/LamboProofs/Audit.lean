@@ -163,8 +163,7 @@ open Lambo
 #print axioms TopK.skipsR_pairwise
 #print axioms TopK.skipsR_not_emitted
 #print axioms TopK.skipsR_length_le
-#print axioms TopK.skipped_canonical_kept_canonical
--- the rule for #308, not in the Rust yet
+-- the rule for #308
 #print axioms TopK.skipsLB_spec
 #print axioms TopK.load_bearing_mem_emitLB
 #print axioms TopK.load_bearing_fit_mem_emitLB

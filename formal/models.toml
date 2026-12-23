@@ -79,17 +79,14 @@ rust = [
   "src/recall/expand.rs",
 ]
 
-# The last section states the rule for #308 ahead of the Rust (the `warns`
-# closure in assemble counts the load-bearing line). `emitted` does not change
-# for it; `assemble_with_graph_relevance`, which holds that closure, and
-# redundancy.rs's module doc do, so the entry drifts when it lands.
 [[model]]
 lean = "formal/LamboProofs/TopK.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:4b5fb3a1e60b2a13d99ae16d7ac5d7fdddd451a135834d7c97f59e8740b981de"
+read_against = "6618ed0c"
+read_digest = "v2:sha256:a2f16c1cfa058c893459312c96ec1bf090ebe64a3a3849edb0815045d6ca9646"
 rust = [
   "src/recall/assemble.rs#emitted",
   "src/recall/assemble.rs#assemble_with_graph_relevance",
+  "src/recall/format.rs#load_bearing",
   "src/recall/redundancy.rs",
 ]
 
@@ -333,8 +330,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Dispatch.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:018c1cab6d6ced1ce3c770ada6d61f365dab5de840d437f65a72a29e3235fcda"
+read_against = "6618ed0c"
+read_digest = "v2:sha256:ef7756c3446847cde9745c1c5aef2e36cb15d6bf8a7e6c0b71a2ec1e3d667ef4"
 rust = [
   "src/recall/dispatch.rs",
   "src/daemon/mod.rs#recall_routed",
@@ -473,8 +470,8 @@ rust = [
 # How recall consumes the hot list.
 [[model]]
 lean = "formal/LamboProofs/Hotlist/Recall.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:82f19b2ee400ad11d3a28d44749cbf2d958fc41ab7641e554ff1ac5fa85cd89a"
+read_against = "6618ed0c"
+read_digest = "v2:sha256:7e15f5787947bb74fd98e18b7d27889e7be936e61fa0d823c9e0fb9acedebd8b"
 rust = [
   "src/recall/assemble.rs#forces",
   "src/recall/assemble.rs#contradiction_companions",

@@ -10,7 +10,7 @@
 # owner's request with its six Audit.lean lines, its README and header
 # mentions, and the definitions only it used (a definition is listed only
 # when nothing left mentions it). Fourth, the rows whose reason starts "#N
-# fixed" (#316, #309, #310): theorems a fix of the Rust made false or
+# fixed" (#316, #309, #310, #308): theorems a fix of the Rust made false or
 # redundant, namely runs of the Rust before the fix, which the fixed model
 # makes false, statements about a branch the fix removed, and a special case
 # that a theorem of the fixed model now states in general (named in the third
@@ -138,6 +138,7 @@ Lambo.BatchQueue.lone_transient_fault_permanent	#310 fixed: a run of the pre-fix
 Lambo.BatchQueue.paired_transient_fault_recovers	#310 fixed: the two-text case of the recovery, which transient_fault_recovers now states for every chunk, a lone text included	Lambo.BatchQueue.transient_fault_recovers
 Lambo.BatchQueue.test_lone_vs_pair	#310 fixed: its lone half ran the pre-fix Rust (a lone text answered Backend under a passing fault), false in the fixed model; the fixed behaviour is test_lone_rerun and transient_fault_recovers	-
 Lambo.BatchQueue.forwardIsolated_empty_quirk	#310 fixed: the texts.len() <= 1 branch it ran is gone, so forward_isolated answers no slot for no texts and the statement is false in the fixed model; forwardIsolated_length now covers the empty chunk	-
+Lambo.TopK.skipped_canonical_kept_canonical	#308 fixed: under the rule a Canonical member is never skipped (the warns closure counts the load-bearing line), so its hypothesis never holds of the Rust and it documents nothing; the fixed behaviour is skipsLB_spec	-
 Lambo.Drain.drain_extends_taken	#350 Spec review: a fact about the model's lane drain alone (what the worker had taken is a prefix of what the drain takes), used by no proof and stating nothing the Rust guarantees beyond drain_fifo	-
 Lambo.Drain.drop_settles_nothing	#350 Spec review: proved by rfl over abortAllSync, the identity; that the Drop path (abort_all_sync) settles nothing is now a line of Drain/Spec/Base.lean's boundary	-
 Lambo.Drain.abortAllSync	#350 Spec review: the identity on receipts, defined only to state drop_settles_nothing	-

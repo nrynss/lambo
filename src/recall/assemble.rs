@@ -370,11 +370,15 @@ where
         HashMap::new();
     // #181: a member that would carry a warning line of its own is never
     // skipped as redundant; the copy kept may not carry the same warning.
-    // Asked only of a member some signal found redundant. A suspected
+    // #308: the ⚑ load-bearing line counts, read from the predicate the
+    // hit loop below renders it from (`format::load_bearing`): the line
+    // states the member's own blast radius, which a kept copy's line does
+    // not. Asked only of a member some signal found redundant. A suspected
     // replacement (#198) counts whether or not it ends up shown, since
     // membership is not final here.
     let mut warns = |id: NodeId| {
-        hot_payloads.get(&id).is_some_and(|p| !p.is_empty())
+        matches!(graph.node(id), Some(Node::Concept(c)) if format::load_bearing(c))
+            || hot_payloads.get(&id).is_some_and(|p| !p.is_empty())
             || active_reservation(graph, id, now).is_some()
             || in_suspected_pair(graph, id)
             || (superseded.contains_key(&id)
@@ -518,7 +522,7 @@ where
             continue; // `emitted` yields graph concepts only
         };
 
-        let canonical = c.canonization_status == CanonizationStatus::Canonical;
+        let canonical = format::load_bearing(c);
         let hit = RecallHit {
             node_id: c.id,
             content: c.content.clone(),
@@ -550,8 +554,8 @@ where
         // then the active reservation (soft lock). Each line carries its
         // pinned kind alongside the rendered text.
         let mut lines: Vec<String> = Vec::new();
-        if canonical {
-            let text = format::blast_radius_warning(hit.blast_radius.unwrap_or_default());
+        if let Some(count) = hit.blast_radius {
+            let text = format::blast_radius_warning(count);
             detailed_hit
                 .annotations
                 .push(Annotation::new(AnnotationKind::LoadBearing, text.clone()));

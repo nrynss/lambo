@@ -1245,3 +1245,208 @@ fn canonical_first_order_is_kept() {
     let on = Run::new(&[(1, 0.9), (2, 0.8), (3, 0.1), (4, 0.05)], 3).go(&f.g);
     assert_eq!(ids(&on), vec![uid(3), uid(1), uid(4)]);
 }
+
+// ---------------------------------------------------------------------------
+// #308: a member that would carry a ⚑ load-bearing line is never skipped
+// ---------------------------------------------------------------------------
+
+/// The ⚑ line's text on hit `n`, if it carries one.
+fn load_bearing_line(r: &DetailedRecall, n: u64) -> Option<String> {
+    r.detailed
+        .iter()
+        .find(|d| d.node_id == uid(n))?
+        .annotations
+        .iter()
+        .find(|a| a.kind == crate::recall::detail::AnnotationKind::LoadBearing)
+        .map(|a| a.text.clone())
+}
+
+/// The chain `format::load_bearing` feeds: a hit is Canonical exactly when
+/// it carries a blast radius, and exactly then it carries the ⚑ line, which
+/// states that radius.
+fn assert_load_bearing_chain(r: &DetailedRecall) {
+    assert_eq!(r.hits.len(), r.detailed.len());
+    for (hit, d) in r.hits.iter().zip(&r.detailed) {
+        assert_eq!(hit.node_id, d.node_id);
+        let lines: Vec<&str> = d
+            .annotations
+            .iter()
+            .filter(|a| a.kind == crate::recall::detail::AnnotationKind::LoadBearing)
+            .map(|a| a.text.as_str())
+            .collect();
+        assert_eq!(hit.is_canonical, hit.blast_radius.is_some(), "{hit:?}");
+        assert_eq!(hit.blast_radius, d.blast_radius, "{hit:?}");
+        assert_eq!(
+            hit.is_canonical,
+            d.status == Some(CanonizationStatus::Canonical),
+            "{hit:?}"
+        );
+        let want: Vec<String> = hit
+            .blast_radius
+            .map(crate::recall::format::blast_radius_warning)
+            .into_iter()
+            .collect();
+        assert_eq!(lines, want, "{hit:?}");
+    }
+}
+
+/// Canonical `1` and `2` hold one text under two types; `2` has three
+/// dependents (`5`, `6`, `7`) and `1` has one (`4`). `3` is a plain,
+/// distinct member.
+fn two_canonical_copies() -> Fixture {
+    let mut f = Fixture::new(&[
+        (1, EFFICACY, ConceptType::Entity, None),
+        (2, EFFICACY, ConceptType::Logic, None),
+        (3, "a third fact", ConceptType::Logic, None),
+        (4, "a fourth fact", ConceptType::Logic, None),
+        (5, "a fifth fact", ConceptType::Logic, None),
+        (6, "a sixth fact", ConceptType::Logic, None),
+        (7, "a seventh fact", ConceptType::Logic, None),
+    ]);
+    f.status(1, CanonizationStatus::Canonical)
+        .status(2, CanonizationStatus::Canonical)
+        .edge(1, 4, 1, EdgeType::Dependency)
+        .edge(2, 5, 2, EdgeType::Dependency)
+        .edge(3, 6, 2, EdgeType::Dependency)
+        .edge(4, 7, 2, EdgeType::Dependency);
+    f
+}
+
+/// #308, `TopK.skipsLB_spec` and the model's first example: a Canonical
+/// copy of a Canonical hit is a hit of its own and keeps its own ⚑ line,
+/// which states its own blast radius. The plain member the skip used to let
+/// in is not shown.
+#[test]
+fn a_canonical_duplicate_keeps_its_own_load_bearing_line() {
+    let f = two_canonical_copies();
+    let on = Run::new(&[(1, 0.9), (2, 0.8), (3, 0.7)], 2).go(&f.g);
+    assert_eq!(ids(&on), vec![uid(1), uid(2)]);
+    assert!(on.detailed.iter().all(|d| d.skipped_redundant.is_empty()));
+    assert_eq!(on.hits[0].blast_radius, Some(1));
+    assert_eq!(on.hits[1].blast_radius, Some(3));
+    assert_eq!(
+        load_bearing_line(&on, 1),
+        Some(crate::recall::format::blast_radius_warning(1))
+    );
+    assert_eq!(
+        load_bearing_line(&on, 2),
+        Some(crate::recall::format::blast_radius_warning(3))
+    );
+    assert!(on.context.contains("3 nodes depend on this"));
+    assert_load_bearing_chain(&on);
+}
+
+/// #308 under `similar_signals = true`: two differently worded Canonical
+/// members joined by a `Semantic` edge are both hits, each with its line.
+#[test]
+fn a_canonical_semantic_edge_pair_keeps_both_load_bearing_lines() {
+    let mut f = Fixture::distinct(6);
+    f.status(1, CanonizationStatus::Canonical)
+        .status(2, CanonizationStatus::Canonical)
+        .edge(1, 2, 1, EdgeType::Semantic)
+        .edge(2, 4, 1, EdgeType::Dependency)
+        .edge(3, 5, 2, EdgeType::Dependency)
+        .edge(4, 6, 2, EdgeType::Dependency);
+    let on = Run::new(&[(1, 0.9), (2, 0.8), (3, 0.7)], 2)
+        .similar()
+        .go(&f.g);
+    assert_eq!(ids(&on), vec![uid(1), uid(2)]);
+    assert!(on.detailed.iter().all(|d| d.skipped_redundant.is_empty()));
+    assert_eq!(
+        load_bearing_line(&on, 1),
+        Some(crate::recall::format::blast_radius_warning(1))
+    );
+    assert_eq!(
+        load_bearing_line(&on, 2),
+        Some(crate::recall::format::blast_radius_warning(2))
+    );
+    assert_load_bearing_chain(&on);
+}
+
+/// #308 is no wider than the ⚑ line (the model's second example): a plain
+/// copy of a Canonical hit carries no line of its own and is still skipped
+/// for it, and the pillar names it.
+#[test]
+fn a_plain_copy_of_a_canonical_hit_is_still_skipped() {
+    let mut f = Fixture::new(&[
+        (1, EFFICACY, ConceptType::Entity, None),
+        (2, EFFICACY, ConceptType::Observation, None),
+        (3, "a third fact", ConceptType::Logic, None),
+    ]);
+    f.status(1, CanonizationStatus::Canonical);
+    // The plain copy outscores the pillar; Canonical-first still ranks the
+    // pillar above it, so the copy is the one checked.
+    let on = Run::new(&[(1, 0.1), (2, 0.9), (3, 0.7)], 2).go(&f.g);
+    assert_eq!(ids(&on), vec![uid(1), uid(3)]);
+    assert_eq!(
+        skipped_for(&on, 1),
+        vec![skip(2, RedundancySignal::SameContent)]
+    );
+    assert!(on.context.contains("also "), "{}", on.context);
+    assert_load_bearing_chain(&on);
+}
+
+/// #308, `TopK.load_bearing_fit_mem_emitLB`: Canonical members that fit in
+/// `top_k` are all shown with their lines, copies among them included, in
+/// blend order and in cold (query-only) order.
+#[test]
+fn canonical_members_that_fit_are_all_shown() {
+    let mut f = Fixture::new(&[
+        (1, EFFICACY, ConceptType::Entity, None),
+        (2, EFFICACY, ConceptType::Logic, None),
+        (3, "the pillar", ConceptType::Entity, None),
+        (4, "a fourth fact", ConceptType::Logic, None),
+        (5, "a fifth fact", ConceptType::Logic, None),
+    ]);
+    for n in 1..=3 {
+        f.status(n, CanonizationStatus::Canonical);
+    }
+    let shown = |r: &DetailedRecall| {
+        let mut got = ids(r);
+        got.sort_by_key(|id| id.0);
+        assert_eq!(got, vec![uid(1), uid(2), uid(3)]);
+        for n in 1..=3 {
+            assert!(load_bearing_line(r, n).is_some(), "hit {n} has no ⚑ line");
+        }
+        assert!(r.detailed.iter().all(|d| d.skipped_redundant.is_empty()));
+        assert_load_bearing_chain(r);
+    };
+    // Daemon scores for every member: blend order. The plain members
+    // outscore the pillars and still come after them.
+    let blend = Run::new(&[(4, 0.9), (5, 0.8), (1, 0.3), (2, 0.2), (3, 0.1)], 3).go(&f.g);
+    assert!(!blend.cold_start);
+    shown(&blend);
+    // The Canonical `3` has relevance and no daemon score: it is fresh, and
+    // query-only order shows it, so the recall runs cold.
+    let cold = go_with_phase1(
+        &f.g,
+        &[(4, 0.9), (5, 0.8), (1, 0.3), (2, 0.2)],
+        &[(4, 0.9), (2, 0.8), (1, 0.7), (3, 0.6), (5, 0.5)],
+        3,
+    );
+    assert!(cold.cold_start);
+    shown(&cold);
+}
+
+/// #308's cost, `TopK.emitLB_eq_emit_of_load_bearing_fill`: when Canonical
+/// members fill `top_k` by themselves the rule skips nothing, so the result
+/// is the one with the setting off, copies and all.
+#[test]
+fn when_canonical_members_fill_top_k_the_rule_changes_nothing() {
+    let mut f = Fixture::new(&[
+        (1, EFFICACY, ConceptType::Entity, None),
+        (2, EFFICACY, ConceptType::Logic, None),
+        (3, "the pillar", ConceptType::Entity, None),
+        (4, "a fourth fact", ConceptType::Logic, None),
+    ]);
+    for n in 1..=3 {
+        f.status(n, CanonizationStatus::Canonical);
+    }
+    let ranked = [(1, 0.9), (2, 0.8), (3, 0.7), (4, 0.6)];
+    for top_k in [2, 3] {
+        let on = Run::new(&ranked, top_k).go(&f.g);
+        let off = Run::new(&ranked, top_k).off().go(&f.g);
+        assert_eq!(observed(&on), observed(&off), "top_k = {top_k}");
+        assert_eq!(&ids(&on)[..2], &[uid(1), uid(2)]);
+    }
+}
