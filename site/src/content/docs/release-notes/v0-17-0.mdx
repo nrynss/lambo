@@ -1,0 +1,91 @@
+---
+title: "Lambo 0.17.0"
+description: "Statements that differ only in word order stay separate, a late lease release or canary pin no longer undoes newer work, and every dependency is up to date."
+sidebar:
+  label: "0.17.0"
+  order: -22
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+Released 2026-12-23.
+
+[GitHub release and downloads](https://github.com/nrynss/lambo/releases/tag/v0.17.0) · [Changelog entry](https://github.com/nrynss/lambo/blob/v0.17.0/CHANGELOG.md#0170-2026-12-23)
+
+## Back up and provision before restarting the writer
+
+<Badge text="Breaking change" variant="danger" />
+
+Stop every writer and back up the store. Keep the 0.16.0 binary and its configuration. With
+the 0.17.0 binary, run `lambo --config lambo.toml provision`, then restart the writer.
+Provisioning replaces the index on canonical keys. SQLite and PostgreSQL stores refuse the
+new binary until it has run. CockroachDB does not refuse, and a later write can fail there
+if you skip it.
+
+If the store was first written before 0.12.0, also run
+[`lambo names migrate`](/lambo/migration/#import-surviving-synonyms) before the new binary
+takes writes.
+
+Once a session holds two statements with the same words in different orders, 0.16.0 cannot
+open it. To roll back, restore the backup. Writes made after it are lost. See
+[Upgrade a store](/lambo/migration/#upgrade-a-store).
+
+## Reversed statements are kept apart
+
+<Badge text="Behavior change" variant="caution" />
+
+“The store depends on the embedder” and “the embedder depends on the store” are now two
+concepts. Earlier versions took the second for a repeat of the first and lost it. A statement
+that repeats a durable name’s words in another order is refused, with nothing written. See
+[Statements and word order](/lambo/migration/#statements-and-word-order).
+
+## Check MCP clients that send null or malformed arguments
+
+<Badge text="Behavior change" variant="caution" />
+
+A tool call whose `arguments` is `null` or is not an object is now a JSON-RPC error. Omit
+`arguments` or send an object. Some HTTP error codes changed too. The
+[changelog entry](https://github.com/nrynss/lambo/blob/v0.17.0/CHANGELOG.md#0170-2026-12-23)
+lists each one. The tool schemas are unchanged.
+
+## Update Rust code that uses the library
+
+<Badge text="Breaking change" variant="danger" />
+
+Public timestamps are `lambo::time::Timestamp` instead of chrono’s `DateTime<Utc>`.
+`canonicalize` takes the concept type, `Graph::concept_by_key` is no longer public, and
+`embed::canary::repin` replaces `embed::canary::pin`. A custom `GraphStore` that stores
+metadata rows must implement `write_store_meta_if_unchanged`.
+
+## Sessions keep their lease after a slow release
+
+<Badge text="Enhancement" variant="note" />
+
+When `lambo serve` gave up on attaching a session, its late lease release could take the
+lease of the next attach and cost that session its unflushed writes. The next attach now
+waits for the release to finish.
+
+## Re-embedding leaves another build’s canary pin alone
+
+<Badge text="Enhancement" variant="note" />
+
+If another build pins the embedder canary while `lambo re-embed` is running, the command
+leaves that pin in place, exits with status 1, and names the repairs. Pass `--repin-canary`
+to replace it. See [Re-embed stored concepts](/lambo/cli/#re-embed-stored-concepts).
+
+## Canonical hits keep their load-bearing line
+
+<Badge text="Behavior change" variant="caution" />
+
+With `skip_redundant = true` under `[selection]`, recall no longer skips a Canonical hit as a
+duplicate, so the warning about its dependents is not lost with it. Near-duplicate Canonical
+hits each take a place in the results. The setting is off by default. See
+[Configuration](/lambo/config/).
+
+## Updated dependencies
+
+<Badge text="Enhancement" variant="note" />
+
+Every dependency moved to a current version, apart from a few held back for compatibility.
+The update includes a serde_json fix for deeply nested JSON that can crash a process
+([RUSTSEC-2026-0650](https://rustsec.org/advisories/RUSTSEC-2026-0650.html)).

@@ -2,6 +2,21 @@
 
 ## Unreleased
 
+## 0.17.0 (2026-12-23)
+
+### Highlights
+
+- Two statements with the same words in another order are two concepts. The
+  second used to be taken for the first and lost (#375).
+- `lambo serve` no longer loses a healthy session's lease to the late release
+  of an attach it gave up (#313).
+- `lambo re-embed` and writer attaches no longer replace an embedder canary
+  pin they did not judge (#304).
+- Recall with `skip_redundant` on never skips a Canonical hit, so its
+  load-bearing line is shown with it (#308).
+- Dependencies are current, with the serde_json fix for RUSTSEC-2026-0650, and
+  chrono is gone in favour of jiff (#362).
+
 ### Upgrading from 0.16.0
 
 - **Statements and word order (#375). Back up first.** Let accepted writes
@@ -33,6 +48,17 @@
   Statements that an earlier version merged are not separated: the second text
   was never stored. Derive it again if you need it. The steps are in the
   migration guide, under "Statements and word order".
+- **MCP clients.** A `tools/call` whose `arguments` is `null` or not an object
+  is now a JSON-RPC error, and several HTTP answers changed. The rmcp entry
+  under Changes lists them.
+- **Timestamps.** An `event_time` or `--at` outside
+  `-009999-01-02T01:59:59Z` to `9999-12-30T22:00:00.999999999Z` is refused,
+  and a second written `:60` is read as `:59` (#362).
+- **Rust library.** Public timestamps are `lambo::time::Timestamp` (#362);
+  `canonicalize` takes the concept type and `Graph::concept_by_key` is no
+  longer public (#375); `embed::canary::repin` replaces `embed::canary::pin`,
+  and a `GraphStore` that returns rows from `read_store_meta` must implement
+  `write_store_meta_if_unchanged` (#304).
 
 ### Changes
 
