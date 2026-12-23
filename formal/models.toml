@@ -79,12 +79,17 @@ rust = [
   "src/recall/expand.rs",
 ]
 
+# The last section states the rule for #308 ahead of the Rust (the `warns`
+# closure in assemble counts the load-bearing line). `emitted` does not change
+# for it; `assemble_with_graph_relevance`, which holds that closure, and
+# redundancy.rs's module doc do, so the entry drifts when it lands.
 [[model]]
 lean = "formal/LamboProofs/TopK.lean"
 read_against = "514da8d7"
-read_digest = "v2:sha256:ea34f715fa6c2fe5582c13d6733c9c4b824c39a8bf7b2e0141a081cab6102ebb"
+read_digest = "v2:sha256:4b5fb3a1e60b2a13d99ae16d7ac5d7fdddd451a135834d7c97f59e8740b981de"
 rust = [
   "src/recall/assemble.rs#emitted",
+  "src/recall/assemble.rs#assemble_with_graph_relevance",
   "src/recall/redundancy.rs",
 ]
 
@@ -222,16 +227,31 @@ rust = [
 # The override, re-embed (before and after #296), the quarantine at load, the
 # checked read and the canary. Left out: the ordinary write's lines in
 # src/graph/hybrid.rs, cited by line range only; record_action_against is the
-# entry point the section names.
+# entry point the section names. The canary.rs and store-meta refs are the
+# writers of the pin row, as they are before #304, down to each store's write
+# (the model says every one is insert-or-replace): the model's last section
+# states the rule for #304 ahead of the Rust, so these drift when it lands.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:44672c2746a97e3d675785c4e43f42b2cc8cc998b07a23f89f3301c2e232721f"
+read_against = "c4415ed7"
+read_digest = "v2:sha256:bca03d7800a834e4f2e5fb2f2516f1d2f9bc35cc3f5b53e480763dd48e419271"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
   "src/memory/builder.rs#canary_gate",
   "src/cli/re_embed.rs",
+  "src/embed/canary.rs#pin",
+  "src/embed/canary.rs#compare_pin",
+  "src/embed/canary.rs#check_at",
+  "src/store/mod.rs#GraphStore::read_store_meta",
+  "src/store/mod.rs#GraphStore::write_store_meta",
+  "src/store/mod.rs#GraphStore::write_store_meta_if_absent",
+  "src/store/memory.rs#MemoryStore::write_store_meta",
+  "src/store/memory.rs#MemoryStore::write_store_meta_if_absent",
+  "src/store/sqlite/meta.rs",
+  "src/store/pg/meta.rs",
+  "src/store/tiered/mod.rs#TieredStore::write_store_meta",
+  "src/store/tiered/mod.rs#TieredStore::write_store_meta_if_absent",
   "src/graph/action.rs#record_action_against",
   "src/store/load.rs#quarantine_legacy_vectors",
   "src/graph/vector_source.rs#graph_vector_candidates",

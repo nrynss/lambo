@@ -164,6 +164,11 @@ open Lambo
 #print axioms TopK.skipsR_not_emitted
 #print axioms TopK.skipsR_length_le
 #print axioms TopK.skipped_canonical_kept_canonical
+-- the rule for #308, not in the Rust yet
+#print axioms TopK.skipsLB_spec
+#print axioms TopK.load_bearing_mem_emitLB
+#print axioms TopK.load_bearing_fit_mem_emitLB
+#print axioms TopK.emitLB_eq_emit_of_load_bearing_fill
 -- Recall confidence
 #print axioms Confidence.provisional_inUnit
 #print axioms Confidence.keywordTerm_half
@@ -280,6 +285,12 @@ open Lambo
 #print axioms Contract.gatePinAfter_only_creates
 #print axioms Contract.pinAfterFixed_changes_to_live
 #print axioms Contract.pinAfterFixed_no_silent_replace
+#print axioms Contract.blind_put_lands
+-- The rule for #304 (not in the Rust yet)
+#print axioms Contract.pinRun_judged
+#print axioms Contract.swap_repin_no_silent_replace
+#print axioms Contract.swap_attach_keeps_pin
+#print axioms Contract.swap_attach_judges_stored_pin
 #print axioms Contract.runAll2_keeps
 #print axioms Contract.contract_change_explicit2
 #print axioms Contract.runAll2_oneSpace
@@ -727,6 +738,10 @@ open Lambo
 #print axioms Lambo.Registry.watcher_fires_after_latch
 #print axioms Lambo.Registry.lost_detach_preserves_replacement
 #print axioms Lambo.Registry.dropped_flight_fences_next
+#print axioms Lambo.Registry.late_release_fences_next
+-- The rule for #313 (not in the Rust yet)
+#print axioms Lambo.Registry.gated_release_no_handle
+#print axioms Lambo.Registry.gated_release_spares_handles
 #print axioms Lambo.Registry.chooseVictim_max
 #print axioms Lambo.Registry.at_share_evicts_own
 #print axioms Lambo.Registry.placeShare_fair

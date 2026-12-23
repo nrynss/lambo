@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2424 theorems in 57 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2452 theorems in 57 model files; 249 unreferenced: 249 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -27,7 +27,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
 | `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
-| `Contract/Reembed.lean` | 90 | 35 | 33 | 33 | 0 | 0 |
+| `Contract/Reembed.lean` | 102 | 39 | 37 | 37 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
 | `Discovery.lean` | 15 | 9 | 0 | 0 | 0 | 0 |
@@ -57,8 +57,8 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Policy/Support.lean` | 31 | 13 | 6 | 6 | 0 | 0 |
 | `Receipts.lean` | 24 | 10 | 5 | 5 | 0 | 0 |
 | `Registry/Pure.lean` | 23 | 6 | 0 | 0 | 0 | 0 |
-| `Registry/Runs.lean` | 5 | 2 | 0 | 0 | 0 | 0 |
-| `Registry/Step.lean` | 146 | 71 | 1 | 1 | 0 | 0 |
+| `Registry/Runs.lean` | 6 | 2 | 0 | 0 | 0 | 0 |
+| `Registry/Step.lean` | 156 | 80 | 1 | 1 | 0 | 0 |
 | `Reserve.lean` | 7 | 2 | 0 | 0 | 0 | 0 |
 | `Resolve/Args.lean` | 9 | 0 | 3 | 3 | 0 | 0 |
 | `Resolve/Auth.lean` | 29 | 3 | 0 | 0 | 0 | 0 |
@@ -74,10 +74,10 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Machine.lean` | 96 | 74 | 3 | 3 | 0 | 0 |
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
-| `TopK.lean` | 55 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2424 | 1444 | 245 | 245 | 0 | 0 |
+| `TopK.lean` | 60 | 41 | 5 | 5 | 0 | 0 |
+| **Total** | 2452 | 1458 | 249 | 249 | 0 | 0 |
 
-Other references, theorems with at least one: named 1405, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 850.
+Other references, theorems with at least one: named 1419, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 862.
 
 ## `BatchQueue/Pure.lean`
 
@@ -164,39 +164,43 @@ Other references, theorems with at least one: named 1405, simp 37, example 6, an
 
 ## `Contract/Reembed.lean`
 
-- (a) `attach_follows_classify` (line 523): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `attach_ok_contract_live` (line 561): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `attach_override_width_refused` (line 591): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `attach_override_cross_kind_refused` (line 600): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `attach_override_records` (line 611): reviewed against the rule, its doc comment narrowed: the doc claimed the SetEmbedding is flushed before the attach returns, which the model does not model; dropped, and the contract-change hypothesis stated.
-- (a) `write_refuses_other_space` (line 655): reviewed against the rule: the doc states what `Graph::stamp_embedding` does, no more broadly than the statement.
-- (a) `backfill_no_setEmbedding` (line 675): reviewed against the rule: `Graph::embed_missing` emits only upserts, no `SetEmbedding`.
-- (a) `reembed_contract_last` (line 804): reviewed against the rule: `Graph::reembed_all`'s batch before #322: upserts, then one trailing `SetEmbedding`.
-- (a) `read_refuses_mismatch` (line 1002): reviewed against the rule: the doc states what `graph_vector_candidates` does, no more broadly than the statement.
-- (a) `quarantine_no_vectors` (line 1038): reviewed against the rule: mirrors the Rust test `quarantine_legacy_vectors`; the doc states the case the statement checks.
-- (a) `attach_override_no_vectors_oneSpace` (line 1087): reviewed against the rule: `build_attach`'s override on a vector-free session leaves one space.
-- (a) `reembedCmd_refuses_override` (line 1098): reviewed against the rule: `re_embed::run` refuses `--allow-embedding-mismatch`.
-- (a) `reembedCmd_full_one_space` (line 1118): reviewed against the rule, its doc comment narrowed: the doc omitted the non-empty-session hypothesis; it now states it.
-- (a) `canary_refuses_iff` (line 1159): reviewed against the rule: the doc states what `canary_gate` does, no more broadly than the statement.
-- (a) `writerAttach_verify_drift` (line 1188): reviewed against the rule: the doc states what `canary_gate` does, no more broadly than the statement.
-- (a) `example_rename` (line 1253): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `example_override_refusals` (line 1261): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `example_warn_without_relabel` (line 1268): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `override_mixes_reads` (line 1274): reviewed against the rule: `build_attach`'s override then a write: the checked vector read returns two spaces (#296).
-- (a) `example_no_override_no_mix` (line 1282): reviewed against the rule: the doc states what `checked_vector_candidates` does, no more broadly than the statement.
-- (a) `example_reembed` (line 1290): reviewed against the rule: `re_embed::run` to another kind rewrites every vector, then swaps the contract.
-- (a) `example_reembed_coverage` (line 1298): reviewed against the rule: `Graph::reembed`'s coverage check refuses duplicate or missing ids.
-- (a) `example_reembed_images` (line 1306): reviewed against the rule: `Graph::reembed` refuses image vectors unless `--drop-images`.
-- (a) `example_drift_not_reembeddable_in_place` (line 1315): reviewed against the rule: `re_embed::run` before #296 refused an in-place re-embed of a drifted session, a finding.
-- (a) `example_rename_hop` (line 1326): reviewed against the rule: `re_embed::run` allows the rename round trip, finding 1 of #296.
-- (a) `example_silent_repin` (line 1336): reviewed against the rule: `re_embed::run` re-pins the canary without the warning, finding 2 of #296.
-- (a) `example_drifted_backfill` (line 1345): reviewed against the rule: `canary_gate` refuses the writer attach while `--missing-only` writes, finding 3 of #296.
-- (a) `example_same_kind_relabel` (line 1353): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `example_backfill` (line 1359): reviewed against the rule: the doc states what `Graph::embed_missing` does, no more broadly than the statement.
-- (a) `example_write_after_override` (line 1367): reviewed against the rule: the doc states what `record_action_against` does, no more broadly than the statement.
-- (a) `missingOnly_fixed_verify_drift_writes_nothing` (line 1671): reviewed against the rule: `re_embed::run --missing-only` under verify with drift writes nothing since #296.
-- (a) `runAll2_ordinary_keeps` (line 1831): reviewed against the rule: ordinary writes and the gated backfill never change a stamped session's contract since #296.
-- (a) `example_pins_written` (line 1968): reviewed against the rule: the canary pins the fixed `re_embed::run` writes on concrete sessions.
+- (a) `attach_follows_classify` (line 539): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `attach_ok_contract_live` (line 577): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `attach_override_width_refused` (line 607): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `attach_override_cross_kind_refused` (line 616): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `attach_override_records` (line 627): reviewed against the rule, its doc comment narrowed: the doc claimed the SetEmbedding is flushed before the attach returns, which the model does not model; dropped, and the contract-change hypothesis stated.
+- (a) `write_refuses_other_space` (line 671): reviewed against the rule: the doc states what `Graph::stamp_embedding` does, no more broadly than the statement.
+- (a) `backfill_no_setEmbedding` (line 691): reviewed against the rule: `Graph::embed_missing` emits only upserts, no `SetEmbedding`.
+- (a) `reembed_contract_last` (line 820): reviewed against the rule: `Graph::reembed_all`'s batch before #322: upserts, then one trailing `SetEmbedding`.
+- (a) `read_refuses_mismatch` (line 1018): reviewed against the rule: the doc states what `graph_vector_candidates` does, no more broadly than the statement.
+- (a) `quarantine_no_vectors` (line 1054): reviewed against the rule: mirrors the Rust test `quarantine_legacy_vectors`; the doc states the case the statement checks.
+- (a) `attach_override_no_vectors_oneSpace` (line 1103): reviewed against the rule: `build_attach`'s override on a vector-free session leaves one space.
+- (a) `reembedCmd_refuses_override` (line 1114): reviewed against the rule: `re_embed::run` refuses `--allow-embedding-mismatch`.
+- (a) `reembedCmd_full_one_space` (line 1134): reviewed against the rule, its doc comment narrowed: the doc omitted the non-empty-session hypothesis; it now states it.
+- (a) `canary_refuses_iff` (line 1175): reviewed against the rule: the doc states what `canary_gate` does, no more broadly than the statement.
+- (a) `writerAttach_verify_drift` (line 1204): reviewed against the rule: the doc states what `canary_gate` does, no more broadly than the statement.
+- (a) `example_rename` (line 1269): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `example_override_refusals` (line 1277): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `example_warn_without_relabel` (line 1284): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `override_mixes_reads` (line 1290): reviewed against the rule: `build_attach`'s override then a write: the checked vector read returns two spaces (#296).
+- (a) `example_no_override_no_mix` (line 1298): reviewed against the rule: the doc states what `checked_vector_candidates` does, no more broadly than the statement.
+- (a) `example_reembed` (line 1306): reviewed against the rule: `re_embed::run` to another kind rewrites every vector, then swaps the contract.
+- (a) `example_reembed_coverage` (line 1314): reviewed against the rule: `Graph::reembed`'s coverage check refuses duplicate or missing ids.
+- (a) `example_reembed_images` (line 1322): reviewed against the rule: `Graph::reembed` refuses image vectors unless `--drop-images`.
+- (a) `example_drift_not_reembeddable_in_place` (line 1331): reviewed against the rule: `re_embed::run` before #296 refused an in-place re-embed of a drifted session, a finding.
+- (a) `example_rename_hop` (line 1342): reviewed against the rule: `re_embed::run` allows the rename round trip, finding 1 of #296.
+- (a) `example_silent_repin` (line 1352): reviewed against the rule: `re_embed::run` re-pins the canary without the warning, finding 2 of #296.
+- (a) `example_drifted_backfill` (line 1361): reviewed against the rule: `canary_gate` refuses the writer attach while `--missing-only` writes, finding 3 of #296.
+- (a) `example_same_kind_relabel` (line 1369): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
+- (a) `example_backfill` (line 1375): reviewed against the rule: the doc states what `Graph::embed_missing` does, no more broadly than the statement.
+- (a) `example_write_after_override` (line 1383): reviewed against the rule: the doc states what `record_action_against` does, no more broadly than the statement.
+- (a) `missingOnly_fixed_verify_drift_writes_nothing` (line 1687): reviewed against the rule: `re_embed::run --missing-only` under verify with drift writes nothing since #296.
+- (a) `runAll2_ordinary_keeps` (line 1847): reviewed against the rule: ordinary writes and the gated backfill never change a stamped session's contract since #296.
+- (a) `example_pins_written` (line 1984): reviewed against the rule: the canary pins the fixed `re_embed::run` writes on concrete sessions.
+- (a) `example_repin_replaces_unread` (line 2427): reviewed against the rule: `re_embed::run` today (#304): `canary::pin` replaces a pin written during the rewrite; under the rule, not in the Rust yet, it stays.
+- (a) `example_stamp_undoes_repin` (line 2443): reviewed against the rule: `check_at`'s bookkeeping write today puts back a pin a re-embed replaced, a finding; a swap in the re-embed alone does not prevent it.
+- (a) `example_refused_stamp_rejudges` (line 2459): reviewed against the rule: why the rule for #304 (not in the Rust yet) has `check_at` judge the row again when its stamp is refused; and the half that does not catch, a re-embed's swap after the stamp.
+- (a) `example_stamp_refuses_old_read` (line 2475): reviewed against the rule: why the rule for #304 (not in the Rust yet) swaps against a read made after the rewrite: `check_at`'s bookkeeping changes the row, not the pin.
 
 ## `Contract/Stamp.lean`
 
@@ -360,7 +364,7 @@ Other references, theorems with at least one: named 1405, simp 37, example 6, an
 
 ## `Registry/Step.lean`
 
-- (a) `stale_release_fences` (line 2380): reviewed against the rule: the doc states what `release_abandoned` does, no more broadly than the statement.
+- (a) `stale_release_fences` (line 2418): reviewed against the rule: the doc states what `release_abandoned` does, no more broadly than the statement.
 
 ## `Resolve/Args.lean`
 
@@ -435,11 +439,11 @@ Other references, theorems with at least one: named 1405, simp 37, example 6, an
 
 ## `TopK.lean`
 
-- (a) `emit_pairwise` (line 168): reviewed against the rule: `emitted` keeps every pairwise order of the ranked list, so Canonical-first survives.
-- (a) `emit_forced_eq` (line 378): reviewed against the rule: `emitted` keeps exactly the forced concepts, in order.
-- (a) `emit_eq_filter` (line 425): reviewed against the rule: `emitted` cuts nothing when the ordinary concepts fit in `top_k`.
-- (a) `emitR_pairwise` (line 736): reviewed against the rule: `emitted` with the redundancy skip keeps every pairwise order of the ranked list.
-- (a) `emitR_all_concepts` (line 793): reviewed against the rule: `emitted` with the redundancy skip emits only concepts of the graph.
+- (a) `emit_pairwise` (line 182): reviewed against the rule: `emitted` keeps every pairwise order of the ranked list, so Canonical-first survives.
+- (a) `emit_forced_eq` (line 392): reviewed against the rule: `emitted` keeps exactly the forced concepts, in order.
+- (a) `emit_eq_filter` (line 439): reviewed against the rule: `emitted` cuts nothing when the ordinary concepts fit in `top_k`.
+- (a) `emitR_pairwise` (line 750): reviewed against the rule: `emitted` with the redundancy skip keeps every pairwise order of the ranked list.
+- (a) `emitR_all_concepts` (line 807): reviewed against the rule: `emitted` with the redundancy skip emits only concepts of the graph.
 
 ## Deleted
 

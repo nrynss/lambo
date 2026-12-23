@@ -36,6 +36,72 @@
 
 ### Changes
 
+- Formal models: the top-K emission model states the rule for #308 before the
+  Rust (`formal/LamboProofs/TopK.lean`, its last section). It changes no
+  behaviour: today, under `[selection] skip_redundant`, a Canonical hit can
+  still be skipped as a copy of a Canonical hit ranked above it, and its own
+  ⚑ load-bearing line, which states its own blast radius, goes with it
+  (`skipped_canonical_kept_canonical` and the example after it, both now
+  labelled as today's). The rule is that the check for a warning line of a
+  hit's own also counts the ⚑ line, read from the one predicate that renders
+  it, which is every Canonical hit. Under it a hit that would carry a ⚑ line
+  is never skipped and no exemption of today's is lost (`skipsLB_spec`), over
+  one ranked list the skip never removes a ⚑ line that the walk without it
+  shows (`load_bearing_mem_emitLB`), and Canonical hits that fit in `top_k`
+  are all shown, whichever order the recall ranks in
+  (`load_bearing_fit_mem_emitLB`); all three hold from any state of the walk,
+  so in each of assembly's passes. The cost is stated too: when Canonical hits
+  fill `top_k` by themselves the rule skips nothing and the result is the one
+  without the setting, so copies among them each take a slot and the distinct
+  lower-ranked hit that today's skip lets in is not shown
+  (`emitLB_eq_emit_of_load_bearing_fill`). The models now have 2,452 theorems
+  in 62 files.
+- Formal models: the embedding contract model states the rule for #304 before
+  the Rust (`formal/LamboProofs/Contract/Reembed.lean`, its last section). It
+  changes no behaviour. The model now has the store's canary pin row with any
+  number of writers, and today a write of that row lands whatever the row
+  holds (`blind_put_lands`): a full `lambo re-embed` still replaces a pin that
+  another build's writer attach wrote during its rewrite
+  (`example_repin_replaces_unread`). Modelling it found the same hole the
+  other way round, which the issue's proposal (a compare-and-swap in the
+  re-embed) leaves open: a writer attach's bookkeeping write, built from the
+  row it read, puts back a pin that a re-embed given `--repin-canary` replaced
+  in between (`example_stamp_undoes_repin`). It also showed that a swap
+  against the row read before the rewrite would be refused by that
+  bookkeeping alone (`example_stamp_refuses_old_read`). The rule the model
+  proves sufficient is that every write of the pin row is a swap of the row
+  its writer read, with the re-embed reading again after its rewrite. Under
+  it, over every interleaving of re-embeds and attaches, a re-embed replaces a
+  pin the live embedder does not reproduce only with `--repin-canary` and its
+  warning, and a writer attach never replaces a usable pin's vectors
+  (`pinRun_judged`, `swap_repin_no_silent_replace`, `swap_attach_keeps_pin`).
+  A writer attach whose swap is refused judges the row now there before it is
+  admitted, so it is admitted against the pin the store holds when its write
+  arrives (`swap_attach_judges_stored_pin`). A pin replaced after that is not
+  caught: the attach stays admitted (`example_refused_stamp_rejudges`). The
+  models now have 2,447 theorems in 62 files.
+- Formal models: the serve registry model states the rule for #313 before the
+  Rust (`formal/LamboProofs/Registry/`). It changes no behaviour: today a
+  `release_abandoned` that lands after its session is attached again still
+  takes the new handle's lease, and the handle's next heartbeat fences it. The
+  model now lets that release outlive its caller's `LEASE_RELEASE_GRACE` wait,
+  as the store allows, and lets a flight that dies or times out in its acquire
+  have been granted the lease. That adds a second way to the same end,
+  `late_release_fences_next`: an attach that times out, a release that lands
+  late, and no cached `Failed` in between, on the path that already releases
+  before it removes the slot. So neither change the issue proposed closes it:
+  releasing before the slot is removed is that path, and a release scoped to
+  the token the flight took cannot tell the next attach's lease from the dead
+  flight's, because a same-holder acquire keeps the token. The rule the model
+  proves sufficient is that the store grants this process no lease on a
+  session while an abandoned release of it is pending (`gated`). Under it a
+  session with a pending release has no handle in its slot, live, detaching or
+  attached and being erased, so the release takes no such handle's lease, over
+  every interleaving (`gated_release_no_handle`,
+  `gated_release_spares_handles`). It covers `release_abandoned` only: a
+  close's, a failed erase's and a failed load's own releases are other calls,
+  which the model applies in their event's own step. The models now have 2,435
+  theorems in 62 files.
 - Formal models: a model of statement identity, written before the Rust
   for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
   states the rule the fix implements (the first entry under Fixed, below). The

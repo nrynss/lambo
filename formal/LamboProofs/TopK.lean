@@ -74,12 +74,26 @@ covered).
 * `skipsR_not_emitted`: a skipped member is not emitted (the companion step
   after emission, not modelled, can still bring it back as a contradiction
   companion; `assemble.rs` drops it from the skip list then).
-* `skipped_canonical_kept_canonical`: in `rank_members` order a skipped
-  Canonical member was skipped for a Canonical hit, so a ⚑ banner, which
-  `warns` does not count, is still present: the kept copy's. The skipped
-  member's own ⚑ line, which states its own blast radius
-  (`radii.get(&c.id)`), is not shown; only the kept copy's count and an
-  `also <id>` label remain (test `canonical_first_order_is_kept`).
+* `skipped_canonical_kept_canonical`: today (#308 is not in the Rust yet), in
+  `rank_members` order a skipped Canonical member was skipped for a Canonical
+  hit, so a ⚑ banner, which `warns` does not count, is still present: the
+  kept copy's. The skipped member's own ⚑ line, which states its own blast
+  radius (`radii.get(&c.id)`), is not shown; only the kept copy's count and
+  an `also <id>` label remain.
+
+## The rule for #308 (not in the Rust yet)
+
+The last section states the rule #308's Rust change is to implement: the
+`warns` closure also counts the ⚑ load-bearing line, from the predicate the
+renderer reads (`warnsLB`). Under it a member that would carry a ⚑ line is
+never skipped (`skipsLB_spec`), the skip never removes a ⚑ line the walk
+without it shows (`load_bearing_mem_emitLB`), and Canonical members that fit
+in `top_k` are all shown (`load_bearing_fit_mem_emitLB`), from any state of
+the walk and so in each of assembly's passes. The cost is
+`emitLB_eq_emit_of_load_bearing_fill`: when Canonical members fill `top_k`
+the rule skips nothing, so copies among them each take a slot. Until the Rust
+lands, `skipped_canonical_kept_canonical` and its example are the Rust's
+behaviour and these four are not.
 
 Boundary: `forced` is an input (`Hotlist/Recall.lean` derives it); the
 redundancy signals are not modelled (`red` and `warns` are parameters), nor
@@ -1430,6 +1444,8 @@ example : skipsR (fun _ => true) (fun i => i == 1) (fun _ => false) exPair 1 (wi
 
 /-! ## Redundancy and Canonical-first
 
+Today's Rust, until #308's change lands (the next section states that rule).
+
 `warns` does not include the ⚑ load-bearing line every Canonical hit carries,
 so a Canonical member can be skipped. Under today's `rank_members` a ⚑ banner
 is still present: a skipped Canonical member was skipped for a Canonical hit,
@@ -1480,5 +1496,277 @@ example : [1, 2, 3].Pairwise (fun a b =>
     emitR (fun _ => true) (fun _ => false) (fun _ => false) exCanonDup 2 (window 2) windowMax
       0 0 [] [1, 2, 3] = [1, 3] ∧
     exCanon 1 = true ∧ exCanon 2 = true := by decide
+
+/-! ## The rule for #308: a member that would carry a ⚑ line is never skipped
+
+**Not in the Rust yet.** Everything above this heading describes
+`src/recall/assemble.rs` and `src/recall/redundancy.rs` as they are. This
+section states the rule #308's Rust change is to implement and proves what it
+gives. `warnsLB` describes no closure that exists today.
+
+`lb x` says that `x`, when shown, carries a ⚑ load-bearing line. In `assemble`
+that is `c.canonization_status == Canonical` (the `if canonical` before
+`format::blast_radius_warning`): the line is rendered for every Canonical hit,
+whatever its count, zero included. The rule: the `warns` closure also answers
+`true` when `lb` does, read from the one predicate the renderer reads.
+`emitted` itself does not change, so `emitR` and `skipsR` are still its model,
+with `warnsLB warns lb` where today's closure is `warns`; every theorem above
+holds of it, being stated for every `warns`.
+
+The theorems are stated from any state `(slots, checked, prev)`, for any
+`forced`, any ranked list and any verdict relation, so they hold of each of
+assembly's passes (the reservation pass, the cold-start pass and the final
+one, which differ in `forced` and in the order) and under the pair budget.
+Assembly reads one graph snapshot and has no concurrency to model.
+
+* `skipsLB_spec`: under the rule a skipped member carries no ⚑ line and none
+  of today's warning lines.
+* `load_bearing_mem_emitLB`: over one ranked list, a member with a ⚑ line
+  that the walk without the skip shows is shown with it, so the skip never
+  removes a ⚑ line. Today's rule does not give this (the example above: `2`
+  is Canonical, shown without the skip, and skipped with it).
+* `load_bearing_fit_mem_emitLB`: when the members with a ⚑ line come first in
+  rank (all Canonical members do, in `rank_members` order) and fit in
+  `top_k`, every one of them is shown. This one compares no two walks, so it
+  does not depend on the skip leaving the cold-start decision, and with it
+  the order, as it was.
+* `emitLB_eq_emit_of_load_bearing_fill`: the cost. When the members with a ⚑
+  line that come first in rank (all Canonical members do, in `rank_members`
+  order) fill `top_k` by themselves, the rule skips nothing and the result is
+  the one without the skip: near-duplicate Canonical members each take a slot,
+  and the distinct lower-ranked members today's skip lets in are not shown.
+-/
+
+/-- The `warns` closure under the rule for #308: today's warning lines, or a
+⚑ load-bearing line (`lb`, the predicate the renderer reads). -/
+def warnsLB (warns lb : ι → Bool) : ι → Bool := fun i => warns i || lb i
+
+section LoadBearing
+
+variable (isConcept forced warns lb : ι → Bool) (red : ι → ι → Bool) (topK win wmax : Nat)
+
+/-- **Under the rule, a member that would carry a ⚑ line is never skipped**,
+and no exemption of today's is lost: a skipped member carries neither a ⚑
+line nor any of the lines `warns` counts. From any state, so in every pass. -/
+theorem skipsLB_spec (k x : ι) (ranked : List ι) (slots checked : Nat) (prev : List ι)
+    (h : (k, x) ∈ skipsR isConcept forced (warnsLB warns lb) red topK win wmax slots checked
+      prev ranked) :
+    lb x = false ∧ warns x = false := by
+  have hw := (skipsR_spec isConcept forced (warnsLB warns lb) red topK win wmax k x ranked
+    slots checked prev h).2.2.1
+  simp only [warnsLB, Bool.or_eq_false_iff] at hw
+  exact ⟨hw.2, hw.1⟩
+
+/-- **The skip never removes a ⚑ line.** Under the rule, a member with a ⚑
+line that `emitted` shows without the skip is shown with it. `slots ≤ slotsE`
+is the invariant: the walk with the skip has used no more slots than the walk
+without it. -/
+theorem load_bearing_mem_emitLB (x : ι) (hlb : lb x = true) :
+    ∀ (ranked : List ι) (slotsE slots checked : Nat) (prev : List ι), slots ≤ slotsE →
+      x ∈ emit isConcept forced topK slotsE ranked →
+      x ∈ emitR isConcept forced (warnsLB warns lb) red topK win wmax slots checked prev
+        ranked := by
+  intro ranked
+  induction ranked with
+  | nil =>
+    intro slotsE slots checked prev _ hx
+    rw [emit_nil] at hx
+    simp at hx
+  | cons s rest ih =>
+    intro slotsE slots checked prev hle hx
+    cases hc : isConcept s with
+    | false =>
+      rw [emit_missing hc] at hx
+      rw [emitR_missing hc]
+      exact ih _ _ _ _ hle hx
+    | true =>
+      cases hf : forced s with
+      | true =>
+        rw [emit_forced hc hf] at hx
+        rw [emitR_forced hc hf]
+        cases List.mem_cons.mp hx with
+        | inl heq => exact List.mem_cons.mpr (Or.inl heq)
+        | inr hmem => exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ hle hmem))
+      | false =>
+        by_cases hsE : slotsE < topK
+        · rw [emit_take hc hf hsE] at hx
+          have hs : slots < topK := by omega
+          by_cases hw : checked < win
+          · by_cases hskip : ∃ k, keptBy red wmax prev s = some k ∧ warnsLB warns lb s = false
+            · obtain ⟨k, hk, hn⟩ := hskip
+              rw [emitR_skip hc hf hs hw hk hn]
+              cases List.mem_cons.mp hx with
+              | inl heq =>
+                rw [← heq] at hn
+                simp [warnsLB, hlb] at hn
+              | inr hmem => exact ih _ _ _ _ (by omega) hmem
+            · rw [emitR_keep hc hf hs hw (keep_of_not_skip hskip)]
+              cases List.mem_cons.mp hx with
+              | inl heq => exact List.mem_cons.mpr (Or.inl heq)
+              | inr hmem => exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ (by omega) hmem))
+          · rw [emitR_late hc hf hs hw]
+            cases List.mem_cons.mp hx with
+            | inl heq => exact List.mem_cons.mpr (Or.inl heq)
+            | inr hmem => exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ (by omega) hmem))
+        · rw [emit_cut hc hf hsE] at hx
+          by_cases hs : slots < topK
+          · by_cases hw : checked < win
+            · by_cases hskip : ∃ k, keptBy red wmax prev s = some k ∧ warnsLB warns lb s = false
+              · obtain ⟨k, hk, hn⟩ := hskip
+                rw [emitR_skip hc hf hs hw hk hn]
+                exact ih _ _ _ _ hle hx
+              · rw [emitR_keep hc hf hs hw (keep_of_not_skip hskip)]
+                exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ (by omega) hx))
+            · rw [emitR_late hc hf hs hw]
+              exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ (by omega) hx))
+          · rw [emitR_cut hc hf hs]
+            exact ih _ _ _ _ hle hx
+
+/-- **Pillars that fit are all shown.** Under the rule, when the ranked list
+starts with members that all carry a ⚑ line (`pre`; in `rank_members` order
+every Canonical member comes before every other) and the ordinary concepts
+among them fit in the free slots, every concept among them is emitted,
+whatever is redundant with whatever. Unlike `load_bearing_mem_emitLB` this
+compares with no other walk, so it holds whichever order (blend or cold) the
+final pass ranks in. -/
+theorem load_bearing_fit_mem_emitLB :
+    ∀ (pre post : List ι) (slots checked : Nat) (prev : List ι),
+      (∀ x ∈ pre, lb x = true) →
+      (ordinary isConcept forced pre).length + slots ≤ topK →
+      ∀ x ∈ pre, isConcept x = true →
+        x ∈ emitR isConcept forced (warnsLB warns lb) red topK win wmax slots checked prev
+          (pre ++ post) := by
+  intro pre
+  induction pre with
+  | nil =>
+    intro post slots checked prev _ _ x hx
+    simp at hx
+  | cons s pre ih =>
+    intro post slots checked prev hpre hfit x hx hcx
+    have hrest : ∀ x ∈ pre, lb x = true := fun x hx => hpre x (List.mem_cons_of_mem s hx)
+    have hkeep : ∀ k, keptBy red wmax prev s = some k → warnsLB warns lb s = true := by
+      intro _ _
+      simp [warnsLB, hpre s List.mem_cons_self]
+    rw [List.cons_append]
+    cases hc : isConcept s with
+    | false =>
+      rw [ordinary_cons_missing hc] at hfit
+      rw [emitR_missing hc]
+      cases List.mem_cons.mp hx with
+      | inl heq =>
+        rw [heq, hc] at hcx
+        exact absurd hcx (by decide)
+      | inr hmem => exact ih _ _ _ _ hrest hfit x hmem hcx
+    | true =>
+      cases hf : forced s with
+      | true =>
+        rw [ordinary_cons_forced hf] at hfit
+        rw [emitR_forced hc hf]
+        cases List.mem_cons.mp hx with
+        | inl heq => exact List.mem_cons.mpr (Or.inl heq)
+        | inr hmem => exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ hrest hfit x hmem hcx))
+      | false =>
+        rw [ordinary_cons_free hc hf, List.length_cons] at hfit
+        have hs : slots < topK := by omega
+        by_cases hw : checked < win
+        · rw [emitR_keep hc hf hs hw hkeep]
+          cases List.mem_cons.mp hx with
+          | inl heq => exact List.mem_cons.mpr (Or.inl heq)
+          | inr hmem =>
+            exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ hrest (by omega) x hmem hcx))
+        · rw [emitR_late hc hf hs hw]
+          cases List.mem_cons.mp hx with
+          | inl heq => exact List.mem_cons.mpr (Or.inl heq)
+          | inr hmem =>
+            exact List.mem_cons.mpr (Or.inr (ih _ _ _ _ hrest (by omega) x hmem hcx))
+
+/-- With no slot left the skip is never asked: the walk is the one without
+it, whatever `warns` is. -/
+theorem emitR_eq_emit_of_full :
+    ∀ (ranked : List ι) (slots checked : Nat) (prev : List ι), ¬ slots < topK →
+      emitR isConcept forced warns red topK win wmax slots checked prev ranked
+        = emit isConcept forced topK slots ranked := by
+  intro ranked
+  induction ranked with
+  | nil =>
+    intro slots checked prev _
+    rw [emitR_nil', emit_nil]
+  | cons s rest ih =>
+    intro slots checked prev hs
+    cases hc : isConcept s with
+    | false => rw [emitR_missing hc, emit_missing hc, ih _ _ _ hs]
+    | true =>
+      cases hf : forced s with
+      | true => rw [emitR_forced hc hf, emit_forced hc hf, ih _ _ _ hs]
+      | false => rw [emitR_cut hc hf hs, emit_cut hc hf hs, ih _ _ _ hs]
+
+/-- **The cost of the rule.** When the ranked list starts with members that
+all carry a ⚑ line (`pre`; in `rank_members` order every Canonical member
+comes before every other) and the ordinary concepts among them fill the free
+slots, the rule skips none of them and the result is exactly the one without
+the skip: copies among them each take a slot, and no lower-ranked member
+takes one in a copy's place, as it does today. -/
+theorem emitLB_eq_emit_of_load_bearing_fill :
+    ∀ (pre post : List ι) (slots checked : Nat) (prev : List ι),
+      (∀ x ∈ pre, lb x = true) →
+      topK - slots ≤ (ordinary isConcept forced pre).length →
+      emitR isConcept forced (warnsLB warns lb) red topK win wmax slots checked prev
+          (pre ++ post)
+        = emit isConcept forced topK slots (pre ++ post) := by
+  intro pre
+  induction pre with
+  | nil =>
+    intro post slots checked prev _ hfill
+    have hs : ¬ slots < topK := by
+      simp [ordinary] at hfill
+      omega
+    exact emitR_eq_emit_of_full isConcept forced (warnsLB warns lb) red topK win wmax _ _ _ _ hs
+  | cons s pre ih =>
+    intro post slots checked prev hpre hfill
+    have hrest : ∀ x ∈ pre, lb x = true := fun x hx => hpre x (List.mem_cons_of_mem s hx)
+    have hkeep : ∀ k, keptBy red wmax prev s = some k → warnsLB warns lb s = true := by
+      intro _ _
+      simp [warnsLB, hpre s List.mem_cons_self]
+    rw [List.cons_append]
+    cases hc : isConcept s with
+    | false =>
+      rw [ordinary_cons_missing hc] at hfill
+      rw [emitR_missing hc, emit_missing hc, ih _ _ _ _ hrest hfill]
+    | true =>
+      cases hf : forced s with
+      | true =>
+        rw [ordinary_cons_forced hf] at hfill
+        rw [emitR_forced hc hf, emit_forced hc hf, ih _ _ _ _ hrest hfill]
+      | false =>
+        rw [ordinary_cons_free hc hf, List.length_cons] at hfill
+        by_cases hs : slots < topK
+        · by_cases hw : checked < win
+          · rw [emitR_keep hc hf hs hw hkeep, emit_take hc hf hs,
+              ih _ _ _ _ hrest (by omega)]
+          · rw [emitR_late hc hf hs hw, emit_take hc hf hs, ih _ _ _ _ hrest (by omega)]
+        · rw [emitR_cut hc hf hs, emit_cut hc hf hs, ih _ _ _ _ hrest (by omega)]
+
+end LoadBearing
+
+/-- #308 on the example above (Canonical `1`, `2` with one text, a plain `3`,
+`top_k = 2`). Without the skip both pillars are shown. Today the skip drops
+`2` and its ⚑ line and shows `3`. Under the rule `2` keeps its slot and
+nothing is skipped, which is the cost: `3` is not shown. -/
+example :
+    emit (fun _ => true) (fun _ => false) 2 0 [1, 2, 3] = [1, 2] ∧
+    emitR (fun _ => true) (fun _ => false) (fun _ => false) exCanonDup 2 (window 2) windowMax
+      0 0 [] [1, 2, 3] = [1, 3] ∧
+    emitR (fun _ => true) (fun _ => false) (warnsLB (fun _ => false) exCanon) exCanonDup 2
+      (window 2) windowMax 0 0 [] [1, 2, 3] = [1, 2] ∧
+    skipsR (fun _ => true) (fun _ => false) (warnsLB (fun _ => false) exCanon) exCanonDup 2
+      (window 2) windowMax 0 0 [] [1, 2, 3] = [] := by decide
+
+/-- Under the rule a plain copy of a pillar is still skipped for it: only `1`
+is Canonical, its copy `2` is skipped and `3` takes the slot. -/
+example :
+    emitR (fun _ => true) (fun _ => false) (warnsLB (fun _ => false) (fun i => i == 1))
+      exCanonDup 2 (window 2) windowMax 0 0 [] [1, 2, 3] = [1, 3] ∧
+    skipsR (fun _ => true) (fun _ => false) (warnsLB (fun _ => false) (fun i => i == 1))
+      exCanonDup 2 (window 2) windowMax 0 0 [] [1, 2, 3] = [(1, 2)] := by decide
 
 end Lambo.TopK

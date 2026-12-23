@@ -18,7 +18,12 @@ only then spawns `release_abandoned`, holder-scoped, so if the session is
 attached again before that task runs, it releases the new handle's lease and
 the next beat fences the healthy session (`dropped_flight_fences_next`); it
 needs a panic or abort of an attach task and the cached `Failed` gone before
-the release runs. After a #293 re-take the fenced handle is detached without a
+the release runs. The path that releases before it removes the slot has the
+same end when the release outlives `LEASE_RELEASE_GRACE` and lands after the
+next attach (`late_release_fences_next`), with no cached `Failed` in the way.
+Under the rule for #313, which the Rust does not implement yet (`gated` in
+`Step.lean`), neither run exists and the attach waits for the release
+(`runG`). After a #293 re-take the fenced handle is detached without a
 release, so an in-serve erase returns 409 with this serve as the holder
 (`zombieRun`, #314). Past `PREVIOUS_HANDLE_WAIT` an on-demand request attaches a
 session whose old handle is still alive, so two handles of one session are
@@ -116,7 +121,7 @@ example : (run cfgEx s0 (attach1 ++ [.enter 1, .tick 60000, .sweep, .leave 1, .t
 
 /-- An attach that times out while acquiring frees its slot and its permit
 (`timeout_clears`), and releases, holder-scoped, any lease it took. -/
-example : (run cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1]).any
+example : (run cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 false false]).any
     (fun s => s.slots 1 == none && s.free == 2) = true := by decide
 
 /-! ### `watch_lease` detaches the watched handle -/
@@ -159,13 +164,13 @@ so a re-attach first needs the entry gone: here it is evicted from a full
 cache (`negEvict`); waiting out the TTL (`tick 30000`) does as well. Then a
 request attaches the session again before the release task runs; then it
 runs, and then the new handle's heartbeat beats. -/
-def dropRun : List Ev := [.start 1 true, .fDrop 1, .negEvict 1] ++ attach1 ++ [.abandRun 1, .beat 1]
+def dropRun : List Ev := [.start 1 true, .fDrop 1 false, .negEvict 1] ++ attach1 ++ [.abandRun 1, .beat 1]
 
 /-- While the `Failed` entry is fresh, no attach of the session starts. -/
-example : (run cfgEx s0 [.start 1 true, .fDrop 1, .start 1 true]).isNone = true := by decide
-example : (run cfgEx s0 [.start 1 true, .fDrop 1, .tick 29999, .start 1 true]).isNone = true := by
+example : (run cfgEx s0 [.start 1 true, .fDrop 1 false, .start 1 true]).isNone = true := by decide
+example : (run cfgEx s0 [.start 1 true, .fDrop 1 false, .tick 29999, .start 1 true]).isNone = true := by
   decide
-example : (run cfgEx s0 ([.start 1 true, .fDrop 1, .tick 30000] ++ attach1)).isSome = true := by
+example : (run cfgEx s0 ([.start 1 true, .fDrop 1 false, .tick 30000] ++ attach1)).isSome = true := by
   decide
 
 /-- **A dropped flight's release takes the next attach's lease, and #293's
@@ -183,6 +188,100 @@ theorem dropped_flight_fences_next :
   obtain ⟨s, hs, hp⟩ := reach_of_run (Reach.init s0_init) (es := dropRun)
     (p := fun s => decide (s.slots 1 = some (.live hFenced) ∧ s.rows 1 = ⟨.me, 2⟩)) (by decide)
   exact ⟨s, hs, of_decide_eq_true hp⟩
+
+/-- A flight whose session is already live when its task dies (a panic after
+admission) changes nothing: `end` finds the slot `Live`, so nothing is removed,
+cached or released, and there is no event. -/
+example : (run cfgEx s0 (attach1 ++ [.fDrop 1 false])).isNone = true := by decide
+
+/-! ### A release that outlives its wait -/
+
+/-- An attach is granted the lease and then times out inside its acquire.
+`release_abandoned` waits `LEASE_RELEASE_GRACE` for the store, gives up, and
+the flight finishes: the request gets 503 and nothing is cached, so the next
+request attaches the session at once. Its acquire is a refresh (same holder,
+same token). Then the release lands, and then the new handle's heartbeat
+beats. -/
+def lateRun : List Ev :=
+  [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true] ++ attach1 ++
+    [.abandRun 1, .beat 1]
+
+/-- **A release that outlived its wait takes the next attach's lease**, on
+the path that releases before it removes the slot: the same end as
+`dropped_flight_fences_next`, without a panic and with no `Failed` entry to
+wait out. It needs an attach that times out inside its acquire, and a store
+that applies the release after `release_abandoned` has stopped waiting for it
+and after the next attach's acquire. So releasing before the slot is removed
+does not close #313 while the wait for the release is bounded. Both attaches
+had started their acquire (`builds`); in `dropRun` the first died before
+its own. -/
+theorem late_release_fences_next :
+    ∃ s, Reach cfgEx s ∧ s.slots 1 = some (.live hFenced) ∧ s.rows 1 = ⟨.me, 2⟩ ∧
+      s.builds = [1, 1] := by
+  obtain ⟨s, hs, hp⟩ := reach_of_run (Reach.init s0_init) (es := lateRun)
+    (p := fun s => decide (s.slots 1 = some (.live hFenced) ∧ s.rows 1 = ⟨.me, 2⟩ ∧
+      s.builds = [1, 1])) (by decide)
+  exact ⟨s, hs, of_decide_eq_true hp⟩
+
+/-! ### One row, two owners -/
+
+/-- A flight that had been granted the lease dies: the row is this process's
+at token 1, no handle holds it, and its release is pending... -/
+example : (run cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fDrop 1 true]).any
+    (fun s => s.rows 1 == ⟨.me, 1⟩ && s.slots 1 == none && s.aband == [1]) = true := by decide
+
+/-- ...and after the next attach the row is the same value, now held by a
+live handle at that token, with the release still pending. A same-holder
+acquire is a refresh, so the store cannot tell the two apart: a release
+scoped to the token the dead flight took (were it known) releases the live
+handle's lease exactly as the holder-scoped one does. -/
+example : (run cfgEx s0 ([.start 1 true, .fPermit 1, .fProbe 1 false none, .fDrop 1 true,
+    .negEvict 1] ++ attach1)).any
+    (fun s => s.rows 1 == ⟨.me, 1⟩ && s.aband == [1] && match s.slots 1 with
+      | some (.live h) => h.token == 1 && !h.fenced
+      | _ => false) = true := by decide
+
+/-! ### The rule for #313, replayed (not in the Rust yet) -/
+
+/-- `run` under the rule (`gated`): `none` as soon as an event is not enabled
+or the rule holds it back. -/
+def runG (c : Cfg) (s : St) : List Ev → Option St
+  | [] => some s
+  | e :: es =>
+    if gated s e = true then
+      match step c s e with
+      | some s' => runG c s' es
+      | none => none
+    else none
+
+/-- Under the rule neither run exists: the second attach is not granted the
+lease while the release is pending. -/
+example : (runG cfgEx s0 dropRun).isNone = true := by decide
+example : (runG cfgEx s0 lateRun).isNone = true := by decide
+
+/-- What happens instead: the second attach waits, before it takes a permit,
+until the release has landed, then takes the row at the next token, and its
+heartbeat finds its own generation. -/
+example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
+    .start 1 true, .abandRun 1, .fPermit 1, .fProbe 1 false none, .fAdmit 1 true, .beat 1]).any
+    (fun s => s.rows 1 == ⟨.me, 2⟩ && s.aband == [] && match s.slots 1 with
+      | some (.live h) => h.token == 2 && !h.fenced
+      | _ => false) = true := by decide
+
+/-- A waiting attach can still time out. It holds no permit and never asked
+the store, so it issues no release of its own: the one entry stays the only
+one, and another session attaches meanwhile. -/
+example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
+    .start 1 true, .start 2 true, .fPermit 2, .fProbe 2 false none, .fAdmit 2 true,
+    .fTimeout 1 false true]).any
+    (fun s => s.aband == [1] && s.slots 1 == none && s.free == 2 && match s.slots 2 with
+      | some (.live h) => !h.fenced
+      | _ => false) = true := by decide
+/-- Were an attach to reach its acquire with the release still pending, the
+rule grants it nothing there either. -/
+example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
+    .start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true]).isNone = true := by
+  decide
 
 /-! ### The stale-write fence wakes the watcher -/
 
@@ -259,6 +358,21 @@ example : (run cfgEx s0 [.rowLapse 0, .beat 0, .watchFire 0, .lostRun 0 100, .de
     (fun s => s.rows 0 == ⟨.me, 2⟩ && match s.slots 0 with
       | some (.live h) => h.token == 2 && !h.fenced
       | _ => false) = true := by decide
+
+/-- The pinned retry's timeout has the shape of `late_release_fences_next`:
+the store had granted its acquire, its release outlives `LEASE_RELEASE_GRACE`,
+the next round (due `PINNED_RETRY` later) attaches the session, the release
+lands and the beat fences it. -/
+example : (run cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true true), .tick 5000,
+    .rRound, .rStart, .rPermit, .rResult .acquired, .abandRun 0, .beat 0]).any
+    (fun s => s.rows 0 == ⟨.me, 3⟩ && match s.slots 0 with
+      | some (.live h) => h.token == 2 && h.fenced
+      | _ => false) = true := by decide
+
+/-- Under the rule for #313 (not in the Rust yet) the next round is not
+granted the lease while the release is pending. -/
+example : (runG cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true true), .tick 5000,
+    .rRound, .rStart, .rPermit, .rResult .acquired]).isNone = true := by decide
 
 /-! ### Backoff and the previous handle -/
 
