@@ -13,10 +13,12 @@
 //! rule, then the concept with the text's key and word order, then, for a
 //! label, the label with its key. Where the commit looks at the graph with
 //! the call's earlier concepts written into it, the dry run looks at the
-//! graph plus the concepts it has planned so far. So it runs once per ack,
-//! for every call and both strategies, and the commit reaches the same
-//! answers on an unchanged graph (Lean `Statement.matchOrCreate`,
-//! `Statement.created_match_iff`).
+//! graph plus the concepts it has planned so far, for the lookup and for the
+//! identity a path-like `parent_of` end takes under a repository scope
+//! ([`infer_in_call`]). So it runs once per ack, for every call and both
+//! strategies, and the commit reaches the same answers on an unchanged graph
+//! (Lean `Statement.matchOrCreate`, `Statement.created_match_iff`; the
+//! repository scope is not modelled).
 //!
 //! The name leg reads the graph alone, never the planned concepts: a text
 //! that reaches a name is the name's target or is refused, and is never a
@@ -28,8 +30,9 @@ use std::collections::{HashMap, HashSet};
 
 use super::ParentOf;
 use crate::graph::canonical::{is_label, name_leg, ordered_stems, text_key, CanonicalizeResult};
+use crate::graph::resource::{infer_from, Inferred};
 use crate::graph::Graph;
-use crate::types::{ConceptType, LamboError, NodeId};
+use crate::types::{ConceptType, LamboError, Node, NodeId};
 
 /// What one text of a call is: a concept the graph holds, or one the call
 /// will create, by its index in [`CallPlan::new`].
@@ -127,16 +130,16 @@ pub(crate) fn plan_ends<'a>(
             planned.push(repeat);
             continue;
         }
-        let scoped = parent_of.concept_identity(content, kind, concepts, graph)?;
+        let (_, scoped) = parent_of.identity(content, Some(kind), concepts, graph, &new)?;
         let end = plan_one(graph, &mut new, content, kind, scoped, true)?;
         first.insert(content, planned.len());
         planned.push(end);
     }
     let mut pairs: Vec<[PlannedEnd; 2]> = Vec::with_capacity(parent_of.pairs().len());
     for &(parent, child) in parent_of.pairs() {
-        let (kind, scoped) = parent_of.identity(parent, None, concepts, graph)?;
+        let (kind, scoped) = parent_of.identity(parent, None, concepts, graph, &new)?;
         let p = plan_one(graph, &mut new, parent, kind, scoped, false)?;
-        let (kind, scoped) = parent_of.identity(child, None, concepts, graph)?;
+        let (kind, scoped) = parent_of.identity(child, None, concepts, graph, &new)?;
         let c = plan_one(graph, &mut new, child, kind, scoped, false)?;
         pairs.push([p, c]);
     }
@@ -189,34 +192,7 @@ fn plan_one<'a>(
     }
     let key = text_key(content, graph);
     let order = ordered_stems(content);
-    // The legs of `Graph::match_concept`, each over the stored concepts and
-    // then the planned ones, which the commit will have written by the time
-    // it asks. A stored and a planned concept never answer the same leg: the
-    // planned one would have matched the stored one. The exact leg comes
-    // first across both, so a label prefers a statement the call plans in
-    // its own words to a stored label in another order
-    // (`Statement.label_fallback_not_stable`).
-    let nothing_created = HashSet::new();
-    let found = graph
-        .match_exact(&key, &order, &nothing_created)
-        .map(End::Node)
-        .or_else(|| {
-            new.iter()
-                .position(|p| p.key == key && p.order == order)
-                .map(End::New)
-        })
-        .or_else(|| {
-            is_label(kind)
-                .then(|| {
-                    graph.match_label(&key).map(End::Node).or_else(|| {
-                        new.iter()
-                            .position(|p| p.key == key && is_label(p.kind))
-                            .map(End::New)
-                    })
-                })
-                .flatten()
-        });
-    if let Some(end) = found {
+    if let Some(end) = match_in_call(graph, new, kind, &key, &order, |_| true) {
         return Ok(unnamed(end, key));
     }
     new.push(PlannedNew {
@@ -227,4 +203,87 @@ fn plan_one<'a>(
         declared,
     });
     Ok(unnamed(End::New(new.len() - 1), key))
+}
+
+/// [`Graph::match_concept`] over the graph plus the concepts planned so far
+/// that `sees` admits.
+///
+/// Its legs, each over the stored concepts and then the planned ones, which
+/// the commit will have written by the time it asks. A stored and a planned
+/// concept never answer the same leg: the planned one would have matched the
+/// stored one. The exact leg comes first across both, so a label prefers a
+/// statement the call plans in its own words to a stored label in another
+/// order (`Statement.label_fallback_not_stable`).
+fn match_in_call(
+    graph: &Graph,
+    new: &[PlannedNew<'_>],
+    kind: ConceptType,
+    key: &str,
+    order: &[String],
+    sees: impl Fn(&PlannedNew<'_>) -> bool,
+) -> Option<End> {
+    let planned = |is: &dyn Fn(&PlannedNew<'_>) -> bool| {
+        new.iter()
+            .position(|p| p.key == key && sees(p) && is(p))
+            .map(End::New)
+    };
+    graph
+        .match_exact(key, order, &HashSet::new())
+        .map(End::Node)
+        .or_else(|| planned(&|p| p.order == order))
+        .or_else(|| {
+            is_label(kind)
+                .then(|| {
+                    graph
+                        .match_label(key)
+                        .map(End::Node)
+                        .or_else(|| planned(&|p| is_label(p.kind)))
+                })
+                .flatten()
+        })
+}
+
+/// [`crate::graph::resource::infer_identity`] of an undeclared `parent_of`
+/// end, over the graph plus the concepts `new` the call has planned so far,
+/// which the commit asks of the live graph once they are in it. With an
+/// empty `new` (the commit itself) it reads the graph alone.
+pub(super) fn infer_in_call(
+    content: &str,
+    graph: &Graph,
+    repo_scope: &str,
+    new: &[PlannedNew<'_>],
+) -> Result<Inferred<End>, LamboError> {
+    // `legacy_non_resource`, asked as it asks: a label, the durable name
+    // first. The planned Observations are left out, because that lookup
+    // passes no created set and so never finds one.
+    let named = match name_leg(content, ConceptType::Entity, graph)? {
+        Some(CanonicalizeResult::Matched { node, .. }) => Some(End::Node(node)),
+        _ => None,
+    };
+    let legacy = named.or_else(|| {
+        match_in_call(
+            graph,
+            new,
+            ConceptType::Entity,
+            &text_key(content, graph),
+            &ordered_stems(content),
+            |p| p.kind != ConceptType::Observation,
+        )
+    });
+    let is_resource = |end: End| match end {
+        End::Node(id) => !matches!(graph.node(id), Some(Node::Concept(c))
+            if c.concept_type != ConceptType::Resource),
+        End::New(at) => new[at].kind == ConceptType::Resource,
+    };
+    Ok(infer_from(
+        content,
+        repo_scope,
+        |key| {
+            graph
+                .concept_by_key(key)
+                .map(End::Node)
+                .or_else(|| new.iter().position(|p| p.key == key).map(End::New))
+        },
+        legacy.filter(|end| !is_resource(*end)),
+    ))
 }

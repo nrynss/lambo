@@ -100,6 +100,7 @@ use crate::types::{
     SessionId, StoreError,
 };
 pub(crate) use cycles::{reject_closing_edge, reject_parent_of_cycles};
+use plan::{infer_in_call, PlannedNew};
 pub(crate) use plan::{plan_ends, CallPlan, End, PlannedEnd};
 
 /// Initial weight of `CoOccurrence` edges written by [`derive`](fn@derive) (module
@@ -174,16 +175,20 @@ impl<'a> ParentOf<'a> {
     ///   scoped path, else an existing non-Resource concept under the legacy
     ///   key, refused as ambiguous when both exist; with neither, a new
     ///   scoped path only if it reads as a path, else new legacy text.
+    ///
+    /// `planned` is what the call will have created by the time this end is
+    /// written: the dry run ([`plan_ends`]) passes the concepts it has
+    /// planned so far, so it infers what the commit will. The commit passes
+    /// none, because its earlier concepts are in `graph`.
     pub(crate) fn identity(
         &self,
         content: &str,
         declared: Option<ConceptType>,
         concepts: &[(&str, ConceptType)],
         graph: &Graph,
+        planned: &[PlannedNew<'_>],
     ) -> Result<(ConceptType, Option<String>), LamboError> {
-        use crate::graph::resource::{
-            infer_identity, is_path_like, scoped_key_unchecked, Inferred,
-        };
+        use crate::graph::resource::{is_path_like, scoped_key_unchecked, Inferred};
         let declared = declared.or_else(|| {
             concepts
                 .iter()
@@ -195,26 +200,38 @@ impl<'a> ParentOf<'a> {
         };
         if let Some(kind) = declared {
             let scoped = kind == ConceptType::Resource
-                && (is_path_like(content) || self.is_scoped_dir(content, concepts, graph)?);
+                && (is_path_like(content)
+                    || self.is_scoped_dir(content, concepts, graph, planned)?);
             return Ok((kind, scoped.then(|| scoped_key_unchecked(content, scope))));
         }
-        if self.is_scoped_dir(content, concepts, graph)? {
+        if self.is_scoped_dir(content, concepts, graph, planned)? {
             return Ok((
                 ConceptType::Resource,
                 Some(scoped_key_unchecked(content, scope)),
             ));
         }
-        match infer_identity(content, graph, scope, |_| None)? {
+        match infer_in_call(content, graph, scope, planned)? {
             Inferred::Scoped(key) => Ok((ConceptType::Resource, Some(key))),
             Inferred::Legacy => Ok((PARENT_OF_CONCEPT_TYPE, None)),
-            Inferred::Ambiguous(ids) => Err(crate::surface::resolve::refusal(
-                crate::types::ReferenceField::ParentOf,
-                None,
-                content,
-                crate::types::ReferenceRefusalKind::Ambiguous {
-                    candidates: crate::surface::resolve::candidates(graph, &ids),
-                },
-            )),
+            Inferred::Ambiguous(ends) => {
+                use crate::types::ReferenceRefusalKind;
+                let ids: Vec<NodeId> = ends.iter().filter_map(|end| end.node()).collect();
+                let kind = if ids.len() == ends.len() {
+                    ReferenceRefusalKind::Ambiguous {
+                        candidates: crate::surface::resolve::candidates(graph, &ids),
+                    }
+                } else {
+                    // One of them is a concept this call creates: it has no
+                    // id to name it by.
+                    ReferenceRefusalKind::AmbiguousInCall
+                };
+                Err(crate::surface::resolve::refusal(
+                    crate::types::ReferenceField::ParentOf,
+                    None,
+                    content,
+                    kind,
+                ))
+            }
         }
     }
 
@@ -228,6 +245,7 @@ impl<'a> ParentOf<'a> {
         content: &str,
         concepts: &[(&str, ConceptType)],
         graph: &Graph,
+        planned: &[PlannedNew<'_>],
     ) -> Result<bool, LamboError> {
         if self.repo_scope.is_none() {
             return Ok(false);
@@ -245,14 +263,20 @@ impl<'a> ParentOf<'a> {
                 .strip_prefix(base)
                 .is_some_and(|rest| rest.len() > 1 && rest.starts_with(['/', '\\']));
             // The child is strictly longer, so this recursion ends.
-            if below && self.identity(child, None, concepts, graph)?.1.is_some() {
+            if below
+                && self
+                    .identity(child, None, concepts, graph, planned)?
+                    .1
+                    .is_some()
+            {
                 return Ok(true);
             }
         }
         Ok(false)
     }
 
-    /// [`Self::identity`] of a concept the call declares as `kind`.
+    /// [`Self::identity`] of a concept the call declares as `kind`, against
+    /// the live graph (the commit's question).
     pub(crate) fn concept_identity(
         &self,
         content: &str,
@@ -260,7 +284,7 @@ impl<'a> ParentOf<'a> {
         concepts: &[(&str, ConceptType)],
         graph: &Graph,
     ) -> Result<Option<String>, LamboError> {
-        Ok(self.identity(content, Some(kind), concepts, graph)?.1)
+        Ok(self.identity(content, Some(kind), concepts, graph, &[])?.1)
     }
 
     /// Canonicalize a concept the call declares, under [`Self::identity`],
@@ -562,13 +586,7 @@ pub(crate) fn validate_planned<'a>(
                 p.key
             ))));
         }
-        reject_second_hierarchical_parent(
-            child,
-            c,
-            (parent, p),
-            graph,
-            &mut pending_hier_parents,
-        )?;
+        reject_second_hierarchical_parent(child, c, (parent, p), graph, &mut pending_hier_parents)?;
     }
     // A pair that would close a Hierarchical cycle with the graph's existing
     // edges or the call's other pairs (spec §5.7); see `cycles`.
@@ -693,7 +711,7 @@ fn derive_after_validation(
                  self-loop is a cycle (spec §5.7)"
             ))));
         }
-        let (parent_type, parent_key) = parent_of.identity(parent, None, concepts, graph)?;
+        let (parent_type, parent_key) = parent_of.identity(parent, None, concepts, graph, &[])?;
         let parent_node = resolve_concept(
             graph,
             parent,
@@ -707,7 +725,7 @@ fn derive_after_validation(
             &mut created_this_call,
             parent_key,
         )?;
-        let (child_type, child_key) = parent_of.identity(child, None, concepts, graph)?;
+        let (child_type, child_key) = parent_of.identity(child, None, concepts, graph, &[])?;
         let child_node = resolve_concept(
             graph,
             child,

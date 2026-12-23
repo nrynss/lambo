@@ -1228,7 +1228,8 @@ async fn the_pre_pass_tells_reversed_statements_apart() {
                 // them apart by their text and the stored ones by id.
                 for (text, id) in [(STORE, l1), (REVERSED, l2)] {
                     assert!(
-                        err.to_string().contains(&format!("{text:?} (concept {id})")),
+                        err.to_string()
+                            .contains(&format!("{text:?} (concept {id})")),
                         "{err}"
                     );
                 }

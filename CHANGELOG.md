@@ -439,6 +439,16 @@
   `MergeGuarded` and `SimilarGuarded` each gain a `word_order` count. The rule
   is modelled in `formal/LamboProofs/Statement/`, and the Rust is replayed
   against it by the `Statement` oracle vectors.
+- Under a `repo_scope`, a derive whose undeclared `parent_of` end is one of
+  the call's own concepts in another spelling (`src/main.rs` declared, and a
+  pair onto `SRC/main.rs`, or `scripts/build` and `scripts/build:12`) is
+  refused before the ack when the pair joins that concept to itself. It was
+  acknowledged and then failed on its receipt every time, with nothing
+  written, because the check before the ack read the stored graph and not the
+  call's own concepts. An end that names both a path and a statement, one of
+  which the call creates, is refused with the new
+  `ReferenceRefusalKind::AmbiguousInCall`, which says to declare the end; the
+  refusal used to list the id of a concept that was then not written.
 - An extreme `canonization_edge_min_age` no longer panics the canonization
   stages' store queries. The in-memory, SQLite and Postgres-family adapters
   subtracted the age from the clock unchecked, so an age that fits the

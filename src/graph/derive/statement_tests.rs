@@ -483,3 +483,110 @@ fn a_call_finds_what_it_created_and_only_that() {
     // The next call creates nothing it can find here: both are Observations.
     assert_eq!(asked(&g, i, Logic, "retry before failover"), Is::New);
 }
+
+/// Under a repository scope the dry run infers an undeclared `parent_of`
+/// end's identity with the call's own planned concepts beside the graph, as
+/// the commit does once it has written them. It used to read the graph
+/// alone, so these calls passed the ack and failed at every apply.
+#[test]
+fn a_scoped_end_that_is_a_concept_of_the_same_call_is_seen_by_the_dry_run() {
+    fn both<'a>(
+        g: &Graph,
+        i: NodeId,
+        concepts: &[(&'a str, ConceptType)],
+        pairs: &'a [(&'a str, &'a str)],
+    ) -> (
+        Result<CallPlan<'a>, LamboError>,
+        Result<DeriveOutcome, LamboError>,
+        Graph,
+    ) {
+        let parent_of = ParentOf::from_pairs(pairs).with_repo_scope(Some("github.com/x/y"));
+        let plan = plan_ends(g, concepts, &parent_of);
+        let mut copy = g.clone();
+        let before = copy.snapshot();
+        let written = derive(&mut copy, i, &agent(), concepts, &parent_of, 10);
+        if written.is_err() {
+            assert_eq!(copy.snapshot(), before, "a refusal writes nothing");
+        }
+        (plan, written, copy)
+    }
+    let (g, i) = graph("scoped-planned");
+    let scope = Some("github.com/x/y");
+    // The end is a concept the call declares, in another spelling: a pair
+    // of one concept with itself, refused before the write.
+    for (concepts, pair) in [
+        (("src/main.rs", Logic), ("src/main.rs", "SRC/main.rs")),
+        (
+            ("scripts/build", Resource),
+            ("scripts/build", " scripts/build"),
+        ),
+        (
+            ("scripts/build", Resource),
+            ("scripts/build", "scripts/build:12"),
+        ),
+    ] {
+        let (plan, written, _) = both(&g, i, &[concepts], std::slice::from_ref(&pair));
+        let [p, c] = &plan.unwrap().pairs[0];
+        assert_eq!(p.end, c.end, "{pair:?}");
+        let err = written.unwrap_err().to_string();
+        assert!(err.contains("resolves to the same concept"), "{err}");
+        let parent_of = ParentOf::from_pairs(std::slice::from_ref(&pair));
+        let parent_of = parent_of.with_repo_scope(scope);
+        for refused in [
+            validate(&g, &[concepts], &parent_of),
+            crate::graph::hybrid::validate_graph_inputs_scoped(&g, &parent_of, &[concepts])
+                .map(|_| ()),
+        ] {
+            assert!(
+                matches!(&refused, Err(LamboError::Store(e)) if e.is_input_refusal()),
+                "{refused:?}"
+            );
+        }
+    }
+    // The end joins the planned concept under another parent, and the write
+    // agrees: one node, no second one for the end.
+    let (plan, written, copy) = both(
+        &g,
+        i,
+        &[("the plan", Entity), ("src/main.rs", Logic)],
+        &[("the plan", "SRC/main.rs")],
+    );
+    let plan = plan.unwrap();
+    assert_eq!(plan.pairs[0][1].end, plan.concepts[1].end);
+    assert_eq!(plan.new.len(), written.unwrap().created.len());
+    assert_eq!(copy.concepts().count(), 2);
+    // A planned Observation is not one the inference reads, at either step:
+    // the text is a new path.
+    let (plan, written, copy) = both(
+        &g,
+        i,
+        &[("the plan", Entity), ("src/main.rs", Observation)],
+        &[("the plan", "SRC/main.rs")],
+    );
+    assert_eq!(plan.unwrap().new.len(), 3);
+    assert_eq!(written.unwrap().created.len(), 3);
+    assert_eq!(copy.concepts().count(), 3);
+    // Both a path and a statement the call creates answer to the end: the
+    // refusal cannot offer an id, and says what to do instead.
+    let (plan, written, _) = both(
+        &g,
+        i,
+        &[
+            ("src/main.rs", Resource),
+            ("SRC/main.rs", Logic),
+            ("the plan", Entity),
+        ],
+        &[("the plan", " src/main.rs")],
+    );
+    for err in [
+        plan.map(|_| ()).unwrap_err(),
+        written.map(|_| ()).unwrap_err(),
+    ] {
+        let LamboError::Reference(r) = &err else {
+            panic!("{err}")
+        };
+        assert_eq!(r.field, ReferenceField::ParentOf);
+        assert_eq!(r.kind, ReferenceRefusalKind::AmbiguousInCall);
+        assert!(err.to_string().contains("add it to concepts"), "{err}");
+    }
+}

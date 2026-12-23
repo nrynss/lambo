@@ -1887,7 +1887,8 @@ async fn derive_planned(
                  Hierarchical self-loop is a cycle (spec §5.7)"
                     ))));
                 }
-                let (parent_type, parent_key) = parent_of.identity(parent, None, concepts, g)?;
+                let (parent_type, parent_key) =
+                    parent_of.identity(parent, None, concepts, g, &[])?;
                 let parent_node = self::resolve_concept(
                     g,
                     parent,
@@ -1902,7 +1903,7 @@ async fn derive_planned(
                     &parent_vectors,
                     parent_key,
                 )?;
-                let (child_type, child_key) = parent_of.identity(child, None, concepts, g)?;
+                let (child_type, child_key) = parent_of.identity(child, None, concepts, g, &[])?;
                 let child_node = self::resolve_concept(
                     g,
                     child,
