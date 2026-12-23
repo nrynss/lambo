@@ -3679,3 +3679,33 @@ async fn tier_delegates_store_health_to_primary() {
     assert_eq!(lease_holder, Some(holder.token().as_str()));
     assert_eq!(actual[0].last_write_at, Some(t2));
 }
+
+/// #304: the tier keeps no `store_meta` of its own; the conditional write is
+/// the primary's.
+#[tokio::test]
+async fn a_store_meta_row_is_swapped_only_over_the_string_read_in_the_primary() {
+    let store = TieredStore::new(
+        Box::new(MemoryStore::new()),
+        Box::new(Arc::new(FakeIndex::new())),
+        Some(4),
+    );
+    crate::store::store_meta_testkit::swap_contract(&store, "embedder_fingerprint:swap").await;
+}
+
+/// #304: an adapter that keeps the trait's default has no row to compare, so
+/// it takes the first write (no row expected) and refuses the conditional
+/// one loudly instead of dropping it.
+#[tokio::test]
+async fn the_default_conditional_store_meta_write_is_a_capability_error() {
+    let store = Shared::new(memory_primary());
+    assert!(store
+        .write_store_meta_if_unchanged("k", None, "one")
+        .await
+        .unwrap());
+    assert!(matches!(
+        store
+            .write_store_meta_if_unchanged("k", Some("one"), "two")
+            .await,
+        Err(StoreError::Capability(_))
+    ));
+}

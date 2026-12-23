@@ -42,4 +42,26 @@ impl SqliteStore {
         .map_err(|e| db_err("write store_meta if absent", e))?;
         Ok(result.rows_affected() > 0)
     }
+
+    /// #304: replace the row only if it still holds `expected`, compared as
+    /// the exact stored string (`store_meta.value` is `TEXT` under the
+    /// default `BINARY` collation); `None` is "no row".
+    pub(super) async fn write_meta_if_unchanged(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(expected) = expected else {
+            return self.write_meta_if_absent(key, value).await;
+        };
+        let result = sqlx::query("UPDATE store_meta SET value = ? WHERE key = ? AND value = ?")
+            .bind(value)
+            .bind(key)
+            .bind(expected)
+            .execute(self.pool())
+            .await
+            .map_err(|e| db_err("write store_meta if unchanged", e))?;
+        Ok(result.rows_affected() == 1)
+    }
 }

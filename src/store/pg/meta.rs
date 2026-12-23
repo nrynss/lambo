@@ -46,4 +46,27 @@ impl<D: Dialect> PgStore<D> {
         .map_err(backend)?;
         Ok(result.rows_affected() > 0)
     }
+
+    /// #304: replace the row only if it still holds `expected`, compared as
+    /// the stored string; `None` is "no row". One statement, so the compare
+    /// and the write are atomic on Postgres and on Cockroach.
+    pub(super) async fn write_meta_if_unchanged(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        let Some(expected) = expected else {
+            return self.write_meta_if_absent(key, value).await;
+        };
+        let pool = self.pool().await?;
+        let result = sqlx::query("UPDATE store_meta SET value = $1 WHERE key = $2 AND value = $3")
+            .bind(value)
+            .bind(key)
+            .bind(expected)
+            .execute(&pool)
+            .await
+            .map_err(backend)?;
+        Ok(result.rows_affected() == 1)
+    }
 }
