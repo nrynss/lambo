@@ -1740,7 +1740,9 @@ impl SessionRegistry {
     /// future, and one that landed after a later attach had the lease would
     /// take that attach's lease. `LEASE_RELEASE_GRACE` bounds only how long
     /// this waits for the answer; past it the caller goes on and the task
-    /// keeps the release pending.
+    /// keeps the release pending. The task logs the store's answer, so one
+    /// that comes after the wait has a line too: it is when the session can
+    /// be attached again.
     async fn release_abandoned(self: &Arc<Self>, id: &str, pending: Option<PendingRelease>) {
         let pending = pending.unwrap_or_else(|| self.begin_release(id));
         let Some(attacher) = &self.attacher else {
@@ -1757,24 +1759,29 @@ impl SessionRegistry {
         let task = tokio::spawn(async move {
             let released = store.release_lease(&session, &holder).await;
             // The store has answered: the release is no longer pending.
-            // Before the answer is handed on, so whoever it wakes finds the
-            // gate open.
+            // Before the caller is woken, so it finds the gate open.
             drop(pending);
-            let _ = answer.send(released);
+            // Logged here and not by the caller, which may have stopped
+            // waiting.
+            match released {
+                Ok(()) => tracing::info!(
+                    session = %session,
+                    "lambo serve: an attach was abandoned (shutdown or timeout); its lease, if \
+                     it took one, is released"
+                ),
+                Err(e) => tracing::warn!(
+                    session = %session,
+                    error = %e,
+                    "lambo serve: an attach was abandoned (shutdown or timeout) and its lease \
+                     could not be released; it will lapse at TTL"
+                ),
+            }
+            let _ = answer.send(());
         });
         self.track(task);
         match tokio::time::timeout(LEASE_RELEASE_GRACE, answered).await {
-            Ok(Ok(Ok(()))) => tracing::info!(
-                session = %id,
-                "lambo serve: an attach was abandoned (shutdown or timeout); its lease, if it \
-                 took one, is released"
-            ),
-            Ok(Ok(Err(e))) => tracing::warn!(
-                session = %id,
-                error = %e,
-                "lambo serve: an attach was abandoned (shutdown or timeout) and its lease could \
-                 not be released; it will lapse at TTL"
-            ),
+            // Logged by the task.
+            Ok(Ok(())) => {}
             // The task ended without an answer: a panic in the store call
             // (or a test's abort). Its guard went with it.
             Ok(Err(_)) => tracing::warn!(
@@ -2031,8 +2038,8 @@ impl SessionRegistry {
     /// the closes), and for every abandoned attach's release the store has
     /// not answered yet (#313: its store call is tracked and never dropped,
     /// so one the store does not answer holds this for as long as the caller
-    /// allows). The caller bounds the wait (`close_holder`, by
-    /// `CLOSE_GRACE`).
+    /// allows). The caller bounds the wait (`close_holder`: until
+    /// `CLOSE_GRACE` after it called [`SessionRegistry::close_set`]).
     pub(super) async fn join_detaches(&self) {
         let detaches = std::mem::take(&mut *self.detaches.lock());
         for detach in detaches {

@@ -1741,9 +1741,91 @@ async fn a_flight_dropped_outside_a_runtime_releases_nothing() {
         "slot cleared"
     );
     assert_eq!(od.registry.pending_releases(id), 0);
-    tokio::time::sleep(Duration::from_millis(50)).await;
+    // A release would run on a tracked task.
+    od.registry.join_detaches().await;
     assert_eq!(od.count("release_lease", id), 0);
     od.close().await;
+}
+
+/// #313: `SessionRegistry::acquire` itself waits for a pending release, for
+/// a caller that did not check first. Both real callers do (`attach_outcome`,
+/// `retry`), so this one asks for the lease directly.
+///
+/// Mutation: drop the wait in `acquire` and the lease is asked for, and
+/// refreshed, while the release is parked.
+#[tokio::test]
+async fn an_acquire_that_skipped_the_gate_waits_for_the_pending_release() {
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-backstop";
+    an_attach_dies_with_its_release_parked(&od, id).await;
+    let acquires = od.count("acquire_lease", id);
+
+    let registry = Arc::clone(&od.registry);
+    let acquiring = tokio::spawn(async move { registry.acquire(id).await });
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert_eq!(
+        od.count("acquire_lease", id),
+        acquires,
+        "the lease was asked for while the release is still in flight"
+    );
+    assert!(!acquiring.is_finished());
+    assert_eq!(od.registry.pending_releases(id), 1);
+    tokio::time::resume();
+
+    od.calls.let_releases_go();
+    let acquired = tokio::time::timeout(Duration::from_secs(10), acquiring)
+        .await
+        .expect("the acquire goes on once the release has returned")
+        .expect("the acquire task")
+        .expect("acquire");
+    let Acquired::Attached(mem, endpoint) = acquired else {
+        panic!("the lease is free");
+    };
+    assert_eq!(od.calls.landed_releases(), 1);
+    od.registry.admit(mem, endpoint);
+    survives_a_heartbeat(&od, id).await;
+    od.close().await;
+}
+
+/// #313: a release the store answers after its caller stopped waiting is
+/// logged when the answer comes, released or not: until then the session's
+/// attaches wait, and nothing else says when that ended.
+#[tokio::test]
+async fn a_release_answered_after_its_grace_is_logged() {
+    use crate::mcp::serve::shutdown::LEASE_RELEASE_GRACE;
+    const RELEASED: &str = "its lease, if it took one, is released";
+    const NOT_RELEASED: &str = "its lease could not be released";
+    for fails in [false, true] {
+        let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::INFO);
+        let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+        let id = "od-u-late-answer";
+        an_attach_dies_with_its_release_parked(&od, id).await;
+        tokio::time::pause();
+        tokio::time::sleep(LEASE_RELEASE_GRACE + Duration::from_secs(1)).await;
+        tokio::time::resume();
+        assert!(
+            logs.contains("the release is still in flight"),
+            "the caller stopped waiting: {}",
+            logs.contents()
+        );
+        assert!(!logs.contains(RELEASED) && !logs.contains(NOT_RELEASED));
+
+        if fails {
+            od.calls.fail_the_parked_releases();
+        }
+        the_releases_settle(&od, id).await;
+        let (level, said) = if fails {
+            ("WARN", NOT_RELEASED)
+        } else {
+            ("INFO", RELEASED)
+        };
+        let lines = logs.lines();
+        let late: Vec<_> = lines.iter().filter(|l| l.contains(said)).collect();
+        assert_eq!(late.len(), 1, "one line for the late answer: {lines:#?}");
+        assert!(late[0].contains(level) && late[0].contains(id), "{late:?}");
+        od.close().await;
+    }
 }
 
 /// #313: a release the store never answers holds the shutdown's wait for
@@ -1791,6 +1873,72 @@ async fn a_shutdown_with_a_pending_release_ends_within_the_close_grace() {
     for session in set {
         session.mem.close().await.expect("close");
     }
+}
+
+/// #313: the real `close_holder`, when the shutdown interrupts an attach in
+/// its acquire and the store never answers the release of its lease. The
+/// attach keeps its permit for `LEASE_RELEASE_GRACE`, so taking the attached
+/// set waits that long, and the wait for the tracked tasks is then for the
+/// same store call. The two share one deadline: `CLOSE_GRACE` in all, as
+/// `watchdog::EXIT_BUDGET` counts it. Paused clock.
+///
+/// Mutation: give `join_detaches` its own `CLOSE_GRACE` and the shutdown
+/// takes `LEASE_RELEASE_GRACE` longer.
+#[tokio::test]
+async fn a_shutdown_that_interrupts_an_acquire_waits_for_its_release_once() {
+    use crate::mcp::serve::process::ProcessTasks;
+    use crate::mcp::serve::shutdown::{CLOSE_GRACE, LEASE_RELEASE_GRACE};
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-interrupted";
+    od.calls.park_releases_of(id);
+    od.stall_loads(true);
+    let waiting = request(&od, id);
+    od.until_called("load_session", id, 1).await;
+
+    let tasks = ProcessTasks {
+        heartbeat: None,
+        keep_warm: None,
+        refusal_poller: None,
+        calibration: crate::writeq::EmbedderCalibration::new(),
+    };
+    let (early, progress) = (EarlyShutdown::unarmed(), ShutdownProgress::new());
+    tokio::time::pause();
+    let started = tokio::time::Instant::now();
+    let answered = async {
+        let answer = waiting.await.expect("the request task");
+        (answer, started.elapsed())
+    };
+    let (closed, (answer, answered_after)) = tokio::join!(
+        crate::mcp::serve::close_holder(
+            &od.registry,
+            async { Ok(()) },
+            tasks,
+            &early,
+            &progress,
+            None,
+        ),
+        answered,
+    );
+    let took = started.elapsed();
+    closed.expect("the attached session closes");
+    assert!(
+        matches!(answer, Lookup::Unavailable { .. }),
+        "the interrupted request gets 503"
+    );
+    assert!(
+        answered_after >= LEASE_RELEASE_GRACE,
+        "the attach waited for its release: {answered_after:?}"
+    );
+    // Tokio's timers round up to the millisecond.
+    let slack = Duration::from_millis(100);
+    assert!(
+        (CLOSE_GRACE..CLOSE_GRACE + slack).contains(&took),
+        "the release held the shutdown for {took:?}"
+    );
+    assert_eq!(od.count("release_lease", id), 1);
+    assert_eq!(od.calls.landed_releases(), 0, "the release is still parked");
+    tokio::time::resume();
+    the_releases_settle(&od, id).await;
 }
 
 /// #313: an attach waits for a pending release before it takes anything

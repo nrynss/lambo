@@ -58,6 +58,8 @@ pub(super) struct ReleaseGate {
     opened: tokio::sync::Notify,
     /// How many parked releases have reached the store since.
     landed: std::sync::atomic::AtomicUsize,
+    /// While set, a parked release that is let go fails, releasing nothing.
+    fails: std::sync::atomic::AtomicBool,
 }
 
 /// What a [`Shared`] store does wrong on purpose (#32 PR 7 review).
@@ -168,6 +170,15 @@ impl StoreCalls {
     pub(super) fn let_releases_go(&self) {
         *self.3.session.lock() = None;
         self.3.opened.notify_waiters();
+    }
+
+    /// Let every parked `release_lease` go, each to fail in the store and
+    /// release nothing.
+    pub(super) fn fail_the_parked_releases(&self) {
+        self.3
+            .fails
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        self.let_releases_go();
     }
 
     /// How many parked releases have reached the store.
@@ -459,6 +470,9 @@ impl GraphStore for Shared {
             let (session, holder) = (session.clone(), holder.clone());
             let landing = tokio::spawn(async move {
                 calls.pass_release_gate().await;
+                if calls.3.fails.load(std::sync::atomic::Ordering::SeqCst) {
+                    return Err(StoreError::Backend("test: the release failed".into()));
+                }
                 let released = store.release_lease(&session, &holder).await;
                 calls
                     .3

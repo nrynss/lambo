@@ -1020,9 +1020,10 @@ async fn serve_pinned_with(
 /// Stages 1-2: the transport drains, then the keep-warm and the calibration
 /// probe stop (#13, #32 PR 3). Stage 3: the registry's attached set is taken
 /// (no attach starts after it, and one in flight is abandoned) and closed
-/// concurrently, beside any detach still in flight, which is waited for no
-/// longer than `CLOSE_GRACE`; stage 4 aborts the event pumps. The transport's error
-/// wins, else the first close error (`SessionCloses::report`). Stage 5: the
+/// concurrently, beside any detach still in flight, which is waited for until
+/// `CLOSE_GRACE` after the set was asked for and no longer; stage 4 aborts the
+/// event pumps. The transport's error wins, else the first close error
+/// (`SessionCloses::report`). Stage 5: the
 /// process tasks, the registry's retry loop and each session's watcher.
 /// Stage 6: every session's endpoint. Stage 7: the ledger.
 async fn close_holder(
@@ -1034,6 +1035,16 @@ async fn close_holder(
     ledger: Option<Arc<Ledger>>,
 ) -> Result<(), LamboError> {
     let outcome = stop_transport(transport, || tasks.stop_before_close(), progress).await;
+    // One deadline for taking the set and for the wait below (#313). An
+    // attach the shutdown interrupts in its acquire keeps its permit while it
+    // waits for the release of its lease, so `close_set` waits with it for up
+    // to LEASE_RELEASE_GRACE, and `join_detaches` then waits for that same
+    // store call. Counted from here, a release the store never answers costs
+    // CLOSE_GRACE once, not the two waits in series. An erase in flight still
+    // fits: its ERASE_SHUTDOWN_GRACE starts as `close_set` does. The session
+    // closes are not under this deadline: each gets its whole CLOSE_GRACE
+    // once the set is taken, as before, so the flush is not cut for a release.
+    let joined_by = tokio::time::Instant::now() + CLOSE_GRACE;
     let sessions = registry.close_set().await;
     let closing: Vec<_> = sessions.iter().map(|s| s.closing()).collect();
     // A detach still in flight is waited for beside the closes, and for no
@@ -1050,7 +1061,7 @@ async fn close_holder(
     // left behind too. It can only match this process's holder, which is
     // gone with the process.
     let detaches = async {
-        if tokio::time::timeout(CLOSE_GRACE, registry.join_detaches())
+        if tokio::time::timeout_at(joined_by, registry.join_detaches())
             .await
             .is_err()
         {

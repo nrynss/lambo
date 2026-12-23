@@ -305,9 +305,9 @@ pub(super) fn takes_a_place(slot: &Slot) -> bool {
 /// - pending is from [`PendingReleases::begin`], which runs before the slot
 ///   of the attach that issues the release is given up, until the store's
 ///   `release_lease` call has returned (the [`PendingRelease`] is dropped);
-/// - the store call is never dropped, so it cannot land once it is no
-///   longer pending: `LEASE_RELEASE_GRACE` bounds only how long its caller
-///   waits for it;
+/// - the store call is never dropped by its caller: `LEASE_RELEASE_GRACE`
+///   bounds only how long the caller waits for it. The rule trusts that a
+///   call which has returned, `Ok` or `Err`, changes nothing later;
 /// - an on-demand attach waits for [`PendingReleases::settled`] before it
 ///   takes an attach permit, a pinned retry is pushed back while
 ///   [`PendingReleases::pending`], and `SessionRegistry::acquire` waits

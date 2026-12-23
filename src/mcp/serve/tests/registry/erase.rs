@@ -909,8 +909,10 @@ async fn an_erase_hanging_at_the_shutdown_is_cut_short_inside_the_close_grace() 
     .await;
 
     tokio::time::pause();
+    // One deadline from before the set is taken, as `close_holder` has it.
+    let joined_by = tokio::time::Instant::now() + CLOSE_GRACE;
     let closed = w.registry.close_set().await;
-    tokio::time::timeout(CLOSE_GRACE, w.registry.join_detaches())
+    tokio::time::timeout_at(joined_by, w.registry.join_detaches())
         .await
         .expect("the erase ends inside the shutdown's wait");
     match erase.await.unwrap() {
