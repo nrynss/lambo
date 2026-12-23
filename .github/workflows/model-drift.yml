@@ -9,12 +9,6 @@ name: model-drift
 # fails. Full history lets `read_against` narrow each warning to the changed
 # lines; without it every ref of a drifted model is listed.
 on:
-  push:
-    paths:
-      - 'src/**'
-      - 'formal/**'
-      - 'scripts/formal/**'
-      - '.github/workflows/model-drift.yml'
   pull_request:
     paths:
       - 'src/**'

@@ -65,11 +65,17 @@ class GateTests(unittest.TestCase):
                                 monotonic=clock.monotonic, sleep=clock.sleep,
                                 log=lambda _: None, **options)
 
-    def test_successful_full_main_push(self):
+    def test_successful_run_with_full_ci(self):
         self.assertEqual(self.wait(FakeAPI()), 100)
 
-    def test_successful_manual_main_ci_is_fallback(self):
-        self.assertEqual(self.wait(FakeAPI([[run(event="workflow_dispatch")]])), 100)
+    def test_manual_full_run_after_the_push_run_qualifies(self):
+        api = FakeAPI([[run(), run(id=101, event="workflow_dispatch")]], jobs=[job(run_id=101)])
+        self.assertEqual(self.wait(api), 101)
+
+    def test_main_push_that_ran_only_lint_does_not_qualify(self):
+        api = FakeAPI(jobs=[job(name="lint"), job(name="docs-mirror"), job(conclusion="skipped")])
+        with self.assertRaisesRegex(gate.GateError, "gh workflow run ci.yml --ref main"):
+            self.wait(api)
 
     def test_only_trusted_run_identity_can_authorize_release(self):
         for change in ({"head_sha": "b" * 40}, {"event": "pull_request"},

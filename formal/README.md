@@ -37,8 +37,8 @@ cd formal && lake build --wfail
 
 `lean-toolchain` pins the Lean version, and elan fetches it on first use.
 
-CI checks them in `.github/workflows/lean.yml` on every push or pull request
-that touches `formal/`. It downloads the pinned Lean release, verifies its
+CI checks them in `.github/workflows/lean.yml` on every pull request and every
+push to `main` that touches `formal/`. It downloads the pinned Lean release, verifies its
 SHA-256, builds with warnings as errors, fails on any `sorry`, and re-runs the
 axiom audit, failing on any axiom other than the three standard ones. The
 build covers every file under `LamboProofs/` (`globs` in `lakefile.toml`), so a
@@ -319,7 +319,7 @@ commit missing from the clone such as a squash-merged branch's or one outside
 a shallow clone's depth, or a commit that is not the digest's state) it says why and lists all the model's refs.
 `--bump` does not change `read_against`; update it by hand if you keep it.
 
-CI runs the check on pushes and pull requests as a warning
+CI runs the check on pull requests as a warning
 (`.github/workflows/model-drift.yml`): drift is a reminder to re-read the
 model, not a failure (`--strict` makes it exit 1). CI checks out the full
 history (`fetch-depth: 0`) so that `read_against` resolves and each warning
@@ -433,7 +433,8 @@ scripts/formal/check-oracle.sh
 
 The second regenerates into a temporary directory and fails if anything
 differs from `oracle/`. Commit regenerated vectors with the change that
-moved them; a change under `oracle/` runs the Rust CI.
+moved them, and run the Rust tests that replay them (`scripts/pre-push.sh`
+does): CI runs those only for a release.
 
 Covered:
 

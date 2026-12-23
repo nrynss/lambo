@@ -10,8 +10,10 @@ name: lean
 # as a cache restore and would spend the repository's cache quota.
 # To upgrade Lean: bump formal/lean-toolchain and LEAN_SHA256 together.
 #   curl -sSfL https://github.com/leanprover/lean4/releases/download/v<ver>/lean-<ver>-linux.tar.zst | sha256sum
+# Pull requests check a change; main's run saves the build they restore.
 on:
   push:
+    branches: [main]
     paths:
       - 'formal/**'
       - 'scripts/formal/check-oracle.sh'

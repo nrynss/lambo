@@ -8,14 +8,6 @@ on:
       - deny.toml
       - rust-toolchain.toml
       - .github/workflows/dependencies.yml
-  push:
-    branches: [main]
-    paths:
-      - Cargo.toml
-      - Cargo.lock
-      - deny.toml
-      - rust-toolchain.toml
-      - .github/workflows/dependencies.yml
   schedule:
     - cron: '24 4 * * 1'
   workflow_dispatch:
