@@ -2,9 +2,10 @@
 //! canonical key, smallest id first.
 //!
 //! Before it, [`crate::graph::canonical::canonicalize`] and
-//! [`Graph::insert_concept`]'s canonical-key gate each scanned every node, so a hybrid commit (which canonicalizes each item again
-//! under the write lock) paid `O(session size)` per item while holding the
-//! lock. The index answers both in `O(1)`.
+//! [`Graph::insert_concept`]'s canonical-key gate each scanned every node, so
+//! a hybrid commit (which canonicalizes each item again under the write lock)
+//! paid `O(session size)` per item while holding the lock. The index answers
+//! both in `O(1)`.
 //!
 //! It holds exactly the concepts those two scans considered: `Observation`s
 //! are left out because canonicalization never matches a stored one (GRAPH-1)

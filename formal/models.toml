@@ -816,16 +816,16 @@ rust = [
 # or durable name, the dry run the pre-pass checks share, and every caller
 # the model's header lists. Where a listed function only wraps another
 # (`validate`, `plan_inputs`), the one that holds the logic is listed too: a
-# ref covers an item's own text and not what it calls. `upgrade` is here for the lookup the third
-# acceptance rule of a durable name shares with the legacy synonym import
-# (`under_row`, `rowCands`), and `declare_name` because a second spelling of
-# a name stores nothing. The stores' labels-only unique index is SQL
-# (migrations/sqlite/001_init.sql, migrations/cockroach/001_init.sql,
-# migrations/postgres/001_init.sql and canonical_index_preflight.sql), which
-# a ref cannot name; the SQLite preflight items that pin its name, columns
-# and predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL
-# is not seen here. Left out: `ReferenceRefusalKind` (the model has the
-# refusal, not its text) and the stores' callers of `plan_rekey`.
+# ref covers an item's own text and not what it calls. `upgrade` is here for
+# the lookup the third acceptance rule of a durable name shares with the legacy
+# synonym import (`under_row`, `rowCands`), and `declare_name` because a second
+# spelling of a name stores nothing. The stores' labels-only unique index is
+# SQL (migrations/sqlite/001_init.sql, migrations/cockroach/001_init.sql,
+# migrations/postgres/001_init.sql and canonical_index_preflight.sql), which a
+# ref cannot name; the SQLite preflight items that pin its name, columns and
+# predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL is
+# not seen here. Left out: `ReferenceRefusalKind` (the model has the refusal,
+# not its text) and the stores' callers of `plan_rekey`.
 # Statement/Proofs.lean proves this file's propositions and
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]

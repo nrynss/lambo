@@ -39,11 +39,12 @@
 //!    pair only in one word order (#375, `same_concept`): a statement and
 //!    the same words in another order are two claims. A group never takes a
 //!    candidate while a member holds its key as another concept, by key or
-//!    by vector, so a reordered statement stays its own hit at any cosine. The group is shown as its
-//!    nearest tier's copy, at the position of its best-ranked copy, so a
-//!    memory is never lost because its nearer copy ranked low; the other
-//!    copies are named in its meta (`also <id> in <session>`), leave the
-//!    hits and the context, and keep their warning lines in `warnings`.
+//!    by vector, so a reordered statement stays its own hit at any cosine. The
+//!    group is shown as its nearest tier's copy, at the position of its
+//!    best-ranked copy, so a memory is never lost because its nearer copy
+//!    ranked low; the other copies are named in its meta
+//!    (`also <id> in <session>`), leave the hits and the context, and keep
+//!    their warning lines in `warnings`.
 //!    This is the only redundancy check across tiers: #181's
 //!    `[selection] skip_redundant` runs inside each session's own
 //!    assembly, where node ids and edges belong, and a hit's meta keeps
