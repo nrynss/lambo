@@ -364,7 +364,7 @@ Other references, theorems with at least one: named 1419, simp 37, example 6, an
 
 ## `Registry/Step.lean`
 
-- (a) `stale_release_fences` (line 2417): reviewed against the rule: the doc states what `release_abandoned` does, no more broadly than the statement.
+- (a) `stale_release_fences` (line 2418): reviewed against the rule: the doc states what `release_abandoned` does, no more broadly than the statement.
 
 ## `Resolve/Args.lean`
 

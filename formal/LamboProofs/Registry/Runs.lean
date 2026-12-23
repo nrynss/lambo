@@ -190,7 +190,7 @@ theorem dropped_flight_fences_next :
   exact ⟨s, hs, of_decide_eq_true hp⟩
 
 /-- A flight whose session is already live when its task dies (a panic after
-`admit`) changes nothing: `end` finds the slot `Live`, so nothing is removed,
+admission) changes nothing: `end` finds the slot `Live`, so nothing is removed,
 cached or released, and there is no event. -/
 example : (run cfgEx s0 (attach1 ++ [.fDrop 1 false])).isNone = true := by decide
 
@@ -360,9 +360,10 @@ example : (run cfgEx s0 [.rowLapse 0, .beat 0, .watchFire 0, .lostRun 0 100, .de
       | _ => false) = true := by decide
 
 /-- The pinned retry's timeout has the shape of `late_release_fences_next`:
-its release outlives `LEASE_RELEASE_GRACE`, the next round (due `PINNED_RETRY` later) attaches the session, the
-release lands and the beat fences it. -/
-example : (run cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true), .tick 5000,
+the store had granted its acquire, its release outlives `LEASE_RELEASE_GRACE`,
+the next round (due `PINNED_RETRY` later) attaches the session, the release
+lands and the beat fences it. -/
+example : (run cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true true), .tick 5000,
     .rRound, .rStart, .rPermit, .rResult .acquired, .abandRun 0, .beat 0]).any
     (fun s => s.rows 0 == ⟨.me, 3⟩ && match s.slots 0 with
       | some (.live h) => h.token == 2 && h.fenced
@@ -370,7 +371,7 @@ example : (run cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true)
 
 /-- Under the rule for #313 (not in the Rust yet) the next round is not
 granted the lease while the release is pending. -/
-example : (runG cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true), .tick 5000,
+example : (runG cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true true), .tick 5000,
     .rRound, .rStart, .rPermit, .rResult .acquired]).isNone = true := by decide
 
 /-! ### Backoff and the previous handle -/
