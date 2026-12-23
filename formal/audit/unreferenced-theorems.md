@@ -77,7 +77,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `TopK.lean` | 60 | 41 | 5 | 5 | 0 | 0 |
 | **Total** | 2452 | 1458 | 249 | 249 | 0 | 0 |
 
-Other references, theorems with at least one: named 1419, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 862.
+Other references, theorems with at least one: named 1419, simp 37, example 6, anchor 283, ledger 214, rust 259, audit 862.
 
 ## `BatchQueue/Pure.lean`
 
@@ -364,7 +364,7 @@ Other references, theorems with at least one: named 1419, simp 37, example 6, an
 
 ## `Registry/Step.lean`
 
-- (a) `stale_release_fences` (line 2418): reviewed against the rule: the doc states what `release_abandoned` does, no more broadly than the statement.
+- (a) `stale_release_fences` (line 2438): reviewed against the rule: the doc states what a pending `release_abandoned` did before #313, no more broadly than the statement, and names the rule that now rules its hypotheses out.
 
 ## `Resolve/Args.lean`
 

@@ -670,8 +670,8 @@ rust = [
 # wake-up. Flush/Loop.lean handles the write-behind consequences.
 [[model]]
 lean = "formal/LamboProofs/Registry/Step.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:68a9146ff94fbe310f5ea3cf89c02cdd93a31f43557eecaa6c8b6047c8be97ac"
+read_against = "eaf52d87"
+read_digest = "v2:sha256:2b6beae1d460225fe5a14d57a33857021ddf8f10d85d3d91224a922c008fc86b"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -684,8 +684,8 @@ rust = [
 # The registry's stateless functions.
 [[model]]
 lean = "formal/LamboProofs/Registry/Pure.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:5305ed80731e9416ceb9977c4bc20fe6c285502d860884ccb9c4872308d5c752"
+read_against = "2b5375cf"
+read_digest = "v2:sha256:47fe66320a31ab3221f57764fcd81b7f2ad37a1a134bb3cc2d87dbd43a4c8c58"
 rust = [
   "src/mcp/serve/registry/on_demand.rs",
   "src/mcp/serve/registry/views.rs",
@@ -701,8 +701,8 @@ rust = [
 # Concrete runs of the step relation.
 [[model]]
 lean = "formal/LamboProofs/Registry/Runs.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:3e12f70493d27c0aaec312f0b8319b03bc49090d6882b7d4cbba9fe5908878ed"
+read_against = "eaf52d87"
+read_digest = "v2:sha256:8327b1aa67e3f50d35d3ce777d6aa9d6d65371b3882615ebd6e558c36967d80d"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",

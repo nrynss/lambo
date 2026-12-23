@@ -225,7 +225,7 @@ Lambo.Receipts.lookupMissing_isSettled	keep	the receipt store answers an unknown
 Lambo.Receipts.admit_queue_bound	keep	admission keeps the queue within `WRITE_QUEUE_MAX`
 Lambo.Receipts.admit_refused_unchanged	keep	`admission.rs`: a refusal changes neither count (its doc quoted)
 Lambo.Receipts.dropped_is_settled	keep	the doc states what `ReceiptAnswer::Dropped` does, no more broadly than the statement
-Lambo.Registry.stale_release_fences	keep	the doc states what `release_abandoned` does, no more broadly than the statement
+Lambo.Registry.stale_release_fences	keep	the doc states what a pending `release_abandoned` did before #313, no more broadly than the statement, and names the rule that now rules its hypotheses out
 Lambo.Resolve.construction_examples	keep	`resolve_for_command` on examples: what each command builds and through which entry point
 Lambo.Resolve.width_examples	keep	`resolve_backends` width checks on examples (pin, echo, Cockroach `VECTOR(1024)`)
 Lambo.Resolve.preflight_examples	keep	`serve_preflight` on examples: the exit codes and the `LAMBO_AUTH_TOKEN` rules

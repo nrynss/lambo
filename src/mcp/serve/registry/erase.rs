@@ -94,8 +94,8 @@ use crate::types::{AgentId, LamboError, SessionId, StoreError};
 
 /// How long an erase in flight may go on once the process shutdown has
 /// taken the attached set (#32 PR 7 review L1): what one session's close
-/// gets, so it ends inside the shutdown's `CLOSE_GRACE` wait for the
-/// detaches, which starts after that.
+/// gets, so it ends inside the shutdown's wait for the detaches, which ends
+/// `CLOSE_GRACE` after the shutdown asked for that set (`close_holder`).
 pub(in crate::mcp::serve) const ERASE_SHUTDOWN_GRACE: Duration = CLOSE_FLUSH_GRACE;
 
 const _: () = assert!(

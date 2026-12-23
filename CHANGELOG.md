@@ -80,10 +80,11 @@
   arrives (`swap_attach_judges_stored_pin`). A pin replaced after that is not
   caught: the attach stays admitted (`example_refused_stamp_rejudges`). The
   models now have 2,447 theorems in 62 files.
-- Formal models: the serve registry model states the rule for #313 before the
-  Rust (`formal/LamboProofs/Registry/`). It changes no behaviour: today a
-  `release_abandoned` that lands after its session is attached again still
-  takes the new handle's lease, and the handle's next heartbeat fences it. The
+- Formal models: the serve registry model states the rule for #313, written
+  before the Rust that now follows it (`formal/LamboProofs/Registry/`; the
+  fix is the #313 entry under Fixed, below). Without the rule a
+  `release_abandoned` that lands after its session is attached again takes
+  the new handle's lease, and the handle's next heartbeat fences it. The
   model now lets that release outlive its caller's `LEASE_RELEASE_GRACE` wait,
   as the store allows, and lets a flight that dies or times out in its acquire
   have been granted the lease. That adds a second way to the same end,
@@ -104,7 +105,7 @@
   theorems in 62 files.
 - Formal models: a model of statement identity, written before the Rust
   for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
-  states the rule the fix implements (the first entry under Fixed, below). The
+  states the rule the fix implements (the #375 entry under Fixed, below). The
   model was merged before the Rust and changed no behaviour by itself. Under
   the rule a text and a stored concept are the same concept when their keys are
   equal and, unless both are labels (Entity, Resource), their order sequences
@@ -413,6 +414,43 @@
 
 ### Fixed
 
+- `lambo serve`: the lease release of an attach that was given up can no
+  longer take the lease of a later attach of the same session (#313). This is
+  the release `lambo serve` issues when an on-demand attach dies (a panic or
+  an abort of its task) or runs past its 60 s attach time, when a pinned
+  session's background retry runs past that time, and when the shutdown
+  interrupts either (`release_abandoned`). It releases by holder, and an
+  attach by the same process refreshes the row at the same token, so a release
+  that reached the store after the session had been attached again released
+  the new attachment's lease, and that attachment's next heartbeat fenced it:
+  a healthy session lost its unflushed writes with no other writer involved.
+  There were two ways there. A dead attach's slot was cleared before its
+  release was issued, so a request could attach the session first. And a
+  release the store had not answered within 2 s was dropped, which does not
+  recall a statement the store already has, so it could land after the next
+  attach; this second way is on the path the issue called safe. Now the
+  release counts as pending from before the slot is given up until the store
+  has answered it, its store call is never dropped, and while one is pending
+  the serve does not ask the store for that session's lease. An on-demand
+  attach waits before it takes an attach permit or a place or evicts anything,
+  so it holds no permit or place that another session's attach or erase needs;
+  a pinned retry is put off by a second at a time and the rest of its round
+  goes on. The unanswered call still holds its store connection, and SQLite
+  has only the one, so there a stuck release holds up every session. A request
+  that waits gets the usual `503` with `Retry-After` after 15 s, and attaches
+  of that one session get `503` for as long as the store leaves the release
+  unanswered. The serve logs the store's answer when it comes, also when it
+  comes after the 2 s. A release the store never answers now holds the
+  shutdown's wait for background tasks up to its 10 s close budget, where it
+  was dropped after about 2 s. That budget now also covers the 2 s for which
+  an attach the shutdown interrupts holds up the taking of the attached
+  sessions, so one release costs the shutdown 10 s in all and its longest run
+  is unchanged. Not covered: the releases issued elsewhere under a bounded
+  wait, which can still land after a later attach (#395). They are the releases of a
+  session close that ran past its deadline (its own and the one issued after
+  it), the release after a failed in-serve erase, and the release an attach
+  issues itself when its load fails, if the 60 s attach time then cuts that
+  call short.
 - Two statements with the same words in another order are two concepts (#375).
   A concept was matched on its canonical key alone, which sorts the words, so
   `the embedder depends on the store` derived after `the store depends on the
