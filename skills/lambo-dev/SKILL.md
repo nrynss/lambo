@@ -112,7 +112,10 @@ have named the dependents and, where the change is still needed, said why:
    owns it: a later name with the same key for another concept, or with the same
    key as another concept's content, is refused. Cite a name by its original
    spelling, never by its normalized key, which can key differently when typed
-   back.
+   back. Spell a name in its statement's word order: a later `logic`,
+   `constraint` or `observation` whose text reaches the name in an order that
+   is neither the name's nor the named concept's is refused, and the refusal
+   says so. Write it in one of those orders, or reword it.
 5. **Record actions when work lands.** Call `lambo_record_action` with a short
    line (`merged PR #52`, `review round 2 closed`, `released 1.4.0`), what it
    `produces` and `modifies`, and the ids it relied on in `depends_on`.

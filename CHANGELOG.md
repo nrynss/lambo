@@ -84,8 +84,9 @@
   (`formal/oracle/Statement.json`): `orderF` against `ordered_stems`, `same`
   against `same_concept` and `accepts` against `Graph::name_accepts`. With
   the Rust in, the model's comments describe the Rust as it is,
-  `formal/models.toml` lists the new functions and the stores' index DDL,
-  and the Canonical, Cite, Names, drain worker and Receipts models were read
+  `formal/models.toml` lists the functions that hold the rule and the SQLite
+  items that pin the labels index's name, columns and predicate (the
+  PostgreSQL and CockroachDB DDL is not covered by the drift check), and the Canonical, Cite, Names, drain worker and Receipts models were read
   again against the Rust that changed under them: comments only, no
   definition or statement changed.
 - Formal models: the drain model is in Spec and Proofs form (#350). Each
@@ -359,10 +360,12 @@
   exactly `A` that is not the first word counts (`migrate A to B` and `migrate
   B to A` are two statements). A restatement in the same order still matches,
   whatever its case, spacing, stopwords and word endings. An Entity or
-  Resource still matches on the key alone, in any order, and so does text
-  whose type is inferred: an undeclared `parent_of` end, a content reference,
-  and the action, `produces`, `modifies` and `depends_on` text of
-  `lambo_record_action`. The canonical key itself is unchanged, and so is the
+  Resource still matches another on the key alone, in any order, and so does
+  text whose type is inferred: an undeclared `parent_of` end, a content
+  reference, and the action, `produces`, `modifies` and `depends_on` text of
+  `lambo_record_action`. Any of these reaches a stored Logic or Constraint
+  only in that statement's word order, or through its durable name. The
+  canonical key itself is unchanged, and so is the
   key of a durable name. See "Upgrading from 0.16.0" above before running this
   build on an existing store.
 

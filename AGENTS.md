@@ -186,8 +186,12 @@ stay fail-closed and stop until recall succeeds (see
   is matched on its canonical key and its word order, so a statement and the same
   words in another order are two concepts. An `entity` or `resource`, and text whose
   type is inferred (an action and its `produces`, `modifies` and `depends_on` text, an
-  undeclared `parent_of` end, a content reference), is a label and matches on the key
-  alone. *Enforced:* a statement whose text reaches a durable name in a word order that
+  undeclared `parent_of` end, a content reference), is a label. Two labels match on the
+  key alone, but a label or a content reference reaches a stored `logic` or
+  `constraint` only in that statement's own word order, or in any order through its
+  durable name. So a content reference with a statement's words in another order
+  refuses the call as missing, and such a `lambo_record_action.depends_on` text
+  creates a new `Entity`; cite by id or name. *Enforced:* a statement whose text reaches a durable name in a word order that
   is neither the name's nor the named statement's refuses the whole call
   (`ReferenceRefusalKind::NameOrder`), and it cannot be stored while the name holds its
   key; labels and references still reach the name in any order. *Advisory, not checked:*
