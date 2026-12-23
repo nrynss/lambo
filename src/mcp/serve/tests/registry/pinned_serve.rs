@@ -46,7 +46,19 @@ pub(super) struct StoreCalls(
     parking_lot::Mutex<Vec<(&'static str, String)>>,
     FlushGate,
     Faults,
+    ReleaseGate,
 );
+
+/// Parks the `release_lease` calls of one session
+/// ([`StoreCalls::park_releases_of`], #313).
+#[derive(Default)]
+pub(super) struct ReleaseGate {
+    /// The session whose releases park, while one does.
+    session: parking_lot::Mutex<Option<String>>,
+    opened: tokio::sync::Notify,
+    /// How many parked releases have reached the store since.
+    landed: std::sync::atomic::AtomicUsize,
+}
 
 /// What a [`Shared`] store does wrong on purpose (#32 PR 7 review).
 #[derive(Default)]
@@ -137,6 +149,43 @@ impl StoreCalls {
             tokio::pin!(opened);
             opened.as_mut().enable();
             if !self.1.closed.load(Ordering::SeqCst) {
+                return;
+            }
+            opened.await;
+        }
+    }
+
+    /// From now on every `release_lease` of `session` parks inside the
+    /// store until [`StoreCalls::let_releases_go`] (#313). As with a real
+    /// store, the statement is the store's once it is issued: a caller that
+    /// stops waiting does not recall it, and it lands when the gate opens
+    /// whether or not anyone still awaits it.
+    pub(super) fn park_releases_of(&self, session: &str) {
+        *self.3.session.lock() = Some(session.to_string());
+    }
+
+    /// Let every parked `release_lease` (and every later one) through.
+    pub(super) fn let_releases_go(&self) {
+        *self.3.session.lock() = None;
+        self.3.opened.notify_waiters();
+    }
+
+    /// How many parked releases have reached the store.
+    pub(super) fn landed_releases(&self) -> usize {
+        self.3.landed.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn parks_release(&self, session: &SessionId) -> bool {
+        self.3.session.lock().as_deref() == Some(session.as_str())
+    }
+
+    /// Park while the release gate is closed.
+    async fn pass_release_gate(&self) {
+        loop {
+            let opened = self.3.opened.notified();
+            tokio::pin!(opened);
+            opened.as_mut().enable();
+            if self.3.session.lock().is_none() {
                 return;
             }
             opened.await;
@@ -403,6 +452,24 @@ impl GraphStore for Shared {
         holder: &LeaseHolder,
     ) -> Result<(), StoreError> {
         self.2.note("release_lease", session.as_str());
+        if self.2.parks_release(session) {
+            // On a task of its own, so dropping this call does not recall
+            // the release: it lands when the gate opens (#313).
+            let (store, calls) = (Arc::clone(&self.0), Arc::clone(&self.2));
+            let (session, holder) = (session.clone(), holder.clone());
+            let landing = tokio::spawn(async move {
+                calls.pass_release_gate().await;
+                let released = store.release_lease(&session, &holder).await;
+                calls
+                    .3
+                    .landed
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                released
+            });
+            return landing
+                .await
+                .unwrap_or_else(|e| Err(StoreError::Backend(format!("test: {e}"))));
+        }
         self.0.release_lease(session, holder).await
     }
     async fn record_lease_refusal(
@@ -1034,6 +1101,159 @@ async fn the_shutdown_abandons_a_background_attach_and_releases_its_lease() {
     );
     for session in set {
         session.mem.close().await.expect("close a");
+    }
+}
+
+/// #313, the pinned retry's timeout arm: a retry that took the lease and
+/// then hung is abandoned at `ATTACH_TIMEOUT` and its lease released, but
+/// the store does not answer the release. Until it does, the session's
+/// later retries are put off rather than made: before the fix the next one
+/// refreshed the row the dead attach had left (same holder, same token), the
+/// release then landed on it, and the next heartbeat fenced the healthy
+/// handle. A put-off retry does not wait, so the round goes on: another
+/// pinned session due in it attaches while the release is still parked.
+/// Paused clock; a slot's `retry_at` is wall-clock, so each round is made
+/// due with `retry_now` rather than by advancing the clock.
+#[tokio::test]
+async fn a_pinned_retry_waits_for_its_abandoned_release() {
+    use crate::mcp::serve::registry::ATTACH_TIMEOUT;
+    use crate::mcp::serve::shutdown::LEASE_RELEASE_GRACE;
+    use std::sync::atomic::Ordering;
+    let store = Arc::new(MemoryStore::new());
+    let stall = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let calls = Arc::new(StoreCalls::default());
+    let registry = new_registry(
+        &["g-a", "g-b", "g-c"],
+        backends_over(
+            Box::new(Shared(
+                Arc::clone(&store),
+                Arc::clone(&stall),
+                Arc::clone(&calls),
+            )),
+            fast_config(1_000),
+        ),
+        32,
+    );
+    let (b, c) = (SessionId::new("g-b"), SessionId::new("g-c"));
+    for held in [&b, &c] {
+        store
+            .acquire_lease(held, &other_writer(), LEASE_TTL)
+            .await
+            .expect("the other writer takes it");
+    }
+    for id in ["g-a", "g-b", "g-c"] {
+        attach_or_hold(&registry, id).await;
+    }
+    registry.mark_started();
+    let attached = |id: &str| {
+        registry
+            .attached()
+            .into_iter()
+            .find(|s| s.id().as_str() == id)
+    };
+    let acquires_of_b = || {
+        calls
+            .since(0)
+            .iter()
+            .filter(|(m, s)| *m == "acquire_lease" && s == "g-b")
+            .count()
+    };
+    assert!(attached("g-a").is_some() && attached("g-b").is_none() && attached("g-c").is_none());
+
+    // b's retry takes the lease and hangs in its load.
+    calls.park_releases_of("g-b");
+    stall.store(true, Ordering::SeqCst);
+    store
+        .release_lease(&b, &other_writer())
+        .await
+        .expect("the other writer releases b");
+    tokio::time::pause();
+    registry.retry_now("g-b");
+    registry.spawn_retry_loop();
+    let deadline = tokio::time::Instant::now() + PINNED_RETRY * 3;
+    while lease(&store, "g-b").await.holder != serve_token() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "the retry never took b's lease"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    // Past the retry's bound and its wait for the release.
+    tokio::time::sleep(ATTACH_TIMEOUT + LEASE_RELEASE_GRACE).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    let releases_of_b = calls
+        .since(0)
+        .iter()
+        .filter(|(m, s)| *m == "release_lease" && s == "g-b")
+        .count();
+    assert_eq!(releases_of_b, 1, "the timed-out retry released by holder");
+    assert_eq!(calls.landed_releases(), 0, "and the release is parked");
+    assert_eq!(
+        lease(&store, "g-b").await.holder,
+        serve_token(),
+        "the row the dead attach left"
+    );
+    let acquires = acquires_of_b();
+
+    // The store answers again, and c comes free: both are due in a later
+    // round, b first.
+    stall.store(false, Ordering::SeqCst);
+    store
+        .release_lease(&c, &other_writer())
+        .await
+        .expect("the other writer releases c");
+    registry.retry_now("g-b");
+    registry.retry_now("g-c");
+    let deadline = tokio::time::Instant::now() + PINNED_RETRY * 3;
+    while attached("g-c").is_none() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "c was not attached: b's put-off retry held up the round"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(
+        attached("g-b").is_none(),
+        "b was attached while its abandoned release is still in flight"
+    );
+    assert_eq!(acquires_of_b(), acquires, "b's lease was not asked for");
+    // And a round later.
+    registry.retry_now("g-b");
+    tokio::time::sleep(PINNED_RETRY).await;
+    assert!(attached("g-b").is_none());
+    assert_eq!(acquires_of_b(), acquires);
+    assert_eq!(calls.landed_releases(), 0);
+    assert_eq!(registry.pending_releases("g-b"), 1);
+
+    calls.let_releases_go();
+    registry.retry_now("g-b");
+    let deadline = tokio::time::Instant::now() + PINNED_RETRY * 3;
+    while attached("g-b").is_none() {
+        assert!(
+            tokio::time::Instant::now() < deadline,
+            "b was not attached once its release had returned"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(calls.landed_releases(), 1);
+    assert_eq!(registry.pending_releases("g-b"), 0);
+    let session = attached("g-b").expect("attached");
+    tokio::time::sleep(crate::store::lease::LEASE_HEARTBEAT_INTERVAL + Duration::from_secs(1))
+        .await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        !session.mem.lease_lost(),
+        "the heartbeat fenced a healthy handle: a stale release took its lease"
+    );
+    assert_eq!(lease(&store, "g-b").await.holder, serve_token());
+    tokio::time::resume();
+    drop(session);
+    for session in registry.close_set().await {
+        session.mem.close().await.expect("close");
     }
 }
 

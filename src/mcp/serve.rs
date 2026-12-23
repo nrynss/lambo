@@ -1044,7 +1044,11 @@ async fn close_holder(
     // (SHUTDOWN_GRACE), close (CLOSE_GRACE) and endpoint release in series
     // past the watchdog. One left behind is abandoned with the process: in
     // PR 4 a detach is a lost lease, whose fenced close has nothing to flush
-    // or release.
+    // or release. The same wait covers the release of an abandoned attach's
+    // lease (#313): its store call is tracked and never dropped, so one the
+    // store has not answered holds this wait up to its bound and is then
+    // left behind too. It can only match this process's holder, which is
+    // gone with the process.
     let detaches = async {
         if tokio::time::timeout(CLOSE_GRACE, registry.join_detaches())
             .await
@@ -1052,8 +1056,8 @@ async fn close_holder(
         {
             tracing::warn!(
                 grace_secs = CLOSE_GRACE.as_secs(),
-                "lambo serve: a session detach did not finish within the close budget; leaving \
-                 it to the process exit"
+                "lambo serve: a session detach or an abandoned attach's release did not finish \
+                 within the close budget; leaving it to the process exit"
             );
         }
     };

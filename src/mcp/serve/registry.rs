@@ -70,6 +70,7 @@ pub(super) use erase::ERASE_PERMIT_WAIT;
 pub(super) use on_demand::NEGATIVE_TTL;
 use on_demand::{
     choose_victim, place_share, takes_a_place, unplaced_cap, Flight, Negative, NegativeCache,
+    PendingRelease, PendingReleases,
 };
 pub(super) use on_demand::{
     Requester, Routed, ATTACH_BUSY_RETRY, ATTACH_TIMEOUT, ATTACH_WAIT, EVICT_MIN_IDLE,
@@ -421,6 +422,10 @@ pub(super) struct SessionRegistry {
     /// Negative on-demand attach outcomes, answered without the store for
     /// a while (#32 PR 6). Locked after `slots`, never before.
     negative: parking_lot::Mutex<NegativeCache>,
+    /// The abandoned-attach releases the store has not answered yet
+    /// (#313): while one of a session is pending, no attach of that session
+    /// asks the store for its lease. Locked after `slots`, never before.
+    releasing: Arc<PendingReleases>,
     /// Opened once the startup sessions are in, so the heartbeat's first
     /// line sees them (the process tasks are spawned before the session
     /// parts, to keep the startup's log order).
@@ -434,7 +439,8 @@ pub(super) struct SessionRegistry {
     sweeper: parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Detaches and on-demand attaches in flight, joined by the process
     /// shutdown. An in-serve erase (#32 PR 7) runs here too, so the
-    /// shutdown waits for it.
+    /// shutdown waits for it, and so does the store call of an abandoned
+    /// attach's release (#313).
     detaches: parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>,
     /// The store every session shares (one `GraphStore`, Level B), from
     /// construction (#32 PR 7): the template builder's, else the
@@ -493,6 +499,7 @@ impl SessionRegistry {
             previous: parking_lot::Mutex::new(HashMap::new()),
             owners: parking_lot::Mutex::new(HashMap::new()),
             negative: parking_lot::Mutex::new(NegativeCache::default()),
+            releasing: Arc::new(PendingReleases::default()),
             started: tokio::sync::watch::channel(false).0,
             early,
             retry: parking_lot::Mutex::new(None),
@@ -750,9 +757,12 @@ impl SessionRegistry {
                      (503); a later request tries again"
                 );
                 // The permit went with the attach's future. A lease the
-                // acquire may have taken is released by holder.
+                // acquire may have taken is released by holder, and the
+                // release is pending from here, before the slot is given up
+                // (#313). An attach that timed out before its acquire asked
+                // the store for nothing and releases nothing.
                 if acquiring.load(std::sync::atomic::Ordering::SeqCst) {
-                    self.release_abandoned(flight.id()).await;
+                    self.release_abandoned(flight.id(), None).await;
                 }
                 AttachOutcome::Busy {
                     retry_after: ATTACH_BUSY_RETRY,
@@ -762,9 +772,15 @@ impl SessionRegistry {
         flight.finish(outcome);
     }
 
-    /// The attach itself: a permit, the existence probe, the place (and
-    /// the eviction that frees one), the acquire and the admission, each
-    /// raced against the shutdown.
+    /// The attach itself: the wait for a pending release of the session, a
+    /// permit, the existence probe, the place (and the eviction that frees
+    /// one), the acquire and the admission, each raced against the shutdown.
+    ///
+    /// The wait comes first (#313), while the attach holds nothing another
+    /// session could need: no permit, no place, and nothing evicted. Only
+    /// the attach that owns a session's slot opens a pending release of it,
+    /// and does so before it gives the slot up, so none can open between
+    /// this wait and the acquire but this attach's own.
     ///
     /// Nothing is evicted until the probe says the attach will go ahead
     /// (#32 PR 6): an erased session, one that does not exist
@@ -783,6 +799,15 @@ impl SessionRegistry {
         let Some(attacher) = &self.attacher else {
             return AttachOutcome::Failed;
         };
+        // #313: not while an abandoned attach's release of this session is
+        // still with the store. Bounded by the caller's `ATTACH_TIMEOUT`; an
+        // attach that times out here has not set `acquiring`, so it issues
+        // no release of its own.
+        tokio::select! {
+            biased;
+            () = self.closed() => return busy,
+            () = self.release_settled(id) => {}
+        }
         // Step 4: a permit (`attach_concurrency`), released when the attach
         // is admitted or has failed.
         let permit = tokio::select! {
@@ -897,7 +922,7 @@ impl SessionRegistry {
             attempt = self.acquire(id) => Some(attempt),
         };
         let Some(attempt) = attempt else {
-            self.release_abandoned(id).await;
+            self.release_abandoned(id, None).await;
             return busy;
         };
         match attempt {
@@ -1116,12 +1141,53 @@ impl SessionRegistry {
     }
 
     /// Abort every on-demand attach and detach task in flight, which ends
-    /// an attach as a panic in it would (#32 PR 6). Gated like
-    /// its reader, the registry tests.
+    /// an attach as a panic in it would (#32 PR 6). An abandoned attach's
+    /// release in flight is aborted too, which drops its store call and its
+    /// pending mark with it (#313): a test that needs the release held parks
+    /// the store's `release_lease` instead. Gated like its reader, the
+    /// registry tests.
     #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
     pub(super) fn abort_tasks(&self) {
         for task in self.detaches.lock().iter() {
             task.abort();
+        }
+    }
+
+    /// How many abandoned-attach releases of `id` the store has not
+    /// answered yet (#313). Gated like its reader, the registry tests.
+    #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
+    pub(super) fn pending_releases(&self, id: &str) -> usize {
+        self.releasing.count(id)
+    }
+
+    /// Start an on-demand flight of `id` and drop it, unfinished, on a
+    /// thread that is in no Tokio runtime, as a flight dropped while the
+    /// runtime is going away would be (#313). Gated like its reader, the
+    /// registry tests.
+    #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
+    pub(super) fn drop_a_flight_outside_a_runtime(self: &Arc<Self>, id: &str) {
+        let (tx, done) = tokio::sync::watch::channel(None);
+        self.slots.lock().insert(
+            id.to_string(),
+            Slot::Attaching {
+                done,
+                create: true,
+                placed: false,
+            },
+        );
+        let flight = Flight::new(Arc::clone(self), id.to_string(), true, tx);
+        std::thread::spawn(move || drop(flight))
+            .join()
+            .expect("the dropping thread");
+    }
+
+    /// Make pinned session `id`, held elsewhere, due for its retry now
+    /// (`retry_at` is wall-clock, so a paused test clock does not reach it).
+    /// Gated like its reader, the registry tests.
+    #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
+    pub(super) fn retry_now(&self, id: &str) {
+        if let Some(Slot::HeldElsewhere { retry_at, .. }) = self.slots.lock().get_mut(id) {
+            *retry_at = Instant::now();
         }
     }
 
@@ -1189,7 +1255,14 @@ impl SessionRegistry {
     /// configuration validation, preflight, the acquire (which arms the early-shutdown
     /// pre-arm on the first one), the load raced against it, the contract
     /// check and the background tasks — `build_attach`, unchanged.
+    ///
+    /// Not while an abandoned attach's release of `id` is pending (#313):
+    /// the lease is asked for only once the store has answered it. Every
+    /// caller has checked before it took its permit (`attach_outcome`,
+    /// `retry`), and the startup attach runs before any release, so this
+    /// wait finds none pending; it is here for a caller that skips the check.
     pub(super) async fn acquire(&self, id: &str) -> Result<Acquired, LamboError> {
+        self.release_settled(id).await;
         let attacher = self
             .attacher
             .as_ref()
@@ -1431,6 +1504,25 @@ impl SessionRegistry {
         false
     }
 
+    /// Whether an abandoned retry's release of pinned session `id` is still
+    /// pending (#313; see `on_demand::PendingReleases`). When it is, the
+    /// retry is pushed back by [`ELECTION_RETRY`], as for a previous handle
+    /// still alive ([`SessionRegistry::awaiting_previous`]).
+    fn awaiting_release(&self, id: &str) -> bool {
+        if !self.release_pending(id) {
+            return false;
+        }
+        if let Some(Slot::HeldElsewhere { retry_at, .. }) = self.slots.lock().get_mut(id) {
+            *retry_at = Instant::now() + ELECTION_RETRY;
+        }
+        tracing::debug!(
+            session = %id,
+            "lambo serve: a pinned session's retry is put off: the release of its abandoned \
+             attach has not returned"
+        );
+        true
+    }
+
     /// One background attempt to take pinned session `id` back.
     ///
     /// Held elsewhere, or a transient error (the store or the embedder
@@ -1439,6 +1531,12 @@ impl SessionRegistry {
     /// its own: logged once at ERROR, and the slot becomes
     /// [`Slot::Failed`] (#32).
     async fn retry(self: &Arc<Self>, id: &str) {
+        // #313: not while the release of an earlier, abandoned retry of
+        // this session is still with the store. Put off before the permit,
+        // and without waiting, so the round goes on to the next session.
+        if self.awaiting_release(id) {
+            return;
+        }
         // One of the `attach_concurrency` permits (#32 PR 6), raced against
         // the shutdown, which takes them all.
         let permit = tokio::select! {
@@ -1476,13 +1574,13 @@ impl SessionRegistry {
             attempt = tokio::time::timeout(ATTACH_TIMEOUT, self.acquire(id)) => Some(attempt),
         };
         let Some(attempt) = attempt else {
-            self.release_abandoned(id).await;
+            self.release_abandoned(id, None).await;
             return;
         };
         let attempt = match attempt {
             Ok(attempt) => attempt,
             Err(_) => {
-                self.release_abandoned(id).await;
+                self.release_abandoned(id, None).await;
                 Err(LamboError::Store(crate::types::StoreError::Other(
                     anyhow::anyhow!(
                         "the attach did not finish within {} s",
@@ -1610,11 +1708,41 @@ impl SessionRegistry {
         let _ = rx.wait_for(|closing| *closing).await;
     }
 
-    /// Release the lease a background attach of `id` may have taken before
-    /// the shutdown abandoned it (#32). Holder-scoped, so a lease
-    /// the attach never took, or another writer holds, is left alone;
-    /// bounded by `LEASE_RELEASE_GRACE`, past which the row lapses at TTL.
-    async fn release_abandoned(&self, id: &str) {
+    /// Open a pending release of `id`'s lease (#313): from here until the
+    /// guard is dropped, no attach of `id` asks the store for its lease.
+    /// Synchronous, so `Flight::end` can call it under the slots' lock,
+    /// before it gives the slot up. Lock order: the slots, then this.
+    fn begin_release(&self, id: &str) -> PendingRelease {
+        self.releasing.begin(id)
+    }
+
+    /// Whether an abandoned attach's release of `id` is pending (#313).
+    fn release_pending(&self, id: &str) -> bool {
+        self.releasing.pending(id)
+    }
+
+    /// Resolve once no abandoned attach's release of `id` is pending (#313).
+    async fn release_settled(&self, id: &str) {
+        self.releasing.settled(id).await;
+    }
+
+    /// Release the lease an attach of `id` may have taken before it was
+    /// abandoned: by the shutdown (#32), by `ATTACH_TIMEOUT`, or by a panic
+    /// or abort of its task. Holder-scoped, so a lease the attach never
+    /// took, or another writer holds, is left alone.
+    ///
+    /// The release is pending (`on_demand::PendingReleases`) from before the
+    /// abandoned attach's slot is given up, which is `pending` when the
+    /// caller opened it and otherwise this call's first step, taken while the
+    /// caller still owns the slot, until the store has answered (#313). The
+    /// store call runs on a tracked task of its own and is never dropped:
+    /// a statement the store already has is not recalled by dropping its
+    /// future, and one that landed after a later attach had the lease would
+    /// take that attach's lease. `LEASE_RELEASE_GRACE` bounds only how long
+    /// this waits for the answer; past it the caller goes on and the task
+    /// keeps the release pending.
+    async fn release_abandoned(self: &Arc<Self>, id: &str, pending: Option<PendingRelease>) {
+        let pending = pending.unwrap_or_else(|| self.begin_release(id));
         let Some(attacher) = &self.attacher else {
             return;
         };
@@ -1625,25 +1753,41 @@ impl SessionRegistry {
             &crate::types::AgentId::new(&attacher.agent),
         );
         let session = crate::types::SessionId::new(id);
-        match tokio::time::timeout(LEASE_RELEASE_GRACE, store.release_lease(&session, &holder))
-            .await
-        {
-            Ok(Ok(())) => tracing::info!(
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let released = store.release_lease(&session, &holder).await;
+            // The store has answered: the release is no longer pending.
+            // Before the answer is handed on, so whoever it wakes finds the
+            // gate open.
+            drop(pending);
+            let _ = answer.send(released);
+        });
+        self.track(task);
+        match tokio::time::timeout(LEASE_RELEASE_GRACE, answered).await {
+            Ok(Ok(Ok(()))) => tracing::info!(
                 session = %id,
                 "lambo serve: an attach was abandoned (shutdown or timeout); its lease, if it \
                  took one, is released"
             ),
-            Ok(Err(e)) => tracing::warn!(
+            Ok(Ok(Err(e))) => tracing::warn!(
                 session = %id,
                 error = %e,
                 "lambo serve: an attach was abandoned (shutdown or timeout) and its lease could \
                  not be released; it will lapse at TTL"
             ),
+            // The task ended without an answer: a panic in the store call
+            // (or a test's abort). Its guard went with it.
+            Ok(Err(_)) => tracing::warn!(
+                session = %id,
+                "lambo serve: an attach was abandoned (shutdown or timeout) and the release of \
+                 its lease ended without an answer; it will lapse at TTL"
+            ),
             Err(_) => tracing::warn!(
                 session = %id,
                 grace_secs = LEASE_RELEASE_GRACE.as_secs(),
-                "lambo serve: an attach was abandoned (shutdown or timeout) and releasing its \
-                 lease timed out; it will lapse at TTL"
+                "lambo serve: an attach was abandoned (shutdown or timeout) and the store has \
+                 not answered the release of its lease; the release is still in flight, and a \
+                 later attach of this session waits until the store has answered it"
             ),
         }
     }
@@ -1884,7 +2028,10 @@ impl SessionRegistry {
 
     /// Wait for every detach (and on-demand attach) in flight, so its close
     /// and lease release finish before the process exits (stage 3, beside
-    /// the closes). The caller bounds the wait (`close_holder`, by
+    /// the closes), and for every abandoned attach's release the store has
+    /// not answered yet (#313: its store call is tracked and never dropped,
+    /// so one the store does not answer holds this for as long as the caller
+    /// allows). The caller bounds the wait (`close_holder`, by
     /// `CLOSE_GRACE`).
     pub(super) async fn join_detaches(&self) {
         let detaches = std::mem::take(&mut *self.detaches.lock());

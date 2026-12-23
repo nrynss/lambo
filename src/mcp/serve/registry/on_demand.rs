@@ -14,7 +14,9 @@
 //!    A cached negative answer (absent, erased, failed) is given at once.
 //!    With [`unplaced_cap`] attaches already waiting for their probe, the
 //!    request gets 503 `Retry-After` and starts nothing (review L-b).
-//! 2. The attach task takes a permit and probes the session's lease row:
+//! 2. The attach task waits for any release of the session an abandoned
+//!    attach left with the store ([`PendingReleases`], #313), holding
+//!    nothing meanwhile. Then it takes a permit and probes the session's lease row:
 //!    erased, absent without `create`, or held by another live writer each
 //!    end the attach **here, before anything is evicted**.
 //! 3. Only then is a place reserved under the slots' lock: a free one, or
@@ -43,7 +45,8 @@ use crate::mcp::serve::session::AttachedSession;
 /// forever. Past this the attach is abandoned: the lease it may have taken
 /// is released (holder-scoped), its slot is removed, and the requests
 /// waiting on it get 503 with `Retry-After` ([`ATTACH_BUSY_RETRY`]); the
-/// next request tries again. A minute is far above a normal load (seconds
+/// next request tries again, and its attach waits until the store has
+/// answered that release ([`PendingReleases`], #313). A minute is far above a normal load (seconds
 /// for thousands of concepts) and far below a client's patience. The pinned
 /// background retry is bounded by it too.
 pub(in crate::mcp::serve) const ATTACH_TIMEOUT: Duration = Duration::from_secs(60);
@@ -286,6 +289,102 @@ pub(super) fn takes_a_place(slot: &Slot) -> bool {
     )
 }
 
+/// The abandoned-attach releases this process has issued and the store has
+/// not answered yet, by session (#313).
+///
+/// `SessionRegistry::release_abandoned` releases, by holder, the lease an
+/// attach that was given up may have taken. The row that attach left and the
+/// row a later attach of the same session holds are the same row under the
+/// same holder (a same-holder acquire is a refresh and keeps the token), so
+/// nothing in the row tells the store which of the two a release is for. A
+/// release that lands after the next attach has been granted the lease takes
+/// that attach's lease: its next heartbeat finds the row released and fences
+/// a healthy handle. So while a release of a session is pending here, this
+/// process does not ask the store for that session's lease:
+///
+/// - pending is from [`PendingReleases::begin`], which runs before the slot
+///   of the attach that issues the release is given up, until the store's
+///   `release_lease` call has returned (the [`PendingRelease`] is dropped);
+/// - the store call is never dropped, so it cannot land after the wait for
+///   it ended: `LEASE_RELEASE_GRACE` bounds only how long its caller waits;
+/// - an on-demand attach waits for [`PendingReleases::settled`] before it
+///   takes an attach permit, a pinned retry is pushed back while
+///   [`PendingReleases::pending`], and `SessionRegistry::acquire` waits
+///   again as a backstop.
+///
+/// The model is `gated` in `formal/LamboProofs/Registry/Step.lean`:
+/// `gated_release_no_handle` (a session with a pending release has no
+/// handle in its slot) and `gated_release_spares_handles`.
+///
+/// Locked after the slots' lock, never before.
+#[derive(Default)]
+pub(super) struct PendingReleases {
+    counts: parking_lot::Mutex<HashMap<String, usize>>,
+    /// Woken whenever a count goes down.
+    settled: tokio::sync::Notify,
+}
+
+impl PendingReleases {
+    /// Open a pending release of `id`. Synchronous, so [`Flight::end`] can
+    /// call it under the slots' lock, before it removes the slot.
+    pub(super) fn begin(self: &Arc<Self>, id: &str) -> PendingRelease {
+        *self.counts.lock().entry(id.to_string()).or_default() += 1;
+        PendingRelease {
+            releases: Arc::clone(self),
+            id: id.to_string(),
+        }
+    }
+
+    /// How many releases of `id` are pending.
+    pub(super) fn count(&self, id: &str) -> usize {
+        self.counts.lock().get(id).copied().unwrap_or(0)
+    }
+
+    /// Whether a release of `id` is pending.
+    pub(super) fn pending(&self, id: &str) -> bool {
+        self.count(id) > 0
+    }
+
+    /// Resolve once no release of `id` is pending.
+    pub(super) async fn settled(&self, id: &str) {
+        loop {
+            // Registered before the count is read, so a release that ends
+            // between the read and the wait still wakes this.
+            let settled = self.settled.notified();
+            tokio::pin!(settled);
+            settled.as_mut().enable();
+            if !self.pending(id) {
+                return;
+            }
+            settled.await;
+        }
+    }
+}
+
+/// One pending abandoned-attach release ([`PendingReleases`]), held by
+/// whatever runs the store call until that call has returned. Dropping it
+/// ends the release: the count goes down and the attaches waiting for the
+/// session are woken.
+pub(super) struct PendingRelease {
+    releases: Arc<PendingReleases>,
+    id: String,
+}
+
+impl Drop for PendingRelease {
+    fn drop(&mut self) {
+        {
+            let mut counts = self.releases.counts.lock();
+            if let Some(count) = counts.get_mut(&self.id) {
+                *count = count.saturating_sub(1);
+                if *count == 0 {
+                    counts.remove(&self.id);
+                }
+            }
+        }
+        self.releases.settled.notify_waiters();
+    }
+}
+
 /// One on-demand attach in flight, as its task holds it (#32 PR 6 review
 /// L1). [`Flight::finish`] removes the slot of an attach that did not end
 /// live, records a negative outcome, and wakes every request waiting on it.
@@ -333,13 +432,19 @@ impl Flight {
         }
     }
 
-    /// End the flight with `outcome`.
+    /// End the flight with `outcome`. Its caller has issued whatever
+    /// release the attach needed (`SessionRegistry::release_abandoned`)
+    /// while the flight still owned its slot, so none is opened here.
     pub(super) fn finish(mut self, outcome: AttachOutcome) {
-        self.end(outcome);
+        self.end(outcome, false);
     }
 
-    /// End the flight with `outcome`; `true` when its slot was still its
-    /// own `Attaching` one (and, unless it attached, is now removed).
+    /// End the flight with `outcome`. When `release` is set and the slot was
+    /// still the flight's own `Attaching` one, which is now removed, the
+    /// return is the pending release of the lease the attach may have taken
+    /// (#313), for the caller to hand to `release_abandoned`: it is opened
+    /// under the slots' lock, before the slot is removed, so no later attach
+    /// of the session can start without finding it.
     ///
     /// A `Failed` outcome is remembered (the negative cache) only while the
     /// flight still owns its `Attaching` slot (#32 PR 6 Sonnet review L-a).
@@ -349,11 +454,9 @@ impl Flight {
     /// session for `NEGATIVE_TTL` once it detaches. When the drop guard
     /// finds the slot live, the attach did succeed, and its waiters are
     /// told so.
-    fn end(&mut self, outcome: AttachOutcome) -> bool {
-        let Some(tx) = self.tx.take() else {
-            return false;
-        };
-        let (mine, outcome) = {
+    fn end(&mut self, outcome: AttachOutcome, release: bool) -> Option<PendingRelease> {
+        let tx = self.tx.take()?;
+        let (pending, outcome) = {
             let mut slots = self.registry.slots.lock();
             let mine = matches!(
                 slots.get(&self.id),
@@ -365,7 +468,11 @@ impl Flight {
                 }
                 other => other,
             };
+            let mut pending = None;
             if outcome != AttachOutcome::Attached && mine {
+                if release {
+                    pending = Some(self.registry.begin_release(&self.id));
+                }
                 slots.remove(&self.id);
                 self.registry.owners.lock().remove(&self.id);
             }
@@ -377,11 +484,13 @@ impl Flight {
                 AttachOutcome::Failed if mine => negative.put(&self.id, Negative::Failed),
                 AttachOutcome::Absent | AttachOutcome::Busy { .. } | AttachOutcome::Failed => {}
             }
-            (mine, outcome)
+            (pending, outcome)
         };
-        // Nobody waiting is fine: the outcome is in the slot already.
+        // Nobody waiting is fine: the outcome is in the slot already. Sent
+        // before, and whatever becomes of, the release: the requests waiting
+        // on the flight do not wait for the store.
         let _ = tx.send(Some(outcome));
-        mine
+        pending
     }
 }
 
@@ -395,12 +504,20 @@ impl Drop for Flight {
             );
             // An attach that died while its slot was still `Attaching` may
             // have taken the lease; release it by holder, in the background
-            // (a drop cannot wait), tracked so the shutdown joins it. A
-            // session it already admitted is live and keeps its lease.
-            if self.end(AttachOutcome::Failed) && tokio::runtime::Handle::try_current().is_ok() {
+            // (a drop cannot wait), tracked so the shutdown joins it. The
+            // release is pending from before the slot is removed (#313), so
+            // an attach that starts before the task has run still waits for
+            // it. A session it already admitted is live and keeps its lease.
+            // With no runtime to run the release on, none is issued and
+            // none is pending: the lease, if taken, lapses at TTL or is
+            // refreshed by this process's next attach.
+            let release = tokio::runtime::Handle::try_current().is_ok();
+            if let Some(pending) = self.end(AttachOutcome::Failed, release) {
                 let registry = Arc::clone(&self.registry);
                 let id = self.id.clone();
-                let task = tokio::spawn(async move { registry.release_abandoned(&id).await });
+                let task = tokio::spawn(async move {
+                    registry.release_abandoned(&id, Some(pending)).await;
+                });
                 self.registry.track(task);
             }
         }

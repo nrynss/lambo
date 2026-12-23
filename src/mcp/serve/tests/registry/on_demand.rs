@@ -105,6 +105,17 @@ impl OnDemand {
         session_rps: u32,
         min_idle_to_evict: Duration,
     ) -> Self {
+        Self::start_bounded(max_attached, idle_detach, session_rps, min_idle_to_evict, 2).await
+    }
+
+    /// [`OnDemand::start_with`], with `attach_permits` attaches at once.
+    async fn start_bounded(
+        max_attached: usize,
+        idle_detach: Duration,
+        session_rps: u32,
+        min_idle_to_evict: Duration,
+        attach_permits: usize,
+    ) -> Self {
         let mut opts = ServeOptions::new(PINNED, "agent-a");
         opts.transport = Transport::Http;
         opts.credentials = vec![
@@ -150,7 +161,7 @@ impl OnDemand {
             }),
             early,
             RegistryBounds {
-                attach_permits: 2,
+                attach_permits,
                 on_demand: Some(OnDemandBounds {
                     max_attached,
                     idle_detach,
@@ -1160,9 +1171,11 @@ async fn a_delayed_lease_loss_detach_leaves_a_replacement_in_service() {
 /// Sonnet review L-a: an attach that panics after it admitted its session
 /// leaves the session live, tells its waiters so, and caches no `Failed`
 /// outcome. Once the session detaches, the next request attaches it again
-/// at once rather than getting 503 for `NEGATIVE_TTL` (30 s).
+/// at once rather than getting 503 for `NEGATIVE_TTL` (30 s). And (#313) its
+/// drop opens no pending release: nothing is released under the live
+/// session, and nothing holds up its next attach.
 #[tokio::test]
-async fn a_panic_after_admission_does_not_block_the_session() {
+async fn a_panic_after_admission_opens_no_pending_release() {
     let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
     let id = "od-u-panics-late";
     od.registry.panic_after_next_admit();
@@ -1174,6 +1187,14 @@ async fn a_panic_after_admission_does_not_block_the_session() {
     drop(routed);
     od.registry.join_detaches().await;
     assert!(od.attached(id).is_some(), "still live after the panic");
+    // #313: the flight's slot was live, not its own `Attaching` one, so
+    // its drop opened no pending release and released nothing.
+    assert_eq!(
+        od.count("release_lease", id),
+        0,
+        "a live session's lease is not released by its attach's drop"
+    );
+    assert_eq!(od.registry.pending_releases(id), 0);
     assert_ne!(
         od.lease(id).await.holder,
         RELEASED_HOLDER,
@@ -1489,5 +1510,395 @@ async fn an_on_demand_erase_that_fails_waits_for_the_old_handle_before_reattachi
     assert!(info["instructions"]
         .as_str()
         .is_some_and(|i| i.contains(id)));
+    od.close().await;
+}
+
+// #313: an abandoned attach's release (`release_abandoned`) must not take
+// the lease of a later attach of the same session. Each test parks the
+// store's `release_lease` (`StoreCalls::park_releases_of`), which lands when
+// the test lets it go, whether or not its caller still waits.
+
+/// The serve's own holder token.
+fn serve_holder() -> String {
+    LeaseHolder::for_this_process(&AgentId::new("agent-a")).token()
+}
+
+/// A request for `id` on a task of its own; the task ends with its answer.
+fn request(od: &OnDemand, id: &str) -> tokio::task::JoinHandle<Lookup> {
+    let registry = Arc::clone(&od.registry);
+    let id = id.to_string();
+    tokio::spawn(async move {
+        registry
+            .get_or_attach(&id, asking("maker", true))
+            .await
+            .lookup
+    })
+}
+
+/// Leave `id` as an attach that took the lease and died (an abort, as a
+/// panic would end it): its waiter is answered, its slot is cleared, and
+/// the release its drop issued is parked inside the store. Real clock.
+async fn an_attach_dies_with_its_release_parked(od: &OnDemand, id: &str) {
+    od.calls.park_releases_of(id);
+    od.stall_loads(true);
+    let waiter = request(od, id);
+    od.until_called("load_session", id, 1).await;
+    od.registry.abort_tasks();
+    let answer = tokio::time::timeout(Duration::from_secs(5), waiter)
+        .await
+        .expect("the waiter is woken")
+        .expect("the waiter task");
+    assert!(matches!(answer, Lookup::Failed), "an error, not a hang");
+    od.until_called("release_lease", id, 1).await;
+    od.stall_loads(false);
+    assert!(matches!(od.registry.lookup(id), Lookup::NotHosted));
+    assert_eq!(
+        od.lease(id).await.holder,
+        serve_holder(),
+        "the lease it took"
+    );
+}
+
+/// The attached session `id` keeps its lease over a heartbeat: the refresh
+/// finds the row its own and does not fence the handle. Real clock on
+/// entry and exit.
+async fn survives_a_heartbeat(od: &OnDemand, id: &str) {
+    let session = od.attached(id).expect("attached");
+    let beats = od.count("refresh_lease", id);
+    tokio::time::pause();
+    tokio::time::advance(crate::store::lease::LEASE_HEARTBEAT_INTERVAL + Duration::from_secs(1))
+        .await;
+    tokio::time::resume();
+    od.until_called("refresh_lease", id, beats + 1).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        !session.mem.lease_lost(),
+        "the heartbeat fenced a healthy handle: a stale release took its lease"
+    );
+    assert_eq!(od.lease(id).await.holder, serve_holder());
+}
+
+/// The parked releases are let go and the store answers them.
+async fn the_releases_settle(od: &OnDemand, id: &str) {
+    od.calls.let_releases_go();
+    until(Duration::from_secs(10), "the release to settle", || {
+        od.registry.pending_releases(id) == 0
+    })
+    .await;
+}
+
+/// #313, the issue's run: an attach dies holding the lease, its `Failed`
+/// answer expires, and the session is asked for again while the dead
+/// attach's release has not landed. The new attach must not ask the store
+/// for the lease until the release has returned: before the fix it
+/// refreshed the row at once (same holder, same token), the release then
+/// landed on it, and the next heartbeat fenced the healthy handle.
+#[tokio::test]
+async fn a_dropped_flights_release_does_not_take_the_next_attachs_lease() {
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-dropped-release";
+    an_attach_dies_with_its_release_parked(&od, id).await;
+    let (probes, acquires) = (od.count("read_lease", id), od.count("acquire_lease", id));
+
+    tokio::time::pause();
+    tokio::time::advance(crate::mcp::serve::registry::NEGATIVE_TTL).await;
+    let second = request(&od, id);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        od.attached(id).is_none(),
+        "attached while the dead attach's release is still in flight"
+    );
+    assert!(
+        matches!(od.registry.lookup(id), Lookup::Unavailable { .. }),
+        "the attach is waiting"
+    );
+    assert_eq!(
+        (od.count("read_lease", id), od.count("acquire_lease", id)),
+        (probes, acquires),
+        "the waiting attach asks the store for nothing"
+    );
+    assert_eq!(od.calls.landed_releases(), 0, "the release is still parked");
+    assert_eq!(od.registry.pending_releases(id), 1);
+
+    od.calls.let_releases_go();
+    tokio::time::resume();
+    let answer = tokio::time::timeout(Duration::from_secs(10), second)
+        .await
+        .expect("the waiting attach goes on once the release has returned")
+        .expect("the request task");
+    assert!(
+        matches!(answer, Lookup::Live(_)),
+        "attached after the release"
+    );
+    assert_eq!(od.calls.landed_releases(), 1);
+    assert_eq!(od.registry.pending_releases(id), 0);
+    assert_eq!(
+        od.count("release_lease", id),
+        1,
+        "one release, the dead flight's"
+    );
+    survives_a_heartbeat(&od, id).await;
+    od.close().await;
+}
+
+/// #313, the second trigger: the attach times out inside its acquire, so
+/// its release is issued before its slot is given up, but the store does
+/// not answer within `LEASE_RELEASE_GRACE`. The wait for it ends; the call
+/// does not, and the next attach waits for it. Before the fix the call was
+/// dropped at the grace, the next attach refreshed the row, and the release
+/// landed on it.
+#[tokio::test]
+async fn a_release_that_outlives_its_grace_does_not_take_the_next_attachs_lease() {
+    use crate::mcp::serve::registry::{ATTACH_BUSY_RETRY, ATTACH_TIMEOUT};
+    use crate::mcp::serve::shutdown::LEASE_RELEASE_GRACE;
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-late-release";
+    od.calls.park_releases_of(id);
+    od.stall_loads(true);
+    tokio::time::pause();
+    let routed = od.registry.get_or_attach(id, asking("maker", true)).await;
+    match routed.lookup {
+        Lookup::Unavailable { retry_after } => assert_eq!(retry_after, ATTACH_BUSY_RETRY),
+        _ => panic!("expected 503 while the attach hangs"),
+    }
+    assert_eq!(
+        od.lease(id).await.holder,
+        serve_holder(),
+        "granted, then hung"
+    );
+    // Past the attach's bound and the wait for its release.
+    tokio::time::sleep(ATTACH_TIMEOUT + LEASE_RELEASE_GRACE).await;
+    for _ in 0..20 {
+        tokio::task::yield_now().await;
+    }
+    assert!(
+        matches!(od.registry.lookup(id), Lookup::NotHosted),
+        "the abandoned attach's slot is given up after the grace, as before"
+    );
+    assert_eq!(od.count("release_lease", id), 1);
+    assert_eq!(od.calls.landed_releases(), 0, "the release is still parked");
+    let acquires = od.count("acquire_lease", id);
+
+    // A busy outcome is not cached: the next request starts an attach.
+    od.stall_loads(false);
+    let second = request(&od, id);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        od.attached(id).is_none(),
+        "attached while the timed-out attach's release is still in flight"
+    );
+    assert!(
+        matches!(od.registry.lookup(id), Lookup::Unavailable { .. }),
+        "the attach is waiting"
+    );
+    assert_eq!(od.count("acquire_lease", id), acquires);
+    assert_eq!(od.registry.pending_releases(id), 1);
+
+    od.calls.let_releases_go();
+    tokio::time::resume();
+    let answer = tokio::time::timeout(Duration::from_secs(10), second)
+        .await
+        .expect("the waiting attach goes on once the release has returned")
+        .expect("the request task");
+    assert!(
+        matches!(answer, Lookup::Live(_)),
+        "attached after the release"
+    );
+    assert_eq!(od.registry.pending_releases(id), 0);
+    survives_a_heartbeat(&od, id).await;
+    od.close().await;
+}
+
+/// #313: the requests waiting on a flight that dies are answered when it
+/// dies, not when its release returns.
+#[tokio::test]
+async fn the_waiters_of_a_dead_flight_are_answered_before_its_release_returns() {
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-answered-first";
+    // Asserts the waiter's answer (`Failed`, 503) with the release parked.
+    an_attach_dies_with_its_release_parked(&od, id).await;
+    assert_eq!(od.calls.landed_releases(), 0, "the release is still parked");
+    assert_eq!(od.count("release_lease", id), 1);
+    assert_eq!(od.registry.pending_releases(id), 1);
+    the_releases_settle(&od, id).await;
+    od.registry.join_detaches().await;
+    assert_eq!(od.lease(id).await.holder, RELEASED_HOLDER, "lease released");
+    od.close().await;
+}
+
+/// #313: a flight dropped where there is no Tokio runtime cannot issue a
+/// release, so it opens no pending one: its slot is cleared and nothing
+/// waits for a store call that was never made.
+#[tokio::test]
+async fn a_flight_dropped_outside_a_runtime_releases_nothing() {
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-no-runtime";
+    od.registry.drop_a_flight_outside_a_runtime(id);
+    assert!(
+        matches!(od.registry.lookup(id), Lookup::NotHosted),
+        "slot cleared"
+    );
+    assert_eq!(od.registry.pending_releases(id), 0);
+    tokio::time::sleep(Duration::from_millis(50)).await;
+    assert_eq!(od.count("release_lease", id), 0);
+    od.close().await;
+}
+
+/// #313: a release the store never answers holds the shutdown's wait for
+/// the tracked tasks up to `CLOSE_GRACE` and no further, and holds nothing
+/// else: the attached set is taken at once, and the request waiting for the
+/// release gets 503. Paused clock.
+#[tokio::test]
+async fn a_shutdown_with_a_pending_release_ends_within_the_close_grace() {
+    use crate::mcp::serve::shutdown::CLOSE_GRACE;
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-release-at-exit";
+    an_attach_dies_with_its_release_parked(&od, id).await;
+
+    tokio::time::pause();
+    tokio::time::advance(crate::mcp::serve::registry::NEGATIVE_TTL).await;
+    let waiting = request(&od, id);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(od.attached(id).is_none(), "waiting for the release");
+
+    let started = tokio::time::Instant::now();
+    let set = od.registry.close_set().await;
+    assert_eq!(
+        started.elapsed(),
+        Duration::ZERO,
+        "the attached set is taken without waiting for the release"
+    );
+    assert!(set.iter().all(|s| s.id().as_str() != id));
+    let answer = waiting.await.expect("the request task");
+    assert!(
+        matches!(answer, Lookup::Unavailable { .. }),
+        "the waiting request gets 503"
+    );
+    assert_eq!(started.elapsed(), Duration::ZERO);
+    assert!(
+        tokio::time::timeout(CLOSE_GRACE, od.registry.join_detaches())
+            .await
+            .is_err(),
+        "the release is never dropped, so the wait for it runs into its bound"
+    );
+    assert_eq!(started.elapsed(), CLOSE_GRACE, "and no further");
+    assert_eq!(od.calls.landed_releases(), 0);
+    assert_eq!(od.registry.pending_releases(id), 1);
+    tokio::time::resume();
+    the_releases_settle(&od, id).await;
+    for session in set {
+        session.mem.close().await.expect("close");
+    }
+}
+
+/// #313: an attach waits for a pending release before it takes anything
+/// another session could need. One attach permit, and the one on-demand
+/// place taken by an idle session: while a request for X waits for X's
+/// parked release, the idle session is not evicted for it, another session
+/// attaches (evicting the idle one, for an attach that can go ahead), and
+/// an erase gets the permits at once.
+///
+/// Mutation: wait only in `SessionRegistry::acquire` and X's attach holds
+/// the permit and has evicted the idle session before it waits.
+#[tokio::test]
+async fn a_parked_release_leaves_other_sessions_alone() {
+    use crate::mcp::serve::registry::{EraseAnswer, ERASE_PERMIT_WAIT};
+    let od = OnDemand::start_bounded(2, Duration::from_secs(900), 0, Duration::ZERO, 1).await;
+    let (x, idle, y) = ("od-u-parked", "od-u-idle", "od-u-other");
+    an_attach_dies_with_its_release_parked(&od, x).await;
+    let routed = od.registry.get_or_attach(idle, asking("maker", true)).await;
+    assert!(
+        matches!(routed.lookup, Lookup::Live(_)),
+        "the place is free"
+    );
+    drop(routed);
+
+    tokio::time::pause();
+    tokio::time::advance(crate::mcp::serve::registry::NEGATIVE_TTL).await;
+    let waiting = request(&od, x);
+    tokio::time::sleep(Duration::from_secs(1)).await;
+    assert!(
+        od.attached(idle).is_some(),
+        "the idle session was evicted for an attach that cannot go ahead"
+    );
+    assert!(od.attached(x).is_none());
+    assert!(matches!(od.registry.lookup(x), Lookup::Unavailable { .. }));
+    tokio::time::resume();
+
+    // Another session's attach gets the one permit and the one place.
+    let routed = tokio::time::timeout(
+        Duration::from_secs(10),
+        od.registry.get_or_attach(y, asking("maker", true)),
+    )
+    .await
+    .expect("another session's attach is not queued behind the waiting one");
+    assert!(matches!(routed.lookup, Lookup::Live(_)), "y attaches");
+    drop(routed);
+    assert!(od.attached(idle).is_none(), "evicted for y");
+
+    // And an erase gets every permit.
+    let started = Instant::now();
+    let erased = od.registry.erase(y).await;
+    assert!(
+        matches!(erased, EraseAnswer::Erased(_)),
+        "the erase answered {erased:?}"
+    );
+    assert!(
+        started.elapsed() < ERASE_PERMIT_WAIT / 2,
+        "the erase waited for a permit"
+    );
+    assert_eq!(od.calls.landed_releases(), 0, "x's release is still parked");
+    assert_eq!(od.registry.pending_releases(x), 1);
+    assert!(od.attached(x).is_none());
+
+    od.calls.let_releases_go();
+    let answer = tokio::time::timeout(Duration::from_secs(10), waiting)
+        .await
+        .expect("x attaches once its release has returned")
+        .expect("the request task");
+    assert!(matches!(answer, Lookup::Live(_)));
+    od.close().await;
+}
+
+/// #313: an attach that times out while it waits for a pending release
+/// never asked the store for anything, so it issues no release of its own:
+/// however often the session is asked for, the store holds one call for it.
+#[tokio::test]
+async fn an_attach_that_times_out_at_the_gate_issues_no_release() {
+    use crate::mcp::serve::registry::{ATTACH_BUSY_RETRY, ATTACH_TIMEOUT};
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-gate-timeout";
+    an_attach_dies_with_its_release_parked(&od, id).await;
+    let (probes, acquires) = (od.count("read_lease", id), od.count("acquire_lease", id));
+
+    tokio::time::pause();
+    tokio::time::advance(crate::mcp::serve::registry::NEGATIVE_TTL).await;
+    for round in 0..2 {
+        let routed = od.registry.get_or_attach(id, asking("maker", true)).await;
+        match routed.lookup {
+            Lookup::Unavailable { retry_after } => assert_eq!(retry_after, ATTACH_BUSY_RETRY),
+            _ => panic!("round {round}: expected 503 while the release is parked"),
+        }
+        tokio::time::sleep(ATTACH_TIMEOUT).await;
+        for _ in 0..20 {
+            tokio::task::yield_now().await;
+        }
+        assert!(
+            matches!(od.registry.lookup(id), Lookup::NotHosted),
+            "round {round}: the attach timed out and gave up its slot"
+        );
+    }
+    assert_eq!(od.count("release_lease", id), 1, "one store call in all");
+    assert_eq!(od.registry.pending_releases(id), 1);
+    assert_eq!(
+        (od.count("read_lease", id), od.count("acquire_lease", id)),
+        (probes, acquires),
+        "an attach that did not pass the gate asks the store for nothing"
+    );
+    tokio::time::resume();
+    the_releases_settle(&od, id).await;
+    assert_eq!(od.lease(id).await.holder, RELEASED_HOLDER, "lease released");
     od.close().await;
 }
