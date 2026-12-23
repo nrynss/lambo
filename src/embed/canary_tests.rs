@@ -1632,6 +1632,16 @@ impl GraphStore for RefusesSwaps {
     ) -> Result<(), crate::types::StoreError> {
         unreachable!()
     }
+    async fn interaction_span_with_window(
+        &self,
+        _: &crate::types::SessionId,
+        _: crate::types::NodeId,
+        _: Duration,
+        _: crate::time::Timestamp,
+        _: Duration,
+    ) -> Result<crate::types::InteractionSpan, crate::types::StoreError> {
+        unreachable!()
+    }
     async fn read_store_meta(&self, key: &str) -> Result<Option<String>, crate::types::StoreError> {
         self.inner.read_store_meta(key).await
     }
