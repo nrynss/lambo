@@ -1560,6 +1560,7 @@ mod tests {
         mod verify {
             use super::*;
             use crate::resolve::resolve_verify_io;
+            use crate::test_util::with_clean_env;
 
             fn verify_args(i: &Inputs, queries: &Path, report: &str) -> VerifyArgs {
                 VerifyArgs {
@@ -1582,8 +1583,9 @@ mod tests {
                 args: VerifyArgs,
             ) -> Result<String, CliError> {
                 let config = i.dir.join("lambo.toml");
-                let io = resolve_verify_io(&config, None, Some(snapshot), output)
-                    .map_err(|e| CliError::Usage(e.to_string()))?;
+                let io =
+                    with_clean_env(|| resolve_verify_io(&config, None, Some(snapshot), output))
+                        .map_err(|e| CliError::Usage(e.to_string()))?;
                 verify_session(io, args).await
             }
 
@@ -1823,7 +1825,9 @@ mod tests {
                     ),
                 ] {
                     std::fs::write(&config, body).unwrap();
-                    let err = resolve_verify_io(&config, None, Some(&i.snapshot), &output)
+                    let err = with_clean_env(|| {
+                        resolve_verify_io(&config, None, Some(&i.snapshot), &output)
+                    })
                         .err()
                         .expect("refused")
                         .to_string();
