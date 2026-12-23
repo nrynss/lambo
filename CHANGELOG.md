@@ -449,6 +449,15 @@
   which the call creates, is refused with the new
   `ReferenceRefusalKind::AmbiguousInCall`, which says to declare the end; the
   refusal used to list the id of a concept that was then not written.
+- A synchronous write refused for its input leaves nothing in the session.
+  `Memory::derive` (and `lambo derive`), `derive_image_as` and
+  `record_action` opened their interaction before some of the checks, so a
+  reflexive `parent_of` pair, a pair of one concept with itself, a hierarchy
+  cycle, a text with no key, or an action that would close a cycle said that
+  nothing was written and left an empty interaction and its `Temporal` edge.
+  They now run the asynchronous path's checks first. The MCP server's writes
+  already did. A failure of the embedder or the store still leaves the
+  interaction, as before.
 - An extreme `canonization_edge_min_age` no longer panics the canonization
   stages' store queries. The in-memory, SQLite and Postgres-family adapters
   subtracted the age from the clock unchecked, so an age that fits the

@@ -823,8 +823,8 @@ async fn an_unreadable_image_is_named_as_lambos_own_failure() {
 /// #375: the image ack runs the same dry run as a text derive, over the
 /// image's concept and its `parent_of` ends. An end that reaches a durable
 /// name whose concept was removed, and a pair whose two ends are one label,
-/// are refused on the call, sync and async, with no concept written and no
-/// receipt; a pair between two statements in opposite word orders is two
+/// are refused on the call, sync and async, with nothing written, not even
+/// an interaction, and no receipt; a pair between two statements in opposite word orders is two
 /// ends, and is accepted.
 #[tokio::test]
 async fn the_image_ack_plans_its_ends_like_a_text_derive() {
@@ -848,7 +848,7 @@ async fn the_image_ack_plans_its_ends_like_a_text_derive() {
     .await
     .unwrap();
 
-    let mut before = mem.graph().read().snapshot();
+    let before = mem.graph().read().snapshot();
     let accepted = mem.pipeline().counters().accepted();
     for pairs in [
         [("wardrobe ruling", "shelf")],
@@ -863,14 +863,10 @@ async fn the_image_ack_plans_its_ends_like_a_text_derive() {
             .expect_err("refused at the ack");
         assert_eq!(mem.graph().read().snapshot(), before, "{pairs:?}");
         assert_eq!(mem.pipeline().counters().accepted(), accepted);
-        // The synchronous call opens its interaction before it derives, so
-        // it is compared on concepts.
         mem.derive_image_as(&agent(), image("r1"))
             .await
             .expect_err("refused on the call");
-        let after = mem.graph().read().snapshot();
-        assert_eq!(after.concepts, before.concepts, "{pairs:?}");
-        before = after;
+        assert_eq!(mem.graph().read().snapshot(), before, "{pairs:?}");
     }
 
     let pairs = [("silk goes above cotton", "cotton goes above silk")];

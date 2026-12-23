@@ -1418,6 +1418,80 @@ async fn a_refused_text_settles_failed_at_the_commit_and_does_not_stop_a_replay(
     mem.close().await.unwrap();
 }
 
+/// A synchronous write refused for its input leaves nothing behind, not even
+/// the interaction it would have opened: `derive` runs its strategy's whole
+/// pre-pass first, as the asynchronous ack does, and `record_action` plans
+/// first.
+#[tokio::test]
+async fn a_refused_synchronous_write_leaves_no_interaction() {
+    for r in RIGS {
+        let mem = rig(r, "order-sync-refusals").await;
+        derive(&mem, &[], &[("a doc", "a section")]).await.unwrap();
+        stored(&mem, "the disk filled at noon", Observation).await;
+        let before = mem.graph.read().snapshot();
+
+        type Concepts = &'static [(&'static str, ConceptType)];
+        type Pairs = &'static [(&'static str, &'static str)];
+        let refused: [(Concepts, Pairs); 4] = [
+            // A reflexive pair, two spellings of one concept, a pair that
+            // would close a cycle, and a text with no key.
+            (&[], &[("a doc", "a doc")]),
+            (&[(STORE, Logic)], &[(STORE, RESTATED)]),
+            (&[], &[("a section", "a doc")]),
+            (&[("the of", Logic)], &[]),
+        ];
+        for (concepts, pairs) in refused {
+            derive(&mem, concepts, pairs).await.unwrap_err();
+            assert_eq!(mem.graph.read().snapshot(), before, "{r:?}: {pairs:?}");
+        }
+        // Under a repository scope, an end that is a declared concept in
+        // another spelling: refused before the ack too.
+        let scoped = ParentOf::from_pairs(&[("src/main.rs", "SRC/main.rs")])
+            .with_repo_scope(Some("github.com/x/y"));
+        let concepts = [("src/main.rs", Logic)];
+        mem.derive_as(&agent(), &concepts, &scoped)
+            .await
+            .unwrap_err();
+        mem.derive_async_as(&agent(), &concepts, &scoped, None)
+            .await
+            .expect_err("refused before a receipt exists");
+        assert_eq!(mem.graph.read().snapshot(), before, "{r:?}");
+        // The two checks only `Canonical` makes.
+        if r == Rig::Canonical {
+            for (concepts, pairs) in [
+                (
+                    &[("the disk filled at noon", Observation)] as Concepts,
+                    &[] as Pairs,
+                ),
+                (&[], &[("another doc", "a section")]),
+            ] {
+                derive(&mem, concepts, pairs).await.unwrap_err();
+                assert_eq!(mem.graph.read().snapshot(), before, "{pairs:?}");
+            }
+        }
+        // Actions: no key, and an edge from the action to itself.
+        for (action, modifies) in [
+            ("the of", &["a doc"] as &[&str]),
+            ("rebuilt the index", &["rebuilt the index"]),
+        ] {
+            mem.record_action_as(
+                &agent(),
+                &Action {
+                    repo_scope: None,
+                    event_time: None,
+                    action,
+                    produces: &[],
+                    modifies,
+                    depends_on: &[],
+                },
+            )
+            .unwrap_err();
+            assert_eq!(mem.graph.read().snapshot(), before, "{r:?}: {action}");
+        }
+        mem.close().await.unwrap();
+    }
+}
+
 /// Two `record_action` calls whose texts differ only in direction are one
 /// `Resource`: action text is a label, matched on the key alone.
 ///

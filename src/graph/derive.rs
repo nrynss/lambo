@@ -434,7 +434,7 @@ pub fn derive(
 }
 
 /// [`derive`](fn@derive) with citations (#36 PR 4) and contradictions
-/// (#19(b)), as accepted by [`crate::graph::cite::validate_scoped`]. With none it
+/// (#19(b)), as accepted by [`crate::graph::cite::validate_planned`]. With none it
 /// is exactly `derive`.
 ///
 /// Inside the one transaction: the pinned references are re-resolved

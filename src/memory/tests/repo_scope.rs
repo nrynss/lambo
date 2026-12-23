@@ -1059,20 +1059,8 @@ async fn scoped_text_naming_both_identities_is_ambiguous() {
     )
     .await
     .unwrap();
-    // Concepts and their edges; a refused synchronous write may still have
-    // opened its interaction, as for any graph-level refusal.
-    let written = |mem: &Memory| {
-        let snap = mem.graph.read().snapshot();
-        let concepts: HashSet<NodeId> = snap.concepts.iter().map(|c| c.id).collect();
-        let edges: Vec<(NodeId, NodeId)> = snap
-            .edges
-            .iter()
-            .filter(|e| concepts.contains(&e.source) && concepts.contains(&e.target))
-            .map(|e| (e.source, e.target))
-            .collect();
-        (concepts, edges)
-    };
-    let before = written(&mem);
+    // A refused synchronous write leaves nothing, its interaction included.
+    let before = mem.graph.read().snapshot();
     let ambiguous = |e: LamboError| {
         matches!(&e, LamboError::Reference(r)
             if matches!(r.kind, ReferenceRefusalKind::Ambiguous { .. }))
@@ -1110,7 +1098,7 @@ async fn scoped_text_naming_both_identities_is_ambiguous() {
         .await
         .unwrap_err();
     assert!(ambiguous(err));
-    assert_eq!(written(&mem), before);
+    assert_eq!(mem.graph.read().snapshot(), before);
     mem.close().await.unwrap();
 }
 

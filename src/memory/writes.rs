@@ -32,7 +32,7 @@ use crate::recall::format;
 use crate::surface::resolve::{attribute_foreign, ForeignScopes, NoForeignScopes};
 use crate::types::{
     AgentId, Concept, ConceptCitations, ConceptType, Interaction, LamboError, MatchStrategy, Node,
-    NodeId, Reservation, SessionId, StoreError,
+    NodeId, PinnedCitations, Reservation, SessionId, StoreError,
 };
 use crate::writeq::{Submitted, WritePipeline};
 use std::sync::Arc;
@@ -266,10 +266,14 @@ impl Memory {
     /// (`index.add` is idempotent per node id, so re-mirroring a matched
     /// concept is a cheap re-index, not a duplicate posting).
     ///
-    /// A failure after the interaction was opened leaves that interaction in
-    /// the graph — interactions are append-only in v0.1 (spec §9) and an empty
-    /// one is harmless. `derive` itself is validate-then-mutate, so no partial
-    /// concept write can survive an error.
+    /// Every refusal of the input itself comes before the interaction is
+    /// opened and leaves nothing behind (the strategy's pre-pass, as on the
+    /// asynchronous ack). A failure after that (the embedder, the store, or a
+    /// concurrent write that changed what the input means) leaves the
+    /// interaction in the graph: interactions are append-only in v0.1 (spec
+    /// §9) and an empty one is harmless. `derive` itself is
+    /// validate-then-mutate, so no partial concept write can survive an
+    /// error.
     pub async fn derive(
         &self,
         concepts: &[(&str, ConceptType)],
@@ -372,14 +376,15 @@ impl Memory {
         // Held across every await below, so a concurrent `close()` either
         // waits for this whole derive or refuses it (T81-1).
         let _writing = self.begin_write().await?;
-        // #74: an over-long embedding context is refused before anything is
-        // written, as on the asynchronous path, not after the interaction.
-        hybrid::validate_embed_context(concepts, parent_of, None, self.derive_embeds())?;
-        // #36 PR 4: the citations are resolved before the interaction opens,
-        // so a refused reference leaves nothing behind. The guard is dropped
-        // at the end of the statement; the commit re-resolves under the
-        // write lock.
-        let pinned = cite::validate_scoped(&self.graph.read(), concepts, citations, parent_of)?;
+        // Everything the input can be refused for is asked before the
+        // interaction opens, as on the asynchronous path, so a refusal leaves
+        // nothing behind. The write runs the same checks again, and the
+        // commit re-resolves the citations under the write lock. The size
+        // limits are hybrid's own; the canonical strategy has none here.
+        if self.config.match_strategy == MatchStrategy::Hybrid {
+            hybrid::validate_limits(concepts, parent_of, self.config.semantic_match_threshold)?;
+        }
+        let pinned = self.derive_prepass(concepts, parent_of, citations)?;
         let prompt = hybrid::derive_prompt(concepts.iter().map(|(content, _)| *content));
         let interaction = self.begin_interaction_full(agent, Some(prompt), event_time)?;
 
@@ -462,12 +467,17 @@ impl Memory {
     ) -> Result<ActionOutcome, LamboError> {
         crate::graph::resource::validate_repo_scope(action.repo_scope)?;
         let _writing = self.begin_write_sync()?;
-        // #19(b): refused before the interaction opens, so a bad reference
-        // leaves nothing behind. Empty (and nothing changes) without any.
-        let against = if against.is_empty() {
-            Vec::new()
-        } else {
-            crate::graph::action::validate_against(&self.graph.read(), action, against)?
+        // Refused before the interaction opens, so a bad action or reference
+        // leaves nothing behind. The record plans it again under the write
+        // lock.
+        let against = {
+            let g = self.graph.read();
+            crate::graph::action::validate(&g, action)?;
+            if against.is_empty() {
+                Vec::new()
+            } else {
+                crate::graph::action::validate_against(&g, action, against)?
+            }
         };
         let interaction =
             self.begin_interaction_full(agent, Some(action.action.to_string()), action.event_time)?;
@@ -723,50 +733,12 @@ impl Memory {
         // planning validation; this one exists so the common errors do not have
         // to be collected from a receipt.
         //
-        // **The pre-pass must be the one the strategy actually uses.** Hybrid's
-        // and the synchronous path's are different sets of rules — hybrid omits
-        // the repeated-`Observation` and single-`Hierarchical`-parent
-        // rejections — so running the wrong one here would refuse writes the
-        // background path would have accepted, and validation that disagrees
-        // with the write is worse than none.
         hybrid::validate_limits(concepts, parent_of, self.config.semantic_match_threshold)?;
-        let pinned = {
-            let g = self.graph.read();
-            let plan = match self.config.match_strategy {
-                MatchStrategy::Hybrid => {
-                    // The call's dry run, on every call (#375): each
-                    // declared concept and `parent_of` end resolved once,
-                    // for this pre-pass, the embed budget and the citations.
-                    let plan = hybrid::validate_graph_inputs_scoped(&g, parent_of, concepts)?;
-                    // The embed budget too: an over-budget call is refused
-                    // here, not after the ack as a timeout at apply.
-                    hybrid::validate_embed_budget_planned(
-                        &plan,
-                        concepts,
-                        self.vector_candidates().available(),
-                    )?;
-                    // #74: and the embedding-context limits, so an
-                    // over-long call is a refusal now, not a failed receipt.
-                    hybrid::validate_embed_context(
-                        concepts,
-                        parent_of,
-                        None,
-                        self.derive_embeds(),
-                    )?;
-                    plan
-                }
-                MatchStrategy::Canonical => {
-                    crate::graph::derive::validate_planned(&g, concepts, parent_of)?
-                }
-            };
-            // #36 PR 4: the citations, against the same graph read and the
-            // same dry run. The background commit re-resolves them
-            // (`cite::recheck`).
-            cite::validate_planned(&g, concepts, citations, parent_of, &plan)
-        };
-        // This session's guard is gone: only now may another session's be
-        // read for the foreign-scope label.
-        let pinned = pinned.map_err(|e| attribute_foreign(e, foreign))?;
+        // This session's guard is gone when the pre-pass returns: only now
+        // may another session's be read for the foreign-scope label.
+        let pinned = self
+            .derive_prepass(concepts, parent_of, citations)
+            .map_err(|e| attribute_foreign(e, foreign))?;
         let prompt = hybrid::derive_prompt(concepts.iter().map(|(content, _)| *content));
         let interaction = self.begin_interaction_full(agent, Some(prompt), event_time)?;
         Ok(self
@@ -788,6 +760,52 @@ impl Memory {
                 deliver_to.cloned(),
             )
             .await)
+    }
+
+    /// A text derive's checks against the graph, on the call path of both
+    /// entry points and before either opens its interaction: the strategy's
+    /// own pre-pass, then the citations and names over the same dry run.
+    /// Returns what each citation resolved to. Takes the graph's read lock
+    /// for itself and writes nothing.
+    ///
+    /// **The pre-pass must be the one the strategy actually uses.** Hybrid's
+    /// and the canonical path's are different sets of rules — hybrid omits
+    /// the repeated-`Observation` and single-`Hierarchical`-parent
+    /// rejections — so running the wrong one here would refuse writes the
+    /// write itself would have accepted, and validation that disagrees with
+    /// the write is worse than none.
+    fn derive_prepass(
+        &self,
+        concepts: &[(&str, ConceptType)],
+        parent_of: &ParentOf<'_>,
+        citations: &[ConceptCitations],
+    ) -> Result<PinnedCitations, LamboError> {
+        let g = self.graph.read();
+        let plan = match self.config.match_strategy {
+            MatchStrategy::Hybrid => {
+                // The call's dry run, on every call (#375): each declared
+                // concept and `parent_of` end resolved once, for this
+                // pre-pass, the embed budget and the citations.
+                let plan = hybrid::validate_graph_inputs_scoped(&g, parent_of, concepts)?;
+                // The embed budget too: an over-budget call is refused here,
+                // not after the ack as a timeout at apply.
+                hybrid::validate_embed_budget_planned(
+                    &plan,
+                    concepts,
+                    self.vector_candidates().available(),
+                )?;
+                // #74: and the embedding-context limits, so an over-long call
+                // is a refusal now, not a failed receipt.
+                hybrid::validate_embed_context(concepts, parent_of, None, self.derive_embeds())?;
+                plan
+            }
+            MatchStrategy::Canonical => {
+                crate::graph::derive::validate_planned(&g, concepts, parent_of)?
+            }
+        };
+        // #36 PR 4: the citations, against the same graph read and the same
+        // dry run. The commit re-resolves them (`cite::recheck`).
+        cite::validate_planned(&g, concepts, citations, parent_of, &plan)
     }
 
     /// [`Memory::record_action_as`] acknowledged before the graph write (J3).

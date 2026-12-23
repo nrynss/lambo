@@ -14,12 +14,12 @@
 //! consulted, so nothing a write declared can redirect a citation. Missing,
 //! ambiguous, interaction ids, foreign-session, self and cyclic references
 //! refuse the whole call with a typed [`LamboError::Reference`], before the
-//! ack where the pre-pass can see it (`validate_scoped`). A citation never
+//! ack where the pre-pass can see it (`validate_planned`). A citation never
 //! creates its target, so a call cannot cite a concept it creates itself.
 //!
 //! # Pinned at the ack, re-resolved at the commit
 //!
-//! `validate_scoped` returns the resolution it accepted ([`PinnedCitations`]),
+//! `validate_planned` returns the resolution it accepted ([`PinnedCitations`]),
 //! and the job and its durable intent carry it. The commit re-resolves every
 //! reference under the graph write lock, inside the write's transaction and
 //! before the call's own writes (`recheck`), and refuses with
@@ -201,13 +201,11 @@ pub(crate) fn validate(
 /// keyed as the derive writes it ([`ParentOf::identity`]).
 ///
 /// It makes the call's dry run itself
-/// ([`crate::graph::derive::plan_ends`]), on every call, so a caller that
-/// runs no other pre-pass (the synchronous derive, before it opens its
-/// interaction) still learns here that a declared sentence reaches a durable
-/// name in another word order (#375). A caller whose pre-pass already made
-/// the dry run hands it to [`validate_planned`].
+/// ([`crate::graph::derive::plan_ends`]), for a test that runs no pre-pass
+/// of its own; the write paths hand theirs to [`validate_planned`].
 ///
 /// [`ParentOf::identity`]: crate::graph::derive::ParentOf::identity
+#[cfg(test)]
 pub(crate) fn validate_scoped<'a>(
     g: &Graph,
     concepts: &[(&'a str, ConceptType)],
@@ -219,9 +217,11 @@ pub(crate) fn validate_scoped<'a>(
     validate_planned(g, concepts, citations, parent_of, &plan)
 }
 
-/// [`validate_scoped`] over a dry run already made against `g` under the
-/// same lock (`plan`): every citing concept's identity, and both name
-/// checks, read the dry run's [`End`](crate::graph::derive::End)s, never a
+/// The derive's call-time pre-pass for `depends_on`, `against` and `name`,
+/// over the dry run the strategy's own pre-pass made against `g` under the
+/// same lock (`plan`): references resolve under the call's repository scope
+/// (#129), and every citing concept's identity, and both name checks, read
+/// the dry run's [`End`](crate::graph::derive::End)s, never a
 /// canonical key, which two statements in different word orders share.
 pub(crate) fn validate_planned(
     g: &Graph,

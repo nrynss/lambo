@@ -365,7 +365,7 @@ fn the_commit_refuses_self_and_cycle_it_could_not_see_at_the_ack() {
 /// `closing_edge` counts the call's own planned edges, not just the graph's:
 /// two existing concepts re-derived in one call, each citing the other, close
 /// a cycle only through each other's planned edge. The pre-pass
-/// (`validate_scoped`) refuses the call, and so does the commit
+/// (`validate_planned`) refuses the call, and so does the commit
 /// (`write_edges`) when handed pins that skipped it (each citation validated
 /// on its own, where it passes). Lean: `Cite.batch_acyclic`, whose check
 /// searches the combined graph.
