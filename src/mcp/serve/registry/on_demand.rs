@@ -16,9 +16,9 @@
 //!    request gets 503 `Retry-After` and starts nothing (review L-b).
 //! 2. The attach task waits for any release of the session an abandoned
 //!    attach left with the store ([`PendingReleases`], #313), holding
-//!    nothing meanwhile. Then it takes a permit and probes the session's lease row:
-//!    erased, absent without `create`, or held by another live writer each
-//!    end the attach **here, before anything is evicted**.
+//!    nothing meanwhile. Then it takes a permit and probes the session's
+//!    lease row: erased, absent without `create`, or held by another live
+//!    writer each end the attach **here, before anything is evicted**.
 //! 3. Only then is a place reserved under the slots' lock: a free one, or
 //!    one an eviction frees ([`choose_victim`], within the credential's
 //!    share). With none, 503 `Retry-After`.
@@ -46,9 +46,9 @@ use crate::mcp::serve::session::AttachedSession;
 /// is released (holder-scoped), its slot is removed, and the requests
 /// waiting on it get 503 with `Retry-After` ([`ATTACH_BUSY_RETRY`]); the
 /// next request tries again, and its attach waits until the store has
-/// answered that release ([`PendingReleases`], #313). A minute is far above a normal load (seconds
-/// for thousands of concepts) and far below a client's patience. The pinned
-/// background retry is bounded by it too.
+/// answered that release ([`PendingReleases`], #313). A minute is far above
+/// a normal load (seconds for thousands of concepts) and far below a
+/// client's patience. The pinned background retry is bounded by it too.
 pub(in crate::mcp::serve) const ATTACH_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The longest the existence probe (one lease-row read) may take inside an
@@ -305,8 +305,9 @@ pub(super) fn takes_a_place(slot: &Slot) -> bool {
 /// - pending is from [`PendingReleases::begin`], which runs before the slot
 ///   of the attach that issues the release is given up, until the store's
 ///   `release_lease` call has returned (the [`PendingRelease`] is dropped);
-/// - the store call is never dropped, so it cannot land after the wait for
-///   it ended: `LEASE_RELEASE_GRACE` bounds only how long its caller waits;
+/// - the store call is never dropped, so it cannot land once it is no
+///   longer pending: `LEASE_RELEASE_GRACE` bounds only how long its caller
+///   waits for it;
 /// - an on-demand attach waits for [`PendingReleases::settled`] before it
 ///   takes an attach permit, a pinned retry is pushed back while
 ///   [`PendingReleases::pending`], and `SessionRegistry::acquire` waits
