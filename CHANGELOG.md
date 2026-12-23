@@ -56,16 +56,17 @@
   lower-ranked hit that today's skip lets in is not shown
   (`emitLB_eq_emit_of_load_bearing_fill`). The models now have 2,452 theorems
   in 62 files.
-- Formal models: the embedding contract model states the rule for #304 before
-  the Rust (`formal/LamboProofs/Contract/Reembed.lean`, its last section). It
-  changes no behaviour. The model now has the store's canary pin row with any
-  number of writers, and today a write of that row lands whatever the row
-  holds (`blind_put_lands`): a full `lambo re-embed` still replaces a pin that
-  another build's writer attach wrote during its rewrite
+- Formal models: the embedding contract model states the rule for #304,
+  written before the Rust that now follows it
+  (`formal/LamboProofs/Contract/Reembed.lean`, its last section; the fix is
+  the #304 entry under Fixed, below). The model now has the store's canary
+  pin row with any number of writers. Before the fix a write of that row
+  landed whatever the row held (`blind_put_lands`): a full `lambo re-embed`
+  replaced a pin that another build's writer attach wrote during its rewrite
   (`example_repin_replaces_unread`). Modelling it found the same hole the
   other way round, which the issue's proposal (a compare-and-swap in the
   re-embed) leaves open: a writer attach's bookkeeping write, built from the
-  row it read, puts back a pin that a re-embed given `--repin-canary` replaced
+  row it read, put back a pin that a re-embed given `--repin-canary` replaced
   in between (`example_stamp_undoes_repin`). It also showed that a swap
   against the row read before the rewrite would be refused by that
   bookkeeping alone (`example_stamp_refuses_old_read`). The rule the model
@@ -78,7 +79,8 @@
   A writer attach whose swap is refused judges the row now there before it is
   admitted, so it is admitted against the pin the store holds when its write
   arrives (`swap_attach_judges_stored_pin`). A pin replaced after that is not
-  caught: the attach stays admitted (`example_refused_stamp_rejudges`). The
+  caught: the attach stays admitted (`example_refused_stamp_rejudges`, #396).
+  The
   models now have 2,447 theorems in 62 files.
 - Formal models: the serve registry model states the rule for #313, written
   before the Rust that now follows it (`formal/LamboProofs/Registry/`; the
@@ -414,6 +416,43 @@
 
 ### Fixed
 
+- The embedder canary pin: no writer replaces a pin it did not judge (#304).
+  Every write of the pin row is now a swap that lands only if the row is
+  still, byte for byte, the string its writer read (no row included,
+  `GraphStore::write_store_meta_if_unchanged`); a refused swap writes nothing
+  and the writer reads the row again. It closes two directions. A full `lambo
+  re-embed` checked the pin before its rewrite and wrote a new one after it,
+  whatever the row then held, so a pin that another build's writer attach
+  wrote during the rewrite was replaced without `--repin-canary` and without
+  the warning, and the store's sessions from that build were no longer
+  flagged. The re-embed now reads the pin again after its rewrite and judges
+  that row. A pin the live embedder does not reproduce is replaced only with
+  `--repin-canary`, with the line about the sessions no longer flagged;
+  without the flag it is left in place and the command exits with status 1
+  after its durable rewrite, naming the two repairs and warning not to
+  attach the session with the other build until one has run. The other
+  direction: a writer attach read the pin, embedded its canaries and wrote
+  its bookkeeping (`verified_at`, the cached threshold) back from the row it
+  had read, which put back a pin that a re-embed given `--repin-canary` had
+  replaced in between, after that run printed that the canary was pinned
+  again. An attach's bookkeeping, and its pin over an unusable row, are now
+  swaps too, and an attach whose swap is refused is judged against the pin
+  now there: a drift refuses it under `canary = "verify"`. A row that another
+  writer put there is tested like the first read, so a pin of another canary
+  version is pinned again and never compared. Not covered (#396): the
+  re-embed releases the writer lease before it pins, so a writer of another
+  build that attaches in between and finishes its check before the pin is
+  replaced stays attached. On Postgres and CockroachDB the swap is one
+  `UPDATE ... WHERE key = $2 AND value = $3`; it is compiled here, and its
+  test needs a live database, so it has not been run.
+  `formal/LamboProofs/Contract/Reembed.lean`'s last section is the model.
+  **Breaking (library API):** `embed::canary::pin` is removed. Its
+  replacement, `embed::canary::repin`, takes whether to replace a pin the
+  live embedder does not reproduce and returns what it did. A `GraphStore`
+  adapter that returns rows from `read_store_meta` must implement the new
+  `write_store_meta_if_unchanged`: the default refuses a write over a row
+  with a capability error, which fails the writer attach. An adapter that
+  keeps the `store_meta` defaults, and so no row, needs no change.
 - `lambo serve`: the lease release of an attach that was given up can no
   longer take the lease of a later attach of the same session (#313). This is
   the release `lambo serve` issues when an on-demand attach dies (a panic or

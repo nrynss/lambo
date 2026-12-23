@@ -638,6 +638,8 @@ async fn init_schema_at_two_widths_creates_hnsw() {
                 .as_deref(),
             Some("two")
         );
+        // #304: the conditional write, on the same table.
+        crate::store::store_meta_testkit::swap_contract(&store, "embedder_fingerprint:swap").await;
 
         let pool = sqlx::PgPool::connect(&dsn)
             .await

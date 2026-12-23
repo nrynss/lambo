@@ -381,6 +381,15 @@ impl<D: Dialect> GraphStore for PgStore<D> {
         self.write_meta_if_absent(key, value).await
     }
 
+    async fn write_store_meta_if_unchanged(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        self.write_meta_if_unchanged(key, expected, value).await
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities::VECTOR_SEARCH
     }

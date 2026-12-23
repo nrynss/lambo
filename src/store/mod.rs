@@ -94,6 +94,10 @@ pub mod erase;
 // `embedding_source`, run by every adapter's tests.
 #[cfg(test)]
 pub(crate) mod embedding_source_testkit;
+// #304 — the shared check of the conditional `store_meta` write, run by
+// every adapter's tests.
+#[cfg(test)]
+pub(crate) mod store_meta_testkit;
 // #18 — the recall tier: `[recall]` config and its registry arm. Always
 // compiled, so a build without the tier refuses the section by name.
 pub mod recall_tier;
@@ -493,22 +497,57 @@ pub trait GraphStore: Send + Sync {
         Ok(None)
     }
 
-    /// #176: insert or replace one store-wide `store_meta` value. Not fenced
-    /// by any session lease: the rows describe the store, not a session.
-    /// Default: dropped, so a test double re-pins on every attach.
+    /// #176: insert or replace one store-wide `store_meta` value, whatever the
+    /// row holds. Not fenced by any session lease: the rows describe the
+    /// store, not a session. Since #304 the embedder canary fingerprint is
+    /// never written through this: every write of that row is
+    /// [`Self::write_store_meta_if_unchanged`]. Default: dropped.
     async fn write_store_meta(&self, key: &str, value: &str) -> Result<(), StoreError> {
         let _ = (key, value);
         Ok(())
     }
 
     /// #176: insert one store-wide `store_meta` value only when the key is
-    /// absent. Returns `true` when this call inserted the row. Used by the
-    /// embedder canary's first pin so two writer sessions cannot both invent
-    /// a fingerprint for the same contract. Default: always "inserted" (the
-    /// no-op adapters have nothing to race).
+    /// absent. Returns `true` when this call inserted the row. It is
+    /// [`Self::write_store_meta_if_unchanged`] for a caller that read no row,
+    /// which is how the embedder canary's first pin reaches it, so two
+    /// writer sessions cannot both invent a fingerprint for the same
+    /// contract. Default: always "inserted" (the no-op adapters have nothing
+    /// to race).
     async fn write_store_meta_if_absent(&self, key: &str, value: &str) -> Result<bool, StoreError> {
         let _ = (key, value);
         Ok(true)
+    }
+
+    /// #304: write one store-wide `store_meta` value only if the row is still
+    /// what the caller read: `expected` is the exact stored string, or `None`
+    /// for no row. Returns `true` when this call wrote; on `false` nothing
+    /// was written and the caller reads the row again. The comparison and
+    /// the write are one atomic step in the store. Every write of the
+    /// embedder canary fingerprint goes through this, so a writer never
+    /// replaces a row it did not judge.
+    ///
+    /// Default: `None` is [`Self::write_store_meta_if_absent`]. `Some(_)`
+    /// reads the key: with no row there the answer is `false`, because the
+    /// row is not the one the caller read, and with a row it is
+    /// [`StoreError::Capability`]. So an adapter whose
+    /// [`Self::read_store_meta`] returns rows must implement the swap, and
+    /// one that keeps none (the trait defaults) needs nothing: a caller that
+    /// updates the row it believes it just inserted is told the row is gone.
+    async fn write_store_meta_if_unchanged(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        match expected {
+            None => self.write_store_meta_if_absent(key, value).await,
+            Some(_) if self.read_store_meta(key).await?.is_none() => Ok(false),
+            Some(_) => Err(StoreError::Capability(format!(
+                "this store cannot replace the store_meta row {key:?} only if it is unchanged \
+                 (GraphStore::write_store_meta_if_unchanged is not implemented)"
+            ))),
+        }
     }
 
     /// Dense-vector width this store will accept, when it persists embeddings.

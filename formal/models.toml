@@ -228,30 +228,36 @@ rust = [
 # checked read and the canary. Left out: the ordinary write's lines in
 # src/graph/hybrid.rs, cited by line range only; record_action_against is the
 # entry point the section names. The canary.rs and store-meta refs are the
-# writers of the pin row, as they are before #304, down to each store's write
-# (the model says every one is insert-or-replace): the model's last section
-# states the rule for #304 ahead of the Rust, so these drift when it lands.
+# writers of the pin row (#304), down to each store's write: the model's last
+# section says every write of the row is a swap of the row read
+# (write_store_meta_if_unchanged), and that write_store_meta, which it was
+# before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "c4415ed7"
-read_digest = "v2:sha256:bca03d7800a834e4f2e5fb2f2516f1d2f9bc35cc3f5b53e480763dd48e419271"
+read_against = "27b07c1f"
+read_digest = "v2:sha256:8881effafc0180ed5582caabc2f7c93e841c4e56f46999978c97cd9b078b4924"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
   "src/memory/builder.rs#canary_gate",
   "src/cli/re_embed.rs",
-  "src/embed/canary.rs#pin",
+  "src/embed/canary.rs#repin",
+  "src/embed/canary.rs#usable_pin",
+  "src/embed/canary.rs#settle",
   "src/embed/canary.rs#compare_pin",
   "src/embed/canary.rs#check_at",
   "src/store/mod.rs#GraphStore::read_store_meta",
   "src/store/mod.rs#GraphStore::write_store_meta",
   "src/store/mod.rs#GraphStore::write_store_meta_if_absent",
+  "src/store/mod.rs#GraphStore::write_store_meta_if_unchanged",
   "src/store/memory.rs#MemoryStore::write_store_meta",
   "src/store/memory.rs#MemoryStore::write_store_meta_if_absent",
+  "src/store/memory.rs#MemoryStore::write_store_meta_if_unchanged",
   "src/store/sqlite/meta.rs",
   "src/store/pg/meta.rs",
   "src/store/tiered/mod.rs#TieredStore::write_store_meta",
   "src/store/tiered/mod.rs#TieredStore::write_store_meta_if_absent",
+  "src/store/tiered/mod.rs#TieredStore::write_store_meta_if_unchanged",
   "src/graph/action.rs#record_action_against",
   "src/store/load.rs#quarantine_legacy_vectors",
   "src/graph/vector_source.rs#graph_vector_candidates",
@@ -798,8 +804,8 @@ rust = [
 # Left out: the files issue #273 proposes splitting tiered/mod.rs into.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Machine.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:b15ffdda2f20b1e35cae27dcbdeb061a49307cdea597fb8bd8b0ec1f93c85fb6"
+read_against = "0f306231"
+read_digest = "v2:sha256:c3db6d07575bd06011b292cefcc9795513474accf928865f78bff805d69f8a26"
 rust = [
   "src/store/tiered/mod.rs",
   "src/store/tiered/project.rs",
@@ -811,8 +817,8 @@ rust = [
 # Runs of the state machine, from the tier's tests.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Runs.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:a753515b9918a8597cd6b3e85d4d656e6dbb607a3797310b399bfcdcec883ead"
+read_against = "f5de8e0c"
+read_digest = "v2:sha256:869a10d70df450d1d723b3642d9c71f89a9f8dc214a387a5d048471b0650f7e6"
 rust = [
   "src/store/tiered/mod.rs",
   "src/store/tiered/project.rs",

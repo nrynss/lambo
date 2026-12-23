@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2452 theorems in 57 model files; 249 unreferenced: 249 (a), 0 (b), 0 (c).
+2452 theorems in 57 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -27,7 +27,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
 | `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
-| `Contract/Reembed.lean` | 102 | 39 | 37 | 37 | 0 | 0 |
+| `Contract/Reembed.lean` | 102 | 39 | 33 | 33 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
 | `Discovery.lean` | 15 | 9 | 0 | 0 | 0 | 0 |
@@ -75,9 +75,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 60 | 41 | 5 | 5 | 0 | 0 |
-| **Total** | 2452 | 1458 | 249 | 249 | 0 | 0 |
+| **Total** | 2452 | 1458 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1419, simp 37, example 6, anchor 283, ledger 214, rust 259, audit 862.
+Other references, theorems with at least one: named 1419, simp 37, example 6, anchor 283, ledger 214, rust 267, audit 862.
 
 ## `BatchQueue/Pure.lean`
 
@@ -197,10 +197,6 @@ Other references, theorems with at least one: named 1419, simp 37, example 6, an
 - (a) `missingOnly_fixed_verify_drift_writes_nothing` (line 1687): reviewed against the rule: `re_embed::run --missing-only` under verify with drift writes nothing since #296.
 - (a) `runAll2_ordinary_keeps` (line 1847): reviewed against the rule: ordinary writes and the gated backfill never change a stamped session's contract since #296.
 - (a) `example_pins_written` (line 1984): reviewed against the rule: the canary pins the fixed `re_embed::run` writes on concrete sessions.
-- (a) `example_repin_replaces_unread` (line 2427): reviewed against the rule: `re_embed::run` today (#304): `canary::pin` replaces a pin written during the rewrite; under the rule, not in the Rust yet, it stays.
-- (a) `example_stamp_undoes_repin` (line 2443): reviewed against the rule: `check_at`'s bookkeeping write today puts back a pin a re-embed replaced, a finding; a swap in the re-embed alone does not prevent it.
-- (a) `example_refused_stamp_rejudges` (line 2459): reviewed against the rule: why the rule for #304 (not in the Rust yet) has `check_at` judge the row again when its stamp is refused; and the half that does not catch, a re-embed's swap after the stamp.
-- (a) `example_stamp_refuses_old_read` (line 2475): reviewed against the rule: why the rule for #304 (not in the Rust yet) swaps against a read made after the rewrite: `check_at`'s bookkeeping changes the row, not the pin.
 
 ## `Contract/Stamp.lean`
 

@@ -1559,6 +1559,17 @@ impl GraphStore for TieredStore {
         self.primary.write_store_meta_if_absent(key, value).await
     }
 
+    async fn write_store_meta_if_unchanged(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        self.primary
+            .write_store_meta_if_unchanged(key, expected, value)
+            .await
+    }
+
     fn vector_dimensions(&self) -> Option<usize> {
         self.primary.vector_dimensions().or(self.vector_dim)
     }

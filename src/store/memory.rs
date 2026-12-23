@@ -603,6 +603,21 @@ impl GraphStore for MemoryStore {
         }
     }
 
+    async fn write_store_meta_if_unchanged(
+        &self,
+        key: &str,
+        expected: Option<&str>,
+        value: &str,
+    ) -> Result<bool, StoreError> {
+        // One write lock over the compare and the insert.
+        let mut meta = self.meta.write();
+        if meta.get(key).map(String::as_str) != expected {
+            return Ok(false);
+        }
+        meta.insert(key.to_owned(), value.to_owned());
+        Ok(true)
+    }
+
     fn capabilities(&self) -> Capabilities {
         Capabilities::empty()
     }
@@ -1411,6 +1426,14 @@ mod tests {
             pid,
             host: "test-host".into(),
         }
+    }
+
+    /// #304: the conditional `store_meta` write replaces only the exact
+    /// string read.
+    #[tokio::test]
+    async fn a_store_meta_row_is_swapped_only_over_the_string_read() {
+        let store = MemoryStore::new();
+        crate::store::store_meta_testkit::swap_contract(&store, "embedder_fingerprint:swap").await;
     }
 
     /// An age that fits the duration type but reaches before the earliest
