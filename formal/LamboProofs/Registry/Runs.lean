@@ -8,22 +8,23 @@ one pinned session and two on-demand ids, example settings and the Rust's
 fixed constants `ELECTION_RETRY`, `PINNED_RETRY`, `PREVIOUS_HANDLE_WAIT`,
 `EVICT_MIN_IDLE` and `NEGATIVE_TTL`), each reachable (`reach_of_run`): the
 bounds, the stale-write fence, eviction, the erase and the pinned retry, the
-backoff, the #312 watcher fix, and a race in
+backoff, the #312 watcher fix, and the race #313 closed in
 `src/mcp/serve/registry/on_demand.rs`.
 
 Since #312, a queued lease-loss detach identifies the watched handle, so
 it leaves a healthy replacement and its call in flight
-(`lost_detach_preserves_replacement`). `Flight`'s `Drop` removes the slot and
-only then spawns `release_abandoned`, holder-scoped, so if the session is
-attached again before that task runs, it releases the new handle's lease and
-the next beat fences the healthy session (`dropped_flight_fences_next`); it
-needs a panic or abort of an attach task and the cached `Failed` gone before
-the release runs. The path that releases before it removes the slot has the
-same end when the release outlives `LEASE_RELEASE_GRACE` and lands after the
-next attach (`late_release_fences_next`), with no cached `Failed` in the way.
-Under the rule for #313, which the Rust does not implement yet (`gated` in
-`Step.lean`), neither run exists and the attach waits for the release
-(`runG`). After a #293 re-take the fenced handle is detached without a
+(`lost_detach_preserves_replacement`). Before #313, `Flight`'s `Drop` removed
+the slot and only then spawned `release_abandoned`, holder-scoped, so if the
+session was attached again before that task ran, it released the new handle's
+lease and the next beat fenced the healthy session
+(`dropped_flight_fences_next`); it needed a panic or abort of an attach task
+and the cached `Failed` gone before the release ran. The path that releases
+before it removes the slot had the same end when the release outlived
+`LEASE_RELEASE_GRACE` and landed after the next attach
+(`late_release_fences_next`), with no cached `Failed` in the way. Both are
+runs of `step` without the rule for #313 (`gated` in `Step.lean`). Under the
+rule, which the Rust follows since #313, neither run exists and the attach
+waits for the release (`runG`). After a #293 re-take the fenced handle is detached without a
 release, so an in-serve erase returns 409 with this serve as the holder
 (`zombieRun`, #314). Past `PREVIOUS_HANDLE_WAIT` an on-demand request attaches a
 session whose old handle is still alive, so two handles of one session are
@@ -150,14 +151,15 @@ theorem lost_detach_preserves_replacement :
     (p := fun s => decide (s.slots 1 = some (.live hSecond))) (by decide)
   exact ⟨s, hs, of_decide_eq_true hp⟩
 
-/-! ### A dropped flight's release -/
+/-! ### A dropped flight's release (before #313) -/
 
 /-- The handle `dropRun` fences. -/
 def hFenced : H :=
   { hid := 0, token := 1, fenced := true, woken := true, beating := false, watch := .unpolled,
     inflight := 0, used := 0 }
 
-/-- An attach task dies before its acquire (a panic, an abort): its `Drop`
+/-- The Rust before #313, which let an attach start while a release was
+pending. An attach task dies before its acquire (a panic, an abort): its `Drop`
 removes the slot, caches `Failed` and spawns `release_abandoned`. The cached
 `Failed` answers the session's requests for `NEGATIVE_TTL` and starts nothing,
 so a re-attach first needs the entry gone: here it is evicted from a full
@@ -173,15 +175,18 @@ example : (run cfgEx s0 [.start 1 true, .fDrop 1 false, .tick 29999, .start 1 tr
 example : (run cfgEx s0 ([.start 1 true, .fDrop 1 false, .tick 30000] ++ attach1)).isSome = true := by
   decide
 
-/-- **A dropped flight's release takes the next attach's lease, and #293's
-fence then fences that healthy session** (`stale_release_fences`): no other
-writer is involved. The writes the session accepted after the release and
-before the beat are dropped with its tail. It needs the dropped flight's
+/-- **Before #313, a dropped flight's release took the next attach's lease,
+and #293's fence then fenced that healthy session** (`stale_release_fences`):
+no other writer is involved. The writes the session accepted after the release
+and before the beat are dropped with its tail. It needs the dropped flight's
 `Failed` entry gone before the release task runs: evicted from a full
 negative cache (`NEGATIVE_CACHE_MAX` newer entries), or the release task
 delayed past `NEGATIVE_TTL` (30 s; the release itself is bounded by
-`LEASE_RELEASE_GRACE`, 2 s, so only a store that applies a timed-out release
-late gets there).
+`LEASE_RELEASE_GRACE`, 2 s, in its caller's wait, and before #313 its store
+call was dropped there, so only a store that applied a dropped release late
+got there). The Rust test of the fix is
+`a_dropped_flights_release_does_not_take_the_next_attachs_lease`; under the
+rule this run does not exist (`runG cfgEx s0 dropRun`, below).
 Pinned by `formal_constants_tests::registry`. -/
 theorem dropped_flight_fences_next :
     ∃ s, Reach cfgEx s ∧ s.slots 1 = some (.live hFenced) ∧ s.rows 1 = ⟨.me, 2⟩ := by
@@ -194,9 +199,10 @@ theorem dropped_flight_fences_next :
 cached or released, and there is no event. -/
 example : (run cfgEx s0 (attach1 ++ [.fDrop 1 false])).isNone = true := by decide
 
-/-! ### A release that outlives its wait -/
+/-! ### A release that outlives its wait (before #313) -/
 
-/-- An attach is granted the lease and then times out inside its acquire.
+/-- The Rust before #313, which dropped a release its caller had stopped
+waiting for. An attach is granted the lease and then times out inside its acquire.
 `release_abandoned` waits `LEASE_RELEASE_GRACE` for the store, gives up, and
 the flight finishes: the request gets 503 and nothing is cached, so the next
 request attaches the session at once. Its acquire is a refresh (same holder,
@@ -206,13 +212,15 @@ def lateRun : List Ev :=
   [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true] ++ attach1 ++
     [.abandRun 1, .beat 1]
 
-/-- **A release that outlived its wait takes the next attach's lease**, on
-the path that releases before it removes the slot: the same end as
+/-- **Before #313, a release that outlived its wait took the next attach's
+lease**, on the path that releases before it removes the slot: the same end as
 `dropped_flight_fences_next`, without a panic and with no `Failed` entry to
 wait out. It needs an attach that times out inside its acquire, and a store
 that applies the release after `release_abandoned` has stopped waiting for it
 and after the next attach's acquire. So releasing before the slot is removed
-does not close #313 while the wait for the release is bounded. Both attaches
+did not close #313 while the release was dropped at the end of a bounded wait:
+the Rust now keeps the store call and makes the next attach wait for it (test
+`a_release_that_outlives_its_grace_does_not_take_the_next_attachs_lease`). Both attaches
 had started their acquire (`builds`); in `dropRun` the first died before
 its own. -/
 theorem late_release_fences_next :
@@ -241,7 +249,7 @@ example : (run cfgEx s0 ([.start 1 true, .fPermit 1, .fProbe 1 false none, .fDro
       | some (.live h) => h.token == 1 && !h.fenced
       | _ => false) = true := by decide
 
-/-! ### The rule for #313, replayed (not in the Rust yet) -/
+/-! ### The rule for #313, replayed: the Rust since #313 -/
 
 /-- `run` under the rule (`gated`): `none` as soon as an event is not enabled
 or the rule holds it back. -/
@@ -254,14 +262,15 @@ def runG (c : Cfg) (s : St) : List Ev → Option St
       | none => none
     else none
 
-/-- Under the rule neither run exists: the second attach is not granted the
-lease while the release is pending. -/
+/-- Under the rule, which the Rust follows, neither run exists: the second
+attach is not granted the lease while the release is pending. -/
 example : (runG cfgEx s0 dropRun).isNone = true := by decide
 example : (runG cfgEx s0 lateRun).isNone = true := by decide
 
 /-- What happens instead: the second attach waits, before it takes a permit,
 until the release has landed, then takes the row at the next token, and its
-heartbeat finds its own generation. -/
+heartbeat finds its own generation (the second half of the two tests named
+above). -/
 example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
     .start 1 true, .abandRun 1, .fPermit 1, .fProbe 1 false none, .fAdmit 1 true, .beat 1]).any
     (fun s => s.rows 1 == ⟨.me, 2⟩ && s.aband == [] && match s.slots 1 with
@@ -270,7 +279,9 @@ example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTim
 
 /-- A waiting attach can still time out. It holds no permit and never asked
 the store, so it issues no release of its own: the one entry stays the only
-one, and another session attaches meanwhile. -/
+one, and another session attaches meanwhile (tests
+`an_attach_that_times_out_at_the_gate_issues_no_release` and
+`a_parked_release_leaves_other_sessions_alone`). -/
 example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
     .start 1 true, .start 2 true, .fPermit 2, .fProbe 2 false none, .fAdmit 2 true,
     .fTimeout 1 false true]).any
@@ -278,7 +289,7 @@ example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTim
       | some (.live h) => !h.fenced
       | _ => false) = true := by decide
 /-- Were an attach to reach its acquire with the release still pending, the
-rule grants it nothing there either. -/
+rule grants it nothing there either (`SessionRegistry::acquire` waits again). -/
 example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
     .start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true]).isNone = true := by
   decide
@@ -359,17 +370,19 @@ example : (run cfgEx s0 [.rowLapse 0, .beat 0, .watchFire 0, .lostRun 0 100, .de
       | some (.live h) => h.token == 2 && !h.fenced
       | _ => false) = true := by decide
 
-/-- The pinned retry's timeout has the shape of `late_release_fences_next`:
-its release outlives `LEASE_RELEASE_GRACE`, the next round (due `PINNED_RETRY` later) attaches the session, the
-release lands and the beat fences it. -/
+/-- Before #313 the pinned retry's timeout had the shape of
+`late_release_fences_next`: its release outlives `LEASE_RELEASE_GRACE`, the
+next round (due `PINNED_RETRY` later) attaches the session, the release lands
+and the beat fences it. -/
 example : (run cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true), .tick 5000,
     .rRound, .rStart, .rPermit, .rResult .acquired, .abandRun 0, .beat 0]).any
     (fun s => s.rows 0 == ⟨.me, 3⟩ && match s.slots 0 with
       | some (.live h) => h.token == 2 && h.fenced
       | _ => false) = true := by decide
 
-/-- Under the rule for #313 (not in the Rust yet) the next round is not
-granted the lease while the release is pending. -/
+/-- Under the rule for #313 the next round is not granted the lease while the
+release is pending: the Rust puts the retry off before its permit (test
+`a_pinned_retry_waits_for_its_abandoned_release`). -/
 example : (runG cfgEx sHeld [.rRound, .rStart, .rPermit, .rResult (.timeout true), .tick 5000,
     .rRound, .rStart, .rPermit, .rResult .acquired]).isNone = true := by decide
 
