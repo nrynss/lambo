@@ -36,6 +36,25 @@
 
 ### Changes
 
+- Formal models: the serve registry model states the rule for #313 before the
+  Rust (`formal/LamboProofs/Registry/`). It changes no behaviour: today a
+  `release_abandoned` that lands after its session is attached again still
+  takes the new handle's lease, and the handle's next heartbeat fences it. The
+  model now lets that release outlive its caller's `LEASE_RELEASE_GRACE` wait,
+  as the store allows, and lets a flight that dies or times out in its acquire
+  have been granted the lease. That adds a second way to the same end,
+  `late_release_fences_next`: an attach that times out, a release that lands
+  late, and no cached `Failed` in between, on the path that already releases
+  before it removes the slot. So neither change the issue proposed closes it:
+  releasing before the slot is removed is that path, and a release scoped to
+  the token the flight took cannot tell the next attach's lease from the dead
+  flight's, because a same-holder acquire keeps the token. The rule the model
+  proves sufficient is that the store grants this process no lease on a
+  session while an abandoned release of it is pending (`gated`). Under it a
+  session with a pending release has no handle, so the release takes no
+  handle's lease, over every interleaving (`gated_release_no_handle`,
+  `gated_release_spares_handles`). The models now have 2,435 theorems in 62
+  files.
 - Formal models: a model of statement identity, written before the Rust
   for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
   states the rule the fix implements (the first entry under Fixed, below). The

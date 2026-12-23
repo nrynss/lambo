@@ -727,6 +727,10 @@ open Lambo
 #print axioms Lambo.Registry.watcher_fires_after_latch
 #print axioms Lambo.Registry.lost_detach_preserves_replacement
 #print axioms Lambo.Registry.dropped_flight_fences_next
+#print axioms Lambo.Registry.late_release_fences_next
+-- The rule for #313 (not in the Rust yet)
+#print axioms Lambo.Registry.gated_release_no_handle
+#print axioms Lambo.Registry.gated_release_spares_handles
 #print axioms Lambo.Registry.chooseVictim_max
 #print axioms Lambo.Registry.at_share_evicts_own
 #print axioms Lambo.Registry.placeShare_fair

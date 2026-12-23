@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2424 theorems in 57 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2435 theorems in 57 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -57,8 +57,8 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Policy/Support.lean` | 31 | 13 | 6 | 6 | 0 | 0 |
 | `Receipts.lean` | 24 | 10 | 5 | 5 | 0 | 0 |
 | `Registry/Pure.lean` | 23 | 6 | 0 | 0 | 0 | 0 |
-| `Registry/Runs.lean` | 5 | 2 | 0 | 0 | 0 | 0 |
-| `Registry/Step.lean` | 146 | 71 | 1 | 1 | 0 | 0 |
+| `Registry/Runs.lean` | 6 | 2 | 0 | 0 | 0 | 0 |
+| `Registry/Step.lean` | 156 | 80 | 1 | 1 | 0 | 0 |
 | `Reserve.lean` | 7 | 2 | 0 | 0 | 0 | 0 |
 | `Resolve/Args.lean` | 9 | 0 | 3 | 3 | 0 | 0 |
 | `Resolve/Auth.lean` | 29 | 3 | 0 | 0 | 0 | 0 |
@@ -75,9 +75,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 55 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2424 | 1444 | 245 | 245 | 0 | 0 |
+| **Total** | 2435 | 1453 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1405, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 850.
+Other references, theorems with at least one: named 1414, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 853.
 
 ## `BatchQueue/Pure.lean`
 
@@ -360,7 +360,7 @@ Other references, theorems with at least one: named 1405, simp 37, example 6, an
 
 ## `Registry/Step.lean`
 
-- (a) `stale_release_fences` (line 2380): reviewed against the rule: the doc states what `release_abandoned` does, no more broadly than the statement.
+- (a) `stale_release_fences` (line 2416): reviewed against the rule: the doc states what `release_abandoned` does, no more broadly than the statement.
 
 ## `Resolve/Args.lean`
 

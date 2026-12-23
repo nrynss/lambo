@@ -55,7 +55,11 @@ handle, then detaches the entry (#293: `write_refused_fenced`,
 `erase_fence_not_lost`, `lostRun_matching_live`, `lostRun_preserves_other_handle`);
 the erase's claim, 503s and commit (`eClaim_fences`, `eClaim_refuses_busy`,
 `eEnd_commit`). `stale_release_fences` is part of the dropped-flight race
-`Runs.lean` replays.
+`Runs.lean` replays. The rule for #313, which the Rust does not implement yet
+(`gated`: no grant of a session's lease while a `release_abandoned` of it is
+pending): under it no session with a pending release has a handle, so the
+release takes no handle's lease, over every interleaving
+(`gated_release_no_handle`, `gated_release_spares_handles`).
 
 Boundary: not modelled are the MCP transport, the endpoints, rate limits, the
 layer stack, `LiveSessions` and `--max-sessions`; logging, the ledger and
@@ -69,7 +73,11 @@ the early-shutdown pre-arm and a close's second-signal escape;
 the tombstone after an error; the `ExitProcess` wind-down; the write-behind
 log and the flush ladder (`Flush/`); how `build_attach` loads and checks the
 contract (`Contract/Reembed.lean`); a heartbeat's transient errors; and the
-lease row's expiry clock, folded into `rowLapse`. `saturating_sub` and
+lease row's expiry clock, folded into `rowLapse`. A store call whose future
+was dropped lands later only for `release_abandoned` (`aband`, `abandRun`): a
+close's release, `build_attach`'s release after a load error and a failed
+erase's release are applied in their event's own step, and an acquire whose
+future was dropped was granted by then or never is (`grant`). `saturating_sub` and
 `saturating_mul` are `Nat` arithmetic, so `unplaced_cap(usize::MAX)` is out
 of scope. #273 Track 3's proposed `admission.rs`, `retry.rs` and
 `lifecycle.rs` would each carry the `inv_*` lemmas of their own events, with
@@ -172,6 +180,13 @@ def acq (r : Row) : Option Row :=
 holder-scoped, keeps the token. -/
 def relMe (r : Row) : Row :=
   if r.holder = .me then ⟨.released, r.token⟩ else r
+
+/-- The row after an attach that ended without an outcome: `took` says the
+store had granted its acquire by then (`acq`; a row it could not take is left
+as it was). The attach's code never saw the grant, so it does not know the
+token it holds. -/
+def grant (r : Row) (took : Bool) : Row :=
+  if took = true then (acq r).getD r else r
 
 /-! ## Handles, slots and the registry state -/
 
@@ -292,8 +307,10 @@ structure Cfg where
   for its permit, `true` once it holds it and acquires; `round` the rest of
   the round's `due()` list.
 * `lost`: detaches `watch_lease` spawned, each carrying the session id and
-  the watched handle's id. `aband`: `release_abandoned` tasks a dropped
-  `Flight` spawned, not yet run.
+  the watched handle's id. `aband`: the sessions with a `release_abandoned`
+  whose store call has not landed yet, one entry a call: the task a dropped
+  `Flight` spawned, or a call its caller stopped waiting for at
+  `LEASE_RELEASE_GRACE`.
 * `strays`: detached handles something may still hold (`PreviousHandle`);
   `prevOD` the on-demand `previous` map; `neg` the `NegativeCache`, each
   entry with the time it was put.
@@ -407,7 +424,7 @@ inductive ROut where
   | erased
   | permanent
   | shutdown
-  | timeout
+  | timeout (late : Bool)
   | abandoned
   deriving DecidableEq, Repr
 
@@ -423,8 +440,8 @@ inductive Ev where
   | fPermit (i : Nat)
   | fProbe (i : Nat) (err : Bool) (victim : Option Nat)
   | fGo (i : Nat)
-  | fTimeout (i : Nat)
-  | fDrop (i : Nat)
+  | fTimeout (i : Nat) (took late : Bool)
+  | fDrop (i : Nat) (took : Bool)
   | fAdmit (i : Nat) (ok : Bool)
   | abandRun (i : Nat)
   | rRound
@@ -574,33 +591,48 @@ def evFGo (s : St) (i : Nat) : Option St :=
 
 /-- `attach_on_demand`'s `ATTACH_TIMEOUT` (any phase), or the shutdown winning
 the acquire's race: the future is dropped with its permit, and when the
-acquire had started the lease it may have taken is released, holder-scoped,
-before `Flight::finish` removes the slot.
+acquire had started the lease it may have taken (`took`) is released,
+holder-scoped, before `Flight::finish` removes the slot. `release_abandoned`
+waits for the store at most `LEASE_RELEASE_GRACE`. `late = false`: the release
+landed within it. `late = true`: the wait ran out, the flight finished anyway,
+and the store call, which dropping its future does not recall, lands later
+(`abandRun`).
 
-One step merges three the Rust separates: the permit goes back when
-`attach_outcome`'s future is dropped, then `release_abandoned` is awaited
-(registry.rs:752-760) with the permit free and the slot still `Attaching`,
-then `finish`. In between, an erase may claim another session (the permits
-are free), an erase of this one answers 503 (its slot is `Attaching`), and no
-attach of this one starts (the slot is taken); the flight never admits. So
-nothing the merge hides changes what any theorem here says. -/
-def evFTimeout (s : St) (i : Nat) : Option St :=
+With `late = false` one step merges three the Rust separates: the permit goes
+back when `attach_outcome`'s future is dropped, then `release_abandoned` is
+awaited (registry.rs:752-760) with the permit free and the slot still
+`Attaching`, then `finish`. In between, an erase may claim another session
+(the permits are free), an erase of this one answers 503 (its slot is
+`Attaching`), and no attach of this one starts (the slot is taken); the flight
+never admits. So nothing the merge hides changes what any theorem here says. -/
+def evFTimeout (s : St) (i : Nat) (took late : Bool) : Option St :=
   match s.slots i with
   | some (.attaching _ p) =>
     let s' := endFlight s i p.holds
-    if p = .acquiring then some { s' with rows := upd s.rows i (relMe (s.rows i)) }
+    if p = .acquiring then
+      if late = true then
+        some { s' with rows := upd s.rows i (grant (s.rows i) took), aband := i :: s.aband }
+      else some { s' with rows := upd s.rows i (relMe (grant (s.rows i) took)) }
     else some s'
   | _ => none
 
 /-- The attach task panics or is aborted (`Flight`'s `Drop`): `end(Failed)`
 removes the slot (it is still the flight's), the permit goes with the future,
 `Failed` is cached (the slot was still the flight's, on_demand.rs:377), and a
-`release_abandoned` task is spawned, whatever phase the flight was in. -/
-def evFDrop (s : St) (i : Nat) : Option St :=
+`release_abandoned` task is spawned, whatever phase the flight was in. A
+flight that died in its acquire may have been granted the lease first
+(`took`). A flight whose session is already live when it dies changes nothing
+(`end` finds the slot `Live`, tells its waiters `Attached` and releases
+nothing), so it is no event here. Outside a Tokio runtime the drop spawns no
+release: that is this event without its `aband` entry, which no theorem about
+a pending release needs. -/
+def evFDrop (s : St) (i : Nat) (took : Bool) : Option St :=
   match s.slots i with
   | some (.attaching _ p) =>
-    some { endFlight s i p.holds with aband := i :: s.aband,
-                                      neg := upd s.neg i (some (.failed, s.now)) }
+    some { endFlight s i p.holds with
+      rows := if p = .acquiring then upd s.rows i (grant (s.rows i) took) else s.rows,
+      aband := i :: s.aband,
+      neg := upd s.neg i (some (.failed, s.now)) }
   | _ => none
 
 /-- `build_attach` and `admit_if` over the flight's own slot, which no
@@ -623,7 +655,7 @@ def evFAdmit (c : Cfg) (s : St) (i : Nat) (ok : Bool) : Option St :=
       else some { endFlight s i 1 with rows := upd s.rows i (relMe r) }
   | _ => none
 
-/-- A `release_abandoned` a dropped flight spawned runs: holder-scoped, so it
+/-- A pending `release_abandoned` lands in the store: holder-scoped, so it
 releases whatever row this process holds on the session by then. -/
 def evAbandRun (s : St) (i : Nat) : Option St :=
   if i ∈ s.aband then
@@ -688,7 +720,8 @@ def retryDone (s : St) : St := { s with retry := none, free := s.free + 1 }
 /-- `retry` from its acquire on. `acquired`: `admit_if` over a
 `HeldElsewhere` slot, else the attach is closed and its lease released.
 `held`, `transient`, `timeout`: tried again in `PINNED_RETRY` (a timeout
-releases first). `erased` (the tombstone read back) and `permanent`: the slot
+releases first; `late` as in `evFTimeout`: the release outlived
+`LEASE_RELEASE_GRACE` and lands later). `erased` (the tombstone read back) and `permanent`: the slot
 is `Erased` or `Failed`. `shutdown`: a failure while the process exits leaves
 the slot. `abandoned`: the shutdown won the race; the lease is released. -/
 def evRResult (c : Cfg) (s : St) (o : ROut) : Option St :=
@@ -716,9 +749,11 @@ def evRResult (c : Cfg) (s : St) (o : ROut) : Option St :=
       if (s.rows i).holder = .tomb then none
       else some { retryDone s with slots := replaceHeld s.slots i .failed }
     | .shutdown => some (retryDone s)
-    | .timeout =>
-      some { retryDone s with slots := replaceHeld s.slots i (.held (s.now + c.pr) none),
-                              rows := upd s.rows i (relMe (s.rows i)) }
+    | .timeout late =>
+      some { retryDone s with
+        slots := replaceHeld s.slots i (.held (s.now + c.pr) none),
+        rows := if late = true then s.rows else upd s.rows i (relMe (s.rows i)),
+        aband := if late = true then i :: s.aband else s.aband }
     | .abandoned => some { retryDone s with rows := upd s.rows i (relMe (s.rows i)) }
   | _ => none
 
@@ -973,8 +1008,8 @@ def step (c : Cfg) (s : St) : Ev → Option St
   | .fPermit i => evFPermit c s i
   | .fProbe i err v => evFProbe c s i err v
   | .fGo i => evFGo s i
-  | .fTimeout i => evFTimeout s i
-  | .fDrop i => evFDrop s i
+  | .fTimeout i took late => evFTimeout s i took late
+  | .fDrop i took => evFDrop s i took
   | .fAdmit i ok => evFAdmit c s i ok
   | .abandRun i => evAbandRun s i
   | .rRound => evRRound c s
@@ -1403,17 +1438,18 @@ theorem inv_fGo (hc : WF c) (hI : Inv c s) {i : Nat} (h : evFGo s i = some s') :
         (fun hr => absurd hr (no_retry_of_not_held hI (by simp [heq])))
   · cases h
 
-theorem inv_fTimeout (hc : WF c) (hI : Inv c s) {i : Nat} (h : evFTimeout s i = some s') :
-    Inv c s' := by
+theorem inv_fTimeout (hc : WF c) (hI : Inv c s) {i : Nat} {took late : Bool}
+    (h : evFTimeout s i took late = some s') : Inv c s' := by
   unfold evFTimeout at h
   split at h
   · rename_i cr p heq
     split at h
-    · cases h; exact inv_congr (inv_endFlight hc hI heq rfl) rfl rfl rfl rfl
+    · split at h <;> cases h <;> exact inv_congr (inv_endFlight hc hI heq rfl) rfl rfl rfl rfl
     · cases h; exact inv_endFlight hc hI heq rfl
   · cases h
 
-theorem inv_fDrop (hc : WF c) (hI : Inv c s) {i : Nat} (h : evFDrop s i = some s') : Inv c s' := by
+theorem inv_fDrop (hc : WF c) (hI : Inv c s) {i : Nat} {took : Bool}
+    (h : evFDrop s i took = some s') : Inv c s' := by
   unfold evFDrop at h
   split at h
   · rename_i cr p heq
@@ -1860,8 +1896,8 @@ theorem inv_step (hc : WF c) (hI : Inv c s) {e : Ev} (h : step c s e = some s') 
   | fPermit i => exact inv_fPermit hc hI h
   | fProbe i err v => exact inv_fProbe hc hI h
   | fGo i => exact inv_fGo hc hI h
-  | fTimeout i => exact inv_fTimeout hc hI h
-  | fDrop i => exact inv_fDrop hc hI h
+  | fTimeout i took late => exact inv_fTimeout hc hI h
+  | fDrop i took => exact inv_fDrop hc hI h
   | fAdmit i ok => exact inv_fAdmit hc hI h
   | abandRun i => exact inv_abandRun hI h
   | rRound => exact inv_rRound hI h
@@ -2496,7 +2532,7 @@ theorem rResult_slot {i : Nat} {o : ROut} (hr : s.retry = some (i, true))
   | shutdown =>
     simp only at he
     cases he; exact Or.inl rfl
-  | timeout =>
+  | timeout late =>
     simp only at he
     cases he
     rcases rh (.held (s.now + c.pr) none) with e | e
@@ -2518,6 +2554,518 @@ theorem retry_backoff {i : Nat} {o : ROut} {r : Nat} {q : Option (Nat × Nat)}
   · rw [e] at hs; cases hs
   · rw [e] at hs; cases hs
 
+/-! ### The rule for #313: no grant while an abandoned release is pending
+
+**Not in the Rust yet.** Everything above this heading, and `step` itself, is
+the Rust as it is. This section states the rule #313's Rust change is to
+implement and proves what it gives; `gated`, `ReachG` and the three theorems
+after them describe no code that exists today.
+
+Today a pending `release_abandoned` (`aband`) can land after the session is
+attached again, and since it is holder-scoped it then takes the new handle's
+lease (`stale_release_fences`). It gets there two ways: `Flight`'s `Drop`
+removes the slot before it spawns the release (`Runs.lean`'s
+`dropped_flight_fences_next`), and a release whose caller stopped waiting at
+`LEASE_RELEASE_GRACE` is not recalled by dropping its future
+(`late_release_fences_next`, on the path that releases before it removes the
+slot).
+
+The two changes the issue proposes do not close it. Releasing before the slot
+is removed is what the timeout path does already, and it is the path of
+`late_release_fences_next`. Scoping the release to the token the flight took
+fails because a same-holder acquire is a refresh and keeps the token (`acq`):
+the row a dead flight left and the row the next attach holds are the same
+value (`Runs.lean`, "one row, two owners"), so no condition on the row can
+release the one and spare the other; and a flight that died inside its acquire
+does not know its token at all. Both together fail the same way.
+
+The rule that does: the store call of a `release_abandoned` is never dropped,
+the session counts as having a release pending from before its slot is given
+up until that call has returned, and `SessionRegistry::acquire` does not ask
+the store for a session's lease while one is pending. In the model the pending
+releases are `aband`, an entry is added in the step that gives the slot up,
+and `gated` disables every event in which the store grants this process the
+lease of a session that has an entry. -/
+
+/-- The rule: an event in which the store grants this process session `i`'s
+lease (`fAdmit`, the pinned retry's `acquired`, and a flight that had been
+granted the lease when it died or timed out) is not enabled while a
+`release_abandoned` of `i` is pending. The attach waits inside `acquire`, so
+time passes, its `ATTACH_TIMEOUT` can fire and the shutdown can win, each
+without a grant. -/
+def gated (s : St) : Ev → Bool
+  | .fAdmit i _ => decide (i ∉ s.aband)
+  | .fTimeout i took _ => !took || decide (i ∉ s.aband)
+  | .fDrop i took => !took || decide (i ∉ s.aband)
+  | .rResult .acquired =>
+    match s.retry with
+    | some (i, _) => decide (i ∉ s.aband)
+    | none => true
+  | _ => true
+
+/-- The states reachable under the rule, from a start with no release
+pending. -/
+inductive ReachG (c : Cfg) : St → Prop
+  | init {s : St} : Init c s → s.aband = [] → ReachG c s
+  | step {s s' : St} (e : Ev) : ReachG c s → gated s e = true → step c s e = some s' → ReachG c s'
+
+/-- The rule only removes runs: every state it reaches the Rust reaches today,
+so every result above holds under it. -/
+theorem reachG_reach {c : Cfg} {s : St} (h : ReachG c s) : Reach c s := by
+  induction h with
+  | init hi _ => exact Reach.init hi
+  | step e _ _ hs ih => exact Reach.step e ih hs
+
+/-- No session with a release pending has a live or detaching handle. -/
+def Spared (s : St) : Prop := ∀ j ∈ s.aband, ldHandle (s.slots j) = none
+
+theorem ld_upd {f : Nat → Option Slot} {k j : Nat} {x : Option Slot}
+    (hx : ldHandle x = none) (hj : ldHandle (f j) = none) : ldHandle (upd f k x j) = none := by
+  by_cases e : j = k
+  · subst e; simpa using hx
+  · rw [upd_ne _ _ e]; exact hj
+
+theorem ld_upd_ne {f : Nat → Option Slot} {k j : Nat} {x : Option Slot}
+    (e : j ≠ k) (hj : ldHandle (f j) = none) : ldHandle (upd f k x j) = none := by
+  rw [upd_ne _ _ e]; exact hj
+
+theorem ld_mapLD {x : Option Slot} {f : H → H} (h : ldHandle x = none) :
+    ldHandle (mapLD x f) = none := by
+  unfold mapLD; split <;> simp_all [ldHandle]
+
+theorem ld_updMap {f : Nat → Option Slot} {k j : Nat} {g : H → H}
+    (hj : ldHandle (f j) = none) : ldHandle (upd f k (mapLD (f k) g) j) = none := by
+  by_cases e : j = k
+  · subst e; simp only [upd_same]; exact ld_mapLD hj
+  · exact ld_upd_ne e hj
+
+theorem ld_wake {f : Nat → Option Slot} {i j : Nat} {w : Option Nat}
+    (hj : ldHandle (f j) = none) : ldHandle (wake f i w j) = none := by
+  cases w with
+  | none => exact hj
+  | some w =>
+    unfold wake
+    cases e : f w with
+    | none => simpa [e] using hj
+    | some y =>
+      cases y with
+      | attaching cr p =>
+        cases p with
+        | evicting v =>
+          by_cases hv : v = i
+          · simp only [e, hv, ite_true]; exact ld_upd rfl hj
+          · simpa [e, hv] using hj
+        | _ => simpa [e] using hj
+      | _ => simpa [e] using hj
+
+theorem ld_replaceHeld {f : Nat → Option Slot} {i j : Nat} {x : Slot}
+    (hx : ldHandle (some x) = none) (hj : ldHandle (f j) = none) :
+    ldHandle (replaceHeld f i x j) = none := by
+  unfold replaceHeld
+  cases e : f i with
+  | none => simpa [e] using hj
+  | some y =>
+    cases y with
+    | held r q => exact ld_upd hx hj
+    | _ => simpa [e] using hj
+
+variable {s' : St}
+
+/-- Every step the rule allows keeps `Spared`: a release becomes pending only
+as its attach gives the slot up without a handle, and a handle appears only
+by a grant, which waits. -/
+theorem spared_step (hI : Inv c s) (hJ : Spared s) {e : Ev} (hg : gated s e = true)
+    (h : step c s e = some s') : Spared s' := by
+  intro j hj
+  cases e with
+  | tick d => cases h; exact hJ j hj
+  | start i cr =>
+    change evStart c s i cr = some s' at h
+    unfold evStart at h
+    split at h
+    · cases h; exact ld_upd rfl (hJ j hj)
+    · cases h
+  | enter i =>
+    change evEnter s i = some s' at h
+    unfold evEnter at h
+    split at h
+    · rename_i h0 heq
+      cases h
+      have := hJ j hj
+      by_cases e : j = i
+      · subst e; rw [heq] at this; cases this
+      · exact ld_upd_ne e (this)
+    · cases h
+  | leave i =>
+    change evLeave s i = some s' at h
+    unfold evLeave at h
+    split at h
+    · rename_i h0 heq
+      split at h
+      · cases h
+      · cases h
+        have := hJ j hj
+        by_cases e : j = i
+        · subst e; rw [heq] at this; cases this
+        · exact ld_upd_ne e (this)
+    · cases h
+  | write i =>
+    change evWrite s i = some s' at h
+    unfold evWrite at h
+    split at h
+    · split at h
+      · cases h
+      · cases h; exact hJ j hj
+    · cases h
+  | fPermit i =>
+    change evFPermit c s i = some s' at h
+    unfold evFPermit at h
+    split at h
+    · split at h
+      · cases h; exact ld_upd rfl (hJ j hj)
+      · split at h
+        · cases h
+        · split at h
+          · cases h; exact ld_upd rfl (hJ j hj)
+          · cases h; exact ld_upd rfl (hJ j hj)
+    · cases h
+  | fProbe i err v =>
+    change evFProbe c s i err v = some s' at h
+    have hres : ∀ cr s1, reserve c s i cr v = some s1 → Spared s1 := by
+      intro cr s1 h1 j hj
+      unfold reserve at h1
+      split at h1
+      · cases h1; exact ld_upd rfl (hJ j hj)
+      · split at h1
+        · cases h1; exact ld_upd rfl (hJ j hj)
+        · split at h1
+          · rename_i v _ hv heq
+            cases h1
+            refine ld_upd rfl ?_
+            have := hJ j hj
+            by_cases e : j = v
+            · subst e
+              unfold evictable at heq
+              split at heq
+              · rename_i hl; rw [hl] at this; cases this
+              · cases heq
+            · exact ld_upd_ne e (this)
+          · cases h1
+    unfold evFProbe at h
+    split at h
+    · split at h
+      · cases h; exact ld_upd rfl (hJ j hj)
+      · split at h
+        · cases h; exact ld_upd rfl (hJ j hj)
+        · cases h; exact ld_upd rfl (hJ j hj)
+        · split at h
+          · exact hres _ _ h j hj
+          · cases h; exact ld_upd rfl (hJ j hj)
+        · exact hres _ _ h j hj
+    · cases h
+  | fGo i =>
+    change evFGo s i = some s' at h
+    unfold evFGo at h
+    split at h
+    · split at h
+      · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h
+    · split at h
+      · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h; exact ld_upd rfl (hJ j hj)
+    · cases h
+  | fTimeout i took late =>
+    change evFTimeout s i took late = some s' at h
+    unfold evFTimeout at h
+    split at h
+    · split at h
+      · split at h
+        · cases h
+          by_cases e : j = i
+          · subst e; simp [endFlight, ldHandle]
+          · exact ld_upd rfl (hJ j ((List.mem_cons.1 hj).resolve_left e))
+        · cases h; exact ld_upd rfl (hJ j hj)
+      · cases h; exact ld_upd rfl (hJ j hj)
+    · cases h
+  | fDrop i took =>
+    change evFDrop s i took = some s' at h
+    unfold evFDrop at h
+    split at h
+    · cases h
+      by_cases e : j = i
+      · subst e; simp [endFlight, ldHandle]
+      · exact ld_upd rfl (hJ j ((List.mem_cons.1 hj).resolve_left e))
+    · cases h
+  | fAdmit i ok =>
+    change evFAdmit c s i ok = some s' at h
+    have hi : i ∉ s.aband := by simpa [gated] using hg
+    unfold evFAdmit at h
+    split at h
+    · split at h
+      · cases h; exact ld_upd rfl (hJ j hj)
+      · split at h
+        · cases h
+          have e : j ≠ i := fun e => hi (e ▸ hj)
+          exact ld_upd_ne e (hJ j hj)
+        · cases h; exact ld_upd rfl (hJ j hj)
+    · cases h
+  | abandRun i =>
+    change evAbandRun s i = some s' at h
+    unfold evAbandRun at h
+    split at h
+    · cases h; exact hJ j (List.mem_of_mem_erase hj)
+    · cases h
+  | rRound =>
+    change evRRound c s = some s' at h
+    unfold evRRound at h
+    split at h
+    · cases h; exact hJ j hj
+    · cases h
+  | rStart =>
+    change evRStart s = some s' at h
+    unfold evRStart at h
+    split at h
+    · cases h; exact hJ j hj
+    · cases h
+  | rPermit =>
+    change evRPermit c s = some s' at h
+    unfold evRPermit at h
+    split at h
+    · split at h
+      · cases h; exact hJ j hj
+      · split at h
+        · cases h
+        · split at h
+          · split at h
+            · split at h
+              · cases h; exact ld_upd rfl (hJ j hj)
+              · cases h; exact ld_upd rfl (hJ j hj)
+            · cases h; exact ld_upd rfl (hJ j hj)
+          · cases h; exact hJ j hj
+    · cases h
+  | rResult o =>
+    change evRResult c s o = some s' at h
+    unfold evRResult at h
+    split at h
+    · rename_i i hr
+      have hheld := hI.retryHeld i hr
+      cases o with
+      | acquired =>
+        have hi : i ∉ s.aband := by simpa [gated, hr] using hg
+        simp only at h
+        split at h
+        · split at h
+          · cases h
+            exact ld_upd_ne (fun e => hi (e ▸ hj)) (hJ j hj)
+          · cases h
+            first
+              | exact hJ j hj
+              | exact ld_upd_ne (fun e => hi (e ▸ hj)) (hJ j hj)
+        · cases h
+      | held =>
+        simp only at h
+        split at h
+        · cases h; exact ld_replaceHeld rfl (hJ j hj)
+        · cases h
+      | transient => simp only at h; cases h; exact ld_replaceHeld rfl (hJ j hj)
+      | erased =>
+        simp only at h
+        split at h
+        · cases h; exact ld_replaceHeld rfl (hJ j hj)
+        · cases h
+      | permanent =>
+        simp only at h
+        split at h
+        · cases h
+        · cases h; exact ld_replaceHeld rfl (hJ j hj)
+      | shutdown => simp only at h; cases h; exact hJ j hj
+      | timeout late =>
+        simp only at h
+        cases h
+        by_cases e : j = i
+        · subst e
+          show ldHandle (replaceHeld s.slots j _ j) = none
+          rcases replaceHeld_at (f := s.slots) (i := j) (x := .held (s.now + c.pr) none) with e | e
+          · rw [e]
+            revert hheld
+            cases s.slots j with
+            | none => simp
+            | some x => cases x <;> simp [ldHandle]
+          · rw [e]; rfl
+        · refine ld_replaceHeld rfl (hJ j ?_)
+          cases late
+          · exact hj
+          · exact (List.mem_cons.1 hj).resolve_left e
+      | abandoned => simp only at h; cases h; exact hJ j hj
+    · cases h
+  | sweep =>
+    change evSweep c s = some s' at h
+    unfold evSweep at h
+    split at h
+    · cases h
+      have := hJ j hj
+      show ldHandle (sweepSlot c s.now j (s.slots j)) = none
+      unfold sweepSlot
+      split
+      · rename_i heq; rw [heq] at this; cases this
+      · exact this
+    · cases h
+  | watchPark i =>
+    change evWatchPark s i = some s' at h
+    unfold evWatchPark at h
+    split at h
+    · split at h
+      · cases h
+        exact ld_updMap (hJ j hj)
+      · cases h
+    · cases h
+  | watchFire i =>
+    change evWatchFire s i = some s' at h
+    unfold evWatchFire at h
+    split at h
+    · split at h
+      · cases h
+        exact ld_updMap (hJ j hj)
+      · cases h
+    · cases h
+  | lostRun i watched =>
+    change evLostRun s i watched = some s' at h
+    unfold evLostRun at h
+    split at h
+    · split at h
+      · rename_i h0 heq
+        split at h
+        · cases h
+          have := hJ j hj
+          by_cases e : j = i
+          · subst e; rw [heq] at this; cases this
+          · exact ld_upd_ne e this
+        · cases h; exact hJ j hj
+      · cases h; exact hJ j hj
+    · cases h
+  | detachRun i =>
+    change evDetachRun c s i = some s' at h
+    unfold evDetachRun at h
+    split at h
+    · dsimp only at h
+      split at h
+      · cases h; exact ld_wake (ld_upd rfl (hJ j hj))
+      · cases h; exact ld_wake (ld_upd rfl (hJ j hj))
+    · cases h
+  | strayDrop k =>
+    change evStrayDrop s k = some s' at h
+    unfold evStrayDrop at h
+    split at h
+    · cases h; exact hJ j hj
+    · cases h
+  | rowLapse i =>
+    change evRowLapse s i = some s' at h
+    unfold evRowLapse at h
+    split at h <;> cases h <;> exact hJ j hj
+  | otherTake i =>
+    change evOtherTake s i = some s' at h
+    unfold evOtherTake at h
+    split at h <;> cases h <;> exact hJ j hj
+  | beat i =>
+    change evBeat s i = some s' at h
+    unfold evBeat at h
+    split at h
+    · split at h
+      · cases h
+      · split at h
+        · cases h; exact hJ j hj
+        · cases h
+          exact ld_updMap (hJ j hj)
+    · cases h
+  | stale i =>
+    change evStale s i = some s' at h
+    unfold evStale at h
+    split at h
+    · split at h
+      · cases h
+        exact ld_updMap (hJ j hj)
+      · cases h
+    · cases h
+  | eClaim i =>
+    change evEClaim c s i = some s' at h
+    unfold evEClaim at h
+    split at h
+    · split at h <;> cases h <;> exact ld_upd rfl (hJ j hj)
+    · cases h
+  | eEnd i err =>
+    change evEEnd c s i err = some s' at h
+    have hp : ∀ p : Prior, ldHandle p.slot = none := by intro p; cases p <;> rfl
+    have hm : ∀ f : Nat → Option Slot, ldHandle (f j) = none →
+        ldHandle (markErased c f i j) = none := by
+      intro f hf; unfold markErased; split <;> exact ld_upd rfl hf
+    have ha : ∀ (s1 : St) (h0 : H), ldHandle (s1.slots j) = none →
+        ldHandle ((afterFailed c s1 i h0).slots j) = none := by
+      intro s1 h0 h1
+      unfold afterFailed
+      split <;> exact ld_upd rfl h1
+    have haa : ∀ (s1 : St) (h0 : H), (afterFailed c s1 i h0).aband = s1.aband := by
+      intro s1 h0; unfold afterFailed; split <;> rfl
+    unfold evEEnd at h
+    split at h
+    · split at h
+      · cases h; rw [haa] at hj; exact ha _ _ (hJ j hj)
+      · cases h; exact hm _ (hJ j hj)
+      · split at h
+        · cases h; rw [haa] at hj; exact ha _ _ (hJ j hj)
+        · cases h; exact hm _ (hJ j hj)
+    · split at h
+      · cases h; exact ld_upd (hp _) (hJ j hj)
+      · cases h; exact ld_upd (hp _) (hJ j hj)
+      · cases h; exact hm _ (hJ j hj)
+      · split at h
+        · cases h; exact ld_upd (hp _) (hJ j hj)
+        · cases h; exact hm _ (hJ j hj)
+    · cases h
+  | negEvict i =>
+    change evNegEvict s i = some s' at h
+    unfold evNegEvict at h
+    split at h
+    · cases h; exact hJ j hj
+    · cases h
+  | close => cases h; exact hJ j hj
+  | closeSet =>
+    change evCloseSet c s = some s' at h
+    unfold evCloseSet at h
+    split at h
+    · cases h
+      have := hJ j hj
+      show ldHandle (match s.slots j with | some (.live _) => none | x => x) = none
+      split
+      · rfl
+      · exact this
+    · cases h
+
+
+/-- **Under the rule, a session with an abandoned release pending has no
+handle**, over every interleaving: its slot is neither live nor detaching.
+So the hypotheses of `stale_release_fences` never hold together. -/
+theorem gated_release_no_handle (hc : WF c) (h : ReachG c s) : Spared s := by
+  induction h with
+  | init _ ha => intro j hj; rw [ha] at hj; cases hj
+  | step e hr hg hs ih => exact spared_step (reach_inv hc (reachG_reach hr)) ih hg hs
+
+/-- **Under the rule, an abandoned release takes no handle's lease**: when it
+lands, the row of every session that has a live or detaching handle is as it
+was, and no slot changes. -/
+theorem gated_release_spares_handles (hc : WF c) (h : ReachG c s) {i j : Nat} {hd : H}
+    (hl : ldHandle (s.slots j) = some hd) (he : evAbandRun s i = some s') :
+    s'.rows j = s.rows j ∧ s'.slots = s.slots := by
+  unfold evAbandRun at he
+  split at he
+  · rename_i hi
+    cases he
+    have hne : j ≠ i := by
+      intro e
+      rw [e, gated_release_no_handle hc h i hi] at hl
+      cases hl
+    exact ⟨upd_ne _ _ hne, rfl⟩
+  · cases he
+
 /-! ### Attaches end: filled or released -/
 
 /-- **A reserved place is never leaked when the attach is cancelled**
@@ -2525,20 +3073,25 @@ theorem retry_backoff {i : Nat} {o : ROut} {r : Nat} {q : Option (Nat × Nat)}
 `an_attach_that_dies_answers_its_waiters_and_frees_its_place`): an attach task
 that panics or is aborted in any phase removes its slot and gives its permit
 back. -/
-theorem drop_clears {i : Nat} {cr : Bool} {p : Phase} (hs : s.slots i = some (.attaching cr p)) :
-    ∃ s', evFDrop s i = some s' ∧ s'.slots i = none ∧ s'.free = s.free + p.holds ∧ i ∈ s'.aband := by
+theorem drop_clears {i : Nat} {cr : Bool} {p : Phase} {took : Bool}
+    (hs : s.slots i = some (.attaching cr p)) :
+    ∃ s', evFDrop s i took = some s' ∧ s'.slots i = none ∧ s'.free = s.free + p.holds ∧
+      i ∈ s'.aband := by
   unfold evFDrop
   simp only [hs]
   exact ⟨_, rfl, by simp [endFlight], rfl, List.mem_cons_self⟩
 
 /-- Nor when it times out (`ATTACH_TIMEOUT`, #32; test
 `an_attach_that_hangs_times_out_and_does_not_stick`). -/
-theorem timeout_clears {i : Nat} {cr : Bool} {p : Phase} (hs : s.slots i = some (.attaching cr p)) :
-    ∃ s', evFTimeout s i = some s' ∧ s'.slots i = none ∧ s'.free = s.free + p.holds := by
+theorem timeout_clears {i : Nat} {cr : Bool} {p : Phase} {took late : Bool}
+    (hs : s.slots i = some (.attaching cr p)) :
+    ∃ s', evFTimeout s i took late = some s' ∧ s'.slots i = none ∧ s'.free = s.free + p.holds := by
   unfold evFTimeout
   simp only [hs]
   split
-  · exact ⟨_, rfl, by simp [endFlight], rfl⟩
+  · split
+    · exact ⟨_, rfl, by simp [endFlight], rfl⟩
+    · exact ⟨_, rfl, by simp [endFlight], rfl⟩
   · exact ⟨_, rfl, by simp [endFlight], rfl⟩
 
 /-- An attach's admission fills its place or releases it: the slot ends live
