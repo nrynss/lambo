@@ -691,6 +691,88 @@ async fn references_and_retract_reach_the_named_ruling_and_the_reverse_against_i
     }
 }
 
+/// Retract never picks between a concept the text's key reaches and one
+/// whose exact content the text is, nor between two Observations with one
+/// content: each is refused, listing both, and the id settles it.
+#[tokio::test]
+async fn retract_refuses_a_text_that_is_an_observations_content_too() {
+    for r in RIGS {
+        let mem = rig(r, "order-retract-observation").await;
+        let entity = stored(&mem, "schema user", Entity).await;
+        let noted = stored(&mem, "user schema", Observation).await;
+        // The Entity answers by key and the Observation by content.
+        for dry_run in [DryRun::Yes, DryRun::No] {
+            let err = mem.retract("user schema", dry_run).await.unwrap_err();
+            assert_eq!(
+                ambiguous(&err, ReferenceField::RetractTarget),
+                sorted(vec![entity, noted]),
+                "{r:?}"
+            );
+        }
+        // Only the Entity answers to its own words, or to a spelling that is
+        // no concept's content.
+        for text in ["schema user", "User Schemas"] {
+            let report = mem.retract(text, DryRun::Yes).await.unwrap();
+            assert_eq!(report.target, entity, "{r:?}: {text}");
+        }
+
+        // One content twice, as an Observation and as another concept.
+        let logic = stored(&mem, "the disk filled at noon", Logic).await;
+        let same = {
+            let mut g = mem.graph.write();
+            let origin = *g.temporal_chain().last().unwrap();
+            let mut copy = match g.node(logic) {
+                Some(Node::Concept(c)) => c.clone(),
+                other => panic!("{other:?}"),
+            };
+            copy.id = NodeId::new();
+            copy.concept_type = Observation;
+            let id = copy.id;
+            g.insert_concept(copy, origin).unwrap();
+            id
+        };
+        let err = mem
+            .retract("the disk filled at noon", DryRun::No)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            ambiguous(&err, ReferenceField::RetractTarget),
+            sorted(vec![logic, same]),
+            "{r:?}"
+        );
+        // And as two Observations, once the Logic is gone by its id.
+        mem.retract(&logic.0.to_string(), DryRun::No).await.unwrap();
+        let report = mem
+            .retract("the disk filled at noon", DryRun::Yes)
+            .await
+            .unwrap();
+        assert_eq!(report.target, same, "{r:?}");
+        let twin = {
+            let mut g = mem.graph.write();
+            let origin = *g.temporal_chain().last().unwrap();
+            let mut copy = match g.node(same) {
+                Some(Node::Concept(c)) => c.clone(),
+                other => panic!("{other:?}"),
+            };
+            copy.id = NodeId::new();
+            let id = copy.id;
+            g.insert_concept(copy, origin).unwrap();
+            id
+        };
+        let err = mem
+            .retract("the disk filled at noon", DryRun::No)
+            .await
+            .unwrap_err();
+        assert_eq!(
+            ambiguous(&err, ReferenceField::RetractTarget),
+            sorted(vec![same, twin]),
+            "{r:?}"
+        );
+        assert!(mem.graph.read().node(same).is_some(), "{r:?}");
+        mem.close().await.unwrap();
+    }
+}
+
 /// The kind of a reference refusal on `field`.
 fn refusal_kind(err: &LamboError, field: ReferenceField) -> &ReferenceRefusalKind {
     match err {

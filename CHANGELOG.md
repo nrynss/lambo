@@ -392,7 +392,10 @@
   still reaches the named concept in any order. An Entity written in another
   order beside a statement in the reference's order is ambiguous.
   `Memory::retract` by text follows the same rule and never picks between two
-  candidates. A `lambo_record_action` `depends_on` text with a stored
+  concepts the text could mean: it is refused as ambiguous, listing them, also
+  when the text is the exact content of an Observation beside the concept its
+  key reaches, or of two Observations, where it used to remove one of them.
+  Retract by the full id then. A `lambo_record_action` `depends_on` text with a stored
   statement's words in another order no longer cites that statement: it
   creates a new Entity.
 

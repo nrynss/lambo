@@ -31,8 +31,8 @@ use crate::graph::{hybrid, Graph};
 use crate::recall::format;
 use crate::surface::resolve::{attribute_foreign, ForeignScopes, NoForeignScopes};
 use crate::types::{
-    AgentId, Concept, ConceptCitations, ConceptType, Interaction, LamboError, MatchStrategy, Node,
-    NodeId, PinnedCitations, Reservation, SessionId, StoreError,
+    AgentId, ConceptCitations, ConceptType, Interaction, LamboError, MatchStrategy, Node, NodeId,
+    PinnedCitations, Reservation, SessionId, StoreError,
 };
 use crate::writeq::{Submitted, WritePipeline};
 use std::sync::Arc;
@@ -66,25 +66,23 @@ pub(super) const RETRACT_IO_TIMEOUT: Duration = hybrid::HYBRID_IO_TIMEOUT;
 ///    legacy synonym table, so a synonym still reaches a label; it no
 ///    longer reaches a statement, whose word order the table cannot give;
 /// 4. then an exact `content` match, which is what makes an `Observation`
-///    reachable: the key index leaves Observations out by design. Among
-///    equal matches the lowest id is taken.
+///    reachable: the key index leaves Observations out by design.
 ///
 /// Retract is destructive, so it never picks between two concepts the text
-/// could mean. Each of these is refused as
+/// could mean. It is refused as
 /// [`ReferenceRefusalKind::Ambiguous`](crate::types::ReferenceRefusalKind),
-/// listing the candidates:
+/// listing the candidates, when:
 ///
 /// * step 3 finds two (a label written in another order beside a statement
-///   in the text's order), unless exactly one has the text as its exact
-///   content;
-/// * step 2 answers while another concept has the text as its exact content
-///   (a name in other words holds the key of a text stored on its own);
-/// * #129: the text reaches a repository-scoped path and any other concept
-///   (the unscoped one through its key, or another repository's same file
-///   by content).
+///   in the text's order), unless exactly one of them has the text as its
+///   exact content;
+/// * step 2 or 3 answers, and the text is also the exact content of another
+///   concept: an Observation, a concept a legacy synonym row keys apart, or
+///   (#129) another repository's path of the same name;
+/// * step 4 finds two: an Observation repeated word for word, or two
+///   repositories' paths.
 pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, LamboError> {
     use crate::graph::canonical::{name_leg, ordered_stems, same_concept, text_key};
-    use crate::graph::resource::RESOURCE_KEY_PREFIX;
     use crate::surface::resolve::{is_hyphenated_id, parse_full_id};
     if let Some(id) = is_hyphenated_id(target.trim())
         .then(|| parse_full_id(target.trim()))
@@ -93,46 +91,22 @@ pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, Lam
     {
         return Ok(id);
     }
-    let ambiguous = |mut candidates: Vec<NodeId>| {
-        let key_of = |id: NodeId| match graph.node(id) {
-            Some(Node::Concept(c)) => Some(c.canonical_key.clone()),
-            _ => None,
-        };
-        candidates.sort_by(|a, b| {
-            crate::types::tie_break_by_key(key_of(*a).as_deref(), a, key_of(*b).as_deref(), b)
-        });
-        crate::surface::resolve::refusal(
-            crate::types::ReferenceField::RetractTarget,
-            None,
-            target,
-            crate::types::ReferenceRefusalKind::Ambiguous {
-                candidates: crate::surface::resolve::candidates(graph, &candidates),
-            },
-        )
-    };
-    let mut exact: Vec<&Concept> = graph.concepts().filter(|c| c.content == target).collect();
-    exact.sort_by_key(|c| c.id.0);
-    let is_exact = |id: &NodeId| exact.iter().any(|c| c.id == *id);
-
+    let exact: Vec<NodeId> = graph
+        .concepts()
+        .filter(|c| c.content == target)
+        .map(|c| c.id)
+        .collect();
     let named = match name_leg(target, ConceptType::Entity, graph)? {
         Some(CanonicalizeResult::Matched { node, .. }) => Some(node),
         _ => None,
     };
-    let keyed = match named {
-        Some(node) => {
-            // The name answers in any word order. If the text is also some
-            // other concept's own content, the caller may mean either.
-            if exact.iter().any(|c| c.id != node) {
-                let mut all = vec![node];
-                all.extend(exact.iter().map(|c| c.id).filter(|id| *id != node));
-                return Err(ambiguous(all));
-            }
-            Some(node)
-        }
+    let mut candidates: Vec<NodeId> = match named {
+        // The name answers in any word order.
+        Some(node) => vec![node],
         None => {
             let key = text_key(target, graph);
             let order = ordered_stems(target);
-            let found: Vec<NodeId> = graph
+            let keyed: Vec<NodeId> = graph
                 .concepts_by_key(&key)
                 .iter()
                 .copied()
@@ -141,38 +115,49 @@ pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, Lam
                         if same_concept(ConceptType::Entity, &key, &order, c))
                 })
                 .collect();
-            match found.as_slice() {
-                [] => None,
-                [one] => Some(*one),
-                several => {
-                    let mut own = several.iter().copied().filter(is_exact);
-                    match (own.next(), own.next()) {
-                        (Some(one), None) => Some(one),
-                        _ => return Err(ambiguous(found)),
-                    }
-                }
+            let own: Vec<NodeId> = keyed
+                .iter()
+                .copied()
+                .filter(|id| exact.contains(id))
+                .collect();
+            // Its own words settle a text two keyed concepts answer to.
+            if own.len() == 1 {
+                own
+            } else {
+                keyed
             }
         }
     };
-    let mut candidates: Vec<NodeId> = keyed.into_iter().collect();
-    for c in &exact {
-        if !candidates.contains(&c.id) {
-            candidates.push(c.id);
+    // If the text is also some other concept's own content, the caller may
+    // mean either.
+    for id in exact {
+        if !candidates.contains(&id) {
+            candidates.push(id);
         }
     }
-    let scoped = |id: &NodeId| {
-        matches!(graph.node(*id), Some(Node::Concept(c))
-            if c.canonical_key.starts_with(RESOURCE_KEY_PREFIX))
-    };
-    if candidates.len() > 1 && candidates.iter().any(scoped) {
-        return Err(ambiguous(candidates));
-    }
-    match keyed.or_else(|| exact.first().map(|c| c.id)) {
-        Some(id) => Ok(id),
-        None => Err(LamboError::Store(StoreError::NotFound(format!(
+    match candidates.as_slice() {
+        [] => Err(LamboError::Store(StoreError::NotFound(format!(
             "no concept matching {target:?} in session {}",
             graph.session_id()
         )))),
+        [one] => Ok(*one),
+        _ => {
+            let key_of = |id: NodeId| match graph.node(id) {
+                Some(Node::Concept(c)) => Some(c.canonical_key.clone()),
+                _ => None,
+            };
+            candidates.sort_by(|a, b| {
+                crate::types::tie_break_by_key(key_of(*a).as_deref(), a, key_of(*b).as_deref(), b)
+            });
+            Err(crate::surface::resolve::refusal(
+                crate::types::ReferenceField::RetractTarget,
+                None,
+                target,
+                crate::types::ReferenceRefusalKind::Ambiguous {
+                    candidates: crate::surface::resolve::candidates(graph, &candidates),
+                },
+            ))
+        }
     }
 }
 
