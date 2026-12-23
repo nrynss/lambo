@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2444 theorems in 57 model files; 248 unreferenced: 248 (a), 0 (b), 0 (c).
+2449 theorems in 57 model files; 248 unreferenced: 248 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -74,10 +74,10 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Machine.lean` | 96 | 74 | 3 | 3 | 0 | 0 |
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
-| `TopK.lean` | 55 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2444 | 1456 | 248 | 248 | 0 | 0 |
+| `TopK.lean` | 60 | 41 | 5 | 5 | 0 | 0 |
+| **Total** | 2449 | 1457 | 248 | 248 | 0 | 0 |
 
-Other references, theorems with at least one: named 1417, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 857.
+Other references, theorems with at least one: named 1418, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 861.
 
 ## `BatchQueue/Pure.lean`
 
@@ -438,11 +438,11 @@ Other references, theorems with at least one: named 1417, simp 37, example 6, an
 
 ## `TopK.lean`
 
-- (a) `emit_pairwise` (line 168): reviewed against the rule: `emitted` keeps every pairwise order of the ranked list, so Canonical-first survives.
-- (a) `emit_forced_eq` (line 378): reviewed against the rule: `emitted` keeps exactly the forced concepts, in order.
-- (a) `emit_eq_filter` (line 425): reviewed against the rule: `emitted` cuts nothing when the ordinary concepts fit in `top_k`.
-- (a) `emitR_pairwise` (line 736): reviewed against the rule: `emitted` with the redundancy skip keeps every pairwise order of the ranked list.
-- (a) `emitR_all_concepts` (line 793): reviewed against the rule: `emitted` with the redundancy skip emits only concepts of the graph.
+- (a) `emit_pairwise` (line 182): reviewed against the rule: `emitted` keeps every pairwise order of the ranked list, so Canonical-first survives.
+- (a) `emit_forced_eq` (line 392): reviewed against the rule: `emitted` keeps exactly the forced concepts, in order.
+- (a) `emit_eq_filter` (line 439): reviewed against the rule: `emitted` cuts nothing when the ordinary concepts fit in `top_k`.
+- (a) `emitR_pairwise` (line 750): reviewed against the rule: `emitted` with the redundancy skip keeps every pairwise order of the ranked list.
+- (a) `emitR_all_concepts` (line 807): reviewed against the rule: `emitted` with the redundancy skip emits only concepts of the graph.
 
 ## Deleted
 

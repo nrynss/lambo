@@ -36,6 +36,26 @@
 
 ### Changes
 
+- Formal models: the top-K emission model states the rule for #308 before the
+  Rust (`formal/LamboProofs/TopK.lean`, its last section). It changes no
+  behaviour: today, under `[selection] skip_redundant`, a Canonical hit can
+  still be skipped as a copy of a Canonical hit ranked above it, and its own
+  ⚑ load-bearing line, which states its own blast radius, goes with it
+  (`skipped_canonical_kept_canonical` and the example after it, both now
+  labelled as today's). The rule is that the check for a warning line of a
+  hit's own also counts the ⚑ line, read from the one predicate that renders
+  it, which is every Canonical hit. Under it a hit that would carry a ⚑ line
+  is never skipped and no exemption of today's is lost (`skipsLB_spec`), over
+  one ranked list the skip never removes a ⚑ line that the walk without it
+  shows (`load_bearing_mem_emitLB`), and Canonical hits that fit in `top_k`
+  are all shown, whichever order the recall ranks in
+  (`load_bearing_fit_mem_emitLB`); all three hold from any state of the walk,
+  so in each of assembly's passes. The cost is stated too: when Canonical hits
+  fill `top_k` by themselves the rule skips nothing and the result is the one
+  without the setting, so copies among them each take a slot and the distinct
+  lower-ranked hit that today's skip lets in is not shown
+  (`emitLB_eq_emit_of_load_bearing_fill`). The models now have 2,449 theorems
+  in 62 files.
 - Formal models: the embedding contract model states the rule for #304 before
   the Rust (`formal/LamboProofs/Contract/Reembed.lean`, its last section). It
   changes no behaviour. The model now has the store's canary pin row with any

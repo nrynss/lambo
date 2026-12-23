@@ -79,6 +79,9 @@ rust = [
   "src/recall/expand.rs",
 ]
 
+# The last section states the rule for #308 ahead of the Rust (the `warns`
+# closure in assemble counts the load-bearing line). `emitted` does not change
+# for it; redundancy.rs's module doc does, so the entry drifts when it lands.
 [[model]]
 lean = "formal/LamboProofs/TopK.lean"
 read_against = "514da8d7"
