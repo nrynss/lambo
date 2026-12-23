@@ -430,17 +430,24 @@ impl KeyIndex {
 }
 
 /// Whether an index's stored `CREATE` text ends in this index's columns and
-/// the labels-only predicate, whatever its spacing or case.
-/// `sqlite_master.sql` holds the statement as it was written.
+/// the labels-only predicate, whatever its spacing or case outside quotes.
+/// The quoted values are compared as written: SQLite compares them by case,
+/// so an index over `'entity'` covers no stored label. `sqlite_master.sql`
+/// holds the statement as it was written.
 fn key_index_is_labels_only(sql: &str) -> bool {
-    let squeezed: String = sql
-        .chars()
-        .filter(|c| !c.is_whitespace())
-        .flat_map(char::to_lowercase)
-        .collect();
+    let mut quoted = false;
+    let mut squeezed = String::with_capacity(sql.len());
+    for c in sql.chars() {
+        quoted ^= c == '\'';
+        if quoted {
+            squeezed.push(c);
+        } else if !c.is_whitespace() {
+            squeezed.extend(c.to_lowercase());
+        }
+    }
     squeezed
         .trim_end_matches(';')
-        .ends_with("onconcepts(session_id,canonical_key)whereconcept_typein('entity','resource')")
+        .ends_with("onconcepts(session_id,canonical_key)whereconcept_typein('Entity','Resource')")
 }
 
 const VECTOR_CODEC_SQL: &str = "SELECT value FROM store_meta WHERE key = 'vector_codec'";

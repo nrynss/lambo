@@ -796,6 +796,10 @@ async fn init_schema_replaces_the_pre_375_canonical_key_index() {
     for wrong in [
         "ON concepts (session_id, canonical_key) WHERE concept_type = 'Entity'",
         "ON concepts (session_id, content) WHERE concept_type IN ('Entity','Resource')",
+        // SQLite compares the values by case and by space, so neither of
+        // these covers a stored label.
+        "ON concepts (session_id, canonical_key) WHERE concept_type IN ('entity','resource')",
+        "ON concepts (session_id, canonical_key) WHERE concept_type IN ('Entity ','Resource')",
     ] {
         sqlx::query("DROP INDEX concepts_key_label_idx")
             .execute(store.pool())
@@ -833,6 +837,17 @@ async fn init_schema_replaces_the_pre_375_canonical_key_index() {
         .preflight_schema()
         .await
         .expect("dropping it and provisioning again is the way out");
+
+    // The same index written with other spacing and keyword case is this one.
+    for statement in [
+        "DROP INDEX concepts_key_label_idx",
+        "create unique index concepts_key_label_idx on CONCEPTS(session_id,canonical_key) \
+         where Concept_Type in ( 'Entity', 'Resource' )",
+    ] {
+        sqlx::query(statement).execute(store.pool()).await.unwrap();
+    }
+    store.preflight_schema().await.expect("spacing and case");
+    store.init_schema().await.unwrap();
 }
 
 /// #22 PR 2 upgrade path: a store provisioned before `embedding_source`

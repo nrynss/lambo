@@ -61,8 +61,13 @@ fn asked(g: &Graph, i: NodeId, kind: ConceptType, text: &str) -> Is {
         Ok(out) if out.created.is_empty() => Is::Matched(out.matched[0]),
         Ok(_) => Is::New,
         // A repeated Observation is not the name rule's refusal: the text
-        // is the stored Observation, and the write refuses to repeat it.
-        Err(LamboError::Store(e)) if e.is_input_refusal() => {
+        // is the stored Observation, and the write refuses to repeat it. Any
+        // other refusal is unexpected and fails in `refused`.
+        Err(LamboError::Store(e))
+            if kind == Observation
+                && e.is_input_refusal()
+                && e.to_string().contains("is declared as an Observation") =>
+        {
             assert_eq!(copy.snapshot(), before);
             return planned;
         }
@@ -345,6 +350,29 @@ fn an_import_after_a_rows_text_was_written_needs_a_name_per_row() {
     }
     // The extra concept stays as it is.
     assert!(g.node(second).is_some());
+    g.assert_invariants().unwrap();
+}
+
+/// The same late import when the row's own words are the named concept's in
+/// another order: the extra concept then holds the key the row's name needs,
+/// so the assignment is refused, naming it, until it is retracted.
+#[test]
+fn a_late_import_of_a_reversed_row_needs_the_extra_concept_retracted_first() {
+    let (mut g, i) = graph("rows-import-late-reversed");
+    let first = concept(&mut g, i, FORWARD, Logic);
+    g.declare_synonym(REVERSE, FORWARD);
+    let extra = concept(&mut g, i, REVERSE, Logic);
+    assert_ne!(extra, first);
+    match g.declare_name(REVERSE, first).unwrap_err() {
+        LamboError::Reference(r) => {
+            assert_eq!(r.kind, ReferenceRefusalKind::NameTaken { target: extra });
+        }
+        other => panic!("{other}"),
+    }
+    g.remove_node(extra).unwrap();
+    assert!(g.declare_name(REVERSE, first).unwrap());
+    upgrade(&mut g, &[]).unwrap();
+    assert_eq!(asked(&g, i, Logic, REVERSE), Is::Matched(first));
     g.assert_invariants().unwrap();
 }
 
