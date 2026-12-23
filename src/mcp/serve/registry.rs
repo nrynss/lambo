@@ -1166,6 +1166,24 @@ impl SessionRegistry {
     /// registry tests.
     #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
     pub(super) fn drop_a_flight_outside_a_runtime(self: &Arc<Self>, id: &str) {
+        let flight = self.start_a_flight(id);
+        std::thread::spawn(move || drop(flight))
+            .join()
+            .expect("the dropping thread");
+    }
+
+    /// Start an on-demand flight of `id` and drop it, unfinished, here, so
+    /// the task that issues its release is tracked and has not run yet
+    /// (#313). Gated like its reader, the registry tests.
+    #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
+    pub(super) fn drop_a_flight(self: &Arc<Self>, id: &str) {
+        drop(self.start_a_flight(id));
+    }
+
+    /// An on-demand flight of `id` in its `Attaching` slot, with no attach
+    /// running behind it.
+    #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
+    fn start_a_flight(self: &Arc<Self>, id: &str) -> Flight {
         let (tx, done) = tokio::sync::watch::channel(None);
         self.slots.lock().insert(
             id.to_string(),
@@ -1175,10 +1193,7 @@ impl SessionRegistry {
                 placed: false,
             },
         );
-        let flight = Flight::new(Arc::clone(self), id.to_string(), true, tx);
-        std::thread::spawn(move || drop(flight))
-            .join()
-            .expect("the dropping thread");
+        Flight::new(Arc::clone(self), id.to_string(), true, tx)
     }
 
     /// Make pinned session `id`, held elsewhere, due for its retry now
@@ -2038,12 +2053,19 @@ impl SessionRegistry {
     /// the closes), and for every abandoned attach's release the store has
     /// not answered yet (#313: its store call is tracked and never dropped,
     /// so one the store does not answer holds this for as long as the caller
-    /// allows). The caller bounds the wait (`close_holder`: until
+    /// allows). A task joined here can track another, as a dead flight's does
+    /// for its release's store call, so the list is taken again until it is
+    /// empty. The caller bounds the wait (`close_holder`: until
     /// `CLOSE_GRACE` after it called [`SessionRegistry::close_set`]).
     pub(super) async fn join_detaches(&self) {
-        let detaches = std::mem::take(&mut *self.detaches.lock());
-        for detach in detaches {
-            let _ = detach.await;
+        loop {
+            let detaches = std::mem::take(&mut *self.detaches.lock());
+            if detaches.is_empty() {
+                return;
+            }
+            for detach in detaches {
+                let _ = detach.await;
+            }
         }
     }
 

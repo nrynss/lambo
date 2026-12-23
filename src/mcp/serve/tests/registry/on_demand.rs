@@ -1875,6 +1875,35 @@ async fn a_shutdown_with_a_pending_release_ends_within_the_close_grace() {
     }
 }
 
+/// #313: a release whose store call is tracked only after the shutdown took
+/// its task list is waited for too. A flight that dies tracks the task that
+/// issues the release, and that task tracks the store call when it first
+/// runs, which here is during the join.
+///
+/// Mutation: take the list once and the join ends when the first task stops
+/// waiting, after `LEASE_RELEASE_GRACE`, with the store call unanswered.
+#[tokio::test]
+async fn the_join_waits_for_a_release_tracked_while_it_waits() {
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-late-track";
+    od.calls.park_releases_of(id);
+    tokio::time::pause();
+    od.registry.drop_a_flight(id);
+    assert_eq!(od.count("release_lease", id), 0, "not issued yet");
+    assert_eq!(od.registry.pending_releases(id), 1);
+    assert!(
+        tokio::time::timeout(CLOSE_GRACE, od.registry.join_detaches())
+            .await
+            .is_err(),
+        "the join ended with the release unanswered"
+    );
+    assert_eq!(od.count("release_lease", id), 1);
+    assert_eq!(od.calls.landed_releases(), 0);
+    tokio::time::resume();
+    the_releases_settle(&od, id).await;
+    od.close().await;
+}
+
 /// #313: the real `close_holder`, when the shutdown interrupts an attach in
 /// its acquire and the store never answers the release of its lease. The
 /// attach keeps its permit for `LEASE_RELEASE_GRACE`, so taking the attached
