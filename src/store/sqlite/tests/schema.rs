@@ -789,19 +789,50 @@ async fn init_schema_replaces_the_pre_375_canonical_key_index() {
         .expect("two statements with one key flush after the upgrade");
     assert_eq!(store.load_session(&sid).await.unwrap().concepts.len(), 3);
 
-    // The right name over the old predicate is not the index either.
+    // The right name over another predicate, or other columns, is not the
+    // index either. `CREATE INDEX IF NOT EXISTS` would keep it, so provision
+    // refuses it by name, before it drops the old index, instead of
+    // reporting success and leaving the preflight to refuse again.
+    for wrong in [
+        "ON concepts (session_id, canonical_key) WHERE concept_type = 'Entity'",
+        "ON concepts (session_id, content) WHERE concept_type IN ('Entity','Resource')",
+    ] {
+        sqlx::query("DROP INDEX concepts_key_label_idx")
+            .execute(store.pool())
+            .await
+            .unwrap();
+        let create = format!("CREATE UNIQUE INDEX concepts_key_label_idx {wrong}");
+        sqlx::query(sqlx::AssertSqlSafe(create))
+            .execute(store.pool())
+            .await
+            .unwrap();
+        refused(&store).await;
+        sqlx::query("CREATE INDEX IF NOT EXISTS concepts_key_non_obs_idx ON concepts (content)")
+            .execute(store.pool())
+            .await
+            .unwrap();
+        let err = store.init_schema().await.unwrap_err().to_string();
+        assert!(
+            err.contains("DROP INDEX concepts_key_label_idx"),
+            "says what to do: {err}"
+        );
+        let old: Option<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE name = 'concepts_key_non_obs_idx'",
+        )
+        .fetch_optional(store.pool())
+        .await
+        .unwrap();
+        assert!(old.is_some(), "a refused provision changes nothing");
+    }
     sqlx::query("DROP INDEX concepts_key_label_idx")
         .execute(store.pool())
         .await
         .unwrap();
-    sqlx::query(
-        "CREATE UNIQUE INDEX concepts_key_label_idx \
-         ON concepts (session_id, canonical_key) WHERE concept_type = 'Entity'",
-    )
-    .execute(store.pool())
-    .await
-    .unwrap();
-    refused(&store).await;
+    store.init_schema().await.unwrap();
+    store
+        .preflight_schema()
+        .await
+        .expect("dropping it and provisioning again is the way out");
 }
 
 /// #22 PR 2 upgrade path: a store provisioned before `embedding_source`

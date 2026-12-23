@@ -76,6 +76,21 @@ pub(super) async fn add_column(
 
 impl SqliteStore {
     pub(super) async fn apply_schema(&self) -> Result<(), StoreError> {
+        // #375: `IF NOT EXISTS` matches an index by its name alone, so an
+        // index of another shape under this name would be kept, the preflight
+        // would refuse the store and send the operator back here. Refused
+        // before anything is changed, the index it replaces included, as
+        // PostgreSQL's DDL does.
+        let index = KeyIndex::read(self.pool()).await?;
+        if index.present && !index.current {
+            return Err(StoreError::Capability(format!(
+                "sqlite store has an index named {KEY_INDEX} that is not the one this build \
+                 needs: unique over (session_id, canonical_key), for Entity and Resource \
+                 concepts only (#375). Nothing was changed. No lambo writes that shape, so \
+                 `lambo provision` will not replace it: run `DROP INDEX {KEY_INDEX}` on the \
+                 store, then `lambo provision` again"
+            )));
+        }
         // The T3.1 DDL is idempotent (every statement IF NOT EXISTS); the
         // SQLite driver executes multi-statement strings statement-by-statement
         // and aborts on the first error.
@@ -340,25 +355,8 @@ impl SqliteStore {
         // older build provisioned still carries the index over every
         // non-Observation, which would refuse a second statement under one
         // key at flush time, after the write was acknowledged.
-        let indexes: Vec<(String, i64, i64)> =
-            sqlx::query_as("SELECT name, \"unique\", partial FROM pragma_index_list('concepts')")
-                .fetch_all(self.pool())
-                .await
-                .map_err(|e| db_err("preflight_schema: list concepts indexes", e))?;
-        let predicate: Option<String> =
-            sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
-                .bind(KEY_INDEX)
-                .fetch_optional(self.pool())
-                .await
-                .map_err(|e| db_err("preflight_schema: read the canonical-key index", e))?;
-        let current = indexes
-            .iter()
-            .any(|(name, unique, partial)| name == KEY_INDEX && *unique == 1 && *partial == 1)
-            && predicate.is_some_and(|sql| key_index_is_labels_only(&sql));
-        let replaced = indexes
-            .iter()
-            .any(|(name, _, _)| name == REPLACED_KEY_INDEX);
-        if !current || replaced {
+        let index = KeyIndex::read(self.pool()).await?;
+        if !index.current || index.replaced {
             return Err(StoreError::Capability(format!(
                 "sqlite store's canonical-key index predates this build: it must be \
                  {KEY_INDEX}, unique over Entity and Resource concepts only, with \
@@ -392,9 +390,48 @@ const KEY_INDEX: &str = "concepts_key_label_idx";
 /// The index [`KEY_INDEX`] replaced, over every non-Observation concept.
 const REPLACED_KEY_INDEX: &str = "concepts_key_non_obs_idx";
 
-/// Whether an index's stored `CREATE` text ends in the labels-only
-/// predicate, whatever its spacing or case. `sqlite_master.sql` holds the
-/// statement as it was written.
+/// What a store has of the canonical-key index: the provision's guard and
+/// the attach preflight read the same answer.
+struct KeyIndex {
+    /// An index named [`KEY_INDEX`] exists, on any table.
+    present: bool,
+    /// It is the one this build ships.
+    current: bool,
+    /// [`REPLACED_KEY_INDEX`] is still on `concepts`.
+    replaced: bool,
+}
+
+impl KeyIndex {
+    async fn read(pool: &SqlitePool) -> Result<Self, StoreError> {
+        let indexes: Vec<(String, i64, i64)> =
+            sqlx::query_as("SELECT name, \"unique\", partial FROM pragma_index_list('concepts')")
+                .fetch_all(pool)
+                .await
+                .map_err(|e| db_err("schema: list concepts indexes", e))?;
+        let sql: Option<Option<String>> =
+            sqlx::query_scalar("SELECT sql FROM sqlite_master WHERE type = 'index' AND name = ?")
+                .bind(KEY_INDEX)
+                .fetch_optional(pool)
+                .await
+                .map_err(|e| db_err("schema: read the canonical-key index", e))?;
+        Ok(Self {
+            present: sql.is_some(),
+            current: indexes
+                .iter()
+                .any(|(name, unique, partial)| name == KEY_INDEX && *unique == 1 && *partial == 1)
+                && sql
+                    .flatten()
+                    .is_some_and(|sql| key_index_is_labels_only(&sql)),
+            replaced: indexes
+                .iter()
+                .any(|(name, _, _)| name == REPLACED_KEY_INDEX),
+        })
+    }
+}
+
+/// Whether an index's stored `CREATE` text ends in this index's columns and
+/// the labels-only predicate, whatever its spacing or case.
+/// `sqlite_master.sql` holds the statement as it was written.
 fn key_index_is_labels_only(sql: &str) -> bool {
     let squeezed: String = sql
         .chars()
@@ -403,7 +440,7 @@ fn key_index_is_labels_only(sql: &str) -> bool {
         .collect();
     squeezed
         .trim_end_matches(';')
-        .ends_with("whereconcept_typein('entity','resource')")
+        .ends_with("onconcepts(session_id,canonical_key)whereconcept_typein('entity','resource')")
 }
 
 const VECTOR_CODEC_SQL: &str = "SELECT value FROM store_meta WHERE key = 'vector_codec'";

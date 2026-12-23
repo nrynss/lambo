@@ -429,7 +429,9 @@
   **Stores.** The unique index on canonical keys covers Entity and Resource
   rows only: `concepts_key_label_idx` on SQLite and CockroachDB,
   `concepts_key_digest_label_idx` on PostgreSQL, each replacing the index over
-  every non-Observation. Two statements with one key and one word order are
+  every non-Observation. On SQLite, as on PostgreSQL, `lambo provision`
+  refuses an index that has the new name and another definition, and names the
+  one to drop. Two statements with one key and one word order are
   refused in RAM, by the insert gate and the load check. The PostgreSQL and
   CockroachDB changes were compiled and never run against a live database.
 
