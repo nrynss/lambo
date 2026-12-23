@@ -895,7 +895,7 @@ lambo --config lambo.toml provision
 For an existing PostgreSQL store, stop the writer and run `lambo provision` with the new binary. It replaces the canonical-key index with one that indexes a 32-byte SHA-256 digest and covers Entity and Resource concepts only, so that two statements with the same words in another order can both be stored. Lambo keeps the full key for concept matching. Attach refuses an old or invalid index with `lambo provision` guidance. If provision reports a conflicting `concepts_key_digest_label_idx`, remove or rename that unexpected relation and run provision again. {/* lean: Canonical.pgIndexKey_width, Canonical.pgIndexKey_same_key */} {/* test: src/store/pg/postgres/tests.rs long_canonical_keys_survive_postgres_provision_and_close */}
 
 <Note>
-Because the CockroachDB path runs the repository's script, run it from inside a checkout of Lambo. Lambo looks for `scripts/provision.sh` next to the project's `Cargo.toml`, searching the current directory and its parents, and tells you to run from the repository if it cannot find it.
+Because the CockroachDB path runs the repository's script, run it from inside a checkout of the same version as the binary. Lambo does not check the version, and an older checkout applies its older schema and still reports success. Lambo looks for `scripts/provision.sh` next to the project's `Cargo.toml`, searching the current directory and its parents, and tells you to run from the repository if it cannot find it.
 </Note>
 
 You can also run the script directly.

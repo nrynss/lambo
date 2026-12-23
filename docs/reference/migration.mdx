@@ -139,10 +139,10 @@ Up to 0.16.0 a concept was matched on its canonical key alone, which sorts the w
 ### Upgrade a store
 
 1. Let accepted writes finish and stop every writer, as in [Prepare the store](#prepare-the-store).
-2. Take a consistent backup, and keep the previous binary and its configuration. After step 5 the backup is the only way back.
+2. Take a consistent backup, and keep the previous binary and its configuration. After step 5, or on PostgreSQL after step 3, the backup is the only way back.
 3. Run `lambo provision` with the new binary. It replaces the unique index on canonical keys with one over `entity` and `resource` concepts only. On SQLite and PostgreSQL the new binary refuses to attach until this has run. On PostgreSQL a 0.16.0 binary refuses the store from then on, so upgrade readers such as `lambo serve-web` with the writer. On CockroachDB, run it from inside a checkout of the new version's tag: it applies that checkout's migration, and an older checkout reports success and keeps the old index. Nothing refuses the attach there, and while the old index is in place the second statement under one key makes the store reject a whole batch of acknowledged writes, which is dropped.
 4. For each session whose legacy synonym rows were never imported as durable names (a store first written before 0.12.0), run [`lambo names migrate`](#import-surviving-synonyms) and apply it. Do this before the new binary takes writes.
-5. Start the new writer.
+5. Start the new version in every process that opens the store, readers included.
 
 Step 4 matters because a legacy synonym row no longer joins two statements, or a label and a statement. It still gives both texts one key and still joins two labels. Before, a `logic`, an action text or a `depends_on` text that was a synonym of a stored `logic` reached that `logic`. Now it becomes a new concept under the same key, unless the row's text is a durable name of that `logic`, which is what the import makes it. The import removes no row, and a statement written in an imported row's text is the named concept whatever its word order. {/* test: src/graph/derive/statement_tests.rs a_synonym_joins_labels_and_not_statements, an_imported_row_keeps_answering_after_the_reverse_is_stored */}
 
@@ -157,7 +157,7 @@ In the example the import still refuses, on `signup_user`, after `names assign -
 
 ### Rolling back
 
-Once the new binary has stored two statements under one canonical key, a build before this change may refuse the store: its provisioning recreates a unique index that such a pair violates, and its load check refuses two concepts with one key. There is no downgrade step. Stop the new writer and restore the backup from step 2 with its matching binary and configuration; writes made since the backup are lost.
+On PostgreSQL a 0.16.0 binary refuses the store once step 3 has run. On any store, once the new binary has stored two statements under one canonical key, a build before this change may refuse the store: its provisioning recreates a unique index that such a pair violates, and its load check refuses two concepts with one key. There is no downgrade step. Stop the new writer and restore the backup from step 2 with its matching binary and configuration; writes made since the backup are lost.
 
 ## Recovery and compatibility
 

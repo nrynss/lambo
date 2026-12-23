@@ -24,7 +24,9 @@
   its configuration. Then run `lambo --config lambo.toml provision` with the
   new binary. It replaces the unique index on canonical keys with one over
   Entity and Resource concepts only. On SQLite and PostgreSQL the new binary
-  refuses to attach until that has run.
+  refuses to attach until that has run. The PostgreSQL and CockroachDB
+  migrations have not been run against a live database, so try them on a
+  restored copy of the store first.
 - **CockroachDB: provision from a v0.17.0 checkout.** There `lambo provision`
   runs the `scripts/provision.sh` and the migration of the Lambo checkout the
   current directory is in, not DDL from the binary, and checks no version. From
@@ -50,7 +52,9 @@
   `lambo names assign --session <id> --name <the row's text> --target <the
   intended concept's full id>` for each remaining row onto the key (the refusal
   names one row at a time), previewing and applying it the same way, then run
-  the import again. The extra concepts already written stay.
+  the import again. The extra concepts already written stay. If an assignment
+  is refused because another concept holds the name, follow "If the import was
+  missed" in the migration guide.
 - **Upgrade every process on the store together**, readers such as
   `lambo serve-web` included. On PostgreSQL a 0.16.0 binary refuses the store
   as soon as it has been provisioned. On every store, once two concepts other
@@ -65,8 +69,9 @@
   in the migration guide, under "Statements and word order".
 - **Agents that cite by text.** Cite a stored statement by its id or durable
   name. A `depends_on` or `against` text with a stored Logic's or Constraint's
-  words in another order used to reach it. `lambo_derive` now refuses the call,
-  and `lambo_record_action` creates a new Entity for such a `depends_on` text.
+  words in another order used to reach it. `lambo_derive` and
+  `lambo_record_action` now refuse the call, except that `lambo_record_action`
+  creates a new Entity for such a `depends_on` text.
   A statement that reaches a durable name in a word order that is neither the
   name's nor the named concept's is refused too.
 - **MCP clients.** A `tools/call` whose `arguments` is `null` is now refused; a
