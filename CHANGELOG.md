@@ -82,7 +82,7 @@
   models now have 2,447 theorems in 62 files.
 - Formal models: the serve registry model states the rule for #313, written
   before the Rust that now follows it (`formal/LamboProofs/Registry/`; the
-  fix is the first entry under Fixed, below). Without the rule a
+  fix is the #313 entry under Fixed, below). Without the rule a
   `release_abandoned` that lands after its session is attached again takes
   the new handle's lease, and the handle's next heartbeat fences it. The
   model now lets that release outlive its caller's `LEASE_RELEASE_GRACE` wait,
@@ -105,7 +105,7 @@
   theorems in 62 files.
 - Formal models: a model of statement identity, written before the Rust
   for #375 (`formal/LamboProofs/Statement/`, in Spec and Proofs form). It
-  states the rule the fix implements (the first entry under Fixed, below). The
+  states the rule the fix implements (the #375 entry under Fixed, below). The
   model was merged before the Rust and changed no behaviour by itself. Under
   the rule a text and a stored concept are the same concept when their keys are
   equal and, unless both are labels (Entity, Resource), their order sequences
@@ -432,19 +432,25 @@
   release counts as pending from before the slot is given up until the store
   has answered it, its store call is never dropped, and while one is pending
   the serve does not ask the store for that session's lease. An on-demand
-  attach waits, before it takes an attach permit, a place or evicts anything,
-  so other sessions' attaches and erases are not held up; a pinned retry is
-  put off by a second at a time and the rest of its round goes on. A request
+  attach waits before it takes an attach permit or a place or evicts anything,
+  so it holds no permit or place that another session's attach or erase needs;
+  a pinned retry is put off by a second at a time and the rest of its round
+  goes on. The unanswered call still holds its store connection, and SQLite
+  has only the one, so there a stuck release holds up every session. A request
   that waits gets the usual `503` with `Retry-After` after 15 s, and attaches
   of that one session get `503` for as long as the store leaves the release
-  unanswered. A release the store never answers now holds the shutdown's wait
-  for background tasks up to its 10 s close budget, where it was dropped after
-  about 2 s; the shutdown's total budget is unchanged. Not covered: the
-  releases issued elsewhere under a bounded wait, which can still land after a
-  later attach. They are the release after a session close that ran past its
-  deadline, the release after a failed in-serve erase, and the release an
-  attach issues itself when its load fails, if the 60 s attach time then cuts
-  that call short.
+  unanswered. The serve logs the store's answer when it comes, also when it
+  comes after the 2 s. A release the store never answers now holds the
+  shutdown's wait for background tasks up to its 10 s close budget, where it
+  was dropped after about 2 s. That budget now also covers the 2 s for which
+  an attach the shutdown interrupts holds up the taking of the attached
+  sessions, so one release costs the shutdown 10 s in all and its longest run
+  is unchanged. Not covered: the releases issued elsewhere under a bounded
+  wait, which can still land after a later attach. They are the releases of a
+  session close that ran past its deadline (its own and the one issued after
+  it), the release after a failed in-serve erase, and the release an attach
+  issues itself when its load fails, if the 60 s attach time then cuts that
+  call short.
 - Two statements with the same words in another order are two concepts (#375).
   A concept was matched on its canonical key alone, which sorts the words, so
   `the embedder depends on the store` derived after `the store depends on the

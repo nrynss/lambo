@@ -84,7 +84,14 @@ put off for a pending release (#313) is the retry still waiting before
 `rPermit` here; the Rust's `retry` returns instead, pushes the slot's
 `retry_at` back by `ELECTION_RETRY` and lets its round go on, a step
 `evRPermit` does not have (it grants nothing and writes only that
-`retry_at`). `saturating_sub` and
+`retry_at`). A flight dropped outside a Tokio runtime issues no release and so
+adds no `aband` entry, which `evFDrop` always does. The releases of the
+shutdown's own arms (`evFGo` when closing, the retry's `abandoned`) are applied
+in their event's own step, though the Rust's store call can land later; no
+attach starts once the shutdown has begun, so there is no later handle whose
+lease it could take. The rule for #313 trusts that a `release_lease` call that
+has returned, `Ok` or `Err`, changes nothing later: `abandRun` is the call
+landing, and nothing lands after it. `saturating_sub` and
 `saturating_mul` are `Nat` arithmetic, so `unplaced_cap(usize::MAX)` is out
 of scope. #273 Track 3's proposed `admission.rs`, `retry.rs` and
 `lifecycle.rs` would each carry the `inv_*` lemmas of their own events, with
@@ -627,7 +634,7 @@ def evFTimeout (s : St) (i : Nat) (took late : Bool) : Option St :=
 
 /-- The attach task panics or is aborted (`Flight`'s `Drop`): `end(Failed)`
 removes the slot (it is still the flight's), the permit goes with the future,
-`Failed` is cached (the slot was still the flight's, on_demand.rs:484), and a
+`Failed` is cached (the slot was still the flight's, on_demand.rs:485), and a
 `release_abandoned` task is spawned, whatever phase the flight was in; since
 #313 the release is pending (`begin_release`) from inside `end`, under the
 slots' lock and before the slot is removed, as the one step here has it. A
@@ -2425,8 +2432,8 @@ release of it is pending, the release lets go of the new handle's lease when
 it lands, and the new handle's next beat re-takes the row at the next token
 and (since #293) fences the healthy session. This is why the rule below
 exists: its hypotheses, a live handle on a session with a pending release,
-are what `gated_release_no_handle` rules out, so since #313 the Rust reaches
-no state this applies to. -/
+are what `gated_release_no_handle` rules out under the rule the Rust follows
+since #313. -/
 theorem stale_release_fences {i : Nat} {h : H} (hl : s.slots i = some (.live h))
     (hrow : s.rows i = ⟨.me, h.token⟩) (hb : h.beating = true) (ha : i ∈ s.aband) :
     ∃ s1 s2, evAbandRun s i = some s1 ∧ evBeat s1 i = some s2 ∧
@@ -2572,10 +2579,13 @@ theorem retry_backoff {i : Nat} {o : ROut} {r : Nat} {q : Option (Nat × Nat)}
 
 The Rust follows this rule since #313. `step` does not include it: `step` is
 the registry without the rule, as the Rust was before #313, and the rule is
-stated on top of it as `gated`. The Rust's runs are those of `ReachG`, which
-are runs of `Reach` (`reachG_reach`), so every result above this heading holds
-for the Rust, and `gated_release_no_handle` and `gated_release_spares_handles`
-hold for it and not for `Reach`.
+stated on top of it as `gated`. The Rust's grants follow `gated`, and up to
+the differences the header's Boundary lists (among them the put-off pinned
+retry, a flight dropped outside a runtime and the shutdown arms' releases) its
+runs are runs of `ReachG`. Those are runs of `Reach` (`reachG_reach`), so
+every result above this heading holds under the rule too, while
+`gated_release_no_handle` and `gated_release_spares_handles` hold for `ReachG`
+and not for `Reach`.
 
 Before #313 a pending `release_abandoned` (`aband`) could land after the
 session was attached again, and since it is holder-scoped it then took the new
@@ -2615,8 +2625,8 @@ off by `ELECTION_RETRY` instead of waiting (`retry`, before `rPermit`), so its
 round goes on to the next session. That is enough: only the attach that owns
 the slot opens a release, so none can become pending between that check and
 the acquire. `SessionRegistry::acquire` waits again all the same. Checking
-earlier takes further runs away and adds none, so what holds over `ReachG`
-holds for the Rust. -/
+earlier takes further runs away and adds none, so it costs nothing that holds
+over `ReachG`. -/
 
 /-- The rule (`SessionRegistry::release_settled` and `release_pending`, #313):
 an event in which the store grants this process session `i`'s lease (`fAdmit`,
@@ -2642,7 +2652,7 @@ inductive ReachG (c : Cfg) : St → Prop
   | step {s s' : St} (e : Ev) : ReachG c s → gated s e = true → step c s e = some s' → ReachG c s'
 
 /-- The rule only removes runs: every state it reaches is one `step` reaches
-without it, so every result above holds under it, and so for the Rust. -/
+without it, so every result above holds under it. -/
 theorem reachG_reach {c : Cfg} {s : St} (h : ReachG c s) : Reach c s := by
   induction h with
   | init hi _ => exact Reach.init hi

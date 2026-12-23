@@ -289,7 +289,8 @@ example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTim
       | some (.live h) => !h.fenced
       | _ => false) = true := by decide
 /-- Were an attach to reach its acquire with the release still pending, the
-rule grants it nothing there either (`SessionRegistry::acquire` waits again). -/
+rule grants it nothing there either (`SessionRegistry::acquire` waits again,
+test `an_acquire_that_skipped_the_gate_waits_for_the_pending_release`). -/
 example : (runG cfgEx s0 [.start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true,
     .start 1 true, .fPermit 1, .fProbe 1 false none, .fTimeout 1 true true]).isNone = true := by
   decide
