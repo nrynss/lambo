@@ -18,7 +18,8 @@ Rust: every place that decides identity by key or by a durable name.
   write-step form `canonicalize_in_call` and its name leg `name_leg` (`lookup`), in
   `src/graph/canonical.rs`; `Graph::match_concept` (`find`) and its two legs `match_exact` and
   `match_label` (`src/graph/graph/keys.rs`); the callers `canonicalize_keyed`,
-  `legacy_non_resource` and `infer_identity` (`src/graph/resource.rs`);
+  `legacy_non_resource` and `infer_identity` with its rule `infer_from`
+  (`src/graph/resource.rs`);
 * the durable-name rule in the name leg: `Graph::name_for_text` (`nameOf`), `Graph::name_accepts`
   (`accepts`), `row_leads_to` (`rowLeads`), whose test for one candidate (`under_row`) the legacy
   synonym import `upgrade` shares (`src/graph/graph/names.rs`), and the typed refusal
@@ -28,20 +29,22 @@ Rust: every place that decides identity by key or by a durable name.
   hybrid plan treats as changed (`src/graph/graph.rs`, `graph/keys.rs`, `graph/invariants.rs`,
   `graph/txn.rs`). `Graph::concept_by_key` reads the key alone and is kept, crate-private, for
   repository-scoped Resource keys;
-* derive: the one dry run `plan_ends` (`src/graph/derive/plan.rs`), whose `End`s the checks that
-  run before a write compare in place of keys: `validate`'s reflexive pair,
+* derive: the one dry run `plan_ends` (`src/graph/derive/plan.rs`; one lookup is `plan_one`, whose
+  legs `match_in_call` are `match_concept`'s over the graph and the concepts planned so far, and
+  `infer_in_call` gives a `parent_of` end its identity under a repository scope), whose `End`s the
+  checks that run before a write compare in place of keys: `validate_planned`'s reflexive pair,
   `reject_repeated_observation`, `reject_second_hierarchical_parent` (`src/graph/derive.rs`) and
   `reject_parent_of_cycles` (`src/graph/derive/cycles.rs`); and the write step `resolve_concept`;
 * hybrid: the pre-pass (`validate_graph_inputs_scoped`, which runs the same dry run on every
-  call, and `validate_pairs`), the plan (`plan_inputs`), `merge_guard` and the commit
+  call, and `validate_pairs`), the plan (`plan_inputs_from`), `merge_guard` and the commit
   (`derive_planned`, `resolve_concept`), in `src/graph/hybrid.rs`;
 * `resolve`, `resolve_dependency` and `unresolved_ids` (`src/graph/action.rs`); the name checks of
-  a derive over the dry run's ends (`validate_scoped`, `src/graph/cite.rs`);
+  a derive over the dry run's ends (`validate_planned`, `src/graph/cite.rs`);
 * `resolve_reference_scoped` (`src/surface/resolve.rs`) and the retract target
   (`resolve_concept`, `src/memory/writes.rs`);
 * the cross-layer dedupe (`HitIdentity`, `merge`, `src/recall/layered.rs`), the type guard of
   `canon alias-preview --similar` (`detect_similar`, `src/canon/similar.rs`) and `plan_rekey`
-  (`src/store/rekey.rs`).
+  with `Held::same` (`same` on rows, `src/store/rekey.rs`).
 
 The stores cannot read a word order, so their unique index on the key covers labels only
 (`concepts_key_label_idx` on SQLite and CockroachDB, `concepts_key_digest_label_idx` on

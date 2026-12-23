@@ -146,8 +146,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "939bf4ab"
-read_digest = "v2:sha256:912ebd7887d45f5a9194cf461da5218c9f50d5db32c0e909f39d6cc72d81ffc9"
+read_against = "4bb69859"
+read_digest = "v2:sha256:51634977ded905ecf4d01afcce83dd5f1d5c22f607067e5a915a0a403c5f23f5"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -814,22 +814,24 @@ rust = [
 # The identity rule of #375, read against the Rust that implements it: the
 # functions that decide whether a text is a stored concept by key, word order
 # or durable name, the dry run the pre-pass checks share, and every caller
-# the model's header lists. `upgrade` is here for the lookup the third
+# the model's header lists. Where a listed function only wraps another
+# (`validate`, `plan_inputs`), the one that holds the logic is listed too: a
+# ref covers an item's own text and not what it calls. `upgrade` is here for the lookup the third
 # acceptance rule of a durable name shares with the legacy synonym import
 # (`under_row`, `rowCands`), and `declare_name` because a second spelling of
 # a name stores nothing. The stores' labels-only unique index is SQL
 # (migrations/sqlite/001_init.sql, migrations/cockroach/001_init.sql,
 # migrations/postgres/001_init.sql and canonical_index_preflight.sql), which
-# a ref cannot name; the SQLite preflight items that pin its name and
-# predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL
+# a ref cannot name; the SQLite preflight items that pin its name, columns
+# and predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL
 # is not seen here. Left out: `ReferenceRefusalKind` (the model has the
 # refusal, not its text) and the stores' callers of `plan_rekey`.
 # Statement/Proofs.lean proves this file's propositions and
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "939bf4ab"
-read_digest = "v2:sha256:d09f6197ed9787055c0f8d1fc899df46a47c0a20dc63e518cb82d3a3cb479edb"
+read_against = "4bb69859"
+read_digest = "v2:sha256:7c9680851e361342667634a1a92c7db80bfa897ca4808442f2b3e6aa2d9a0054"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
@@ -857,19 +859,28 @@ rust = [
   "src/graph/graph/txn.rs#plan_relevant_change",
   "src/graph/resource.rs#legacy_non_resource",
   "src/graph/resource.rs#infer_identity",
+  "src/graph/resource.rs#infer_from",
   "src/graph/resource.rs#canonicalize_keyed",
   "src/graph/resource.rs#canonicalize_resource",
+  "src/graph/derive.rs#ParentOf::identity",
   "src/graph/derive.rs#validate",
+  "src/graph/derive.rs#validate_planned",
   "src/graph/derive.rs#resolve_concept",
   "src/graph/derive.rs#reject_repeated_observation",
   "src/graph/derive.rs#reject_second_hierarchical_parent",
   "src/graph/derive/plan.rs#End",
+  "src/graph/derive/plan.rs#PlannedEnd",
+  "src/graph/derive/plan.rs#PlannedNew",
   "src/graph/derive/plan.rs#plan_ends",
+  "src/graph/derive/plan.rs#plan_one",
+  "src/graph/derive/plan.rs#match_in_call",
+  "src/graph/derive/plan.rs#infer_in_call",
   "src/graph/derive/cycles.rs#reject_parent_of_cycles",
-  "src/graph/cite.rs#validate_scoped",
+  "src/graph/cite.rs#validate_planned",
   "src/graph/hybrid.rs#validate_graph_inputs_scoped",
   "src/graph/hybrid.rs#validate_pairs",
   "src/graph/hybrid.rs#plan_inputs",
+  "src/graph/hybrid.rs#plan_inputs_from",
   "src/graph/hybrid.rs#merge_guard",
   "src/graph/hybrid.rs#derive_planned",
   "src/graph/hybrid.rs#resolve_concept",
@@ -883,7 +894,9 @@ rust = [
   "src/canon/similar.rs#detect_similar",
   "src/store/rekey.rs#plan_rekey",
   "src/store/rekey.rs#KeyRow",
+  "src/store/rekey.rs#Held",
   "src/store/sqlite/schema.rs#KEY_INDEX",
   "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
+  "src/store/sqlite/schema.rs#KeyIndex",
   "src/store/sqlite/schema.rs#key_index_is_labels_only",
 ]
