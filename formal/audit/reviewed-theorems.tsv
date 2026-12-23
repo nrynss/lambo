@@ -111,6 +111,9 @@ Lambo.Contract.classify_compatible_iff	keep	mirrors the Rust test `session_embed
 Lambo.Contract.vector_check_store_authoritative	keep	the doc states what `check_vector_compatibility` does, no more broadly than the statement
 Lambo.Contract.vector_check_zero	keep	mirrors the Rust test `check_vector_compatibility`; the doc states the case the statement checks
 Lambo.Contract.example_contractless_bug	keep	the #322 scenario: the old `Graph::reembed` on a contract-less store loses the vectors, the fixed one keeps them
+Lambo.Contract.example_repin_replaces_unread	keep	`re_embed::run` today (#304): `canary::pin` replaces a pin written during the rewrite; under the rule, not in the Rust yet, it stays
+Lambo.Contract.example_stamp_undoes_repin	keep	`check_at`'s bookkeeping write today puts back a pin a re-embed replaced, a finding; a swap in the re-embed alone does not prevent it
+Lambo.Contract.example_stamp_refuses_old_read	keep	why the rule for #304 (not in the Rust yet) swaps against a read made after the rewrite: `check_at`'s bookkeeping changes the row, not the pin
 Lambo.Dispatch.classify_general_iff	keep	`classify` (`src/recall/dispatch.rs`) is General exactly when no marker occurs
 Lambo.Dispatch.classify_each_marker	keep	`classify` answers Structural for each of `STRUCTURAL_MARKERS`
 Lambo.Dispatch.unsafe_to_delete_structural	keep	`classify` on "unsafe to delete": a harmless substring match before #299

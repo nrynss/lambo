@@ -36,6 +36,26 @@
 
 ### Changes
 
+- Formal models: the embedding contract model states the rule for #304 before
+  the Rust (`formal/LamboProofs/Contract/Reembed.lean`, its last section). It
+  changes no behaviour. The model now has the store's canary pin row with any
+  number of writers, and today a write of that row lands whatever the row
+  holds (`blind_put_lands`): a full `lambo re-embed` still replaces a pin that
+  another build's writer attach wrote during its rewrite
+  (`example_repin_replaces_unread`). Modelling it found the same hole the
+  other way round, which the issue's proposal (a compare-and-swap in the
+  re-embed) leaves open: a writer attach's bookkeeping write, built from the
+  row it read, puts back a pin that a re-embed given `--repin-canary` replaced
+  in between (`example_stamp_undoes_repin`). It also showed that a swap
+  against the row read before the rewrite would be refused by that
+  bookkeeping alone (`example_stamp_refuses_old_read`). The rule the model
+  proves sufficient is that every write of the pin row is a swap of the row
+  its writer read, with the re-embed reading again after its rewrite. Under
+  it, over every interleaving of re-embeds and attaches, a re-embed replaces a
+  pin the live embedder does not reproduce only with `--repin-canary` and its
+  warning, and a writer attach never replaces a usable pin's vectors
+  (`pinRun_judged`, `swap_repin_no_silent_replace`, `swap_attach_keeps_pin`).
+  The models now have 2,444 theorems in 62 files.
 - Formal models: the serve registry model states the rule for #313 before the
   Rust (`formal/LamboProofs/Registry/`). It changes no behaviour: today a
   `release_abandoned` that lands after its session is attached again still

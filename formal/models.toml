@@ -222,16 +222,24 @@ rust = [
 # The override, re-embed (before and after #296), the quarantine at load, the
 # checked read and the canary. Left out: the ordinary write's lines in
 # src/graph/hybrid.rs, cited by line range only; record_action_against is the
-# entry point the section names.
+# entry point the section names. The canary.rs and store-meta refs are the
+# writers of the pin row, as they are before #304: the model's last section
+# states the rule for #304 ahead of the Rust, so these drift when it lands.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:44672c2746a97e3d675785c4e43f42b2cc8cc998b07a23f89f3301c2e232721f"
+read_against = "c4415ed7"
+read_digest = "v2:sha256:7c643eed75688cad81503ccbd63786c43a4604e0afd8fda7e537010b60fc887f"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
   "src/memory/builder.rs#canary_gate",
   "src/cli/re_embed.rs",
+  "src/embed/canary.rs#pin",
+  "src/embed/canary.rs#compare_pin",
+  "src/embed/canary.rs#check_at",
+  "src/store/mod.rs#GraphStore::read_store_meta",
+  "src/store/mod.rs#GraphStore::write_store_meta",
+  "src/store/mod.rs#GraphStore::write_store_meta_if_absent",
   "src/graph/action.rs#record_action_against",
   "src/store/load.rs#quarantine_legacy_vectors",
   "src/graph/vector_source.rs#graph_vector_candidates",
