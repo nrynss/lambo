@@ -1505,6 +1505,34 @@ async fn an_attach_whose_row_was_only_stamped_meanwhile_stays_verified() {
     assert_eq!(attach.probe.calls(), CANARY_PHRASES.len());
 }
 
+/// #304: the verdict an attach reports is the one on the pin it was
+/// admitted against. A re-pin a little off the first pin, but within the
+/// threshold, lands during the check, and the measurement returned is of
+/// that pin, not the first.
+#[tokio::test]
+async fn an_attach_judged_again_reports_the_second_measurement() {
+    let store = pinned_by_build_one().await;
+    let attach = Meanwhile::new(0.0, {
+        let store = store.clone();
+        async move {
+            repin(store.as_ref(), &Probe::new(0.08), &contract(), true)
+                .await
+                .unwrap();
+        }
+    });
+    let out = check(store.as_ref(), &attach, &contract(), &verify(), 0.85)
+        .await
+        .unwrap();
+    let CanaryVerdict::Verified { min_cosine, .. } = out.verdict else {
+        panic!("within the threshold: {out:?}");
+    };
+    assert!(
+        min_cosine < 0.9999,
+        "the first pin's measurement was reported: {min_cosine}"
+    );
+    assert!(min_cosine >= CANARY_MIN_COSINE);
+}
+
 /// #304, the third blind write: an attach that read an unusable row and
 /// would pin over it does not replace a pin another writer put there
 /// meanwhile. It compares against that pin.

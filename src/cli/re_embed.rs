@@ -336,6 +336,18 @@ pub async fn run(backends: ResolvedBackends, args: Args) -> Result<String, CliEr
     // was written; this judges the row that is replaced, which a writer
     // attach or another re-embed may have written since.
     use crate::embed::canary::{repin, Repin, CANARY_MIN_COSINE};
+    // A session with no text concept holds no vector after a full rewrite
+    // (its image vectors were dropped, or there were none), and
+    // --rewrite-same-contract refuses it (`contract_refusal`). So its pin is
+    // repaired from another session, and it has nothing to mix.
+    let no_vector = concepts.is_empty();
+    let from_another_session = format!(
+        "run `lambo re-embed --rewrite-same-contract --repin-canary --session <other session> \
+         --agent {}` on another session under this contract that holds a vector. If there is \
+         none, attach this one under canary = \"warn\", derive a text concept, and run that \
+         command on it",
+        args.agent,
+    );
     match repin(
         store.as_ref(),
         embedder.as_ref(),
@@ -344,6 +356,18 @@ pub async fn run(backends: ResolvedBackends, args: Args) -> Result<String, CliEr
     )
     .await
     {
+        // #304: as below, for a session whose rewrite left it no vector.
+        Ok(Repin::Kept { min_cosine, worst }) if no_vector => Err(CliError::Runtime(format!(
+            "{out}\nerror: session '{session}' is durably under the live contract and holds no \
+             vector, but the embedder canary was not pinned again. The store's pin for this \
+             contract is now one the live embedder does not reproduce (canary {worst} has cosine \
+             {min_cosine:.5}, below {CANARY_MIN_COSINE}), which it was not when this run checked \
+             before writing, so another build of the model pinned it meanwhile. The pin was left \
+             as it is. To keep the other build, switch to it: this session has no vector to \
+             rewrite. To keep this embedder, {from_another_session}, then re-embed the store's \
+             other sessions under this contract with --rewrite-same-contract.",
+            session = args.session,
+        ))),
         // The canary is store-wide per contract. A re-pin over a pin the
         // live embedder did not reproduce (--repin-canary; the drift the
         // canary exists for) leaves the store's other sessions under that
@@ -383,20 +407,31 @@ pub async fn run(backends: ResolvedBackends, args: Args) -> Result<String, CliEr
             session = args.session,
             agent = args.agent,
         ))),
-        // #296: the rewrite is durable but the store still holds the old
-        // pin. If that pin was another build's, every writer attach under
-        // canary = "verify" is refused until it is replaced, so name the
-        // exact recovery. #304: a re-pin whose swap kept being refused ends
-        // here too.
+        // #296: the rewrite is durable but this run did not pin. #304: a
+        // re-pin whose swap kept being refused ends here too, and then
+        // another writer changed the row after this run last read it, so
+        // which pin the store holds is not known here. If it is another
+        // build's, this embedder is refused under canary = "verify" and that
+        // build is not, so name both consequences and the exact recovery.
+        Err(e) if no_vector => Ok(format!(
+            "{out}\nwarning: the embedder canary could not be pinned again ({e}). The session is \
+             durably under the live contract and holds no vector. Whether the store's pin for \
+             this contract is the live embedder's is not known: if it was taken from another \
+             build, every writer attach with this embedder under canary = \"verify\" is refused. \
+             In that case, once the embedder answers, {from_another_session}."
+        )),
         Err(e) => Ok(format!(
             "{out}\nwarning: the embedder canary could not be pinned again ({e}). The \
-             rewrite is durable, but the store still holds the old pin for this contract, \
-             and the next writer attach compares against it: if it was taken from another \
-             build, every writer attach under canary = \"verify\" is refused. Once the \
-             embedder answers, rerun `lambo re-embed --rewrite-same-contract \
-             --repin-canary --session {} --agent {}` to rewrite this session again and pin \
-             the canary.",
-            args.session, args.agent,
+             rewrite is durable, but whether the store's pin for this contract is the live \
+             embedder's is not known, and the next writer attach compares against it. If it was \
+             taken from another build, every writer attach with this embedder under canary = \
+             \"verify\" is refused, while that build passes the canary and would mix its vectors \
+             with the ones just written. So do not attach session '{session}' with another build \
+             until the canary is pinned again: once the embedder answers, rerun `lambo re-embed \
+             --rewrite-same-contract --repin-canary --session {session} --agent {agent}` to \
+             rewrite this session again and pin the canary.",
+            session = args.session,
+            agent = args.agent,
         )),
     }
 }
@@ -1940,16 +1975,23 @@ mod tests {
 
     /// The live fixture embedder, running `hook` once before the first text
     /// that is not a canary phrase: something another writer does to the
-    /// store while this re-embed is rewriting (#304).
+    /// store while this re-embed is rewriting (#304). With `first_embed` it
+    /// runs before the first text of any kind: a session with no text concept
+    /// embeds nothing but the canaries, after its rewrite.
     struct MidRewrite {
         live: FixtureEmbedder,
+        first_embed: bool,
         hook: std::sync::Mutex<Option<Hook>>,
     }
 
     impl MidRewrite {
-        fn new(hook: impl std::future::Future<Output = ()> + Send + 'static) -> Box<Self> {
+        fn new(
+            first_embed: bool,
+            hook: impl std::future::Future<Output = ()> + Send + 'static,
+        ) -> Box<Self> {
             Box::new(Self {
                 live: FixtureEmbedder::new(),
+                first_embed,
                 hook: std::sync::Mutex::new(Some(Box::pin(hook))),
             })
         }
@@ -1961,7 +2003,7 @@ mod tests {
             1024
         }
         async fn embed(&self, text: &str) -> Result<Vec<f32>, crate::embed::EmbedError> {
-            if !crate::embed::canary::CANARY_PHRASES.contains(&text) {
+            if self.first_embed || !crate::embed::canary::CANARY_PHRASES.contains(&text) {
                 let hook = self.hook.lock().unwrap().take();
                 if let Some(hook) = hook {
                     hook.await;
@@ -1993,12 +2035,30 @@ mod tests {
         store: &Arc<MemoryStore>,
         repin_canary: bool,
     ) -> (Result<String, CliError>, Option<String>) {
+        run_with_a_foreign_pin(
+            store,
+            false,
+            Args {
+                repin_canary,
+                ..args(false, false)
+            },
+        )
+        .await
+    }
+
+    /// [`run_with_a_pin_written_mid_rewrite`] with these arguments;
+    /// `first_embed` as in [`MidRewrite`].
+    async fn run_with_a_foreign_pin(
+        store: &Arc<MemoryStore>,
+        first_embed: bool,
+        args: Args,
+    ) -> (Result<String, CliError>, Option<String>) {
         let written = Arc::new(std::sync::Mutex::new(None));
         let mut backends = with_canary(
             backends_on(store.clone(), "fixture", "fixture-model"),
             crate::embed::canary::CanaryMode::Warn,
         );
-        backends.embedder = MidRewrite::new({
+        backends.embedder = MidRewrite::new(first_embed, {
             let (store, written) = (store.clone(), written.clone());
             async move {
                 assert_eq!(
@@ -2015,14 +2075,7 @@ mod tests {
                 *written.lock().unwrap() = pin_row(&store, &fixture_contract()).await;
             }
         });
-        let out = run(
-            backends,
-            Args {
-                repin_canary,
-                ..args(false, false)
-            },
-        )
-        .await;
+        let out = run(backends, args).await;
         let written = written.lock().unwrap().clone();
         assert!(written.is_some(), "the other build pinned mid-rewrite");
         (out, written)
@@ -2087,6 +2140,132 @@ mod tests {
         assert!(lease_is_free(&store).await, "the lease was released");
     }
 
+    /// #304: a session left with no vector (image concepts only, their
+    /// vectors dropped) cannot be repaired by rewriting it again, which is
+    /// refused, so the message names repairs that work, and does not warn of
+    /// mixing vectors the session does not have.
+    #[tokio::test]
+    async fn re_embed_names_a_repair_that_works_for_a_session_left_without_vectors() {
+        let store = Arc::new(MemoryStore::new());
+        seed_session_with_sources(&store, Some(image_source()), Some(image_source())).await;
+        let (out, written) = run_with_a_foreign_pin(&store, true, args(false, true)).await;
+        let err = out.expect_err("the pin was not replaced, and the run says so");
+        assert_eq!(err.exit_code(), 1);
+        let msg = err.to_string();
+        assert!(msg.contains("was not pinned again"), "{msg}");
+        assert!(msg.contains("holds no vector"), "{msg}");
+        assert!(!msg.contains("Do not attach"), "{msg}");
+        assert!(
+            !msg.contains(&format!("--session {SESSION}")),
+            "a rewrite of this session is refused: {msg}"
+        );
+        assert!(
+            msg.contains(&format!(
+                "lambo re-embed --rewrite-same-contract --repin-canary --session <other session> \
+                 --agent {AGENT}"
+            )),
+            "{msg}"
+        );
+        assert_eq!(pin_row(&store, &fixture_contract()).await, written);
+
+        // The refusal the message steers around.
+        let refused = run(
+            with_canary(
+                backends_on(store.clone(), "fixture", "fixture-model"),
+                crate::embed::canary::CanaryMode::Warn,
+            ),
+            Args {
+                rewrite_same_contract: true,
+                repin_canary: true,
+                ..args(false, false)
+            },
+        )
+        .await
+        .expect_err("nothing to rewrite in place");
+        assert!(refused.to_string().contains("holds no vector"), "{refused}");
+    }
+
+    /// #304: the repair named for a session with no vector when no other
+    /// session holds one, on a store with vector search: under
+    /// `canary = "warn"` the drifted attach is admitted, a text concept gives
+    /// the session a vector, and the command that was refused then pins.
+    #[cfg(feature = "store-sqlite")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_session_left_without_vectors_is_repaired_through_a_text_concept() {
+        use crate::embed::canary::{compare_pin, repin, CanaryMode, CanaryVerdict};
+        let store = Arc::new(crate::store::SqliteStore::connect("sqlite::memory:").unwrap());
+        store.init_schema().await.unwrap();
+        let image = Some(image_source());
+        seed_session_under(
+            store.as_ref(),
+            Some(fixture_contract()),
+            image.clone(),
+            image,
+        )
+        .await;
+        let live = || {
+            with_canary(
+                backends_on(store.clone(), "fixture", "fixture-model"),
+                CanaryMode::Warn,
+            )
+        };
+        let rewrite = |repin_canary, drop_image_vectors| Args {
+            rewrite_same_contract: true,
+            repin_canary,
+            ..args(false, drop_image_vectors)
+        };
+        run(live(), rewrite(false, true))
+            .await
+            .expect("the image vectors are dropped");
+        repin(
+            store.as_ref(),
+            &OldBuild(FixtureEmbedder::new()),
+            &fixture_contract(),
+            true,
+        )
+        .await
+        .unwrap();
+        let refused = run(live(), rewrite(true, false)).await.unwrap_err();
+        assert!(refused.to_string().contains("holds no vector"), "{refused}");
+
+        let backends = live();
+        let options = backends.canary_options();
+        let writer = Memory::builder()
+            .session(SESSION)
+            .agent(AGENT)
+            .config(backends.config.clone())
+            .store(store.clone() as Arc<dyn GraphStore>)
+            .embedder(Arc::from(backends.embedder))
+            .embedding_contract(backends.embedding.clone())
+            .canary(options)
+            .build()
+            .await
+            .expect("a drift under warn is admitted");
+        writer
+            .derive(
+                &[("a text concept", crate::types::ConceptType::Logic)],
+                &crate::graph::derive::ParentOf::none(),
+            )
+            .await
+            .expect("derive");
+        writer.close().await.expect("close");
+
+        let out = run(live(), rewrite(true, false))
+            .await
+            .expect("the named repair");
+        assert!(
+            out.contains("replacing a pin the live embedder did not reproduce"),
+            "{out}"
+        );
+        let now = compare_pin(store.as_ref(), &FixtureEmbedder::new(), &fixture_contract())
+            .await
+            .unwrap();
+        assert!(
+            matches!(now, Some(CanaryVerdict::Verified { .. })),
+            "{now:?}"
+        );
+    }
+
     /// #304: `--repin-canary` is consent for the contract, not for one row.
     /// With it the pin written during the rewrite is replaced, and the run
     /// prints the line that says the other sessions are no longer flagged,
@@ -2134,7 +2313,7 @@ mod tests {
             backends_on(store.clone(), "fixture", "fixture-model"),
             CanaryMode::Warn,
         );
-        backends.embedder = MidRewrite::new({
+        backends.embedder = MidRewrite::new(false, {
             let (store, stamped) = (store.clone(), stamped.clone());
             async move {
                 assert!(matches!(
@@ -2177,6 +2356,14 @@ mod tests {
             .expect("the rewrite is durable; the pin is a warning");
         assert!(out.contains("could not be pinned again"), "{out}");
         assert!(out.contains("kept changing"), "{out}");
+        // Another writer changed the row after this run last read it, so the
+        // warning must not say which pin the store holds now.
+        assert!(!out.contains("still holds the old pin"), "{out}");
+        assert!(out.contains("not known"), "{out}");
+        assert!(
+            out.contains(&format!("do not attach session '{SESSION}'")),
+            "{out}"
+        );
         assert!(
             out.contains(&format!(
                 "lambo re-embed --rewrite-same-contract --repin-canary --session {SESSION} \

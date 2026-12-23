@@ -1110,21 +1110,19 @@ pub(crate) async fn check_at(
             .map_err(LamboError::Store)?;
         let pin = seen.as_deref().and_then(usable_pin);
         let (_, again) = settle(store, &key, contract, &mut seen, pin, &live).await?;
-        match again {
+        if matches!(again, CanaryVerdict::Drifted { .. }) {
             // As for the first comparison: nothing this attach measured is
             // worth keeping, and the caller applies the mode.
-            CanaryVerdict::Drifted { .. } => {
-                return Ok(CanaryOutcome {
-                    verdict: again,
-                    ..configured
-                })
-            }
-            // The row held no usable pin any more and this attach pinned it.
-            CanaryVerdict::Pinned => verdict = CanaryVerdict::Pinned,
-            // The same pin under other bookkeeping (another attach of this
-            // build stamped it, or cached its own derivation).
-            _ => {}
+            return Ok(CanaryOutcome {
+                verdict: again,
+                ..configured
+            });
         }
+        // Verified: the same pin under other bookkeeping, or another pin the
+        // live embedder reproduces, whose measurement is the one to report.
+        // Pinned: the row held no usable pin any more and this attach
+        // pinned it.
+        verdict = again;
         // The stamp, retry or derivation this attach would have written is
         // dropped, not retried: it heals at a later attach. The threshold
         // derived above stays for this attach; it was measured on the live
