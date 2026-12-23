@@ -294,6 +294,15 @@ The rewrite is made durable before the canary is pinned again. If that pin fails
 lambo re-embed --rewrite-same-contract --repin-canary --session <id> --agent <id>
 ```
 
+The rewrite can take long, and other writers write the same pin meanwhile: a writer attach pins a contract that has no pin, or records that it verified one, and another re-embed replaces it. So the command reads the pin again after its rewrite, judges that one, and replaces it only if it is still the row it just judged; a row that changed in between is read and judged again (#304). A pin the live embedder reproduces is replaced as before. A pin it does not reproduce, which another build of the model wrote during the rewrite, is replaced only with `--repin-canary`, and the command then prints the same line about the sessions no longer flagged. Without the flag that pin is left in place and the command exits with status 1, after printing the rewrite's summary: the session is rewritten and durable, its vectors are the live embedder's, and the store's pin for the contract is the other build's. Until one of the two repairs below has run, do not attach that session with the other build. The canary compares the pin with the live embedder, never with a session's vectors, so that build passes it, and its writer would add its vectors to the ones just written with nothing flagged. With the live embedder a writer attach under the contract is refused under `canary = "verify"` and logs a drift under `"warn"`. To keep the live embedder, run the first command, then re-embed the store's other sessions under the contract with `--rewrite-same-contract`. To keep the other build, switch to it and run the second:
+
+```bash
+lambo re-embed --rewrite-same-contract --repin-canary --session <id> --agent <id>
+lambo re-embed --rewrite-same-contract --session <id> --agent <id>
+```
+
+A writer attach follows the same rule: it writes the pin, or its record that it verified one, only over the row it read, and when another writer changed the row meanwhile it judges the row now there before it is admitted. One window is not covered (#396). The re-embed gives up the session's writer lease before it pins, so a writer of another build that attaches to the session in between is checked against the pin still there, and stays attached after the pin is replaced. Do not start a writer of another build on a session while a full re-embed of it is finishing.
+
 ## Write commands
 
 Write commands acquire the session's writer lease. If a `lambo serve` process already owns the session, the write is refused and names the holder, so a command line write never becomes a silent second writer.

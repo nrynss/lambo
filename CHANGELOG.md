@@ -414,6 +414,40 @@
 
 ### Fixed
 
+- The embedder canary pin: no writer replaces a pin it did not judge (#304).
+  Every write of the pin row is now a swap that lands only if the row is
+  still, byte for byte, the string its writer read (no row included,
+  `GraphStore::write_store_meta_if_unchanged`); a refused swap writes nothing
+  and the writer reads the row again. It closes two directions. A full `lambo
+  re-embed` checked the pin before its rewrite and wrote a new one after it,
+  whatever the row then held, so a pin that another build's writer attach
+  wrote during the rewrite was replaced without `--repin-canary` and without
+  the warning, and the store's sessions from that build were no longer
+  flagged. The re-embed now reads the pin again after its rewrite and judges
+  that row. A pin the live embedder does not reproduce is replaced only with
+  `--repin-canary`, with the line about the sessions no longer flagged;
+  without the flag it is left in place and the command exits with status 1
+  after its durable rewrite, naming the two repairs and warning not to
+  attach the session with the other build until one has run. The other
+  direction: a writer attach read the pin, embedded its canaries and wrote
+  its bookkeeping (`verified_at`, the cached threshold) back from the row it
+  had read, which put back a pin that a re-embed given `--repin-canary` had
+  replaced in between, after that run printed that the canary was pinned
+  again. An attach's bookkeeping, and its pin over an unusable row, are now
+  swaps too, and an attach whose swap is refused is judged against the pin
+  now there: a drift refuses it under `canary = "verify"`. A row that another
+  writer put there is tested like the first read, so a pin of another canary
+  version is pinned again and never compared. Not covered (#396): the
+  re-embed releases the writer lease before it pins, so a writer of another
+  build that attaches in between and finishes its check before the pin is
+  replaced stays attached. On Postgres and CockroachDB the swap is one
+  `UPDATE ... WHERE key = $2 AND value = $3`; it is compiled and
+  unit-tested, and was not run against a live database. Library callers:
+  `embed::canary::pin` is replaced by `embed::canary::repin`, which returns
+  what it did, and a `GraphStore` adapter that returns rows from
+  `read_store_meta` must implement `write_store_meta_if_unchanged` (the
+  default refuses a write over a row with a capability error).
+  `formal/LamboProofs/Contract/Reembed.lean`'s last section is the model.
 - `lambo serve`: the lease release of an attach that was given up can no
   longer take the lease of a later attach of the same session (#313). This is
   the release `lambo serve` issues when an on-demand attach dies (a panic or

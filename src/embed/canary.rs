@@ -39,6 +39,33 @@
 //! [`CANARY_EMBED_TIMEOUT`]) is not cached; it is retried with an
 //! exponential backoff ([`PairsRetry`], #191), so a failing file does not
 //! cost every writer attach a full re-embed.
+//!
+//! # Writing the pin row (#304)
+//!
+//! The row has several writers: a writer attach's first pin, its pin over an
+//! unusable row and its bookkeeping (`verified_at`, the #87 threshold, the
+//! #191 retry) in [`check`], and a full `lambo re-embed`'s [`repin`]. Each
+//! reads the row, embeds for up to [`CANARY_EMBED_TIMEOUT`] or rewrites a
+//! session, and then writes. So every write is a swap
+//! ([`GraphStore::write_store_meta_if_unchanged`]): it lands only if the row
+//! is still, byte for byte, the string its writer read when it decided, where
+//! "no row" is a value too. A refused swap writes nothing, and the writer
+//! reads the row again and decides on that, at most [`REPIN_ATTEMPTS`] times.
+//! No writer replaces a row it did not judge: a re-embed never replaces a pin
+//! written during its rewrite unless it was told to (`--repin-canary`), and
+//! an attach's bookkeeping never puts back a pin a re-embed replaced.
+//!
+//! For a writer attach a refused swap is also news about its verdict: the
+//! pin it verified against may be gone. It judges the row now there, with
+//! the canary vectors it already has, and reports a drift against that pin
+//! like any other.
+//!
+//! Not covered (#396): a writer attach whose check finished before a
+//! re-embed's swap stays attached. The re-embed gives up its lease before it
+//! pins, so a writer of another build can attach to the session just
+//! rewritten, verify against the pin still there, and keep writing after the
+//! pin is replaced. The same holds for an attach that compared nothing
+//! ([`CanaryVerdict::RecentlyVerified`], [`CanaryVerdict::Unverified`]).
 
 use crate::time::SignedDuration;
 use std::path::{Path, PathBuf};
@@ -458,30 +485,41 @@ fn fingerprint_of(contract: &EmbeddingContract, vectors: &[Vec<f32>]) -> Fingerp
     }
 }
 
-async fn write_fingerprint(
-    store: &dyn GraphStore,
-    key: &str,
-    fingerprint: &Fingerprint,
-) -> Result<(), LamboError> {
-    let value = serde_json::to_string(fingerprint).map_err(|e| store_err("encode", e))?;
-    store
-        .write_store_meta(key, &value)
-        .await
-        .map_err(LamboError::Store)
+fn encode(fingerprint: &Fingerprint) -> Result<String, LamboError> {
+    serde_json::to_string(fingerprint).map_err(|e| store_err("encode", e))
 }
 
-/// Insert the fingerprint only when the key is free. `Ok(true)` means this
-/// call won the race; `Ok(false)` means another writer already pinned it.
-async fn write_fingerprint_if_absent(
-    store: &dyn GraphStore,
-    key: &str,
-    fingerprint: &Fingerprint,
-) -> Result<bool, LamboError> {
-    let value = serde_json::to_string(fingerprint).map_err(|e| store_err("encode", e))?;
-    store
-        .write_store_meta_if_absent(key, &value)
-        .await
-        .map_err(LamboError::Store)
+/// The pin a stored row holds, with its vectors decoded: `None` for a row
+/// that is pinned again instead of compared (unreadable JSON, another
+/// [`CANARY_VERSION`], malformed vectors). The one test of a usable row for
+/// every writer of the row and every read it makes of it (#304), the read of
+/// a row another writer put there included: a pin of another version is
+/// another phrase set's, and its vectors must never be compared with this
+/// one's.
+fn usable_pin(raw: &str) -> Option<(Fingerprint, Vec<Vec<f32>>)> {
+    match serde_json::from_str::<Fingerprint>(raw) {
+        Ok(f) if f.version == CANARY_VERSION => match f.decoded() {
+            Some(vectors) => Some((f, vectors)),
+            None => {
+                tracing::info!(
+                    "the stored embedder canary vectors are malformed; pinning it again"
+                );
+                None
+            }
+        },
+        Ok(f) => {
+            tracing::info!(
+                stored_version = f.version,
+                version = CANARY_VERSION,
+                "embedder canary set changed; pinning it again"
+            );
+            None
+        }
+        Err(e) => {
+            tracing::warn!(error = %e, "stored embedder fingerprint is unreadable; pinning it again");
+            None
+        }
+    }
 }
 
 fn verdict_against(pinned: &[Vec<f32>], live: &[Vec<f32>]) -> CanaryVerdict {
@@ -499,23 +537,136 @@ fn verdict_against(pinned: &[Vec<f32>], live: &[Vec<f32>]) -> CanaryVerdict {
     }
 }
 
-/// Embed the canaries and pin them as this contract's fingerprint,
-/// replacing any earlier one (`lambo re-embed` after a deliberate model
-/// change). A cached #87 threshold is dropped with the old vectors.
-pub async fn pin(
+/// #304: the most times a writer of the pin row reads it and tries its
+/// conditional write before it gives up. Each try is one read and one write;
+/// nothing is embedded again.
+pub const REPIN_ATTEMPTS: usize = 4;
+
+/// What [`repin`] did.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Repin {
+    /// The store's pin is now the live embedder's. `unconfirmed`: the row
+    /// replaced held a pin the live embedder did not reproduce, so the
+    /// store's other sessions under the contract are no longer flagged.
+    Replaced { unconfirmed: bool },
+    /// The row holds a pin the live embedder does not reproduce and the
+    /// caller did not ask to replace such a pin: nothing was written.
+    Kept { min_cosine: f64, worst: usize },
+}
+
+/// Embed the canaries and pin them as this contract's fingerprint, in place
+/// of the row the store holds now (`lambo re-embed` after a full rewrite).
+/// A cached #87 threshold is dropped with the old vectors.
+///
+/// #304: the row is read here, after the caller's rewrite, judged, and
+/// replaced only by a swap of that read
+/// ([`GraphStore::write_store_meta_if_unchanged`]). A row with no usable pin
+/// or with a pin the live embedder reproduces is replaced. A pin it does not
+/// reproduce is replaced only with `replace_unconfirmed` (`--repin-canary`:
+/// consent for the contract, not for one row) and is otherwise left as it
+/// is ([`Repin::Kept`]). A refused swap means another writer changed the row
+/// in between: it is read and judged again, [`REPIN_ATTEMPTS`] times in all,
+/// and then the call fails having written nothing. The canaries are
+/// embedded once.
+pub async fn repin(
     store: &dyn GraphStore,
     embedder: &dyn Embedder,
     contract: &EmbeddingContract,
-) -> Result<(), LamboError> {
-    let vectors = embed_all(embedder, &CANARY_PHRASES, contract.dim)
+    replace_unconfirmed: bool,
+) -> Result<Repin, LamboError> {
+    let live = embed_all(embedder, &CANARY_PHRASES, contract.dim)
         .await
         .map_err(LamboError::EmbedUnavailable)?;
-    write_fingerprint(
-        store,
-        &fingerprint_key(contract),
-        &fingerprint_of(contract, &vectors),
-    )
-    .await
+    let key = fingerprint_key(contract);
+    let fresh = encode(&fingerprint_of(contract, &live))?;
+    for _ in 0..REPIN_ATTEMPTS {
+        let row = store
+            .read_store_meta(&key)
+            .await
+            .map_err(LamboError::Store)?;
+        let unconfirmed = match row.as_deref().and_then(usable_pin) {
+            None => false,
+            Some((_, pinned)) => match verdict_against(&pinned, &live) {
+                CanaryVerdict::Drifted { min_cosine, worst } => {
+                    if !replace_unconfirmed {
+                        return Ok(Repin::Kept { min_cosine, worst });
+                    }
+                    true
+                }
+                _ => false,
+            },
+        };
+        if store
+            .write_store_meta_if_unchanged(&key, row.as_deref(), &fresh)
+            .await
+            .map_err(LamboError::Store)?
+        {
+            return Ok(Repin::Replaced { unconfirmed });
+        }
+    }
+    Err(store_err(
+        "pin",
+        format!(
+            "the store's pin row for this contract kept changing: it was read and judged \
+             {REPIN_ATTEMPTS} times and another writer replaced it each time before the new pin \
+             could be written, so nothing was written"
+        ),
+    ))
+}
+
+/// #304: settle an attach's verdict on the row in hand, embedding nothing.
+/// `seen` is the row as stored (`None`: no row) and `pin` what
+/// [`usable_pin`] made of it. A usable pin is compared with `live`. Where
+/// there is none, a fresh pin is swapped in against `seen`; if the swap is
+/// refused another writer changed the row, so it is read again and judged
+/// the same way, with at most [`REPIN_ATTEMPTS`] swaps. On return `seen` is
+/// the row the returned fingerprint came from.
+///
+/// When the last swap is refused over a row that still holds no usable pin
+/// there is no verdict, and the error is a transient store error: nothing is
+/// admitted, and a pinned session's retry tries again.
+async fn settle(
+    store: &dyn GraphStore,
+    key: &str,
+    contract: &EmbeddingContract,
+    seen: &mut Option<String>,
+    mut pin: Option<(Fingerprint, Vec<Vec<f32>>)>,
+    live: &[Vec<f32>],
+) -> Result<(Fingerprint, CanaryVerdict), LamboError> {
+    let mut swaps = 0;
+    loop {
+        if let Some((fingerprint, pinned)) = pin {
+            return Ok((fingerprint, verdict_against(&pinned, live)));
+        }
+        if swaps == REPIN_ATTEMPTS {
+            return Err(LamboError::Store(crate::types::StoreError::Other(
+                anyhow::anyhow!(
+                    "embedder canary: the store's pin row for this contract kept changing: \
+                     {REPIN_ATTEMPTS} attempts to pin it each lost to another writer, and the \
+                     row still holds no usable pin, so the canary has no verdict"
+                ),
+            )));
+        }
+        swaps += 1;
+        // Store-wide and atomic: two writers must not both invent a
+        // fingerprint for the same contract, and a pin another writer put
+        // over the row this one read is never replaced unjudged.
+        let candidate = fingerprint_of(contract, live);
+        let value = encode(&candidate)?;
+        if store
+            .write_store_meta_if_unchanged(key, seen.as_deref(), &value)
+            .await
+            .map_err(LamboError::Store)?
+        {
+            *seen = Some(value);
+            return Ok((candidate, CanaryVerdict::Pinned));
+        }
+        *seen = store
+            .read_store_meta(key)
+            .await
+            .map_err(LamboError::Store)?;
+        pin = seen.as_deref().and_then(usable_pin);
+    }
 }
 
 /// What the store's pin for `contract` says about `embedder`, read without
@@ -524,7 +675,9 @@ pub async fn pin(
 /// would pin again. Otherwise [`CanaryVerdict::Verified`],
 /// [`CanaryVerdict::Drifted`], or [`CanaryVerdict::Unverified`] when the
 /// canaries could not be embedded. A full `lambo re-embed` reads it before it
-/// writes, because the [`pin`] that follows its rewrite replaces this one.
+/// writes, so that a pin it cannot confirm is refused before anything is
+/// written; the [`repin`] that follows its rewrite reads and judges the row
+/// again (#304).
 pub async fn compare_pin(
     store: &dyn GraphStore,
     embedder: &dyn Embedder,
@@ -732,32 +885,13 @@ pub(crate) async fn check_at(
         return Ok(configured);
     }
     let key = fingerprint_key(contract);
-    let raw_row = store
+    // #304: `seen` is the row the fingerprint in hand came from, exactly as
+    // stored: every write below lands only over it.
+    let mut seen = store
         .read_store_meta(&key)
         .await
         .map_err(LamboError::Store)?;
-    // A present but unusable row (wrong canary version, corrupt vectors) must
-    // be overwritten, not raced with insert-if-absent — the key is occupied.
-    let row_occupied = raw_row.is_some();
-    let stored: Option<Fingerprint> = match raw_row {
-        None => None,
-        Some(raw) => match serde_json::from_str::<Fingerprint>(&raw) {
-            Ok(f) if f.version == CANARY_VERSION && f.decoded().is_some() => Some(f),
-            Ok(f) => {
-                tracing::info!(
-                    stored_version = f.version,
-                    version = CANARY_VERSION,
-                    "embedder canary set changed or the stored vectors are malformed; pinning \
-                     it again"
-                );
-                None
-            }
-            Err(e) => {
-                tracing::warn!(error = %e, "stored embedder fingerprint is unreadable; pinning it again");
-                None
-            }
-        },
-    };
+    let stored = seen.as_deref().and_then(usable_pin);
     let related = options
         .related_pairs
         .as_deref()
@@ -777,7 +911,7 @@ pub(crate) async fn check_at(
                     .is_some_and(|r| r.holds(sha, now))
         }
     };
-    if let Some(f) = &stored {
+    if let Some((f, _)) = &stored {
         let recent = f.verified_at.is_some_and(|at| {
             now >= at
                 && std::time::Duration::try_from(now.duration_since(at))
@@ -804,7 +938,9 @@ pub(crate) async fn check_at(
         Ok(v) => v,
         Err(e) => {
             // Use what is cached, without re-measuring anything.
-            let derived = stored.as_ref().and_then(|f| f.merge_threshold.as_ref());
+            let derived = stored
+                .as_ref()
+                .and_then(|(f, _)| f.merge_threshold.as_ref());
             let derived = derived.filter(|d| {
                 related
                     .as_ref()
@@ -812,7 +948,7 @@ pub(crate) async fn check_at(
             });
             let (merge_threshold, threshold_source) = effective_threshold(
                 derived,
-                stored.as_ref().map(|f| &f.random_pair),
+                stored.as_ref().map(|(f, _)| &f.random_pair),
                 configured_threshold,
             );
             return Ok(CanaryOutcome {
@@ -823,46 +959,8 @@ pub(crate) async fn check_at(
         }
     };
 
-    let (mut fingerprint, verdict) = match stored {
-        None if row_occupied => {
-            // Stale or corrupt row: replace it. No concurrent first-pin race.
-            let candidate = fingerprint_of(contract, &live);
-            write_fingerprint(store, &key, &candidate).await?;
-            (candidate, CanaryVerdict::Pinned)
-        }
-        None => {
-            // Store-wide atomic insert: two sessions must not both invent a
-            // fingerprint for the same contract. The loser re-reads and
-            // compares its live vectors against the winner's pin.
-            let candidate = fingerprint_of(contract, &live);
-            if write_fingerprint_if_absent(store, &key, &candidate).await? {
-                (candidate, CanaryVerdict::Pinned)
-            } else {
-                let raw = store
-                    .read_store_meta(&key)
-                    .await
-                    .map_err(LamboError::Store)?
-                    .ok_or_else(|| {
-                        store_err(
-                            "pin race",
-                            "another writer claimed the fingerprint and then deleted it",
-                        )
-                    })?;
-                let winner: Fingerprint =
-                    serde_json::from_str(&raw).map_err(|e| store_err("decode winner", e))?;
-                let pinned = winner
-                    .decoded()
-                    .ok_or_else(|| store_err("decode winner", "stored vectors are malformed"))?;
-                let verdict = verdict_against(&pinned, &live);
-                (winner, verdict)
-            }
-        }
-        Some(f) => {
-            let pinned = f.decoded().expect("checked above");
-            let verdict = verdict_against(&pinned, &live);
-            (f, verdict)
-        }
-    };
+    let (mut fingerprint, mut verdict) =
+        settle(store, &key, contract, &mut seen, stored, &live).await?;
     if matches!(verdict, CanaryVerdict::Drifted { .. }) {
         // A drifted embedder measures nothing worth caching: keep the old
         // fingerprint and the configured threshold.
@@ -872,8 +970,8 @@ pub(crate) async fn check_at(
         });
     }
 
-    // A fresh Pin already sat down via write_fingerprint_if_absent. Only a
-    // Verified (or a related_pairs update below) needs another write.
+    // A fresh pin already sat down in `settle`. Only a Verified (or a
+    // related_pairs update below) needs another write.
     let mut dirty = false;
     if matches!(verdict, CanaryVerdict::Verified { .. }) {
         fingerprint.verified_at = Some(now);
@@ -995,11 +1093,46 @@ pub(crate) async fn check_at(
             }
         }
     }
-    // Last writer wins, as for a derived threshold: a concurrent writer's
-    // update read before this attach's embeds can be overwritten. A lost
-    // retry or derivation heals at a later attach.
-    if dirty {
-        write_fingerprint(store, &key, &fingerprint).await?;
+    // #304: the bookkeeping lands only over the row this attach judged. A
+    // refused swap means another writer changed the row while this attach
+    // embedded, and the pin it verified against may be gone (a re-embed
+    // under another build pinned again), so the verdict is not kept: the row
+    // now there is judged, with the canary vectors already in hand.
+    if dirty
+        && !store
+            .write_store_meta_if_unchanged(&key, seen.as_deref(), &encode(&fingerprint)?)
+            .await
+            .map_err(LamboError::Store)?
+    {
+        seen = store
+            .read_store_meta(&key)
+            .await
+            .map_err(LamboError::Store)?;
+        let pin = seen.as_deref().and_then(usable_pin);
+        let (_, again) = settle(store, &key, contract, &mut seen, pin, &live).await?;
+        match again {
+            // As for the first comparison: nothing this attach measured is
+            // worth keeping, and the caller applies the mode.
+            CanaryVerdict::Drifted { .. } => {
+                return Ok(CanaryOutcome {
+                    verdict: again,
+                    ..configured
+                })
+            }
+            // The row held no usable pin any more and this attach pinned it.
+            CanaryVerdict::Pinned => verdict = CanaryVerdict::Pinned,
+            // The same pin under other bookkeeping (another attach of this
+            // build stamped it, or cached its own derivation).
+            _ => {}
+        }
+        // The stamp, retry or derivation this attach would have written is
+        // dropped, not retried: it heals at a later attach. The threshold
+        // derived above stays for this attach; it was measured on the live
+        // embedder.
+        tracing::debug!(
+            "embedder canary: another writer changed the pin row during this check; the row was \
+             judged again and this attach's bookkeeping was not written"
+        );
     }
     let derived = fingerprint.merge_threshold.as_ref().filter(|d| {
         related
