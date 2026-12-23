@@ -56,16 +56,17 @@
   lower-ranked hit that today's skip lets in is not shown
   (`emitLB_eq_emit_of_load_bearing_fill`). The models now have 2,452 theorems
   in 62 files.
-- Formal models: the embedding contract model states the rule for #304 before
-  the Rust (`formal/LamboProofs/Contract/Reembed.lean`, its last section). It
-  changes no behaviour. The model now has the store's canary pin row with any
-  number of writers, and today a write of that row lands whatever the row
-  holds (`blind_put_lands`): a full `lambo re-embed` still replaces a pin that
-  another build's writer attach wrote during its rewrite
+- Formal models: the embedding contract model states the rule for #304,
+  written before the Rust that now follows it
+  (`formal/LamboProofs/Contract/Reembed.lean`, its last section; the fix is
+  the #304 entry under Fixed, below). The model now has the store's canary
+  pin row with any number of writers. Before the fix a write of that row
+  landed whatever the row held (`blind_put_lands`): a full `lambo re-embed`
+  replaced a pin that another build's writer attach wrote during its rewrite
   (`example_repin_replaces_unread`). Modelling it found the same hole the
   other way round, which the issue's proposal (a compare-and-swap in the
   re-embed) leaves open: a writer attach's bookkeeping write, built from the
-  row it read, puts back a pin that a re-embed given `--repin-canary` replaced
+  row it read, put back a pin that a re-embed given `--repin-canary` replaced
   in between (`example_stamp_undoes_repin`). It also showed that a swap
   against the row read before the rewrite would be refused by that
   bookkeeping alone (`example_stamp_refuses_old_read`). The rule the model
@@ -78,7 +79,8 @@
   A writer attach whose swap is refused judges the row now there before it is
   admitted, so it is admitted against the pin the store holds when its write
   arrives (`swap_attach_judges_stored_pin`). A pin replaced after that is not
-  caught: the attach stays admitted (`example_refused_stamp_rejudges`). The
+  caught: the attach stays admitted (`example_refused_stamp_rejudges`, #396).
+  The
   models now have 2,447 theorems in 62 files.
 - Formal models: the serve registry model states the rule for #313, written
   before the Rust that now follows it (`formal/LamboProofs/Registry/`; the
