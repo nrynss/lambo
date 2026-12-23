@@ -234,8 +234,8 @@ rust = [
 # before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "0f306231"
-read_digest = "v2:sha256:aca0efa83600207a8538639c7e5b0bb51d95551187748ec67b7a2e9264f06038"
+read_against = "f5de8e0c"
+read_digest = "v2:sha256:bc6e53007e3b2169b84779c0a7878c4a8d46f72e8b57b3ddb682bef9c53b0b6a"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
@@ -817,8 +817,8 @@ rust = [
 # Runs of the state machine, from the tier's tests.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Runs.lean"
-read_against = "0f306231"
-read_digest = "v2:sha256:8570621d5426e1c0179b5454aeec7eb225f9c24f09a6d9db6aac8f6d9d802b33"
+read_against = "f5de8e0c"
+read_digest = "v2:sha256:869a10d70df450d1d723b3642d9c71f89a9f8dc214a387a5d048471b0650f7e6"
 rust = [
   "src/store/tiered/mod.rs",
   "src/store/tiered/project.rs",
