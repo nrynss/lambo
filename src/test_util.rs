@@ -163,6 +163,20 @@ pub fn env_lock() -> EnvGuard {
     }
 }
 
+/// Run a synchronous config resolve with the environment lock held and every
+/// variable a resolve reads unset. A test that resolves without it reads
+/// whatever another test has set at that moment, and fails now and then.
+/// Not for a caller that already holds [`env_lock`]: the lock is not
+/// reentrant.
+#[cfg(feature = "store-sqlite")]
+pub fn with_clean_env<T>(resolve: impl FnOnce() -> T) -> T {
+    let env = env_lock();
+    for var in crate::resolve::RESOLVE_ENV_VARS {
+        env.remove(var);
+    }
+    resolve()
+}
+
 /// A gcloud configuration directory that does not exist, for tests that must see no
 /// gcloud application-default credentials. See [`EnvGuard::clear_google_credentials`].
 pub const NO_GCLOUD_CONFIG_DIR: &str = "/nonexistent/lambo-test-no-gcloud-config";

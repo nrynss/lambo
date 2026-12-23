@@ -1346,7 +1346,12 @@ mod by_tests {
 
         // A store whose fingerprint caches a usable derivation of the file,
         // as a writer attach that embedded the pairs leaves it.
-        let seed = crate::resolve::resolve_from_config_path(Some(&with_pairs)).unwrap();
+        let resolve = |file: &std::path::Path| {
+            crate::test_util::with_clean_env(|| {
+                crate::resolve::resolve_from_config_path(Some(file)).unwrap()
+            })
+        };
+        let seed = resolve(&with_pairs);
         seed.store.init_schema().await.unwrap();
         let plain = CanaryOptions {
             mode: CanaryMode::Warn,
@@ -1383,7 +1388,7 @@ mod by_tests {
             (&with_pairs, DERIVED, "t181-pairs"),
             (&without_pairs, 0.85, "t181-plain"),
         ] {
-            let resolved = crate::resolve::resolve_from_config_path(Some(file)).unwrap();
+            let resolved = resolve(file);
             let config = resolved.config.clone();
             let mem = crate::Memory::builder()
                 .session(session)
@@ -1395,9 +1400,7 @@ mod by_tests {
                 .unwrap();
             let serve = mem.config().semantic_match_threshold;
             mem.close().await.unwrap();
-            let cli = reader_config(&crate::resolve::resolve_from_config_path(Some(file)).unwrap())
-                .await
-                .semantic_match_threshold;
+            let cli = reader_config(&resolve(file)).await.semantic_match_threshold;
             // Verify reads a completed standalone copy, as an operator makes.
             let backup = dir.join(format!("{session}-backup.db"));
             let raw = sqlx::SqlitePool::connect(&format!("sqlite://{}", db.display()))
@@ -1409,7 +1412,9 @@ mod by_tests {
                 .await
                 .unwrap();
             raw.close().await;
-            let io = crate::resolve::resolve_verify_io(file, Some(&backup), None, &backup).unwrap();
+            let io = crate::test_util::with_clean_env(|| {
+                crate::resolve::resolve_verify_io(file, Some(&backup), None, &backup).unwrap()
+            });
             let verify = crate::cli::session::verify_merge_threshold(&io).await;
             assert_eq!(
                 (serve, cli, verify),

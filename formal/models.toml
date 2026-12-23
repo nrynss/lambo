@@ -848,8 +848,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "4bb69859"
-read_digest = "v2:sha256:7c9680851e361342667634a1a92c7db80bfa897ca4808442f2b3e6aa2d9a0054"
+read_against = "54a330df"
+read_digest = "v2:sha256:7ce0ea45102eab801b466e3378d99ca8972e06767bc94b6462fb832238b94f06"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
