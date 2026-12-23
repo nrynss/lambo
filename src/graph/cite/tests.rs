@@ -305,17 +305,18 @@ fn a_reference_that_changes_after_the_ack_refuses_at_the_commit() {
 }
 
 /// The commit runs the self and cycle checks again on the sources as
-/// written: here a synonym declared (through the library) between the ack
-/// and the commit makes the citing content canonical-match the cited
-/// concept itself, and an edge added in
-/// between closes a cycle.
+/// written: here a durable name bound between the ack and the commit makes
+/// the citing content the cited concept itself (the text is the name's own
+/// words, in the name's order, so the name takes it), and an edge added in
+/// between closes a cycle. A graph synonym no longer does this: it joins two
+/// labels only, never a sentence to a stored statement (#375).
 #[test]
 fn the_commit_refuses_self_and_cycle_it_could_not_see_at_the_ack() {
     let (mut g, i) = graph("cite-commit-self");
-    concept(&mut g, i, RULING, ConceptType::Logic);
+    let ruling = concept(&mut g, i, RULING, ConceptType::Logic);
     let concepts = [("an alias of the ruling", ConceptType::Logic)];
     let pinned = validate(&g, &concepts, &[cite("an alias of the ruling", &[RULING])]).unwrap();
-    g.declare_synonym("an alias of the ruling", RULING);
+    assert!(g.declare_name("an alias of the ruling", ruling).unwrap());
     let before = g.snapshot();
     let err = derive_cited(
         &mut g,
@@ -364,7 +365,7 @@ fn the_commit_refuses_self_and_cycle_it_could_not_see_at_the_ack() {
 /// `closing_edge` counts the call's own planned edges, not just the graph's:
 /// two existing concepts re-derived in one call, each citing the other, close
 /// a cycle only through each other's planned edge. The pre-pass
-/// (`validate_scoped`) refuses the call, and so does the commit
+/// (`validate_planned`) refuses the call, and so does the commit
 /// (`write_edges`) when handed pins that skipped it (each citation validated
 /// on its own, where it passes). Lean: `Cite.batch_acyclic`, whose check
 /// searches the combined graph.

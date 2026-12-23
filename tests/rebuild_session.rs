@@ -173,14 +173,14 @@ fn rebuilds_session_rest_api_via_public_write_apis() {
 
     // 6. Synonym pipeline end-to-end: the raw key resolves through the declared
     //    synonym to the create-user concept; the un-synonymed form stays apart.
-    match canonicalize("register_user", &g).unwrap() {
+    match canonicalize("register_user", ConceptType::Entity, &g).unwrap() {
         CanonicalizeResult::Matched { node, .. } => {
             assert_eq!(label_for(&g, node), "create user");
         }
         other => panic!("register_user should match create user, got {other:?}"),
     }
     assert!(matches!(
-        canonicalize("register user", &g).unwrap(),
+        canonicalize("register user", ConceptType::Entity, &g).unwrap(),
         CanonicalizeResult::Unmatched { .. }
     ));
 

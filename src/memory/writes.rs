@@ -22,7 +22,7 @@ use crate::time::Timestamp;
 
 use super::{DryRun, ImpactReport, Memory};
 use crate::graph::action::{record_action as graph_record_action, Action, ActionOutcome};
-use crate::graph::canonical::{canonicalize, CanonicalizeResult};
+use crate::graph::canonical::CanonicalizeResult;
 use crate::graph::cite;
 use crate::graph::demote::demote as graph_demote;
 use crate::graph::derive::{derive_cited, DeriveOutcome, ParentOf};
@@ -31,8 +31,8 @@ use crate::graph::{hybrid, Graph};
 use crate::recall::format;
 use crate::surface::resolve::{attribute_foreign, ForeignScopes, NoForeignScopes};
 use crate::types::{
-    AgentId, Concept, ConceptCitations, ConceptType, Interaction, LamboError, MatchStrategy, Node,
-    NodeId, Reservation, SessionId, StoreError,
+    AgentId, ConceptCitations, ConceptType, Interaction, LamboError, MatchStrategy, Node, NodeId,
+    PinnedCitations, Reservation, SessionId, StoreError,
 };
 use crate::writeq::{Submitted, WritePipeline};
 use std::sync::Arc;
@@ -54,21 +54,35 @@ pub(super) const RETRACT_IO_TIMEOUT: Duration = hybrid::HYBRID_IO_TIMEOUT;
 
 /// Resolve a caller-supplied string to a concept id.
 ///
-/// Canonicalization first (so synonyms and casing work), then an exact
-/// `content` match — the fallback is what makes demoted `Observation`s
-/// reachable, since canonicalization's match step skips them by design.
-/// The fallback picks the lowest id among equal matches so the choice is
-/// deterministic rather than `HashMap`-iteration dependent.
+/// The text is asked as a label (`Entity`), so the durable-name rule never
+/// refuses a retract target (#375). In order:
 ///
-/// #129: a full node id names exactly that concept. Text that reaches a
-/// repository-scoped path and any other concept (the unscoped one through
-/// its key, or another repository's same file by content) is refused as
+/// 1. a full node id names exactly that concept (#129);
+/// 2. a durable name the text reaches, in any word order, names its target;
+/// 3. otherwise the concepts holding the text's canonical key that the text
+///    is ([`crate::graph::canonical::same_concept`]): a label (`Entity`,
+///    `Resource`) in any order of its words, a statement only in its own
+///    word order. The key is read through the
+///    legacy synonym table, so a synonym still reaches a label; it no
+///    longer reaches a statement, whose word order the table cannot give;
+/// 4. then an exact `content` match, which is what makes an `Observation`
+///    reachable: the key index leaves Observations out by design.
+///
+/// Retract is destructive, so it never picks between two concepts the text
+/// could mean. It is refused as
 /// [`ReferenceRefusalKind::Ambiguous`](crate::types::ReferenceRefusalKind),
-/// listing the candidates with their ids and repositories, rather than
-/// resolved to whichever the legacy order reaches first. Without scoped
-/// concepts nothing changes.
+/// listing the candidates, when:
+///
+/// * step 3 finds two (a label written in another order beside a statement
+///   in the text's order), unless exactly one of them has the text as its
+///   exact content;
+/// * step 2 or 3 answers, and the text is also the exact content of another
+///   concept: an Observation, a concept a legacy synonym row keys apart, or
+///   (#129) another repository's path of the same name;
+/// * step 4 finds two: an Observation repeated word for word, or two
+///   repositories' paths.
 pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, LamboError> {
-    use crate::graph::resource::RESOURCE_KEY_PREFIX;
+    use crate::graph::canonical::{name_leg, ordered_stems, same_concept, text_key};
     use crate::surface::resolve::{is_hyphenated_id, parse_full_id};
     if let Some(id) = is_hyphenated_id(target.trim())
         .then(|| parse_full_id(target.trim()))
@@ -77,45 +91,73 @@ pub(super) fn resolve_concept(graph: &Graph, target: &str) -> Result<NodeId, Lam
     {
         return Ok(id);
     }
-    let keyed = match canonicalize(target, graph)? {
-        CanonicalizeResult::Matched { node, .. } => Some(node),
-        CanonicalizeResult::Unmatched { .. } => None,
+    let exact: Vec<NodeId> = graph
+        .concepts()
+        .filter(|c| c.content == target)
+        .map(|c| c.id)
+        .collect();
+    let named = match name_leg(target, ConceptType::Entity, graph)? {
+        Some(CanonicalizeResult::Matched { node, .. }) => Some(node),
+        _ => None,
     };
-    let mut exact: Vec<&Concept> = graph.concepts().filter(|c| c.content == target).collect();
-    exact.sort_by_key(|c| c.id.0);
-    let mut candidates: Vec<NodeId> = keyed.into_iter().collect();
-    for c in &exact {
-        if !candidates.contains(&c.id) {
-            candidates.push(c.id);
+    let mut candidates: Vec<NodeId> = match named {
+        // The name answers in any word order.
+        Some(node) => vec![node],
+        None => {
+            let key = text_key(target, graph);
+            let order = ordered_stems(target);
+            let keyed: Vec<NodeId> = graph
+                .concepts_by_key(&key)
+                .iter()
+                .copied()
+                .filter(|id| {
+                    matches!(graph.node(*id), Some(Node::Concept(c))
+                        if same_concept(ConceptType::Entity, &key, &order, c))
+                })
+                .collect();
+            let own: Vec<NodeId> = keyed
+                .iter()
+                .copied()
+                .filter(|id| exact.contains(id))
+                .collect();
+            // Its own words settle a text two keyed concepts answer to.
+            if own.len() == 1 {
+                own
+            } else {
+                keyed
+            }
+        }
+    };
+    // If the text is also some other concept's own content, the caller may
+    // mean either.
+    for id in exact {
+        if !candidates.contains(&id) {
+            candidates.push(id);
         }
     }
-    let scoped = |id: &NodeId| {
-        matches!(graph.node(*id), Some(Node::Concept(c))
-            if c.canonical_key.starts_with(RESOURCE_KEY_PREFIX))
-    };
-    if candidates.len() > 1 && candidates.iter().any(scoped) {
-        let key_of = |id: NodeId| match graph.node(id) {
-            Some(Node::Concept(c)) => Some(c.canonical_key.clone()),
-            _ => None,
-        };
-        candidates.sort_by(|a, b| {
-            crate::types::tie_break_by_key(key_of(*a).as_deref(), a, key_of(*b).as_deref(), b)
-        });
-        return Err(crate::surface::resolve::refusal(
-            crate::types::ReferenceField::RetractTarget,
-            None,
-            target,
-            crate::types::ReferenceRefusalKind::Ambiguous {
-                candidates: crate::surface::resolve::candidates(graph, &candidates),
-            },
-        ));
-    }
-    match keyed.or_else(|| exact.first().map(|c| c.id)) {
-        Some(id) => Ok(id),
-        None => Err(LamboError::Store(StoreError::NotFound(format!(
+    match candidates.as_slice() {
+        [] => Err(LamboError::Store(StoreError::NotFound(format!(
             "no concept matching {target:?} in session {}",
             graph.session_id()
         )))),
+        [one] => Ok(*one),
+        _ => {
+            let key_of = |id: NodeId| match graph.node(id) {
+                Some(Node::Concept(c)) => Some(c.canonical_key.clone()),
+                _ => None,
+            };
+            candidates.sort_by(|a, b| {
+                crate::types::tie_break_by_key(key_of(*a).as_deref(), a, key_of(*b).as_deref(), b)
+            });
+            Err(crate::surface::resolve::refusal(
+                crate::types::ReferenceField::RetractTarget,
+                None,
+                target,
+                crate::types::ReferenceRefusalKind::Ambiguous {
+                    candidates: crate::surface::resolve::candidates(graph, &candidates),
+                },
+            ))
+        }
     }
 }
 
@@ -209,10 +251,14 @@ impl Memory {
     /// (`index.add` is idempotent per node id, so re-mirroring a matched
     /// concept is a cheap re-index, not a duplicate posting).
     ///
-    /// A failure after the interaction was opened leaves that interaction in
-    /// the graph — interactions are append-only in v0.1 (spec §9) and an empty
-    /// one is harmless. `derive` itself is validate-then-mutate, so no partial
-    /// concept write can survive an error.
+    /// Every refusal of the input itself comes before the interaction is
+    /// opened and leaves nothing behind (the strategy's pre-pass, as on the
+    /// asynchronous ack). A failure after that (the embedder, the store, or a
+    /// concurrent write that changed what the input means) leaves the
+    /// interaction in the graph: interactions are append-only in v0.1 (spec
+    /// §9) and an empty one is harmless. `derive` itself is
+    /// validate-then-mutate, so no partial concept write can survive an
+    /// error.
     pub async fn derive(
         &self,
         concepts: &[(&str, ConceptType)],
@@ -315,14 +361,15 @@ impl Memory {
         // Held across every await below, so a concurrent `close()` either
         // waits for this whole derive or refuses it (T81-1).
         let _writing = self.begin_write().await?;
-        // #74: an over-long embedding context is refused before anything is
-        // written, as on the asynchronous path, not after the interaction.
-        hybrid::validate_embed_context(concepts, parent_of, None, self.derive_embeds())?;
-        // #36 PR 4: the citations are resolved before the interaction opens,
-        // so a refused reference leaves nothing behind. The guard is dropped
-        // at the end of the statement; the commit re-resolves under the
-        // write lock.
-        let pinned = cite::validate_scoped(&self.graph.read(), concepts, citations, parent_of)?;
+        // Everything the input can be refused for is asked before the
+        // interaction opens, as on the asynchronous path, so a refusal leaves
+        // nothing behind. The write runs the same checks again, and the
+        // commit re-resolves the citations under the write lock. The size
+        // limits are hybrid's own; the canonical strategy has none here.
+        if self.config.match_strategy == MatchStrategy::Hybrid {
+            hybrid::validate_limits(concepts, parent_of, self.config.semantic_match_threshold)?;
+        }
+        let pinned = self.derive_prepass(concepts, parent_of, citations)?;
         let prompt = hybrid::derive_prompt(concepts.iter().map(|(content, _)| *content));
         let interaction = self.begin_interaction_full(agent, Some(prompt), event_time)?;
 
@@ -405,12 +452,17 @@ impl Memory {
     ) -> Result<ActionOutcome, LamboError> {
         crate::graph::resource::validate_repo_scope(action.repo_scope)?;
         let _writing = self.begin_write_sync()?;
-        // #19(b): refused before the interaction opens, so a bad reference
-        // leaves nothing behind. Empty (and nothing changes) without any.
-        let against = if against.is_empty() {
-            Vec::new()
-        } else {
-            crate::graph::action::validate_against(&self.graph.read(), action, against)?
+        // Refused before the interaction opens, so a bad action or reference
+        // leaves nothing behind. The record plans it again under the write
+        // lock.
+        let against = {
+            let g = self.graph.read();
+            crate::graph::action::validate(&g, action)?;
+            if against.is_empty() {
+                Vec::new()
+            } else {
+                crate::graph::action::validate_against(&g, action, against)?
+            }
         };
         let interaction =
             self.begin_interaction_full(agent, Some(action.action.to_string()), action.event_time)?;
@@ -666,46 +718,12 @@ impl Memory {
         // planning validation; this one exists so the common errors do not have
         // to be collected from a receipt.
         //
-        // **The pre-pass must be the one the strategy actually uses.** Hybrid's
-        // and the synchronous path's are different sets of rules — hybrid omits
-        // the repeated-`Observation` and single-`Hierarchical`-parent
-        // rejections — so running the wrong one here would refuse writes the
-        // background path would have accepted, and validation that disagrees
-        // with the write is worse than none.
         hybrid::validate_limits(concepts, parent_of, self.config.semantic_match_threshold)?;
-        let pinned = {
-            let g = self.graph.read();
-            match self.config.match_strategy {
-                MatchStrategy::Hybrid => {
-                    hybrid::validate_graph_inputs_scoped(&g, parent_of, concepts)?;
-                    // The embed budget too: an over-budget call is refused
-                    // here, not after the ack as a timeout at apply.
-                    hybrid::validate_embed_budget(
-                        &g,
-                        concepts,
-                        parent_of,
-                        self.vector_candidates().available(),
-                    )?;
-                    // #74: and the embedding-context limits, so an
-                    // over-long call is a refusal now, not a failed receipt.
-                    hybrid::validate_embed_context(
-                        concepts,
-                        parent_of,
-                        None,
-                        self.derive_embeds(),
-                    )?;
-                }
-                MatchStrategy::Canonical => {
-                    crate::graph::derive::validate(&g, concepts, parent_of)?
-                }
-            }
-            // #36 PR 4: the citations, against the same graph read. The
-            // background commit re-resolves them (`cite::recheck`).
-            cite::validate_scoped(&g, concepts, citations, parent_of)
-        };
-        // This session's guard is gone: only now may another session's be
-        // read for the foreign-scope label.
-        let pinned = pinned.map_err(|e| attribute_foreign(e, foreign))?;
+        // This session's guard is gone when the pre-pass returns: only now
+        // may another session's be read for the foreign-scope label.
+        let pinned = self
+            .derive_prepass(concepts, parent_of, citations)
+            .map_err(|e| attribute_foreign(e, foreign))?;
         let prompt = hybrid::derive_prompt(concepts.iter().map(|(content, _)| *content));
         let interaction = self.begin_interaction_full(agent, Some(prompt), event_time)?;
         Ok(self
@@ -727,6 +745,52 @@ impl Memory {
                 deliver_to.cloned(),
             )
             .await)
+    }
+
+    /// A text derive's checks against the graph, on the call path of both
+    /// entry points and before either opens its interaction: the strategy's
+    /// own pre-pass, then the citations and names over the same dry run.
+    /// Returns what each citation resolved to. Takes the graph's read lock
+    /// for itself and writes nothing.
+    ///
+    /// **The pre-pass must be the one the strategy actually uses.** Hybrid's
+    /// and the canonical path's are different sets of rules — hybrid omits
+    /// the repeated-`Observation` and single-`Hierarchical`-parent
+    /// rejections — so running the wrong one here would refuse writes the
+    /// write itself would have accepted, and validation that disagrees with
+    /// the write is worse than none.
+    fn derive_prepass(
+        &self,
+        concepts: &[(&str, ConceptType)],
+        parent_of: &ParentOf<'_>,
+        citations: &[ConceptCitations],
+    ) -> Result<PinnedCitations, LamboError> {
+        let g = self.graph.read();
+        let plan = match self.config.match_strategy {
+            MatchStrategy::Hybrid => {
+                // The call's dry run, on every call (#375): each declared
+                // concept and `parent_of` end resolved once, for this
+                // pre-pass, the embed budget and the citations.
+                let plan = hybrid::validate_graph_inputs_scoped(&g, parent_of, concepts)?;
+                // The embed budget too: an over-budget call is refused here,
+                // not after the ack as a timeout at apply.
+                hybrid::validate_embed_budget_planned(
+                    &plan,
+                    concepts,
+                    self.vector_candidates().available(),
+                )?;
+                // #74: and the embedding-context limits, so an over-long call
+                // is a refusal now, not a failed receipt.
+                hybrid::validate_embed_context(concepts, parent_of, None, self.derive_embeds())?;
+                plan
+            }
+            MatchStrategy::Canonical => {
+                crate::graph::derive::validate_planned(&g, concepts, parent_of)?
+            }
+        };
+        // #36 PR 4: the citations, against the same graph read and the same
+        // dry run. The commit re-resolves them (`cite::recheck`).
+        cite::validate_planned(&g, concepts, citations, parent_of, &plan)
     }
 
     /// [`Memory::record_action_as`] acknowledged before the graph write (J3).
@@ -898,10 +962,15 @@ impl Memory {
     /// Blast-radius report for `target`, optionally removing it (spec §6.1,
     /// §13) — **async** because the durable radius is a store query.
     ///
-    /// `target` is resolved through the canonicalization pipeline (so a synonym
-    /// or a differently-cased phrase finds the same concept), falling back to
-    /// an exact `content` match — which is how a demoted `Observation`, skipped
-    /// by canonicalization's match step, is reachable.
+    /// `target` is a node id, a durable name in any word order, or text. As
+    /// text it is asked as a label is (#375): a differently-cased phrase
+    /// finds the same concept, an `Entity` or `Resource` in any order of its
+    /// words and a `Logic` or `Constraint` only in its own word order. An
+    /// exact `content` match is the fallback, which is how a demoted
+    /// `Observation`, skipped by canonicalization's match step, is
+    /// reachable. A text that could mean two concepts is refused as
+    /// ambiguous instead of picking one, because the removal cannot be
+    /// undone.
     ///
     /// [`DryRun::Yes`] mutates **nothing**. [`DryRun::No`] removes the node and
     /// every incident edge from the graph and drops it from the inverted index

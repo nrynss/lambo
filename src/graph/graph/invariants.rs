@@ -9,11 +9,13 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{edge_endpoint_error, invariant, Graph};
-use crate::types::{ConceptType, EdgeType, LamboError, Node, NodeId};
+use crate::graph::canonical::{is_label, ordered_stems};
+use crate::types::{Concept, ConceptType, EdgeType, LamboError, Node, NodeId};
 
 impl Graph {
     /// Verify every §5.7 invariant, collecting all violations into one error:
-    /// session consistency, edge endpoints, natural-key uniqueness, finite
+    /// session consistency, edge endpoints, natural-key uniqueness, one
+    /// concept per canonical key and word order (#375), finite
     /// non-negative weights, the temporal chain, Derives coverage, and
     /// acyclicity of `Causal ∪ Dependency` and, separately, of `Hierarchical`.
     /// `Ok(())` when the graph is well-formed.
@@ -186,19 +188,45 @@ impl Graph {
             }
         }
 
-        // Canonical-key uniqueness (schema §4 UNIQUE, partial: Observations
-        // exempt — demote creates context-overflow duplicates by design,
-        // spec errata 2026-08-11 / muse-spark M1-M2).
-        let mut keys: HashMap<&str, NodeId> = HashMap::new();
+        // One concept per canonical key and word order (#375, Lean
+        // `Statement.LoadOk`): among the non-Observations under one key, no
+        // two are labels and no two have the same word order. Observations
+        // are exempt: demote creates context-overflow duplicates by design
+        // (spec errata 2026-08-11 / muse-spark M1-M2). A key held once, the
+        // usual case, costs no tokenizing.
+        let mut by_key: HashMap<&str, Vec<&Concept>> = HashMap::new();
         for c in self
             .concepts()
             .filter(|c| c.concept_type != ConceptType::Observation)
         {
-            if let Some(prev) = keys.insert(c.canonical_key.as_str(), c.id) {
-                v.push(format!(
-                    "concepts {prev} and {} share canonical_key {:?} (UNIQUE; Observations exempt)",
-                    c.id, c.canonical_key
-                ));
+            by_key.entry(c.canonical_key.as_str()).or_default().push(c);
+        }
+        let mut shared: Vec<(&str, Vec<&Concept>)> = by_key
+            .into_iter()
+            .filter(|(_, group)| group.len() > 1)
+            .collect();
+        shared.sort_by_key(|(key, _)| *key);
+        for (key, mut group) in shared {
+            group.sort_by_key(|c| c.id.0);
+            let orders: Vec<Vec<String>> =
+                group.iter().map(|c| ordered_stems(&c.content)).collect();
+            for (a, first) in group.iter().enumerate() {
+                for (b, second) in group.iter().enumerate().skip(a + 1) {
+                    let both_labels = is_label(first.concept_type) && is_label(second.concept_type);
+                    if both_labels || orders[a] == orders[b] {
+                        v.push(format!(
+                            "concepts {} and {} share canonical_key {key:?} and {} (one \
+                             concept per key and word order, #375; Observations exempt)",
+                            first.id,
+                            second.id,
+                            if both_labels {
+                                "are both labels"
+                            } else {
+                                "have the same word order"
+                            }
+                        ));
+                    }
+                }
             }
         }
 

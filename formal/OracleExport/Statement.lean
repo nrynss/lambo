@@ -1,0 +1,180 @@
+/-
+# Oracle vectors for `Statement/Spec.lean`
+
+The order sequence, the same-concept test and the acceptance rule of a
+durable name (#375), with the concrete tables of the `Canonical` oracle:
+`Canonical.stop0` (the real `STOPWORDS`) and `Canonical.stem0` (a lookup table
+that agrees with Snowball English on its words, identity elsewhere). As
+there, the stemmer is Rust logic the model leaves abstract, so every input
+stems only words of `Canonical.stemTable`, function words of that oracle's
+vocabulary and `a` (the Rust test first checks the real stemmer against
+`stem0` on each). The inputs are that oracle's ASCII vocabulary and
+separators, with `a` and `A` drawn often, first and later, because a word
+written exactly `A` after the first word is the one place the order
+sequence differs from `normalize_tokens`.
+
+* `orderF` against `ordered_stems`;
+* `same` against `same_concept`, each text keyed by `Canonical.keyF` (no
+  synonym), the order sequence `orderF` of the content;
+* `accepts` against `Graph::name_accepts`: a graph holding the name's target
+  as a Logic with id 1, the name's order sequence `orderF` of its spelling,
+  and `leads`, which the model takes as a parameter, given both ways. The
+  Rust side makes `leads` true by declaring a synonym row from the text to
+  the target's content, which `row_leads_to` follows to the target, and
+  false by declaring none.
+
+Not covered: `find` (`Graph::match_concept`), `nameOf`
+(`Graph::name_for_text`), `rowLeads` (`row_leads_to`) beyond the two cases
+above, the load check and the re-key round, which the unit tests in
+`src/graph/canonical/statement_tests.rs`, `src/graph/graph/names/tests.rs`
+and `src/store/rekey.rs` exercise on the model's examples.
+-/
+import LamboProofs.Statement.Spec
+import OracleExport.Canonical
+
+namespace Lambo.Oracle.Statement
+
+open Lean Lambo.Canonical Lambo.Statement Lambo.Oracle
+
+/-- One word of a text: `a` or `A` a quarter of the time, else a word of the
+`Canonical` oracle's vocabulary in one of its spellings. -/
+def genPiece : Gen String := do
+  match ← below 8 with
+  | 0 => return "A"
+  | 1 => return "a"
+  | _ => Canonical.genPiece
+
+def genPieces : Gen (List String) := do many (← range 0 5) genPiece
+
+/-- At least two words, so that two orders of them can differ. -/
+def genSeveral : Gen (List String) := do many (← range 2 5) genPiece
+
+/-- Pieces joined by separator runs, or with no separator where the
+camelCase split will cut, sometimes padded. -/
+def join (ps : List String) : Gen String := do
+  let mut out := ""
+  let mut first := true
+  for p in ps do
+    if first then
+      out := p
+      first := false
+    else if Canonical.isLowerS out && Canonical.isUpperFirst p && (← chance 1 3) then
+      out := out ++ p
+    else
+      out := out ++ (← pick (Canonical.seps false)) ++ p
+  if ← chance 1 5 then return " " ++ out ++ "\t" else return out
+
+/-- A word in another case, half of the time. -/
+def respell (w : String) : Gen String := do
+  match ← below 6 with
+  | 0 => return w.toLower
+  | 1 => return w.capitalize
+  | 2 => return w.toUpper
+  | _ => return w
+
+/-- A text related to the pieces `ps`: the same words rejoined, respelled,
+shuffled, with a function word added, or unrelated. -/
+def genRelated (ps : List String) : Gen String := do
+  match ← below 9 with
+  | 0 => join ps
+  | 1 => join (← ps.mapM respell)
+  | 2 | 3 | 4 => join (← shuffle ps)
+  | 5 => join (← shuffle (← ps.mapM respell))
+  | 6 => join ((← pick Canonical.functionWords) :: ps)
+  | _ => join (← genSeveral)
+
+/-- Redraw until every stemmed word is known (`Canonical.stemsKnown`). -/
+def known (g : Gen String) : Gen String := do
+  for _ in [0:100] do
+    let s ← g
+    if Canonical.stemsKnown s then return s
+  return ""
+
+def kinds : List (String × Kind) :=
+  [("entity", .entity), ("logic", .logic), ("constraint", .constraint),
+   ("resource", .resource), ("observation", .observation)]
+
+instance : Inhabited (String × Kind) := ⟨("entity", .entity)⟩
+
+/-- The order sequence of a string, as strings. -/
+def order (s : String) : List String := (orderF stop0 stem0 s.toList).map String.ofList
+
+/-- A typed text keyed by the canonical key, with no synonym. -/
+def item (k : Kind) (s : String) : Item Text String :=
+  { kind := k, key := keyF stop0 stem0 s.toList, content := s }
+
+def ord (s : String) : List Token := orderF stop0 stem0 s.toList
+
+structure SameCase where
+  aKind : String × Kind
+  a : String
+  bKind : String × Kind
+  b : String
+
+def genSame : Gen SameCase := do
+  let ps ← if ← chance 1 6 then genPieces else genSeveral
+  return { aKind := ← pick kinds, a := ← known (join ps),
+           bKind := ← pick kinds, b := ← known (genRelated ps) }
+
+def SameCase.json (c : SameCase) : Json :=
+  case
+    (Json.mkObj [("a", toJson c.a), ("a_kind", toJson c.aKind.1),
+      ("b", toJson c.b), ("b_kind", toJson c.bKind.1)])
+    (toJson (same ord (item c.aKind.2 c.a) (item c.bKind.2 c.b)))
+
+structure AcceptCase where
+  kind : String × Kind
+  text : String
+  name : String
+  target : String
+  leads : Bool
+
+def genAccept : Gen AcceptCase := do
+  let ps ← if ← chance 1 8 then genPieces else genSeveral
+  return { kind := ← pick kinds, text := ← known (join ps),
+           name := ← known (genRelated ps), target := ← known (genRelated ps),
+           leads := ← chance 1 5 }
+
+def AcceptCase.json (c : AcceptCase) : Json :=
+  let g : List (Concept Nat Text String) := [{ toItem := item .logic c.target, id := 1 }]
+  case
+    (Json.mkObj [("kind", toJson c.kind.1), ("leads", toJson c.leads), ("name", toJson c.name),
+      ("target", toJson c.target), ("text", toJson c.text)])
+    (toJson (accepts ord g (fun _ => c.leads) (item c.kind.2 c.text) ⟨1, ord c.name⟩))
+
+/-- Every vocabulary word the model stems here: the `Canonical` oracle's, and
+`a`, which the order sequence keeps when it is written `A` after the first
+word. -/
+def stemmed : List String := Canonical.stemmed ++ ["a"]
+
+def seed : UInt64 := 0x53544D54 -- "STMT"
+
+def vectors : Vectors := run seed do
+  let fixed := ["the store depends on the embedder", "migrate A to B", "migrate B to A",
+    "A lease expires", "STORE HOLDS A LEASE", "store holds a lease", "the A", "A", "a", "",
+    "planA wins", "A-a_A a", "the", "''s ''s A"].filter Canonical.stemsKnown
+  let texts ← many 300 (known (do join (← genPieces)))
+  let sames ← many 300 genSame
+  let accepts ← many 300 genAccept
+  return {
+    model := "Statement", file := some "Statement/Spec.lean", seed
+    notes := [
+      "stop: Canonical.stop0 (STOPWORDS). stem: Canonical.stem0 (Canonical.stemTable, identity elsewhere). Every non-identifier token of every input is a stemTable word, a function word of the Canonical oracle's vocabulary or `a`, so stem0 is the real stemmer on these inputs (the Rust test checks rust-stemmers against tables.stem0).",
+      "Inputs are ASCII plus U+00A0, U+2003, U+3000 and U+0085, which the invisible strip and NFC leave alone and which ASCII lowercasing covers.",
+      "same: each text is keyed by Canonical.keyF with no synonym; ord is orderF of the content. Kinds are entity, logic, constraint, resource, observation.",
+      "accepts: g holds the target as a Logic with id 1, keyed by Canonical.keyF; the name is bound to id 1 with order orderF of its spelling; leads is the model's parameter, the constant function of the input's `leads`. The Rust test makes it true with a synonym row from the text to the target's content and checks row_leads_to gives the flag."
+    ]
+    tables := [
+      ("stem0", toJson (stemmed.map fun w => #[w, String.ofList (stem0 w.toList)]))
+    ]
+    fns := [
+      { lean := "Lambo.Statement.orderF", rust := "graph::canonical::ordered_stems",
+        cases := (fixed ++ texts).map fun s => case (toJson s) (toJson (order s)) },
+      { lean := "Lambo.Statement.same", rust := "graph::canonical::same_concept",
+        cases := sames.map SameCase.json },
+      { lean := "Lambo.Statement.accepts", rust := "graph::graph::names::Graph::name_accepts",
+        cases := accepts.map AcceptCase.json }
+    ]
+  }
+
+end Lambo.Oracle.Statement

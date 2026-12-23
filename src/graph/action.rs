@@ -677,6 +677,17 @@ fn resolve(
     concept_type: ConceptType,
     repo_scope: Option<&str>,
 ) -> Result<NodeId, LamboError> {
+    // Every concept an action plans is a label: `Resource` for the action,
+    // `produces` and `modifies`, `Entity` for `depends_on` text. Two labels
+    // are one concept on the key alone, which is why `resolved` can stay
+    // keyed by canonical key, and why the durable-name rule never refuses
+    // an action's text (#375). Action text is therefore key-only: two
+    // actions whose texts differ only in direction are one Resource, a
+    // known loss (#385).
+    debug_assert!(
+        crate::graph::canonical::is_label(concept_type),
+        "record_action plans labels only"
+    );
     match canonicalize_resource(content, graph, concept_type, repo_scope)? {
         CanonicalizeResult::Matched { key, node } => {
             // GRAPH-8: a concept with an empty canonical key is junk regardless
@@ -716,7 +727,11 @@ pub(crate) fn unresolved_ids<'a>(
             continue;
         }
         let by_id = parse_full_id(d).is_some_and(|id| graph.node(id).is_some());
-        let by_text = matches!(canonicalize(d, graph)?, CanonicalizeResult::Matched { .. });
+        // `depends_on` text is a label (#375).
+        let by_text = matches!(
+            canonicalize(d, ConceptType::Entity, graph)?,
+            CanonicalizeResult::Matched { .. }
+        );
         if !by_id && !by_text {
             out.push(d);
         }

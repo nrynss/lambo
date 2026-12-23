@@ -1,0 +1,928 @@
+{
+"model": "Statement",
+"lean": "formal/LamboProofs/Statement/Spec.lean",
+"generator": "formal/OracleExport/Main.lean",
+"seed": 1398033748,
+"notes": [
+"stop: Canonical.stop0 (STOPWORDS). stem: Canonical.stem0 (Canonical.stemTable, identity elsewhere). Every non-identifier token of every input is a stemTable word, a function word of the Canonical oracle's vocabulary or `a`, so stem0 is the real stemmer on these inputs (the Rust test checks rust-stemmers against tables.stem0).",
+"Inputs are ASCII plus U+00A0, U+2003, U+3000 and U+0085, which the invisible strip and NFC leave alone and which ASCII lowercasing covers.",
+"same: each text is keyed by Canonical.keyF with no synonym; ord is orderF of the content. Kinds are entity, logic, constraint, resource, observation.",
+"accepts: g holds the target as a Logic with id 1, keyed by Canonical.keyF; the name is bound to id 1 with order orderF of its spelling; leads is the model's parameter, the constant function of the input's `leads`. The Rust test makes it true with a synonym row from the text to the target's content and checks row_leads_to gives the flag."
+],
+"tables": {"stem0":[["single","singl"],["singles","singl"],["lease","leas"],["leases","leas"],["leasing","leas"],["writer","writer"],["writers","writer"],["ons","on"],["onning","on"],["user","user"],["users","user"],["schema","schema"],["register","regist"],["create","creat"],["account","account"],["xmlparser","xmlparser"],["xml","xml"],["parser","parser"],["singlewriterlease","singlewriterleas"],["leas","lea"],["''s",""],["with","with"],["by","by"],["a","a"]]},
+"functions": [
+{"lean": "Lambo.Statement.orderF", "rust": "graph::canonical::ordered_stems", "cases": [
+{"input":"the A","output":["a"]},
+{"input":"A","output":[]},
+{"input":"a","output":[]},
+{"input":"","output":[]},
+{"input":"A-a_A a","output":["a"]},
+{"input":"the","output":[]},
+{"input":"''s ''s A","output":["a"]},
+{"input":"Singlewriterlease _ schema\rsinglewriterlease LEASE","output":["singlewriterleas","schema","singlewriterleas","leas"]},
+{"input":"parserA","output":["parser","a"]},
+{"input":"","output":[]},
+{"input":"insingle\u000ba","output":["singl"]},
+{"input":"single","output":["singl"]},
+{"input":" a _ A-ONNING _ Leasing\u0009","output":["a","on","leas"]},
+{"input":" leases-a\u0009","output":["leas"]},
+{"input":"a\u0009singles users","output":["singl","user"]},
+{"input":"","output":[]},
+{"input":"aON_2122de39e47","output":["2122de39e47"]},
+{"input":"issue#291\u000b2122de39e47e　Lease","output":["issue#291","2122de39e47e","leas"]},
+{"input":"a","output":[]},
+{"input":" \u0009","output":[]},
+{"input":"User--v2","output":["user","v2"]},
+{"input":"SINGLES\u0009for","output":["singl"]},
+{"input":"","output":[]},
+{"input":" A aA Single\rX86\u0009","output":["a","singl","x86"]},
+{"input":"usersA.B","output":["user","a.b"]},
+{"input":"A _ A\u00090.14.0-V2","output":["a","0.14.0","v2"]},
+{"input":"users_a\u000b2122de39e47e a-IS","output":["user","2122de39e47e"]},
+{"input":"xmlparser ''s\u0009A","output":["xmlparser","a"]},
+{"input":"2122de39e47Is\u0009CREATE\u000bA _ A","output":["2122de39e47","creat","a","a"]},
+{"input":"","output":[]},
+{"input":"REGISTER SINGLE\rschema\nA","output":["regist","singl","schema","a"]},
+{"input":"the\u0009single\rONS","output":["singl","on"]},
+{"input":" leases-SRC/MAIN.RS\rwith 2122de39e47-Ons\u0009","output":["leas","src/main.rs","with","2122de39e47","on"]},
+{"input":"A","output":[]},
+{"input":"","output":[]},
+{"input":"V2_a","output":["v2"]},
+{"input":"","output":[]},
+{"input":"A\rIS","output":[]},
+{"input":"","output":[]},
+{"input":"A　singles　a","output":["singl"]},
+{"input":"Is--ons_A _ x86","output":["on","a","x86"]},
+{"input":"withBY\u0009Onlease\rA","output":["with","by","leas","a"]},
+{"input":" aLEASE\u0009","output":["leas"]},
+{"input":"single","output":["singl"]},
+{"input":"AreAnda writer","output":["writer"]},
+{"input":"account_2122de39e47 _ ACCOUNT","output":["account","2122de39e47","account"]},
+{"input":"","output":[]},
+{"input":"2122DE39E47\rparser","output":["2122de39e47","parser"]},
+{"input":" \u0009","output":[]},
+{"input":"a\u000bARE","output":[]},
+{"input":" TO-A A　A.bSINGLE\u0009","output":["a","a","a.b","singl"]},
+{"input":"OR","output":[]},
+{"input":"A\rXml","output":["xml"]},
+{"input":"ons","output":["on"]},
+{"input":" 0.14.0\u0009writer　OF _ 0.14.0\u0009","output":["0.14.0","writer","0.14.0"]},
+{"input":"schema 2122de39e47e","output":["schema","2122de39e47e"]},
+{"input":"","output":[]},
+{"input":" A\u000bA\u0009","output":["a"]},
+{"input":"TO\u000bLEASE","output":["leas"]},
+{"input":" onning\u000bXml\u0009","output":["on","xml"]},
+{"input":"leasing","output":["leas"]},
+{"input":"leas\u0009SchemaA\u000bWriters LEASE","output":["lea","schema","a","writer","leas"]},
+{"input":"2122de39e47e","output":["2122de39e47e"]},
+{"input":" and\u000bLEASE-singlewriterlease\u0009","output":["leas","singlewriterleas"]},
+{"input":"singles","output":["singl"]},
+{"input":"Writers--A\rA　A","output":["writer","a","a","a"]},
+{"input":" \u0009","output":[]},
+{"input":"A _ aWriters","output":["writer"]},
+{"input":"a SCHEMA _ V2","output":["schema","v2"]},
+{"input":"register","output":["regist"]},
+{"input":"theonning\u000bA _ Parser","output":["on","a","parser"]},
+{"input":"a","output":[]},
+{"input":" Account A　CREATEusers\rLeasing\u0009","output":["account","a","creat","user","leas"]},
+{"input":"schema\u0009theONNING","output":["schema","on"]},
+{"input":"a","output":[]},
+{"input":"A LEASE","output":["leas"]},
+{"input":" to\u0009","output":[]},
+{"input":" A\u0009","output":[]},
+{"input":"singles for","output":["singl"]},
+{"input":"Singlewriterlease _ v2","output":["singlewriterleas","v2"]},
+{"input":" on\u0009","output":[]},
+{"input":"issue#291\rwith","output":["issue#291","with"]},
+{"input":"","output":[]},
+{"input":"A","output":[]},
+{"input":"ONS And--Lease\u000blease","output":["on","leas","leas"]},
+{"input":"leasing a a\nA","output":["leas","a"]},
+{"input":"","output":[]},
+{"input":" \u0009","output":[]},
+{"input":"","output":[]},
+{"input":"A\u0009WRITERS","output":["writer"]},
+{"input":"An\u000bSrc/main.rs _ A--SRC/MAIN.RS","output":["src/main.rs","a","src/main.rs"]},
+{"input":"Singles\nXMLPARSER-singles\rLeasing","output":["singl","xmlparser","singl","leas"]},
+{"input":"single","output":["singl"]},
+{"input":"","output":[]},
+{"input":"a","output":[]},
+{"input":"issue#291\u000bleasesA SINGLES","output":["issue#291","leas","a","singl"]},
+{"input":" single a_2122de39e47e\u000ba-a\u0009","output":["singl","2122de39e47e"]},
+{"input":"create--aA a","output":["creat","a"]},
+{"input":"","output":[]},
+{"input":"LEASES _ aAN","output":["leas"]},
+{"input":"","output":[]},
+{"input":"","output":[]},
+{"input":" singles\nin-A.B\raa\u0009","output":["singl","a.b"]},
+{"input":"parser-Leasing AT_writer","output":["parser","leas","writer"]},
+{"input":"OnsISSUE#291 users _ A","output":["on","issue#291","user","a"]},
+{"input":"Issue#291　singles","output":["issue#291","singl"]},
+{"input":"xmlparser\u000bA","output":["xmlparser","a"]},
+{"input":"Aregister Singles _ a.bLeases","output":["regist","singl","a.b","leas"]},
+{"input":"a\n2122de39e47 the","output":["2122de39e47"]},
+{"input":"''s","output":[]},
+{"input":"a.b\rSINGLEWRITERLEASESINGLES","output":["a.b","singlewriterleas","singl"]},
+{"input":"","output":[]},
+{"input":"And _ leaseonning","output":["leas","on"]},
+{"input":"A","output":[]},
+{"input":"","output":[]},
+{"input":"ParserUSER\u0009A.B\rwriter","output":["parser","user","a.b","writer"]},
+{"input":"","output":[]},
+{"input":"schema--singles　singlesingle","output":["schema","singl","singl","singl"]},
+{"input":" PARSER\u0009","output":["parser"]},
+{"input":"Issue#291","output":["issue#291"]},
+{"input":" \u0009","output":[]},
+{"input":"WRITER--LEASING","output":["writer","leas"]},
+{"input":" ONS\raccount\u0009","output":["on","account"]},
+{"input":"TO　a_FOR　LEASING-A","output":["leas","a"]},
+{"input":"Writers","output":["writer"]},
+{"input":" a schema createLeases\u0009","output":["schema","creat","leas"]},
+{"input":"onswriters--To--A","output":["on","writer","a"]},
+{"input":"x86 A--AACCOUNT","output":["x86","a","a","account"]},
+{"input":"2122de39e47e","output":["2122de39e47e"]},
+{"input":"account","output":["account"]},
+{"input":"","output":[]},
+{"input":"a issue#291with\rA","output":["issue#291","with","a"]},
+{"input":"","output":[]},
+{"input":"singlewriterlease_a.b onsA.b ''s","output":["singlewriterleas","a.b","on","a.b"]},
+{"input":"2122de39e47eSCHEMA\u0009src/main.rs","output":["2122de39e47e","schema","src/main.rs"]},
+{"input":" a.b\u0009","output":["a.b"]},
+{"input":"OnXMLPARSER for","output":["xmlparser"]},
+{"input":"writer\u000bsingles\rleases\u0009writers","output":["writer","singl","leas","writer"]},
+{"input":"singlewriterlease","output":["singlewriterleas"]},
+{"input":"A _ A USER_user _ PARSER","output":["a","user","user","parser"]},
+{"input":"a-2122de39e47 A SINGLES-A","output":["2122de39e47","a","singl","a"]},
+{"input":"''s src/main.rs","output":["src/main.rs"]},
+{"input":"singles-the","output":["singl"]},
+{"input":"parser","output":["parser"]},
+{"input":"A_a_XMLPARSER-AT","output":["xmlparser"]},
+{"input":" SINGLES　a leas singles\u0009","output":["singl","lea","singl"]},
+{"input":" lease A-WITH\u0009Users\u0009","output":["leas","a","with","user"]},
+{"input":"a.b\u0009A.b register\u0009writers\u0009onning","output":["a.b","a.b","regist","writer","on"]},
+{"input":"X86","output":["x86"]},
+{"input":" By\na_afor\u0009","output":["by"]},
+{"input":" a\u0009","output":[]},
+{"input":"A Leases _ leasing","output":["leas","leas"]},
+{"input":"xml","output":["xml"]},
+{"input":"A by\u000bleasing\rA","output":["by","leas","a"]},
+{"input":"issue#291--XMLPARSER\nwriter","output":["issue#291","xmlparser","writer"]},
+{"input":" LEASES　ONNING2122de39e47 0.14.0 Src/main.rs\u0009","output":["leas","on","2122de39e47","0.14.0","src/main.rs"]},
+{"input":" \u0009","output":[]},
+{"input":"WRITERS","output":["writer"]},
+{"input":"a　Single\nx86 _ aA","output":["singl","x86","a"]},
+{"input":"","output":[]},
+{"input":"SINGLEWRITERLEASE","output":["singlewriterleas"]},
+{"input":"a _ Src/main.rs　a\u0009A.b","output":["src/main.rs","a.b"]},
+{"input":"0.14.0 ons　is","output":["0.14.0","on"]},
+{"input":"Schema","output":["schema"]},
+{"input":"2122DE39E47E\u000bfor\ra\u000bleas","output":["2122de39e47e","lea"]},
+{"input":"LEASES-a　the a","output":["leas"]},
+{"input":"At accountSingles\rBYa","output":["account","singl","by"]},
+{"input":"a\u0009ACCOUNT_lease\r''s","output":["account","leas"]},
+{"input":"a users_A a a","output":["user","a"]},
+{"input":"leas","output":["lea"]},
+{"input":"A-0.14.0","output":["0.14.0"]},
+{"input":"","output":[]},
+{"input":" \u0009","output":[]},
+{"input":"","output":[]},
+{"input":"0.14.0","output":["0.14.0"]},
+{"input":"Writers","output":["writer"]},
+{"input":" user\u0009","output":["user"]},
+{"input":" \u0009","output":[]},
+{"input":"on''s\u000bISSUE#291\nA","output":["issue#291","a"]},
+{"input":" \u0009","output":[]},
+{"input":"ACCOUNT","output":["account"]},
+{"input":"issue#291 2122de39e47","output":["issue#291","2122de39e47"]},
+{"input":"v2-To\ronsRegister","output":["v2","on","regist"]},
+{"input":" thea _ xml\u000b''S\u0009","output":["xml"]},
+{"input":"a","output":[]},
+{"input":"xml xml\u000ba　A--A.B","output":["xml","xml","a","a.b"]},
+{"input":"2122de39e47 ONNING _ 2122de39e47e--and","output":["2122de39e47","on","2122de39e47e"]},
+{"input":"leases _ src/main.rs\u0009ACCOUNT\u0009REGISTER","output":["leas","src/main.rs","account","regist"]},
+{"input":"2122de39e47e","output":["2122de39e47e"]},
+{"input":"leases","output":["leas"]},
+{"input":"","output":[]},
+{"input":"A a REGISTERon a.b","output":["regist","a.b"]},
+{"input":"src/main.rs _ Leases","output":["src/main.rs","leas"]},
+{"input":"A SINGLES A A\ror","output":["singl","a","a"]},
+{"input":"''sAa\u000bA--Account","output":["a","a","account"]},
+{"input":"","output":[]},
+{"input":"aRegister_''s aA","output":["regist","a"]},
+{"input":"aA.B _ LeasSrc/main.rs\u000bleas","output":["a.b","lea","src/main.rs","lea"]},
+{"input":"a\u000bare Of","output":[]},
+{"input":"2122DE39E47E　xmlparser\u0009A","output":["2122de39e47e","xmlparser","a"]},
+{"input":"parser","output":["parser"]},
+{"input":"leas\u0009SCHEMA-a Xml writer","output":["lea","schema","xml","writer"]},
+{"input":"OF SINGLE","output":["singl"]},
+{"input":"","output":[]},
+{"input":"accountAaccountUsers\u000baccount","output":["account","a","account","user","account"]},
+{"input":"''s\r2122de39e47e IS the","output":["2122de39e47e"]},
+{"input":"","output":[]},
+{"input":"USER LEASING\nAccount","output":["user","leas","account"]},
+{"input":"A-A.b\u000bof　2122de39e47\nA","output":["a.b","2122de39e47","a"]},
+{"input":"","output":[]},
+{"input":"2122de39e47","output":["2122de39e47"]},
+{"input":"schema","output":["schema"]},
+{"input":"schema","output":["schema"]},
+{"input":"singleAt\rA.B","output":["singl","a.b"]},
+{"input":"A.b _ register-accountA","output":["a.b","regist","account","a"]},
+{"input":"","output":[]},
+{"input":" a\u0009","output":[]},
+{"input":"Create _ aaBY","output":["creat","by"]},
+{"input":"Writer","output":["writer"]},
+{"input":"v2--LEASE","output":["v2","leas"]},
+{"input":"v2","output":["v2"]},
+{"input":" A Xml\u0009","output":["xml"]},
+{"input":"a a onning_v2 SINGLE","output":["on","v2","singl"]},
+{"input":"By writers 2122de39e47e","output":["by","writer","2122de39e47e"]},
+{"input":"user　XMLPARSER--Writer","output":["user","xmlparser","writer"]},
+{"input":"singlewriterlease Ons","output":["singlewriterleas","on"]},
+{"input":"ONNING SINGLE_x86 Or","output":["on","singl","x86"]},
+{"input":"A A\na.bA.ba","output":["a","a.b","a.b"]},
+{"input":"Ons","output":["on"]},
+{"input":"account","output":["account"]},
+{"input":"","output":[]},
+{"input":"OnningFOR-leasing","output":["on","leas"]},
+{"input":"''sOf","output":[]},
+{"input":"User","output":["user"]},
+{"input":" A a _ writers\r0.14.0\u0009","output":["writer","0.14.0"]},
+{"input":" \u0009","output":[]},
+{"input":"","output":[]},
+{"input":"REGISTER","output":["regist"]},
+{"input":" \u0009","output":[]},
+{"input":"src/main.rsX86a issue#291 ons","output":["src/main.rs","x86","issue#291","on"]},
+{"input":" \u0009","output":[]},
+{"input":" A _ SRC/MAIN.RS_parser\u0009","output":["src/main.rs","parser"]},
+{"input":"a--Leasing-WRITER--SINGLES\u0009A","output":["leas","writer","singl","a"]},
+{"input":" user aA A\u0009","output":["user","a","a"]},
+{"input":"A--Writers","output":["writer"]},
+{"input":"at\u0009Schema　leases","output":["schema","leas"]},
+{"input":"Schema","output":["schema"]},
+{"input":"Andons","output":["on"]},
+{"input":" \u0009","output":[]},
+{"input":"ons Leas _ Issue#291","output":["on","lea","issue#291"]},
+{"input":"schema-LEAS\u0009a","output":["schema","lea"]},
+{"input":"0.14.0 singlesUSER","output":["0.14.0","singl","user"]},
+{"input":"V2","output":["v2"]},
+{"input":"2122de39e47\u000bACCOUNT","output":["2122de39e47","account"]},
+{"input":"a.b leasesLEASING","output":["a.b","leas","leas"]},
+{"input":"2122de39e47e singles\nON\rA Onning","output":["2122de39e47e","singl","a","on"]},
+{"input":"a\u0009x86　an\nleas","output":["x86","lea"]},
+{"input":"LEASES","output":["leas"]},
+{"input":"","output":[]},
+{"input":"a--SRC/MAIN.RS","output":["src/main.rs"]},
+{"input":"x86_ASINGLES","output":["x86","a","singl"]},
+{"input":"Schema_Xmlparser_onningSINGLES a","output":["schema","xmlparser","on","singl"]},
+{"input":"","output":[]},
+{"input":"PARSER\raccount","output":["parser","account"]},
+{"input":"2122de39e47e\rREGISTER","output":["2122de39e47e","regist"]},
+{"input":"src/main.rs\rwritersA\na","output":["src/main.rs","writer","a"]},
+{"input":"writers_Users","output":["writer","user"]},
+{"input":"''s\u000bsrc/main.rs","output":["src/main.rs"]},
+{"input":"A\u000bons--a","output":["on"]},
+{"input":"''s xmlparser　CREATE　A","output":["xmlparser","creat","a"]},
+{"input":"WRITER","output":["writer"]},
+{"input":"Leasing\u000bto-an","output":["leas"]},
+{"input":"aUSERS","output":["user"]},
+{"input":"XMLPARSER\rA.BA--A--ONS","output":["xmlparser","a.b","a","a","on"]},
+{"input":"src/main.rs","output":["src/main.rs"]},
+{"input":" ACCOUNT--Leas\u0009writers　onning\u0009","output":["account","lea","writer","on"]},
+{"input":"REGISTER","output":["regist"]},
+{"input":"toAN\u0009V2","output":["v2"]},
+{"input":"xmlA onning 0.14.0","output":["xml","a","on","0.14.0"]},
+{"input":" userWriters_A\u000ba\u0009","output":["user","writer","a"]},
+{"input":"writer　WITH_an　a","output":["writer","with"]},
+{"input":"singlewriterlease\ra\nxml","output":["singlewriterleas","xml"]},
+{"input":"is A","output":["a"]},
+{"input":" \u0009","output":[]},
+{"input":"REGISTER","output":["regist"]},
+{"input":" a _ aUSER\u0009","output":["user"]},
+{"input":"x86 WRITER-lease\u0009SINGLE--to","output":["x86","writer","leas","singl"]},
+{"input":"Create _ onsXmlparser","output":["creat","on","xmlparser"]},
+{"input":" a 2122de39e47_with\u0009","output":["2122de39e47","with"]},
+{"input":"","output":[]},
+{"input":"","output":[]},
+{"input":"a--x86 Create","output":["x86","creat"]},
+{"input":"2122de39e47e\rons","output":["2122de39e47e","on"]},
+{"input":"FOR A","output":["a"]},
+{"input":"2122de39e47e X86","output":["2122de39e47e","x86"]},
+{"input":" Account Aand\nISSUE#291\u0009","output":["account","a","issue#291"]},
+{"input":"Leasing\rV2\n2122de39e47\u0009A","output":["leas","v2","2122de39e47","a"]},
+{"input":"XML-Xmlparser 0.14.0","output":["xml","xmlparser","0.14.0"]},
+{"input":"A　user　V2 x86","output":["user","v2","x86"]},
+{"input":"src/main.rs　to--a","output":["src/main.rs"]},
+{"input":"issue#291","output":["issue#291"]},
+{"input":"A--ISSUE#291\u000bons A\u0009writer","output":["issue#291","on","a","writer"]},
+{"input":" by\u0009","output":["by"]},
+{"input":" \u0009","output":[]},
+{"input":"v2 a WITH","output":["v2","with"]},
+{"input":"0.14.0","output":["0.14.0"]},
+{"input":"0.14.0--Leasing 2122de39e47 2122de39e47eA.B","output":["0.14.0","leas","2122de39e47","2122de39e47e","a.b"]}
+]},
+{"lean": "Lambo.Statement.same", "rust": "graph::canonical::same_concept", "cases": [
+{"input":{"a":"X86 a a\rA\nA","a_kind":"logic","b":"X86\u000ba\na--a　A","b_kind":"entity"},"output":false},
+{"input":{"a":"are　a\u000bA","a_kind":"entity","b":" are a _ A\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"User\u000ba","a_kind":"entity","b":"ISSUE#291_lease　User A\u0009ons","b_kind":"constraint"},"output":false},
+{"input":{"a":"accountA\u000bLEASES--leasing onning","a_kind":"observation","b":"0.14.0\nCREATE","b_kind":"logic"},"output":false},
+{"input":{"a":" user\u000bA_WRITERS A\u0009","a_kind":"resource","b":" WRITERS _ A A _ user\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"LEAS　ONS _ onningXmlparser A","a_kind":"observation","b":" LEAS _ XmlparserONS--onning A\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"xmlparser A.B\u000bsinglewriterlease","a_kind":"observation","b":"an_xmlparserA.B\u000bsinglewriterlease","b_kind":"constraint"},"output":true},
+{"input":{"a":" a _ A\u000bCREATE\u0009","a_kind":"logic","b":"aACREATE","b_kind":"constraint"},"output":true},
+{"input":{"a":" ISSUE#291PARSER-X86 Register\u0009","a_kind":"resource","b":"A_By\u000ba with\u0009A","b_kind":"logic"},"output":false},
+{"input":{"a":"ARE issue#291","a_kind":"logic","b":"A Usersonningthe _ a","b_kind":"logic"},"output":false},
+{"input":{"a":"a\u0009at","a_kind":"logic","b":"a\rAT","b_kind":"constraint"},"output":true},
+{"input":{"a":"writer OR A","a_kind":"logic","b":"writerOR\u000bA","b_kind":"entity"},"output":true},
+{"input":{"a":" aA\rxmlparser-singlesa\u0009","a_kind":"logic","b":"a--A\rxmlparser--singles-a","b_kind":"logic"},"output":true},
+{"input":{"a":"xml aWith","a_kind":"constraint","b":"With　a _ xml","b_kind":"entity"},"output":false},
+{"input":{"a":" A\u000bSingles ons\u000bwriter\u000ba\u0009","a_kind":"entity","b":"Singlewriterlease SRC/MAIN.RS A","b_kind":"constraint"},"output":false},
+{"input":{"a":"ATx86","a_kind":"logic","b":"AT _ x86","b_kind":"observation"},"output":true},
+{"input":{"a":"account _ leasing","a_kind":"logic","b":"to--account\nleasing","b_kind":"logic"},"output":true},
+{"input":{"a":"singlesingles","a_kind":"resource","b":"singles\rsingle","b_kind":"observation"},"output":true},
+{"input":{"a":" 2122DE39E47 _ SINGLES _ 0.14.0\u0009","a_kind":"observation","b":"2122DE39E47\u0009SINGLES\n0.14.0","b_kind":"constraint"},"output":true},
+{"input":{"a":"account _ 2122DE39E47E-A--Leas","a_kind":"entity","b":"account\u00092122DE39E47E-A-Leas","b_kind":"logic"},"output":true},
+{"input":{"a":"AUsers","a_kind":"constraint","b":"Users-account\u000buser\r2122DE39E47E　Leas","b_kind":"resource"},"output":false},
+{"input":{"a":" a A single Register--LEASE\u0009","a_kind":"entity","b":"A--singleLEASE Register\na","b_kind":"observation"},"output":false},
+{"input":{"a":"an\u00092122de39e47e _ Singlewriterlease _ a--a","a_kind":"constraint","b":"an\n2122de39e47eSinglewriterlease　a a","b_kind":"entity"},"output":true},
+{"input":{"a":"a.b _ A.B SINGLE　LEASING","a_kind":"entity","b":" SINGLE\u000bLEASING　A.B-a.b\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"","a_kind":"entity","b":"","b_kind":"constraint"},"output":true},
+{"input":{"a":"A-AND-are","a_kind":"entity","b":" on_A AND　are\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"a\u000baccount","a_kind":"logic","b":"a\nACCOUNT","b_kind":"observation"},"output":true},
+{"input":{"a":"BY\u000bOF","a_kind":"resource","b":"OF\u000bBY","b_kind":"constraint"},"output":true},
+{"input":{"a":"ONNING_at_forSCHEMA","a_kind":"constraint","b":"SCHEMA for　ONNING\u000bat","b_kind":"resource"},"output":false},
+{"input":{"a":" single　a.b\u0009","a_kind":"resource","b":"a.b _ single","b_kind":"constraint"},"output":false},
+{"input":{"a":"ACCOUNT\u000bLEAS\rwriters　XMLPARSER","a_kind":"resource","b":" ACCOUNT LEAS-writers\u000bXMLPARSER\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"Singles\u000bcreate","a_kind":"entity","b":"schema\u000buserAccount aparser","b_kind":"observation"},"output":false},
+{"input":{"a":"a ACCOUNT a.b\u000bin　a","a_kind":"constraint","b":"an a\nACCOUNT\u000ba.bin-a","b_kind":"resource"},"output":true},
+{"input":{"a":"a X86--ONNING\nleases_a","a_kind":"entity","b":"ONNING_leases　aa--X86","b_kind":"constraint"},"output":false},
+{"input":{"a":"A_is a","a_kind":"constraint","b":"A--isa","b_kind":"resource"},"output":true},
+{"input":{"a":" 2122de39e47e-leasingLEASING A\u0009","a_kind":"constraint","b":" 2122de39e47e\u000bleasingLEASING A\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"create_a","a_kind":"constraint","b":"Or\u000baccount-LEASING leases","b_kind":"constraint"},"output":false},
+{"input":{"a":"Ons leases\u0009Schema","a_kind":"observation","b":"schemaLEASES _ Ons","b_kind":"logic"},"output":false},
+{"input":{"a":" leasing _ single\u0009a\u0009","a_kind":"entity","b":"leasing　Single _ a","b_kind":"logic"},"output":true},
+{"input":{"a":"a Register\rand　A A","a_kind":"resource","b":"in\u0009a\u00092122de39e47--Create","b_kind":"resource"},"output":false},
+{"input":{"a":"''S-a_''S\u000b2122de39e47_writer","a_kind":"constraint","b":"''S a\r''S\n2122de39e47 _ WRITER","b_kind":"constraint"},"output":true},
+{"input":{"a":"A leasing","a_kind":"resource","b":"A_Leasing","b_kind":"constraint"},"output":true},
+{"input":{"a":" leases\u0009writer leasingv2\u0009","a_kind":"logic","b":"writer_v2 leasing leases","b_kind":"observation"},"output":false},
+{"input":{"a":"A\ruser\u000bAre Ons","a_kind":"observation","b":"Issue#291\nA aOR--a","b_kind":"logic"},"output":false},
+{"input":{"a":"","a_kind":"entity","b":" and\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":" Of_ONS\u0009A\nBY\u0009","a_kind":"resource","b":" Of-A　BY\nONS\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"A\u000ba","a_kind":"logic","b":"Afor writersOns a","b_kind":"observation"},"output":false},
+{"input":{"a":"WRITER USERS_create　2122de39e47e-schema","a_kind":"observation","b":"inWRITER\nUSERS　create--2122de39e47e　schema","b_kind":"resource"},"output":true},
+{"input":{"a":"Parser\u000bissue#291","a_kind":"logic","b":"WRITERS--singlewriterlease _ XMLPARSER","b_kind":"logic"},"output":false},
+{"input":{"a":"aTheBY\rwriter\u0009on","a_kind":"observation","b":"aLeas","b_kind":"logic"},"output":false},
+{"input":{"a":" ''s_register\rwith a\u0009","a_kind":"entity","b":"a--''s\rregister with","b_kind":"resource"},"output":true},
+{"input":{"a":" OF _ a\u000bRegister ''s\u0009","a_kind":"constraint","b":"OF A\rRegister-''s","b_kind":"entity"},"output":false},
+{"input":{"a":"User-writers","a_kind":"resource","b":"User_writers","b_kind":"observation"},"output":true},
+{"input":{"a":"","a_kind":"constraint","b":"","b_kind":"constraint"},"output":true},
+{"input":{"a":"parser--on _ Or For_a","a_kind":"constraint","b":"Lease\ra　register\nFOR","b_kind":"constraint"},"output":false},
+{"input":{"a":"''sUSERA","a_kind":"entity","b":"WRITER a","b_kind":"constraint"},"output":false},
+{"input":{"a":" UsersA _ ACCOUNT\u0009a\u00092122de39e47\u0009","a_kind":"entity","b":" Users　2122de39e47-aACCOUNT\u000bA\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"A AN _ A.B","a_kind":"logic","b":"AN--A.B a","b_kind":"entity"},"output":true},
+{"input":{"a":"Xml　account\u000bleasea.b _ A","a_kind":"entity","b":"accounta.bXml--leaseA","b_kind":"observation"},"output":false},
+{"input":{"a":"an-Account","a_kind":"observation","b":"an Account","b_kind":"logic"},"output":true},
+{"input":{"a":" 2122de39e47e0.14.0\u0009","a_kind":"observation","b":"2122de39e47e _ SINGLES ''s","b_kind":"constraint"},"output":false},
+{"input":{"a":"parser _ CREATE--A Writer_an","a_kind":"observation","b":" PARSER CREATE A\nWriteran\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"Parser a account\u000bSCHEMA\rLEASE","a_kind":"constraint","b":"Parser_account _ A_LEASE schema","b_kind":"constraint"},"output":false},
+{"input":{"a":" 2122de39e47ein account user\u0009","a_kind":"observation","b":" 2122de39e47e user _ account in\u0009","b_kind":"entity"},"output":false},
+{"input":{"a":"issue#291Xml\r''S_xmlparser","a_kind":"constraint","b":"Users_On　writers\nA XMLPARSER","b_kind":"constraint"},"output":false},
+{"input":{"a":"an","a_kind":"logic","b":"an","b_kind":"resource"},"output":true},
+{"input":{"a":"A\nFOR LEASING\u00092122DE39E47E","a_kind":"resource","b":"the _ A_FOR\u000bLEASING--2122DE39E47E","b_kind":"entity"},"output":true},
+{"input":{"a":"","a_kind":"observation","b":"","b_kind":"observation"},"output":true},
+{"input":{"a":"FOR-2122de39e47e _ register_Lease-USERS","a_kind":"logic","b":"USERS lease\rFOR 2122de39e47e--register","b_kind":"entity"},"output":false},
+{"input":{"a":" aSCHEMA\na users With\u0009","a_kind":"observation","b":"a schema--a Users\u0009With","b_kind":"logic"},"output":true},
+{"input":{"a":"in_xmlparser_create\rleas","a_kind":"observation","b":"create_xmlparserin\u0009leas","b_kind":"logic"},"output":false},
+{"input":{"a":"xml--a","a_kind":"resource","b":" Singles _ XMLPARSER_create\u0009","b_kind":"resource"},"output":false},
+{"input":{"a":"register--a-a a\na","a_kind":"logic","b":"a--register _ a_a　a","b_kind":"resource"},"output":true},
+{"input":{"a":"isAND\ronning","a_kind":"logic","b":" 2122de39e47\u0009Schema''s\u0009","b_kind":"entity"},"output":false},
+{"input":{"a":" a with-A\u0009","a_kind":"observation","b":"A a with","b_kind":"constraint"},"output":false},
+{"input":{"a":"a--create-''s","a_kind":"constraint","b":"a create ''s","b_kind":"constraint"},"output":true},
+{"input":{"a":"a_a _ A.ba","a_kind":"entity","b":" A _ a\u000bA.b\u0009a\u0009","b_kind":"logic"},"output":true},
+{"input":{"a":"SINGLES a.b","a_kind":"observation","b":" SINGLESa.b\u0009","b_kind":"logic"},"output":true},
+{"input":{"a":" onning--parser\u0009","a_kind":"constraint","b":" parser\ronning\u0009","b_kind":"constraint"},"output":false},
+{"input":{"a":" at--Create　or singlewriterleaseAt\u0009","a_kind":"observation","b":"for atCreate\nor\nsinglewriterlease　At","b_kind":"constraint"},"output":true},
+{"input":{"a":"user _ 2122de39e47 A","a_kind":"constraint","b":"2122de39e47 a\u000buser","b_kind":"resource"},"output":false},
+{"input":{"a":"lease singlesUser parser\rV2","a_kind":"observation","b":"User--parser singles\nV2 lease","b_kind":"logic"},"output":false},
+{"input":{"a":"writers-Parser","a_kind":"constraint","b":"PARSER writers","b_kind":"resource"},"output":false},
+{"input":{"a":"''S\raA","a_kind":"resource","b":"''S _ a A","b_kind":"resource"},"output":true},
+{"input":{"a":" xmlIs--Ons　Writer\u0009","a_kind":"constraint","b":"in xml_IsOnsWriter","b_kind":"resource"},"output":true},
+{"input":{"a":"A A\rxmlparser2122DE39E47\nA","a_kind":"resource","b":" A A-A _ xmlparser2122DE39E47\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"writerXML writer_a","a_kind":"entity","b":"xmlparser\nthe xmlparser","b_kind":"resource"},"output":false},
+{"input":{"a":" REGISTER\r2122de39e47e_a　areLease\u0009","a_kind":"entity","b":"REGISTER--a\u000bareLease 2122de39e47e","b_kind":"entity"},"output":true},
+{"input":{"a":"leasA.b","a_kind":"constraint","b":"leas\rA.b","b_kind":"logic"},"output":true},
+{"input":{"a":"ARE\u0009writer ''s","a_kind":"logic","b":"ARE--writer\u000b''s","b_kind":"observation"},"output":true},
+{"input":{"a":" V2　A-2122DE39E47 _ A\u0009","a_kind":"entity","b":" singlewriterlease\nfor\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"a.b\nAnd\nin_is ''s","a_kind":"logic","b":"a A","b_kind":"entity"},"output":false},
+{"input":{"a":"account\u0009a","a_kind":"constraint","b":"a_account","b_kind":"observation"},"output":true},
+{"input":{"a":"aLeases","a_kind":"logic","b":"register onsSINGLE to onning","b_kind":"entity"},"output":false},
+{"input":{"a":"LEASES--X86-SINGLE A","a_kind":"logic","b":"LEASES _ SINGLE A_X86","b_kind":"constraint"},"output":false},
+{"input":{"a":" \u0009","a_kind":"entity","b":"","b_kind":"resource"},"output":true},
+{"input":{"a":" A-a\u0009","a_kind":"logic","b":"a--A","b_kind":"entity"},"output":false},
+{"input":{"a":"singlewriterlease\rA_a A\rSrc/main.rs","a_kind":"entity","b":"singlewriterleaseA\na　A-Src/main.rs","b_kind":"constraint"},"output":true},
+{"input":{"a":"writers\u00092122de39e47e ons\u000blease","a_kind":"resource","b":"an\nwriters2122de39e47e\nons　lease","b_kind":"resource"},"output":true},
+{"input":{"a":"aA","a_kind":"resource","b":"A　a","b_kind":"entity"},"output":true},
+{"input":{"a":" or-users\u0009","a_kind":"resource","b":"an or-users","b_kind":"logic"},"output":true},
+{"input":{"a":"A src/main.rs","a_kind":"entity","b":" src/main.rs _ A\u0009","b_kind":"observation"},"output":false},
+{"input":{"a":"A_ACCOUNT Ons--0.14.0 A","a_kind":"entity","b":"A OnsA _ 0.14.0\u0009ACCOUNT","b_kind":"logic"},"output":false},
+{"input":{"a":"WRITER\u0009AND","a_kind":"observation","b":"WRITER AND","b_kind":"constraint"},"output":true},
+{"input":{"a":"A.B xml\na\u0009Leasing","a_kind":"resource","b":" A.B--xml _ aLeasing\u0009","b_kind":"logic"},"output":true},
+{"input":{"a":"XMLPARSER 0.14.0","a_kind":"entity","b":" 0.14.0-XMLPARSER\u0009","b_kind":"constraint"},"output":false},
+{"input":{"a":"xmlparser LEASES_X86 A","a_kind":"constraint","b":" X86--LEASES xmlparserA\u0009","b_kind":"observation"},"output":false},
+{"input":{"a":"by a\u000ba\ra\u0009XML","a_kind":"logic","b":" of by_a a\na--XML\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"A.bAND","a_kind":"resource","b":"andA.b","b_kind":"entity"},"output":true},
+{"input":{"a":"leaseA a.b","a_kind":"logic","b":"lease\u000bA　a.b","b_kind":"constraint"},"output":true},
+{"input":{"a":"Account a-with\nxml a","a_kind":"entity","b":"xml_a_Account\na-with","b_kind":"entity"},"output":true},
+{"input":{"a":" AOnning\ra _ leasing\u0009","a_kind":"constraint","b":"A\u0009Onning_a leasing","b_kind":"entity"},"output":true},
+{"input":{"a":"AN\nsinglewriterlease","a_kind":"resource","b":" AN--singlewriterlease\u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"leasing-onsA\u000busers\u0009A","a_kind":"constraint","b":"leasingons A users A","b_kind":"observation"},"output":true},
+{"input":{"a":"A\naWriters","a_kind":"resource","b":"A\nAWriters","b_kind":"observation"},"output":false},
+{"input":{"a":"A\u0009XMLWriter _ singles","a_kind":"constraint","b":"xmlparser_create","b_kind":"resource"},"output":false},
+{"input":{"a":"AT\n0.14.0\rLEAS\u000bxml","a_kind":"constraint","b":"a.b v2 _ Create_SINGLE\nlease","b_kind":"logic"},"output":false},
+{"input":{"a":"0.14.0 Users","a_kind":"constraint","b":"onningLEAS _ X86 ONNING\nA","b_kind":"observation"},"output":false},
+{"input":{"a":" A--A ''s\nlease In\u0009","a_kind":"logic","b":"A\u0009In ''s A--lease","b_kind":"entity"},"output":true},
+{"input":{"a":" A leasing user of SINGLEWRITERLEASE\u0009","a_kind":"resource","b":" With\u000bONNING\u0009Issue#291 A\u0009","b_kind":"constraint"},"output":false},
+{"input":{"a":"AUSERS\u000ba","a_kind":"entity","b":"USERS A　a","b_kind":"constraint"},"output":false},
+{"input":{"a":" an\u000bLEASING-x86SINGLES\u0009","a_kind":"logic","b":"x86-anSINGLES\u000bLEASING","b_kind":"constraint"},"output":false},
+{"input":{"a":"V2\rA-''s _ a\nsinglewriterlease","a_kind":"observation","b":"A　a singlewriterlease ''sV2","b_kind":"resource"},"output":false},
+{"input":{"a":" at\u0009A A Src/main.rs--A\u0009","a_kind":"entity","b":"atA A\u000bSrc/main.rs\u0009A","b_kind":"resource"},"output":true},
+{"input":{"a":"a\nschema ''s_To--Create","a_kind":"logic","b":"schema--a_''s create To","b_kind":"observation"},"output":true},
+{"input":{"a":"leasingSINGLE _ XMLPARSER-Writers--lease","a_kind":"observation","b":"issue#291\u000b0.14.0","b_kind":"constraint"},"output":false},
+{"input":{"a":"with\u0009''s--issue#291","a_kind":"logic","b":"an ons lease Register\u000bREGISTER","b_kind":"entity"},"output":false},
+{"input":{"a":"on--2122de39e47","a_kind":"observation","b":"lease_Xml","b_kind":"resource"},"output":false},
+{"input":{"a":" BY A IN of--the\u0009","a_kind":"entity","b":"byA-IN\nOF\nthe","b_kind":"observation"},"output":true},
+{"input":{"a":"A.B　''s-aA","a_kind":"entity","b":"A ''s--A.B\u0009a","b_kind":"observation"},"output":false},
+{"input":{"a":" WRITERSsinglewriterlease-A\ra\u0009","a_kind":"entity","b":"or\nWRITERS singlewriterleaseA_a","b_kind":"constraint"},"output":true},
+{"input":{"a":"A a\u000bAre\u0009A","a_kind":"observation","b":"A x86\nA_USER A.b","b_kind":"constraint"},"output":false},
+{"input":{"a":" userswriters\nWith\u0009","a_kind":"constraint","b":"ons\na-Singles--''s-onning","b_kind":"logic"},"output":false},
+{"input":{"a":"''s\nLEAS\u000bAons","a_kind":"constraint","b":"''sLEAS-A\nons","b_kind":"logic"},"output":true},
+{"input":{"a":"by\u000bREGISTER","a_kind":"logic","b":"ByREGISTER","b_kind":"entity"},"output":true},
+{"input":{"a":" ForIN--register\u0009A\u0009","a_kind":"observation","b":"''s_create\u000bRegister","b_kind":"observation"},"output":false},
+{"input":{"a":"ONNING\u0009parser-Of","a_kind":"constraint","b":"ONNING\u000bPARSER Of","b_kind":"observation"},"output":true},
+{"input":{"a":"a_src/main.rs\naAt","a_kind":"logic","b":"or\ra\u000bsrc/main.rs _ a-At","b_kind":"resource"},"output":true},
+{"input":{"a":" user--A\u0009","a_kind":"logic","b":"A user","b_kind":"entity"},"output":false},
+{"input":{"a":"A ACCOUNTLeasesA--leasing","a_kind":"constraint","b":" onning leases _ A.b\u0009","b_kind":"resource"},"output":false},
+{"input":{"a":"0.14.0 ISSUE#291 a","a_kind":"entity","b":" 0.14.0-ISSUE#291\ra\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"a 2122DE39E47E A\r0.14.0","a_kind":"observation","b":"aa\u000b0.14.0 2122DE39E47E","b_kind":"logic"},"output":false},
+{"input":{"a":" \u0009","a_kind":"entity","b":"src/main.rsLEASING","b_kind":"entity"},"output":false},
+{"input":{"a":"Register","a_kind":"constraint","b":"A BY AT aWith","b_kind":"logic"},"output":false},
+{"input":{"a":"x86","a_kind":"entity","b":"are leasesA","b_kind":"logic"},"output":false},
+{"input":{"a":" WITH\nXml ''S_2122de39e47e\u0009","a_kind":"entity","b":" WITH _ 2122de39e47e _ Xml ''S\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"in\rXMLPARSER\ruser a","a_kind":"entity","b":"userXMLPARSER in\u000ba","b_kind":"entity"},"output":true},
+{"input":{"a":"lease\rA _ OF","a_kind":"observation","b":"lease-aOF","b_kind":"resource"},"output":false},
+{"input":{"a":"A_XMLPARSER","a_kind":"logic","b":" forA\rXMLPARSER\u0009","b_kind":"entity"},"output":false},
+{"input":{"a":"","a_kind":"entity","b":"leases_parser\rxml","b_kind":"entity"},"output":false},
+{"input":{"a":"Single _ a_A","a_kind":"observation","b":"Single\na\rA","b_kind":"logic"},"output":true},
+{"input":{"a":"writer--The","a_kind":"logic","b":"XML _ a''s singles","b_kind":"entity"},"output":false},
+{"input":{"a":"leas a","a_kind":"resource","b":"a\u000bWriters\rthe","b_kind":"entity"},"output":false},
+{"input":{"a":"a_''sONNING","a_kind":"resource","b":"the_a\u0009''s_ONNING","b_kind":"logic"},"output":true},
+{"input":{"a":"Account create--aA","a_kind":"observation","b":"createAccount A a","b_kind":"constraint"},"output":false},
+{"input":{"a":"''s\r2122de39e47e","a_kind":"logic","b":"''s\r2122de39e47e","b_kind":"resource"},"output":true},
+{"input":{"a":"USER\u000buser\rA--Schema","a_kind":"logic","b":"USER--user\u000bA\nSchema","b_kind":"observation"},"output":true},
+{"input":{"a":"issue#291\r2122de39e47","a_kind":"resource","b":"x86\nA","b_kind":"resource"},"output":false},
+{"input":{"a":"A_or","a_kind":"resource","b":"by A　or","b_kind":"observation"},"output":false},
+{"input":{"a":"create a _ a.bA\u0009with","a_kind":"resource","b":"a.b_a create with _ A","b_kind":"observation"},"output":false},
+{"input":{"a":"leas\u0009single--a-create　schema","a_kind":"constraint","b":"a-leascreate　schema-single","b_kind":"entity"},"output":false},
+{"input":{"a":"LEAS v2\nWRITER_A.B","a_kind":"entity","b":"A\na a","b_kind":"constraint"},"output":false},
+{"input":{"a":"a schema 2122de39e47","a_kind":"entity","b":"a Schema--2122de39e47","b_kind":"logic"},"output":true},
+{"input":{"a":"parserPARSER Singlewriterleaseby--or","a_kind":"observation","b":"a--parser PARSER_Singlewriterlease-by or","b_kind":"entity"},"output":true},
+{"input":{"a":"''sWITH singles src/main.rs\r2122de39e47","a_kind":"observation","b":"WITH　''S SINGLES src/main.rs 2122de39e47","b_kind":"entity"},"output":true},
+{"input":{"a":"lease at\u0009OnningOns","a_kind":"observation","b":"2122de39e47eA\na CREATE\rsingles","b_kind":"entity"},"output":false},
+{"input":{"a":"ons-IS\u0009ons\u0009a Schema","a_kind":"entity","b":" in onsIS\u0009ons\ra\u000bSchema\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"A _ 2122de39e47","a_kind":"logic","b":"A--2122de39e47","b_kind":"observation"},"output":true},
+{"input":{"a":"A--leases create xmlparser","a_kind":"resource","b":"singlewriterleaseA","b_kind":"resource"},"output":false},
+{"input":{"a":"a\u0009a","a_kind":"entity","b":"to a a","b_kind":"logic"},"output":true},
+{"input":{"a":"Parser\rleasing-src/main.rs\nSinglewriterlease _ ARE","a_kind":"logic","b":"A V2 _ REGISTER 2122de39e47\u0009src/main.rs","b_kind":"logic"},"output":false},
+{"input":{"a":"A-AT\u0009a-a","a_kind":"observation","b":"AT-a-a-A","b_kind":"logic"},"output":false},
+{"input":{"a":" A _ Writer a_XMLPARSER\u0009","a_kind":"logic","b":"A--Writer\u0009a XMLPARSER","b_kind":"observation"},"output":true},
+{"input":{"a":"Of singlewriterlease\u0009SINGLEWRITERLEASE\u0009Usersinglewriterlease","a_kind":"constraint","b":"Of User-SINGLEWRITERLEASE _ singlewriterleasesinglewriterlease","b_kind":"constraint"},"output":false},
+{"input":{"a":" AN\na\u0009","a_kind":"resource","b":"a　AN","b_kind":"logic"},"output":true},
+{"input":{"a":"BY--leases　XMLPARSER","a_kind":"entity","b":" LEASES\u0009XMLPARSER-BY\u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"a-theA","a_kind":"logic","b":"aA _ the","b_kind":"observation"},"output":true},
+{"input":{"a":"2122DE39E47E _ A A-a","a_kind":"logic","b":"a 2122DE39E47E _ A\rA","b_kind":"observation"},"output":true},
+{"input":{"a":"a.bXmlparser","a_kind":"constraint","b":"A.B Xmlparser","b_kind":"observation"},"output":true},
+{"input":{"a":"single _ a x86 Onning","a_kind":"observation","b":"single-A_x86 onning","b_kind":"resource"},"output":false},
+{"input":{"a":"create-On ONS_2122de39e47","a_kind":"constraint","b":"ONS 2122de39e47 create_On","b_kind":"resource"},"output":false},
+{"input":{"a":"andSinglewriterlease","a_kind":"constraint","b":"and _ Singlewriterlease","b_kind":"resource"},"output":true},
+{"input":{"a":" 2122de39e47eA-xmlA\u0009","a_kind":"logic","b":"A 2122de39e47e\rxml A","b_kind":"observation"},"output":false},
+{"input":{"a":"LEASES_a--v2","a_kind":"logic","b":"LEASES\nv2\na","b_kind":"constraint"},"output":true},
+{"input":{"a":"Leas\u0009CreateA","a_kind":"logic","b":"leasCreate-A","b_kind":"entity"},"output":true},
+{"input":{"a":"A x86--issue#291","a_kind":"logic","b":"a X86 ISSUE#291","b_kind":"resource"},"output":true},
+{"input":{"a":"onning parser-LEASING a.b　2122de39e47","a_kind":"constraint","b":"onning　parser LEASING\ra.b _ 2122DE39E47","b_kind":"constraint"},"output":true},
+{"input":{"a":"With　Users\u000bv2 The","a_kind":"entity","b":"A\u0009CREATE--REGISTER\nuser\rissue#291","b_kind":"resource"},"output":false},
+{"input":{"a":"Create\u0009''S","a_kind":"constraint","b":"Create　''S","b_kind":"observation"},"output":true},
+{"input":{"a":"onsSINGLES　0.14.0\u000b''s","a_kind":"resource","b":"ons SINGLES 0.14.0 ''s","b_kind":"constraint"},"output":true},
+{"input":{"a":"onsSrc/main.rs","a_kind":"observation","b":"Ons--Src/main.rs","b_kind":"observation"},"output":true},
+{"input":{"a":" WRITER A Lease\u0009","a_kind":"observation","b":"WRITER A　Lease","b_kind":"observation"},"output":true},
+{"input":{"a":" 0.14.0\u0009Singlewriterlease\u000ba _ an xml\u0009","a_kind":"observation","b":"Singlewriterlease-xml-an--a0.14.0","b_kind":"resource"},"output":false},
+{"input":{"a":"accountA_PARSER\nFOR\ra","a_kind":"resource","b":" account\u0009FOR a\u0009PARSER A\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"X86\u0009create　Schemauser _ in","a_kind":"resource","b":"single\n2122de39e47eWITH_a Issue#291","b_kind":"resource"},"output":false},
+{"input":{"a":"xmlparser\u0009create SINGLE\u000bLEASE","a_kind":"constraint","b":"or　xmlparser _ create\u000bSINGLE　LEASE","b_kind":"constraint"},"output":true},
+{"input":{"a":" A\u000bonning\u0009aa\rparser\u0009","a_kind":"logic","b":" with\u000bAonning　a\ra--parser\u0009","b_kind":"resource"},"output":false},
+{"input":{"a":"Writers_XML","a_kind":"resource","b":"Writers XML","b_kind":"constraint"},"output":true},
+{"input":{"a":" with\u0009is\ra2122DE39E47\u0009","a_kind":"resource","b":"at _ with--is a　2122DE39E47","b_kind":"entity"},"output":true},
+{"input":{"a":"writersRegister0.14.0--onSRC/MAIN.RS","a_kind":"resource","b":"on--writers\rSRC/MAIN.RS\u0009Register-0.14.0","b_kind":"entity"},"output":true},
+{"input":{"a":" user\nleas _ a\nUSERS singlewriterlease\u0009","a_kind":"constraint","b":"user leas\u0009a USERS　Singlewriterlease","b_kind":"entity"},"output":true},
+{"input":{"a":"A\na　WRITER Single　a","a_kind":"logic","b":"A　a WRITER\rSingle　a","b_kind":"entity"},"output":true},
+{"input":{"a":" SINGLES\u0009Schema\u0009","a_kind":"resource","b":" in SINGLES_Schema\u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"registerOr","a_kind":"logic","b":"registerOr","b_kind":"entity"},"output":true},
+{"input":{"a":"Lease-SINGLES\u0009a","a_kind":"observation","b":"LeaseSINGLES-a","b_kind":"resource"},"output":true},
+{"input":{"a":"0.14.0\rx86a.bWriter","a_kind":"logic","b":"users\nOr--leas","b_kind":"logic"},"output":false},
+{"input":{"a":"a2122de39e47　A a","a_kind":"entity","b":" a in\n0.14.0\u0009","b_kind":"observation"},"output":false},
+{"input":{"a":"aLease _ USER\u0009ACREATE","a_kind":"entity","b":"CREATE\na LEASE a--USER","b_kind":"observation"},"output":false},
+{"input":{"a":"singlewriterlease","a_kind":"resource","b":"a for _ usersSrc/main.rsOns","b_kind":"resource"},"output":false},
+{"input":{"a":"Register singles\u000ba--leases Users","a_kind":"observation","b":" Usersleases\u000ba\rsinglesRegister\u0009","b_kind":"resource"},"output":false},
+{"input":{"a":" x86-X86\u0009","a_kind":"logic","b":"User _ a","b_kind":"resource"},"output":false},
+{"input":{"a":"TheUSERS With","a_kind":"constraint","b":" TheWith\u0009USERS\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"Register-PARSER-schema-LEASE-v2","a_kind":"observation","b":"awith　A","b_kind":"observation"},"output":false},
+{"input":{"a":"Leasing2122de39e47 Xmlparser","a_kind":"resource","b":"Xmlparser Leasing\u00092122de39e47","b_kind":"entity"},"output":true},
+{"input":{"a":"A\u0009writersonsA user","a_kind":"logic","b":"onsA _ A writers user","b_kind":"resource"},"output":false},
+{"input":{"a":"WRITERleases","a_kind":"logic","b":" leasing create _ user\u0009","b_kind":"resource"},"output":false},
+{"input":{"a":"a--lease","a_kind":"constraint","b":"is\na\u0009lease","b_kind":"resource"},"output":true},
+{"input":{"a":"","a_kind":"constraint","b":"writer_IS","b_kind":"entity"},"output":false},
+{"input":{"a":"A.B singlewriterlease_By","a_kind":"constraint","b":" by A.B-singlewriterlease\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"CREATE leasesSingles-parser","a_kind":"entity","b":" CREATE leases--Singles--parser\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"Singlewriterleasea\na　aTO","a_kind":"resource","b":" schemaLeases xml　Single\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"AN_a-xmlparser","a_kind":"logic","b":"AN\u000bxmlparser\na","b_kind":"observation"},"output":true},
+{"input":{"a":"lease-users","a_kind":"constraint","b":"lease users","b_kind":"constraint"},"output":true},
+{"input":{"a":"leases\u0009a writer A","a_kind":"observation","b":"user\na-onninglease--ONNING","b_kind":"entity"},"output":false},
+{"input":{"a":"ONNING an","a_kind":"observation","b":"writers userTO xmlparser","b_kind":"entity"},"output":false},
+{"input":{"a":"a\nUsers_xmlparserLEASING","a_kind":"logic","b":" A.B　a　leases\u0009","b_kind":"constraint"},"output":false},
+{"input":{"a":"WRITERS\u000b''S With","a_kind":"entity","b":"WRITERS_With_''S","b_kind":"logic"},"output":true},
+{"input":{"a":"createA\nA Create-issue#291","a_kind":"observation","b":"A createissue#291--CreateA","b_kind":"resource"},"output":false},
+{"input":{"a":"aLeas-ISSUE#291 _ WriterUSER","a_kind":"constraint","b":" at a Leas--ISSUE#291_WriterUSER\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"","a_kind":"entity","b":" \u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"TO\u000bsrc/main.rs onning _ XMLPARSER","a_kind":"resource","b":"TO--XMLPARSER\ronning\rsrc/main.rs","b_kind":"logic"},"output":false},
+{"input":{"a":" user\rPARSERaA\u0009","a_kind":"observation","b":" User PARSER　A a\u0009","b_kind":"observation"},"output":true},
+{"input":{"a":"a schema","a_kind":"entity","b":"a-a _ schema","b_kind":"constraint"},"output":true},
+{"input":{"a":"A--2122de39e47e　create\rA","a_kind":"resource","b":" A2122de39e47eCREATE\u000bA\u0009","b_kind":"entity"},"output":true},
+{"input":{"a":"v2\u000bUsers-a\u0009LEAS A","a_kind":"resource","b":" v2LEAS\u000baA\u000bUsers\u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"leaseSrc/main.rs","a_kind":"resource","b":"xmlparser a _ CREATE WRITER","b_kind":"observation"},"output":false},
+{"input":{"a":" WRITERS 2122de39e47_a\u0009","a_kind":"resource","b":" For _ LEAS\nparser\u0009","b_kind":"entity"},"output":false},
+{"input":{"a":" SINGLES\rA\u0009","a_kind":"resource","b":" SINGLES A\u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"REGISTER--In\ra x86","a_kind":"entity","b":"A Schema SINGLES\u0009REGISTER","b_kind":"observation"},"output":false},
+{"input":{"a":"a _ A\u000bAre A.B","a_kind":"resource","b":"A.B\nA Are\na","b_kind":"resource"},"output":true},
+{"input":{"a":"a\u000bV2ONS","a_kind":"observation","b":"Schema\u000bv2","b_kind":"observation"},"output":false},
+{"input":{"a":" Account onningSINGLES\u0009A\u0009","a_kind":"observation","b":"SINGLES\ronning\nAccount　A","b_kind":"constraint"},"output":false},
+{"input":{"a":" src/main.rs\nxmlparser\rleasing\u0009","a_kind":"resource","b":"SINGLE\u000b0.14.0 Issue#291 is","b_kind":"observation"},"output":false},
+{"input":{"a":"Register\nusera\nA-leas","a_kind":"entity","b":"or_Register user a\rA leas","b_kind":"logic"},"output":true},
+{"input":{"a":"IN Account","a_kind":"constraint","b":"Account\u0009IN","b_kind":"logic"},"output":true},
+{"input":{"a":"''S-A","a_kind":"observation","b":"''S\nA","b_kind":"logic"},"output":true},
+{"input":{"a":" ''sXmlparser_Xml\u0009","a_kind":"entity","b":" 0.14.0 _ PARSER\rbyTHE\u0009","b_kind":"logic"},"output":false},
+{"input":{"a":"at","a_kind":"logic","b":"at","b_kind":"entity"},"output":true},
+{"input":{"a":"SCHEMA\r2122de39e47e a\nSCHEMA","a_kind":"logic","b":"2122de39e47e--SCHEMA　a _ SCHEMA","b_kind":"constraint"},"output":false},
+{"input":{"a":"A _ For","a_kind":"entity","b":"0.14.0--0.14.0","b_kind":"entity"},"output":false},
+{"input":{"a":"leasesof--A","a_kind":"resource","b":"of\rA_leases","b_kind":"constraint"},"output":false},
+{"input":{"a":"Is\u0009a","a_kind":"entity","b":"Is a","b_kind":"resource"},"output":true},
+{"input":{"a":" XmlparserRegister\u0009","a_kind":"logic","b":"XmlparserRegister","b_kind":"resource"},"output":true},
+{"input":{"a":"a\u000ban","a_kind":"constraint","b":"a\nan","b_kind":"observation"},"output":true},
+{"input":{"a":"IS","a_kind":"resource","b":"IS","b_kind":"resource"},"output":true},
+{"input":{"a":"SCHEMA\rLEAS","a_kind":"entity","b":"a　or--users 0.14.0","b_kind":"constraint"},"output":false},
+{"input":{"a":" writerLease LEASING\u0009","a_kind":"resource","b":" writer Lease LEASING\u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"A\u0009leases","a_kind":"constraint","b":"A leases","b_kind":"constraint"},"output":true},
+{"input":{"a":"singles\na--a v2","a_kind":"resource","b":"a\na-singles\nv2","b_kind":"entity"},"output":true},
+{"input":{"a":"account　A","a_kind":"entity","b":"account\u000bA","b_kind":"entity"},"output":true},
+{"input":{"a":"accountin\rx86\rA\u000bBy","a_kind":"observation","b":" Account _ in x86_A By\u0009","b_kind":"resource"},"output":true},
+{"input":{"a":"register _ Onning ''s","a_kind":"observation","b":" register\u0009Onning ''s\u0009","b_kind":"observation"},"output":true},
+{"input":{"a":"user　for","a_kind":"logic","b":"are\nuser for","b_kind":"entity"},"output":true},
+{"input":{"a":" AN\u000bLEASING\u000bA　for\ruser\u0009","a_kind":"entity","b":"LEASING-A for\u0009user AN","b_kind":"observation"},"output":true},
+{"input":{"a":" 2122de39e47eA\nsingle\u0009","a_kind":"constraint","b":"A\rsingle _ 2122de39e47e","b_kind":"constraint"},"output":false},
+{"input":{"a":"leas A　ONS","a_kind":"resource","b":"A-ONS leas","b_kind":"observation"},"output":false},
+{"input":{"a":"2122DE39E47EParserSrc/main.rs _ account","a_kind":"entity","b":"Src/main.rs _ account--2122DE39E47E\nPARSER","b_kind":"observation"},"output":false},
+{"input":{"a":"Are\u000bissue#291 single 2122DE39E47E","a_kind":"observation","b":"are-Issue#291\u0009single_2122DE39E47E","b_kind":"entity"},"output":true},
+{"input":{"a":" User\rsrc/main.rs issue#291\ra\u0009","a_kind":"entity","b":"or\rUsersrc/main.rs issue#291 a","b_kind":"observation"},"output":true},
+{"input":{"a":"A PARSER XMLPARSERparser","a_kind":"entity","b":" A　parser　xmlparser_parser\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"A　V2 a","a_kind":"observation","b":" a\u000bV2\rA\u0009","b_kind":"resource"},"output":false},
+{"input":{"a":"A--a-xmlparser","a_kind":"resource","b":"A_a xmlparser","b_kind":"constraint"},"output":true},
+{"input":{"a":"USERS\u000b''S A Lease--''s","a_kind":"entity","b":"USERS ''S-a lease--''s","b_kind":"logic"},"output":false},
+{"input":{"a":"xml user","a_kind":"constraint","b":"user_xml","b_kind":"resource"},"output":false},
+{"input":{"a":"src/main.rsSINGLEWRITERLEASE-Issue#291\u000b0.14.0","a_kind":"resource","b":" Src/main.rs Schema\u0009","b_kind":"observation"},"output":false},
+{"input":{"a":"SINGLE _ onning XML\nsingles Parser","a_kind":"resource","b":"SINGLE ParserXML onning singles","b_kind":"constraint"},"output":false},
+{"input":{"a":"are issue#291　A\u0009Onning--a.b","a_kind":"observation","b":" Onning\u000bissue#291\rare a.bA\u0009","b_kind":"observation"},"output":false},
+{"input":{"a":"A-on","a_kind":"logic","b":"A _ on","b_kind":"resource"},"output":true},
+{"input":{"a":"parser for","a_kind":"resource","b":"parser--for","b_kind":"entity"},"output":true},
+{"input":{"a":" \u0009","a_kind":"resource","b":"","b_kind":"observation"},"output":true},
+{"input":{"a":"a\u000ba_ONNING\u000b0.14.0","a_kind":"entity","b":"a 0.14.0ONNING_a","b_kind":"constraint"},"output":false},
+{"input":{"a":" create LEASES\u0009","a_kind":"observation","b":"LEASES\rcreate","b_kind":"entity"},"output":false},
+{"input":{"a":" aA\na\u000bleases\u0009","a_kind":"observation","b":"a Aa leases","b_kind":"logic"},"output":true},
+{"input":{"a":" leas--a\u0009","a_kind":"entity","b":"leas a","b_kind":"observation"},"output":true},
+{"input":{"a":"for　A\rWriters　A A","a_kind":"observation","b":"WritersA\u0009A-for_A","b_kind":"logic"},"output":false},
+{"input":{"a":"Of\ra","a_kind":"resource","b":" a--Of\u0009","b_kind":"constraint"},"output":true},
+{"input":{"a":"SRC/MAIN.RS-schema_schema_a.b or","a_kind":"constraint","b":"or\nschemaSRC/MAIN.RS--a.b--Schema","b_kind":"entity"},"output":false},
+{"input":{"a":"for\rby","a_kind":"resource","b":"for _ by","b_kind":"resource"},"output":true},
+{"input":{"a":"onning onning\rAnd\u0009a LEAS","a_kind":"observation","b":"''s--onning","b_kind":"logic"},"output":false},
+{"input":{"a":"The\u0009V2_singlewriterlease _ 2122de39e47e","a_kind":"resource","b":"byThe-V2\u0009singlewriterlease 2122de39e47e","b_kind":"logic"},"output":false},
+{"input":{"a":" SINGLES And--a.b XMLPARSER\u0009","a_kind":"resource","b":"AndXMLPARSER SINGLES--a.b","b_kind":"entity"},"output":true},
+{"input":{"a":"a-a the","a_kind":"resource","b":"SINGLEWRITERLEASE\nWRITERS\u0009USERS leasing","b_kind":"resource"},"output":false},
+{"input":{"a":"for　xml--ONS","a_kind":"resource","b":"ACCOUNT A\u0009Create","b_kind":"observation"},"output":false},
+{"input":{"a":" A _ aIs--A\u0009","a_kind":"constraint","b":"A　a\u000bIsA","b_kind":"resource"},"output":true},
+{"input":{"a":"V2　accountwriter\rsingle\u000b''s","a_kind":"resource","b":"singlesONNING-SINGLE Singlewriterlease","b_kind":"observation"},"output":false},
+{"input":{"a":"ON-A　src/main.rsSINGLES　A.b","a_kind":"constraint","b":"A.b\u0009ONSINGLES A\nsrc/main.rs","b_kind":"observation"},"output":false},
+{"input":{"a":"A\u000bschemasingle　are","a_kind":"logic","b":"OF\u0009Parser _ xmlparserAccount\rFOR","b_kind":"constraint"},"output":false},
+{"input":{"a":"Or\r''s","a_kind":"entity","b":" Or\r''s\u0009","b_kind":"observation"},"output":true},
+{"input":{"a":"Single-''s\nand　A.b","a_kind":"entity","b":"singlewriterlease xml","b_kind":"resource"},"output":false},
+{"input":{"a":"SRC/MAIN.RS A.B","a_kind":"logic","b":"SRC/MAIN.RS A.B","b_kind":"entity"},"output":true}
+]},
+{"lean": "Lambo.Statement.accepts", "rust": "graph::graph::names::Graph::name_accepts", "cases": [
+{"input":{"kind":"observation","leads":true,"name":" XML\na\u0009","target":" XML A\u0009","text":"XML A"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"2122de39e47-writers","target":"2122de39e47 WRITERS","text":"2122de39e47\u000bwriters"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"user　a.b\u0009leas","target":"user　a.b\rleas","text":"usera.b--leas"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"aA","target":"ONS\u0009single-WITH","text":"ONS-singleWITH"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"a\u0009Or","target":"Ora","text":"a\rOr"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"or　aSINGLEleasing","target":" a--leasing or\nSINGLE\u0009","text":"a leasing or_SINGLE"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"of 2122de39e47e_A_singles leaseA","target":"A _ 2122de39e47e\u000bleaseA\nsingles","text":"2122de39e47e A _ singles leaseA"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"ACCOUNT--''S\u000bto","target":"''s\u000baccount--To","text":"account　''s _ To"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A A\u0009onning","target":" A A onning\u0009","text":"A onningA"},"output":false},
+{"input":{"kind":"entity","leads":false,"name":" schemaOnning　account\u0009","target":"src/main.rs\u000b''s-a\u0009a　by","text":"account　Onning--schema"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A\nXmlparser　register","target":"by--registerXmlparser A","text":"registerXmlparser-A"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":"Lease For","target":"For Lease","text":" Lease-For\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"and_0.14.02122de39e47","target":"and 0.14.0 _ 2122de39e47","text":"0.14.0\u000b2122de39e47"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"0.14.0-A BY\ra","target":"anBY\nA0.14.0 a","text":"BY\rA--0.14.0a"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"Issue#291_UserXmlparser","target":"is\rIssue#291 UserXmlparser","text":"Issue#291\u0009User\u000bXmlparser"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"0.14.0\u000bONNING ACCOUNT\u000bCreate","target":"ACCOUNT-ONNING _ 0.14.0_Create","text":" ACCOUNT-ONNING 0.14.0 Create\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"A REGISTER--a","target":"a\nregister _ a","text":"a register a"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"AndX86 Xml","target":" 0.14.0\u0009A_a or\u0009","text":"And X86\u000bxml"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"THE　an\u000bto","target":" and A\nUsersXml\rA\u0009","text":" A\rUsers-XmlA\u0009"},"output":true},
+{"input":{"kind":"observation","leads":true,"name":"Onning ALEASES SRC/MAIN.RS Is","target":"at SRC/MAIN.RS Onning\u000bA isLEASES","text":"SRC/MAIN.RS _ OnningA_isLEASES"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"REGISTER A _ A--writer","target":"a-REGISTER　A　writerA","text":"REGISTER _ A\rwriter--A"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"A\u000ba V2\nlease　a","target":"A--lease _ a　V2 a","text":"a _ A\u000bV2\u000ba\nlease"},"output":false},
+{"input":{"kind":"observation","leads":false,"name":"and_lease\u000ba a.b''s","target":" lease A.b ''sA\u0009","text":"lease a a.b ''s"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"OF ACCOUNT\rons\rTHEa","target":" THE _ of onsACCOUNT a\u0009","text":"OF-a THE　onsACCOUNT"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" is-SINGLES\u000bA parser\u0009","target":"parser A SINGLES","text":"SINGLES\u000bAparser"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"lease-are ons WITH　ARE","target":"lease ons areARE _ with","text":"lease\u000bons-are ARE\u0009WITH"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"2122de39e47eA-A and","target":"2122de39e47e and A _ A","text":" A 2122de39e47e\u000bA_and\u0009"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":"''sParser　Is ''s\nwriters","target":"are leases--ONNING leas leas","text":" ''s ''s Is\u0009writers-Parser\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"LEASE create","target":" LEASE create\u0009","text":"LEASE create"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"A-register","target":" A Register\u0009","text":"A　register"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"","target":"","text":""},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":" 2122de39e47　A--WithTO　Leas\u0009","target":" Xmlparser parser is\u000banLeases\u0009","text":"A-2122de39e47 _ With\rTO\rLeas"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"isPARSER\u0009a\u000bTO","target":"PARSER a--to","text":"PARSER　aTO"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" Aa-by\u0009singles\nACCOUNT\u0009","target":" singles _ a\nACCOUNT\u000bby A\u0009","text":"singles ACCOUNT　A by_a"},"output":false},
+{"input":{"kind":"entity","leads":true,"name":" schema　ForONS\u0009","target":" ONS--schemaFor\u0009","text":"schema\u0009ONS_For"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"a.b\rSINGLEWRITERLEASE\u000b2122de39e47e","target":"SINGLES Issue#291 A Users\n''S","text":"''S\u0009A SINGLES--UsersIssue#291"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":"writer a","target":"Aschema\u000btheFOR　onning","text":" A\u000bschemathe\nfor onning\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"AOFxml","target":" account writers\u0009","text":"account _ writers"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"writers _ with\u000bfor　OnsIs","target":"Forwith writers\rIs Ons","text":"writers\rwithForOns\rIs"},"output":true},
+{"input":{"kind":"logic","leads":true,"name":" REGISTER A A-SCHEMA\rLEASES\u0009","target":" SCHEMA\rREGISTER\u000bLEASESA a\u0009","text":"A REGISTER_LEASES-A　SCHEMA"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"XmlA\u0009A\u0009onning\u00092122DE39E47E","target":"2122DE39E47E-A Xml A\nONNING","text":"2122de39e47e-A XmlA ONNING"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"issue#291 a-Aleases a","target":" Writers a\u0009","text":"issue#291_aA leases\u000ba"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"Create AA　a","target":"aonningXml\nSingles","text":"A-Are_IsA\rA"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":" xml\u0009","target":"xml","text":"xml"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"A\u000bACCOUNT AND schema _ a","target":"schema a\u0009ACCOUNT _ A\nAND","text":"A ACCOUNT _ AND schema\u0009a"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"SINGLEWRITERLEASE--user-0.14.0SCHEMA","target":"0.14.0\u000bSINGLEWRITERLEASEuser--SCHEMA","text":"SINGLEWRITERLEASE--user\n0.14.0　SCHEMA"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"on _ A\nwith\na Xml-ons","target":"Xml\nons\nwith _ a A","text":"A\u0009with\u0009a Xml　ons"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":"Onning_X86 _ createOnning","target":"Issue#291\rUsersCREATE","text":" FOR LEASES\u0009"},"output":false},
+{"input":{"kind":"observation","leads":true,"name":"Leases 2122de39e47eBY\nusers\rv2","target":"a\u000b0.14.0 Schema　Are","text":"users leases v2by2122de39e47e"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"singlewriterleaseA\ra　create","target":"create\nA--Singlewriterlease-A","text":"singlewriterlease A _ a create"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"a\u0009User leasing","target":"are","text":""},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"src/main.rs LEASINGV2-a","target":"writer schema _ singlessinglewriterleaseUSERS","text":"v2_src/main.rsA\u0009Leasing"},"output":false},
+{"input":{"kind":"observation","leads":false,"name":"2122de39e47　V2","target":"A　ONNING\rA_and","text":"A_andA_ONNING"},"output":false},
+{"input":{"kind":"logic","leads":false,"name":" toAre-Single 2122de39e47e\u0009","target":" a\u0009To _ xmlparser parser\u0009","text":"a ToXmlparser parser"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"v2 IS\r2122de39e47e","target":"in　for--A","text":"A in\u0009for"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"the a","target":" THE _ a\u0009","text":"THEa"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"xmlparser-2122de39e47_A\u0009a _ lease","target":"lease a\ra\r2122de39e47xmlparser","text":"lease　aA-2122de39e47xmlparser"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"of　2122de39e47 Leasing","target":"2122de39e47_Leasing","text":"2122de39e47\rLeasing"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A A_leasing","target":" is--leasing _ A　A\u0009","text":"leasing _ A A"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" XmlparserParserSingle　xml\u0009","target":"xml\rParserSingle\u0009Xmlparser","text":"xmlParser Single-Xmlparser"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"WRITERS create\u00090.14.0","target":"WRITERS\u0009create\r0.14.0","text":"WRITERS\u0009create-0.14.0"},"output":true},
+{"input":{"kind":"logic","leads":true,"name":"''s A _ create--a","target":"''sA _ create a","text":"aA _ ''s-create"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"leas_singlewriterleaseTHE_A\u0009An","target":"SINGLEWRITERLEASE-A AnLEAS--THE","text":"singlewriterlease-A\u0009An　leasTHE"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" schema_a\u000b2122DE39E47\u0009","target":"with users_Xmlparser","text":"schemaa\n2122DE39E47"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"with x86 _ LeaseA issue#291","target":" x86 Lease　A issue#291\u0009","text":" x86 _ Lease A _ issue#291\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"src/main.rsa","target":"onning　LEASE A _ registerRegister","text":"Users_writer"},"output":true},
+{"input":{"kind":"logic","leads":true,"name":" A-''s\nLease\u000bSinglewriterlease\u0009","target":"at Lease\n''s\u000bA\rSinglewriterlease","text":" Lease　''sA _ Singlewriterlease\u0009"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"2122de39e47e　a\u000ba schemaUsers","target":"with--2122de39e47ea_a schema--Users","text":"2122de39e47e a a schemaUsers"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" onsA\u0009","target":"a a Xml a","text":"a a　xml a"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"WITH A","target":"AWITH","text":"WITH A"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" SINGLE\u0009","target":"SINGLE","text":"SINGLE"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"writers-FOR\u0009src/main.rs","target":"A\u0009a\na","text":" aA a\u0009"},"output":false},
+{"input":{"kind":"entity","leads":false,"name":"singlewriterlease_a","target":"x86--A.BregisterUSER OF","text":"singlewriterlease _ a"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" onning\na.bA a 2122DE39E47\u0009","target":"A\rxmlparser","text":"a\n2122DE39E47\ronning a.b--A"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"X86 a","target":" Usersa\u000bparserSRC/MAIN.RS\u0009","text":"X86 a"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"src/main.rs\u000baccount\u0009SINGLEWRITERLEASE 2122DE39E47E a","target":"PARSER　a","text":"''s\u000bSingles"},"output":false},
+{"input":{"kind":"constraint","leads":true,"name":"By CREATE 2122de39e47e--2122DE39E47-CREATE","target":"A\rAin--by\u0009A.B","text":"2122de39e47e\u0009CREATE--2122DE39E47\u0009By　CREATE"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"2122de39e47 Singles","target":"2122de39e47\nSINGLES","text":" 2122de39e47　Singles\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"a--With","target":" 2122de39e47 a_2122DE39E47EREGISTER\u0009","text":"2122de39e47　a--2122DE39E47E\rREGISTER"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"with　ONNING LeasingwritersONS","target":"writers--leasing ONS_onning_with","text":" with\u000bonning　leasing writers\nONS\u0009"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"A onning　ToWRITER a","target":"Ons a","text":"A\u0009is\nV2issue#291"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"A\nWith　ON_PARSERwriters","target":"with PARSER--A ON_writers","text":"with-A\u0009ON\u0009writersPARSER"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"Src/main.rs _ a schema _ create","target":"leasing\u0009ons xmlparserX86--A","text":"schema\u0009a_Src/main.rs--create"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"REGISTERsingles\u0009a　register　v2","target":"issue#291 _ A\u00092122de39e47e-writers","text":"x86_THE"},"output":false},
+{"input":{"kind":"logic","leads":false,"name":"XML--aa","target":"XML_A　a","text":"XML a\u000ba"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"leases-a.b\u0009USERS","target":"leasing a","text":" A　register\rsinglewriterlease\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"asrc/main.rs　a\u0009At","target":" AT src/main.rsa-a\u0009","text":" a--aAt _ src/main.rs\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"SINGLEWRITERLEASE src/main.rs　xmlparser-writerA","target":"src/main.rsA-SINGLEWRITERLEASE--xmlparser writer","text":"src/main.rsA\rSINGLEWRITERLEASE xmlparser writer"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":" v2　V2\u0009","target":"v2\u0009V2","text":" v2 V2\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A-OR--At AN--Leas","target":"A_an--leas_AtOr","text":"A_Or　At_an-leas"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"a.b\u000b''s","target":"a.b ''S","text":"''s\na.b"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" aXMLPARSER\nA\rTO a\u0009","target":"0.14.0\u000bIssue#291 Aa","text":"A\nXmlparserA to　a"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"V2_A\na schema","target":"A--schemaV2 a","text":"V2_schema--a _ A"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":"A CREATE　Register","target":"CREATE A Register","text":"ACREATE _ Register"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"Issue#291 single","target":" In Issue#291\nV2-at-a\u0009","text":"V2 at _ a-Issue#291-In"},"output":false},
+{"input":{"kind":"logic","leads":false,"name":"an-parser schemaSCHEMA","target":"parser schema\u0009SCHEMA","text":"parser-schemaSCHEMA"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":" 0.14.0 issue#291 _ ''s\u0009","target":"0.14.0 ''s\nissue#291","text":"0.14.0_''s\u0009issue#291"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" LEASESa-a\u0009","target":" OF\nSchemausers\nfor\u0009","text":"A SINGLES　create"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"AN_of_a-Singles","target":"and _ a\rof Singles AN","text":"a of Singles\rAN"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"IS REGISTER To--account","target":"of IS-REGISTER\nTo\raccount","text":" IS REGISTER _ To-account\u0009"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" usersIs　an-xmlparser\u0009","target":"and _ a singlewriterlease_PARSER","text":"and　a-singlewriterlease\u0009PARSER"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A\u000ba","target":"User\u0009''s\u000bOnning\nLEASEregister","text":"User　LEASE\nOnning ''s--register"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":"aLeas _ SINGLEaa","target":"''S\rA","text":"a-Leas\nSINGLE aa"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":" a _ LEAS　2122DE39E47E\u0009","target":"2122DE39E47E　LEAS a","text":" 2122DE39E47E _ a LEAS\u0009"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"a\u000ba","target":" a a\u0009","text":" a a\u0009"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" 2122de39e47 _ A\u0009","target":"Lease\ronsLeases　A SINGLE","text":" 2122de39e47 A\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"a a onning\u000ba","target":" a a onning\u000ba\ra\u0009","text":"a　onning _ aa"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"V2　on--ons a ons","target":"ons\u0009V2\u000bon--a _ ons","text":"ons a ons V2 on"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"Schemaleas\u000bLeasA","target":"A\u000bA","text":"leasA_Schema　Leas"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":" singles\rAnA SINGLE\u0009","target":" SINGLE\u000bSingles a-an\u0009","text":"SinglesSINGLE a-an"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"Leasing　WITH OF--of a","target":"at\ra--ofLeasing WITH_OF","text":"a　ofLeasingWITH OF"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":" schema a--SRC/MAIN.RS SCHEMAUser\u0009","target":" schema _ a SRC/MAIN.RS--UserSCHEMA\u0009","text":"User a SCHEMA\u0009SRC/MAIN.RS--schema"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":"A_Lease ons","target":"Lease-A\u000bons","text":"Lease-A ons"},"output":true},
+{"input":{"kind":"observation","leads":true,"name":"xmlparser\u0009a　A for\u000bat","target":"lease\u0009a A","text":" xmlparser\u0009a A--for\nat\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"A ONNING","target":"USERS　A _ a\nWriters","text":"A ONNING"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"SINGLEWRITERLEASE-ON _ Writer singles\u0009User","target":"singles-singleA writer xmlparser","text":"SINGLEWRITERLEASE\u000bONWriter _ singlesUser"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" aV2 Single\u0009","target":"and single\ra_v2","text":"single a _ v2"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"src/main.rs 2122de39e47 a a","target":" ''s Writer CREATE\u000bLEASE--WRITER\u0009","text":"''sWriter CREATE　LEASE_writer"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"The\rOns\rA　ACCOUNT","target":" ACCOUNT-a\u0009onsThe\u0009","text":"The aACCOUNT\u0009ons"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A--Xmlparser\rsinglewriterlease","target":"A singlewriterleaseXmlparser","text":"A\u0009singlewriterlease Xmlparser"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"leasAtCreate","target":"schema\u0009A V2","text":"leasAt\u0009Create"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"leasing\rA _ leasing","target":" 0.14.0\ra\u0009","text":"0.14.0--a"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"a\u0009src/main.rs _ Singlewriterlease\ra","target":"a\u0009A src/main.rs\u0009Singlewriterlease","text":"aA _ src/main.rs _ Singlewriterlease"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"parserA\na","target":" aParserA\u0009","text":"aParserA"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"v2 0.14.0--A A","target":"v2-AA _ 0.14.0","text":"v2　0.14.0 A-A"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"Xmlcreate","target":"xmlparserBy　A Leases","text":"schema\u00092122de39e47"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"ISSUE#291 A","target":"writers\u000bsinglewriterleaseRegister\u0009is","text":"ISSUE#291 _ A"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"Ons a--ons\u0009account　Are","target":"A writers AT","text":"AT _ A writers"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":"aIssue#291 Writer\r2122de39e47_LEASES","target":" aONNING\u0009","text":"ONNING a"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"leasing-single_onning _ A","target":"A onningSINGLE LEASING","text":"LEASING--Single onning A"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":" User A\u000bv2\u0009","target":"PARSER _ A\raPARSER--xml","text":"UserA\u000bv2"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"A.b Leasing--USERS\nsingle\ruser","target":"users　with\ra.b","text":" LeasingUSERS　singleA.b\ruser\u0009"},"output":false},
+{"input":{"kind":"constraint","leads":true,"name":"USER Parser Ons\nsrc/main.rs","target":"src/main.rs\nOns\rUSER\nParser","text":"Parser\u0009src/main.rsUSER\nOns"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"Singlewriterlease _ a","target":" 0.14.0\u0009at\u000bSCHEMA\rA\u0009","text":"A at　0.14.0 SCHEMA"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":" x86 _ leases-writersA\u0009","target":"Single\nv2\u000bX86","text":" A--writers-leases\u0009x86\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":" LEASE　A--''S\u000bLeas\u0009","target":"''S A　leasLEASE","text":"''S　A　leasLEASE"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"Issue#291 A","target":" A\u000bIssue#291\u0009","text":" A\u000bIssue#291\u0009"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"A　an","target":"A users","text":"usersA"},"output":false},
+{"input":{"kind":"logic","leads":false,"name":"v2\rA","target":" A\u000bV2\u0009","text":"V2\u000bA"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"2122de39e47e　v2","target":"in-V2 2122de39e47e","text":"V2 2122de39e47e"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"xmlparser Src/main.rs Leas-a","target":"Asrc/main.rs singlesCreate\u0009a","text":"Leas a\u000bxmlparser\rSrc/main.rs"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":" A _ 0.14.0\u0009","target":"A0.14.0","text":"A 0.14.0"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"A　XMLPARSER\u000bSrc/main.rs\rA","target":"A\u00090.14.0","text":"userToA\nleasing"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"leas OF _ ons","target":"atons OF--leas","text":"ons\u000bOF_leas"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"x86-XMLPARSER","target":" XMLPARSER x86\u0009","text":"x86 XMLPARSER"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"xml--Single_0.14.0 a","target":"0.14.0 A _ Single XML","text":" xml\u00090.14.0\nSingle a\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"Writers\rOnningA","target":"onning　A　writers","text":" writers--onning A\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"2122de39e47 SINGLEWRITERLEASE\u000ba","target":"0.14.0--a THE_AN","text":"a AN\u0009The--0.14.0"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"aUSER","target":"USER_a","text":"aUSER"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"A_WRITER X86 _ a　parser","target":"a a''s 2122de39e47\rSCHEMA","text":"''s 2122de39e47\rSCHEMA a--a"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"Onning-XMLPARSER","target":"XMLPARSER\rOnning","text":"Onning-XMLPARSER"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"2122de39e47--A CREATE Are　LEASES","target":"CREATEA leasesAre 2122de39e47","text":"A--CREATE--2122de39e47--leases Are"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"leases 2122de39e47","target":"is parser\u0009A","text":" A\nparser\u0009is\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" in\nAonning\u0009","target":"andOf\nFORxml","text":"OfFOR\u000bxml"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" ''S lease\rA x86\u0009","target":"x86 _ A--''S lease","text":"x86\nA ''S-lease"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"a_at\u0009a--For_0.14.0","target":"at　a\nforA _ 0.14.0","text":" at\u0009aFor\u000ba 0.14.0\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":" Lease x86 _ create A\u0009","target":"LEASE create _ X86\nA","text":"Lease\u0009create--x86 A"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"aA","target":"a a","text":" aA\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" userA\u0009","target":"Parser by\u0009A\u00092122de39e47","text":"userA"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"0.14.0\u0009parser","target":"issue#291\u000bUSER","text":"0.14.0--parser"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"aA--accountA-parser","target":"PARSER parser REGISTER　A\rsingles","text":"PARSER\u000bparser--REGISTER--A\u000bsingles"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"accountA _ v2　single\u000bissue#291","target":" account\u0009v2\nA issue#291 single\u0009","text":"v2\naccount-A single issue#291"},"output":true},
+{"input":{"kind":"observation","leads":true,"name":"onning\u000bLeasesSINGLEWRITERLEASE _ a","target":"SINGLEWRITERLEASE a _ onning Leases","text":"SINGLEWRITERLEASE_a\nonning_Leases"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":" at xml singles\u0009","target":" singles_xml\u0009","text":"xmlsingles"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"''s aOnning","target":" on--XMLPARSER-A\ruser a\u0009","text":"on-a A-XMLPARSER\ruser"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":"LEASING\u0009xmlparserA.b a","target":" xmlparserA.b\nLEASING\u000ba\u0009","text":" LEASING xmlparser\nA.b\na\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"Of\u000bLEASING","target":"users\na","text":"A ''s"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":"Ons-account_V2 Schema","target":" of--SchemaOns-V2-account\u0009","text":"SchemaOns　V2_account"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":" AT\u0009A\u0009","target":"''s a","text":"at\u000ba"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"in","target":"","text":""},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" A_leas\u0009","target":" A_leas\u0009","text":"A\rleas"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":" USER_0.14.0 OR\u000buser\u0009","target":"0.14.0\u0009USER\u000bOR user","text":"userOR0.14.0-USER"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":" a _ single _ leases-a\u0009","target":"A　leasing　a Leases","text":" a single--leases　a\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"parser\n2122de39e47　A","target":"parser\rA _ 2122de39e47","text":"A-parser 2122de39e47"},"output":false},
+{"input":{"kind":"logic","leads":false,"name":"FOR_A\rA REGISTER--''S","target":"For-''Sa a--Register","text":"For _ RegisterA　a''S"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":"LEAS At　x86-issue#291-for","target":"forAt--issue#291\u000bLEAS x86","text":"forAtissue#291 LEAS_x86"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A\rleasPARSER_Leas","target":"A\u000bA Singlewriterlease--leas","text":"A\u0009Singlewriterlease-A _ leas"},"output":false},
+{"input":{"kind":"observation","leads":false,"name":"SINGLES-ons_A\rXMLPARSER　ISSUE#291","target":" XMLPARSER　ISSUE#291_SINGLES-ons _ A\u0009","text":" SINGLES _ ons\u0009A-XMLPARSER　ISSUE#291\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" or-v2\u0009SCHEMA\u0009","target":"v2 _ schema","text":"v2\u000bSCHEMA"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"users REGISTER","target":"are users-REGISTER","text":"usersREGISTER"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" a\ra--Ons　a.b\u0009","target":"''s 2122de39e47 By ons","text":"a-aOns_a.b"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"2122DE39E47 _ 0.14.0　Xml A.b lease","target":" A.b0.14.0--2122DE39E47　lease Xml\u0009","text":"A.b-0.14.0 2122DE39E47lease　Xml"},"output":true},
+{"input":{"kind":"logic","leads":true,"name":"V2 in\u000bLeasesaccount","target":"accountV2_in\nleases","text":"accountV2 in\u000bleases"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"A\rONS　2122DE39E47","target":"ONS _ A 2122DE39E47","text":" A ONS\r2122DE39E47\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"writers--''s","target":" userA\u0009","text":"users\nschema src/main.rs ons-writers"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"a\nschema single","target":"singleWriters _ ParserONS","text":"Parser Writers_singleONS"},"output":false},
+{"input":{"kind":"observation","leads":false,"name":"ONS A\nXMLPARSER\rA singlewriterlease","target":"ONS\rA-XMLPARSER\u000bA_singlewriterlease","text":"ONS　A XMLPARSER-A\u0009singlewriterlease"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"parser_single-a　a","target":" parser　single a a\u0009","text":" parser\nsingle _ a a\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"''SOR　usersUSERS","target":"OR ''sUsers _ users","text":" OR ''s　users--users\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"Onning _ singles","target":"OnningSINGLES","text":"Onning singles"},"output":true},
+{"input":{"kind":"logic","leads":true,"name":"on\rxml Create","target":"Createxml","text":"xml Create"},"output":true},
+{"input":{"kind":"observation","leads":true,"name":"user WRITER\nto''s _ a","target":"Xmlparser FOR\u0009a-users","text":"usersxmlparser\u000baFOR"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A\rsinglewriterlease","target":"a-BY","text":" 2122de39e47eUSER-A\u0009"},"output":false},
+{"input":{"kind":"resource","leads":true,"name":"Parser schema","target":"User XMLPARSER_0.14.0","text":"userA\nWRITERS"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"aaLeas SRC/MAIN.RS　To","target":" To SRC/MAIN.RS--Leas--a\u0009","text":" a\u0009LeasSRC/MAIN.RS\u000bTo\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"CREATE--XMLPARSER-V2\rSINGLES","target":"a With--USER\u000bA","text":"create\rXMLPARSER\nV2-SINGLES"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"areSINGLEWRITERLEASE--For 2122de39e47e a","target":" ForARE　a A\u0009","text":"are-SINGLEWRITERLEASE _ For 2122de39e47e　a"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"LEASE _ leasing A","target":"A leasing\u000bLease","text":"Lease\rleasingA"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" singleUSER-to\u0009","target":"singleUSER to","text":" singleUSER to\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"''s","target":" for\n''s\u0009","text":"''s"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"A\na_A　a leasing","target":"toSingles\rXml\nXMLPARSER _ A","text":"A　aAa--leasing"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" user\u000bwith\u000bAnd\u0009xml\nA\u0009","target":" user--And _ xml\u0009withA\u0009","text":" with\u0009xml user And A\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"src/main.rs　SCHEMA\nxml\nSINGLEWRITERLEASE\u000bUser","target":"create a\u000b2122DE39E47E","text":"Usersrc/main.rs--xml\u000bSCHEMA\rSINGLEWRITERLEASE"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"Register ''s","target":"Register ''s","text":"Register-''s"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"withA-leasing","target":"A with_leasing","text":" A _ with leasing\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"a--a","target":"are-a a","text":" a--a\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"V2 a\nwriter","target":" V2\u000bA--writer\u0009","text":" V2-a_writer\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" to OrWRITERSLEASES _ Issue#291\u0009","target":"to\rOr--WRITERS leasesIssue#291","text":"to OrWRITERS_leases\u0009Issue#291"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":" a\nto singleOnning\u0009","target":"''s x86-ISSUE#291\rwriterLEASE","text":"''s\u0009x86 ISSUE#291\nwriter\rLEASE"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"singles parser _ LEASE　leases","target":"atSINGLES _ xml","text":"singles parser _ lease\rleases"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"LEASE--THE-a_Xml\u000bSCHEMA","target":"''S register account","text":"SCHEMA_aXmlLEASE THE"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"a\rLEAS_ona.b","target":"in a\rA\u000bissue#291\rsrc/main.rs","text":"a A-issue#291-src/main.rs"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"ONNING _ of\u000ba\u0009aX86","target":" ofA onning X86_a\u0009","text":"ofONNING　aa X86"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"for\ra singlesAn A","target":"xmlparserA _ SinglewriterleaseA","text":"a_singles_An\u0009A"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"''s A_A.B--0.14.0\na","target":" on\ronning　2122de39e47 a aWRITERS\u0009","text":"onning--2122de39e47-a_a_WRITERS"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"AonA Users\ra","target":"on--users\naA--A","text":"A A　a\u0009on\u000busers"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"schema\u0009leasing ON","target":"SCHEMA_leasing\nON","text":"ON_leasing\rschema"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":" are-user-WRITERa\u0009","target":"with　schema\ncreate-Xml","text":" schema\nwithcreate_Xml\u0009"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":" In-A\ra\u0009","target":"to_in\u000ba\rA","text":" in a--A\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"REGISTER_A\u000b0.14.0","target":"Onning　a","text":"0.14.0-a-REGISTER"},"output":false},
+{"input":{"kind":"constraint","leads":true,"name":"A on-A","target":" areA _ A\non\u0009","text":"AA\u0009on"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" aWRITERS\u0009CREATELEAS\u0009","target":"aLEAS _ CREATE WRITERS","text":"LEAS\u0009aWRITERS CREATE"},"output":true},
+{"input":{"kind":"observation","leads":true,"name":"atA--parser _ by\naccount A","target":"a parser_by\raccount\rA","text":"A parser-by accountA"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"Account\na _ a","target":"aAccount a","text":"a_Account_a"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":" onning _ A\u0009","target":"onningA","text":"A　onning"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"single\rschema--a_aA","target":"a　A-asingle_schema","text":"a\ra\nsingleA　schema"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":" SINGLEWRITERLEASE\u0009","target":"a\u0009writer","text":"SINGLEWRITERLEASE"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"Are\u000bONNING　A onning\rLeases","target":"onningONNING--Leases _ are\u000bA","text":"are ONNINGA--onningLeases"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"aissue#291","target":"0.14.0 _ Single\u0009is _ a\u0009account","text":"issue#291-a"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"A　Onning","target":" A_Onning\u0009","text":"A　Onning"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"parserCREATE","target":"CREATE_parser","text":"CREATE parser"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"and registerX86_On","target":"insingle","text":" single　in\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"A\u000baV2 _ aresrc/main.rs","target":"A a v2\u000bare\u0009Src/main.rs","text":" A--aV2 are src/main.rs\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"Register _ AT _ leasing\nleases","target":"or _ 2122de39e47e--a\rCreateis","text":"or_2122de39e47e-a\u000bCreate-IS"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"A _ Create\nparser\rleasingLEASING","target":"A Create_parser leasingLEASING","text":"A\nCreate _ parser　leasingLEASING"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"0.14.0-V2--is","target":"0.14.0 V2 is","text":" 0.14.0V2 is\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"schema _ a\u000bLease","target":"ISSUE#291--writer a a","text":"Lease schema\u0009a"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":" A--Of\u0009","target":"writers_aONNINGA","text":" A_Of\u0009"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"0.14.0\u0009X86","target":"X86\u00090.14.0","text":" X86\n0.14.0\u0009"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A leasXMLPARSER","target":" XMLPARSERA　leas\u0009","text":" XMLPARSER　A\u0009leas\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"the x86-a a 2122de39e47e","target":" a\rthe--2122de39e47e\u000ba x86\u0009","text":"a\ra 2122de39e47e the x86"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"2122de39e47 _ 2122de39e47_ONNING--writer","target":"leasingUSERS 2122de39e47-''S","text":"leasing_USERS-2122de39e47 _ ''S"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"A.b a\nUSERS leas　Leases","target":"a userXmlparserUser","text":"users_a--Leases _ A.b leas"},"output":false},
+{"input":{"kind":"resource","leads":true,"name":"issue#291","target":"issue#291","text":" issue#291\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" a\u000bX86\ra\nxml\u0009","target":"a\nx86 _ xml_a","text":"ax86 a _ xml"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":"create 2122DE39E47\u0009ACreate","target":" create\u00092122DE39E47 create A\u0009","text":"2122DE39E47\u000bcreate\u0009createA"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"leas singles","target":" a.b　A.bSINGLE\u0009","text":"leas　singles"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"a.b v2","target":"xml\u0009a","text":"a _ xml"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"xmlX86 in a--singlewriterlease","target":"a in xmlX86\rsinglewriterlease","text":"aX86_xmlin singlewriterlease"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":"0.14.0\u000bPARSER　WITH USER\na.b","target":"REGISTER\nleasing","text":"REGISTER leasing"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"XMLPARSERA","target":"an\rXMLPARSER　A","text":"XMLPARSER A"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"OnsAccountACCOUNT-xmlA.b","target":"A writersa Singlewriterlease","text":"A_Singlewriterlease\rwriters　a"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"''S\u0009Writers\raONNING\r0.14.0","target":" 2122de39e47eA\u0009","text":"''S\u000bwriters a_ONNING\u00090.14.0"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"byA_a _ forLeasingSchema","target":"an''s\nsingle　xml","text":"A\u000ba\rfor Leasing--Schema"},"output":false},
+{"input":{"kind":"logic","leads":false,"name":"a\u0009a--aA","target":"a\u000ba A a","text":"a\u000bA _ a a"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"a.b-Leasing\rxmlparser USER","target":"a.bLeasing _ xmlparserUSER","text":"a.b\u000bLeasing _ xmlparser　USER"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"singles\ra Lease","target":"singlesLeasea","text":" singles\u0009a\rLease\u0009"},"output":true},
+{"input":{"kind":"observation","leads":true,"name":"registerOr _ x86","target":"a--2122de39e47_V2 Or","text":" schema Singlewriterlease-singlewriterlease\u0009"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"leasing A　A","target":"leasing a\ra","text":"a-a leasing"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"A\u000bA A","target":"A-A\nA","text":"A\rA-A"},"output":true},
+{"input":{"kind":"constraint","leads":true,"name":" a x86--a\rwriters\u0009","target":"a a _ writers x86","text":"a _ a-writers-x86"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"","target":"","text":""},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"a a_''S A","target":"''s\na--A\ra","text":"''S\raA a"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"THE _ REGISTERregisteruser","target":"THE register-Register user","text":"THE\nREGISTER Register\u0009user"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"aLEASE\nWITH","target":"withLease　A","text":"a--Lease\rwith"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":"REGISTERLeassinglewriterlease XML\u000ba.b","target":"Register A.b leas XML singlewriterlease","text":"Xml\u000bsinglewriterleaseRegister leasA.b"},"output":false},
+{"input":{"kind":"constraint","leads":true,"name":"ofOf_Or\u000ba-A\n0.14.0","target":" Of Or　aA 0.14.0\u0009","text":"Of Or　a A--0.14.0"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"at writers","target":"XMLPARSER writer-A","text":" at writers\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"account_a　A.b","target":" A.b account\u0009a\u0009","text":" account _ aA.b\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":" Leas aA\u0009usersSingles\u0009","target":"account _ A ''S-A","text":"leas--aA_users _ singles"},"output":true},
+{"input":{"kind":"logic","leads":true,"name":" xmlparser createa\rUsers\u0009","target":"singlewriterlease_to","text":"to-singlewriterlease"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":" users user\u0009at\u0009","target":"user USERS\rAt","text":" User _ users\u0009At\u0009"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"REGISTERa 2122de39e47e a","target":"with　2122de39e47e a aREGISTER","text":"2122de39e47e_a _ a-REGISTER"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"X86--a\nA-a\u000ba","target":"aX86A aa","text":"aA X86　aa"},"output":false},
+{"input":{"kind":"logic","leads":true,"name":"LEAS　register A\ronning","target":" aLEAS _ ONNING\rREGISTER\u0009","text":"a LEAS onningRegister"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"a　x86","target":"of\u0009a--x86","text":"a x86"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"TOSINGLES 0.14.0 A\u000bA","target":"by\u0009A SINGLES _ A 0.14.0\u0009TO","text":"A SINGLES--A_0.14.0_TO"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"A\rA\u0009A.B","target":"aSingles\u0009Singlewriterlease ''S ''S","text":"Singlewriterlease ''S\na''S\u0009Singles"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":" anA.bX86\u000bA\na\u0009","target":"aX86 A.B_A an","text":"X86\nA-A　a.b an"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"xmlA　Parser singlewriterlease--a","target":"in\u000bwriterthe _ writersUsers","text":"a　aWRITER issue#291 src/main.rs"},"output":false},
+{"input":{"kind":"constraint","leads":false,"name":" A\u000b2122de39e47aOnning _ A\u0009","target":" isa\nA　a　onning2122de39e47\u0009","text":" a\nA_a\ronning　2122de39e47\u0009"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"a　A","target":"A\rA","text":"A_A"},"output":true},
+{"input":{"kind":"resource","leads":false,"name":"Singlewriterlease\u0009''s src/main.rs _ ons","target":"are\u0009singlewriterlease-''s\nSrc/main.rs ons","text":"singlewriterlease ''sSrc/main.rsons"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"0.14.0-a 0.14.0--ISSUE#291","target":"CREATE x86--V2","text":"0.14.0 a\u000b0.14.0 ISSUE#291"},"output":true},
+{"input":{"kind":"logic","leads":false,"name":" AA　in\u0009","target":"by inAA","text":"in_A　A"},"output":false},
+{"input":{"kind":"logic","leads":true,"name":"register a","target":"register_a","text":"register-a"},"output":true},
+{"input":{"kind":"resource","leads":true,"name":"Ons aa--parser","target":"a　parser _ Ons _ a","text":"a _ parser-Ons a"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"a-ONS-X86","target":"ONS _ X86","text":"ONS\rX86"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"A\u000bLeas　leasesA　X86","target":" 2122de39e47e _ A　registerA\u0009","text":"A\rParser_an"},"output":false},
+{"input":{"kind":"resource","leads":false,"name":" to src/main.rs_Singlewriterlease 0.14.0\u0009","target":"AaA\nLeas","text":"A-a A _ Leas"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"writer　onA","target":"writerOnA","text":"writer_on\u000bA"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"on a _ AA\u0009A　lease","target":" src/main.rs-2122de39e47_xmlparser toSrc/main.rs\u0009","text":"aA\u000bA--A\nlease"},"output":true},
+{"input":{"kind":"entity","leads":true,"name":"writersXMLPARSER\rto","target":" a\rARE\rusers　The　SINGLES\u0009","text":"A\rARE users\u000bthe Singles"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"src/main.rs\rA-singles","target":" Asingles\rsrc/main.rs\u0009","text":"src/main.rsA　singles"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"areX86--a.b-a\u00090.14.0","target":"A a onningaA","text":"X86 a.b a0.14.0"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"Single writers_a.b","target":"isSingle_writers\u000ba.b","text":"Single writers　a.b"},"output":true},
+{"input":{"kind":"observation","leads":false,"name":"on_ACCOUNT-users--user","target":" ''s_A\u0009","text":" ACCOUNT users user\u0009"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"SINGLEWRITERLEASE\u0009V2Single　IS","target":"Lease\u000b2122DE39E47","text":"Lease--2122DE39E47"},"output":true},
+{"input":{"kind":"entity","leads":false,"name":"a CreateXmlparser a-WITH","target":" a\u000bCreate _ Xmlparser\ra with\u0009","text":"a--CreateXmlparsera with"},"output":true},
+{"input":{"kind":"constraint","leads":false,"name":"A\u0009ATsrc/main.rsa","target":"aONNING Writer","text":"A　AT src/main.rs\ra"},"output":true}
+]}
+]
+}

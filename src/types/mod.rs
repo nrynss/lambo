@@ -1922,8 +1922,15 @@ impl<T> Scored<T> {
 /// are minted per run (`Uuid::new_v4`), so an id-first tie-break is
 /// deterministic within a run but arbitrary across runs; the canonical key is
 /// persisted and stable for the same logical concept. The key is not a total
-/// separator (non-canonical synonym duplicates share one, and interactions
-/// carry none), which is why the id fallback stays — but key *presence* is
+/// separator, which is why the id fallback stays: two statements with the
+/// same words in another order share one (#375), as do Observations with
+/// one text and non-canonical synonym duplicates, and interactions carry
+/// none. For such a pair the order is fixed within one store and may differ
+/// between two runs that made the same writes, so which of two reversed
+/// statements a tight `top_k` or cap cuts on an exact score tie is not
+/// stable across runs. That is accepted: breaking the tie on content would
+/// mean passing content through every caller, and the stores' vector SQL
+/// already orders by distance and then id. Key *presence* is
 /// itself compared. Ignoring a present key whenever the other side lacked one
 /// made the order intransitive on mixed input (a keyed node could sort both
 /// behind and ahead of a keyless one depending on the third element), so the

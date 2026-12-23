@@ -410,8 +410,8 @@ impl Memory {
         Ok(TierRecall { recall, identities })
     }
 
-    /// What dedupe compares for each hit: its canonical key and holder
-    /// vector from this session's graph, read [`IDENTITY_CHUNK`] hits per
+    /// What dedupe compares for each hit: its canonical key, type, word
+    /// order (#375) and holder vector from this session's graph, read [`IDENTITY_CHUNK`] hits per
     /// lock so a large `top_k` never holds the graph lock for one long
     /// copy. A concept removed between the recall and this read has an
     /// unknown identity, which never matches.
@@ -420,10 +420,7 @@ impl Memory {
         for chunk in hits.chunks(IDENTITY_CHUNK) {
             let g = self.graph.read();
             out.extend(chunk.iter().map(|h| match g.node(h.node_id) {
-                Some(Node::Concept(c)) => HitIdentity {
-                    canonical_key: Some(c.canonical_key.clone()),
-                    embedding: c.embedding.clone(),
-                },
+                Some(Node::Concept(c)) => HitIdentity::of(c),
                 _ => HitIdentity::default(),
             }));
         }

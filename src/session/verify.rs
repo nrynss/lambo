@@ -499,10 +499,7 @@ impl Replay {
             .hits
             .iter()
             .map(|h| match g.node(h.node_id) {
-                Some(Node::Concept(c)) => HitIdentity {
-                    canonical_key: Some(c.canonical_key.clone()),
-                    embedding: c.embedding.clone(),
-                },
+                Some(Node::Concept(c)) => HitIdentity::of(c),
                 _ => HitIdentity::default(),
             })
             .collect()

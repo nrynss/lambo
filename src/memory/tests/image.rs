@@ -819,3 +819,71 @@ async fn an_unreadable_image_is_named_as_lambos_own_failure() {
     assert!(image_concepts(&mem).is_empty(), "nothing was written");
     mem.close().await.unwrap();
 }
+
+/// #375: the image ack runs the same dry run as a text derive, over the
+/// image's concept and its `parent_of` ends. An end that reaches a durable
+/// name whose concept was removed, and a pair whose two ends are one label,
+/// are refused on the call, sync and async, with nothing written, not even
+/// an interaction, and no receipt; a pair between two statements in opposite word orders is two
+/// ends, and is accepted.
+#[tokio::test]
+async fn the_image_ack_plans_its_ends_like_a_text_derive() {
+    let mem = image_memory(Arc::new(MemoryStore::new()), "image-plan").await;
+    let png = png_with_label("red silk saree");
+    let none = ParentOf::none();
+    let out = mem
+        .derive_as(&agent(), &[("the old wardrobe", ConceptType::Logic)], &none)
+        .await
+        .unwrap();
+    assert!(mem.declare_name("wardrobe-ruling", out.created[0]).unwrap());
+    mem.retract("the old wardrobe", DryRun::No).await.unwrap();
+    mem.derive_as(
+        &agent(),
+        &[
+            ("silk goes above cotton", ConceptType::Logic),
+            ("cotton goes above silk", ConceptType::Logic),
+        ],
+        &none,
+    )
+    .await
+    .unwrap();
+
+    let before = mem.graph().read().snapshot();
+    let accepted = mem.pipeline().counters().accepted();
+    for pairs in [
+        [("wardrobe ruling", "shelf")],
+        [("silk shelf", "shelf of silk")],
+    ] {
+        let image = |id| ImageDerive {
+            parent_of: &pairs,
+            ..bytes_derive("render 17", &png, Some(id))
+        };
+        mem.derive_image_async_as(&agent(), image("r2"))
+            .await
+            .expect_err("refused at the ack");
+        assert_eq!(mem.graph().read().snapshot(), before, "{pairs:?}");
+        assert_eq!(mem.pipeline().counters().accepted(), accepted);
+        mem.derive_image_as(&agent(), image("r1"))
+            .await
+            .expect_err("refused on the call");
+        assert_eq!(mem.graph().read().snapshot(), before, "{pairs:?}");
+    }
+
+    let pairs = [("silk goes above cotton", "cotton goes above silk")];
+    let submitted = mem
+        .derive_image_async_as(
+            &agent(),
+            ImageDerive {
+                parent_of: &pairs,
+                ..bytes_derive("render 17", &png, Some("r3"))
+            },
+        )
+        .await
+        .expect("two statements, two ends");
+    let answer = mem
+        .pipeline()
+        .wait(&agent(), submitted.receipt, crate::writeq::RECEIPT_WAIT_MAX)
+        .await;
+    assert_eq!(answer.tag(), "applied", "{}", answer.describe());
+    mem.close().await.unwrap();
+}

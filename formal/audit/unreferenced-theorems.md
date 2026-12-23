@@ -77,7 +77,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `TopK.lean` | 55 | 40 | 5 | 5 | 0 | 0 |
 | **Total** | 2424 | 1444 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1405, simp 37, example 6, anchor 267, ledger 214, rust 238, audit 850.
+Other references, theorems with at least one: named 1405, simp 37, example 6, anchor 283, ledger 214, rust 257, audit 850.
 
 ## `BatchQueue/Pure.lean`
 
@@ -95,15 +95,15 @@ Other references, theorems with at least one: named 1405, simp 37, example 6, an
 
 ## `Canonical.lean`
 
-- (a) `canonicalKey_syn` (line 645): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
-- (a) `canonicalKey_no_syn` (line 651): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
-- (a) `key_lower_of_noLower` (line 703): reviewed against the rule: `canonical_key` of a spelling with no lowercase letter equals its lowercased key.
-- (a) `tokens_stopword` (line 711): reviewed against the rule, its doc comment narrowed: the doc omitted the no-camelCase-boundary hypothesis; it now states it.
-- (a) `key_eq_iff_count` (line 824): reviewed against the rule, its doc comment narrowed: the doc omitted the Sane-stemmer hypothesis; it now states it and that the real stemmer is not Sane.
-- (a) `nameKey_some` (line 865): reviewed against the rule: `name_key`'s key is the canonical key and never empty.
-- (a) `nameKey_swap` (line 906): reviewed against the rule: `name_key` (#290): swapped pieces are one name.
-- (a) `nameKey_stop_segment` (line 913): reviewed against the rule: `name_key` (#290): a stopword piece does not distinguish names.
-- (a) `keyF_eq_key_of_sane` (line 1128): reviewed against the rule: the #301 empty-stem filter in `canonical_key` changes nothing for a Sane stemmer.
+- (a) `canonicalKey_syn` (line 653): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
+- (a) `canonicalKey_no_syn` (line 659): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
+- (a) `key_lower_of_noLower` (line 711): reviewed against the rule: `canonical_key` of a spelling with no lowercase letter equals its lowercased key.
+- (a) `tokens_stopword` (line 719): reviewed against the rule, its doc comment narrowed: the doc omitted the no-camelCase-boundary hypothesis; it now states it.
+- (a) `key_eq_iff_count` (line 832): reviewed against the rule, its doc comment narrowed: the doc omitted the Sane-stemmer hypothesis; it now states it and that the real stemmer is not Sane.
+- (a) `nameKey_some` (line 873): reviewed against the rule: `name_key`'s key is the canonical key and never empty.
+- (a) `nameKey_swap` (line 914): reviewed against the rule: `name_key` (#290): swapped pieces are one name.
+- (a) `nameKey_stop_segment` (line 921): reviewed against the rule: `name_key` (#290): a stopword piece does not distinguish names.
+- (a) `keyF_eq_key_of_sane` (line 1136): reviewed against the rule: the #301 empty-stem filter in `canonical_key` changes nothing for a Sane stemmer.
 
 ## `Cite.lean`
 
@@ -310,7 +310,7 @@ Other references, theorems with at least one: named 1405, simp 37, example 6, an
 
 ## `Names.lean`
 
-- (a) `declare_idempotent` (line 153): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
+- (a) `declare_idempotent` (line 159): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
 
 ## `Policy/Score.lean`
 

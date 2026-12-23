@@ -80,9 +80,12 @@
 //! asc, node id asc)`: every Canonical member of the expanded set is ranked
 //! ahead of every non-Canonical one, and score order applies within each
 //! group. The key tie-break keeps equal-score members in one order across
-//! runs (issue #2); the id stays as the final fallback because non-canonical
-//! synonym duplicates share a key and interaction-adjacent members may lack
-//! the concept context entirely.
+//! runs (issue #2); the id stays as the final fallback because two
+//! statements with the same words in another order share a key (#375), as
+//! do Observations with one text and non-canonical synonym duplicates, and
+//! interaction-adjacent members may lack the concept context entirely. For
+//! members that share a key the order is fixed within one store and may
+//! differ between runs (see [`tie_break_by_key`]).
 //!
 //! **Why ordering rather than a rank boost.** A boost is a magic constant
 //! added to a formula spec §8 states exactly (`daemon_score × w_daemon +

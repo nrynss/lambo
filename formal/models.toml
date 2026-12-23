@@ -146,8 +146,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "50674088"
-read_digest = "v2:sha256:f08f0b1c75b0ec3c9859789d86605db7c620cde3f267e55207fd83eb3b9ab6c0"
+read_against = "4bb69859"
+read_digest = "v2:sha256:51634977ded905ecf4d01afcce83dd5f1d5c22f607067e5a915a0a403c5f23f5"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -166,8 +166,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:eff172c1b25d975e7653975dd8d3eedaf73973588b1a4dbea58ecb0791d86186"
+read_against = "939bf4ab"
+read_digest = "v2:sha256:0618ee71d126eacb329af1354a74c7ed3490990d0629f83e986be6905a130738"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -190,8 +190,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Receipts.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:bd3bf1f64b3a6b3b5673a3fbe30dc4740be105be5dd82ad75034f3fcf434e16e"
+read_against = "939bf4ab"
+read_digest = "v2:sha256:81202cd666313dbde0094428a048d5242da8aee9c3269f7564392e16eb56250c"
 rust = [
   "src/writeq/receipts.rs",
   "src/writeq/admission.rs",
@@ -296,8 +296,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Canonical.lean"
-read_against = "514da8d7"
-read_digest = "v2:sha256:b52b8cff95293ed5d2980a88e838116d3ab1a19e5339ff7848b338f8e4c53919"
+read_against = "939bf4ab"
+read_digest = "v2:sha256:087c3a3f13a3511483f0b18a0be53c4769cbba6dc86c8728d25c0728c962f97c"
 rust = [
   "src/graph/canonical.rs",
   "src/graph/graph/names.rs#name_key",
@@ -542,8 +542,8 @@ rust = [
 # refs.
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Worker.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:09dc2ab485abec5698f58eac4fedaa24000afddb6ff8cf245ae82daf3152ebcd"
+read_against = "939bf4ab"
+read_digest = "v2:sha256:909ab2644a242cc8b4717ec7f1d00837e9d54dbe8ee1d5d7b3eaf114a21ba7de"
 rust = [
   "src/writeq/execution.rs",
   "src/writeq/admission.rs#Lanes",
@@ -811,27 +811,47 @@ rust = [
   "src/cli/serve_web/discovery.rs#Discovery::sessions",
 ]
 
-# The rule #375's Rust will implement, written before the Rust: the refs are
-# the functions that make today's key-only decision and are to change, so the
-# Rust step shows as drift here and the model is re-read against it then.
-# `ordered_stems`, `same_concept`, `match_concept`, `name_for_text`,
-# `name_accepts` and `row_leads_to` do not exist yet; add them, and the
-# stores' index DDL, when they do. `upgrade` is here for the lookup the
-# third acceptance rule of a durable name shares with the legacy synonym
-# import (`rowCands`), and `declare_name` because a second spelling of a name
-# stores nothing. Statement/Proofs.lean proves this file's propositions and
+# The identity rule of #375, read against the Rust that implements it: the
+# functions that decide whether a text is a stored concept by key, word order
+# or durable name, the dry run the pre-pass checks share, and every caller
+# the model's header lists. Where a listed function only wraps another
+# (`validate`, `plan_inputs`), the one that holds the logic is listed too: a
+# ref covers an item's own text and not what it calls. `upgrade` is here for
+# the lookup the third acceptance rule of a durable name shares with the legacy
+# synonym import (`under_row`, `rowCands`), and `declare_name` because a second
+# spelling of a name stores nothing. The stores' labels-only unique index is
+# SQL (migrations/sqlite/001_init.sql, migrations/cockroach/001_init.sql,
+# migrations/postgres/001_init.sql and canonical_index_preflight.sql), which a
+# ref cannot name; the SQLite preflight items that pin its name, columns and
+# predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL is
+# not seen here. Left out: `ReferenceRefusalKind` (the model has the refusal,
+# not its text) and the stores' callers of `plan_rekey`.
+# Statement/Proofs.lean proves this file's propositions and
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:358c4a2a4014ee56167f7239d920f16fc1e8f1f65501ae036847830b0e511e66"
+read_against = "54a330df"
+read_digest = "v2:sha256:7ce0ea45102eab801b466e3378d99ca8972e06767bc94b6462fb832238b94f06"
 rust = [
   "src/graph/canonical.rs#canonicalize",
+  "src/graph/canonical.rs#canonicalize_in_call",
+  "src/graph/canonical.rs#name_leg",
+  "src/graph/canonical.rs#text_key",
+  "src/graph/canonical.rs#ordered_stems",
+  "src/graph/canonical.rs#written",
+  "src/graph/canonical.rs#is_separator",
+  "src/graph/canonical.rs#is_label",
+  "src/graph/canonical.rs#same_concept",
   "src/graph/canonical.rs#normalize_tokens",
   "src/graph/canonical.rs#tokens",
   "src/graph/canonical.rs#STOPWORDS",
   "src/graph/graph/keys.rs",
   "src/graph/graph/names.rs#Graph::name_target",
+  "src/graph/graph/names.rs#Graph::name_for_text",
+  "src/graph/graph/names.rs#Graph::name_accepts",
+  "src/graph/graph/names.rs#Graph::name_order_refusal",
+  "src/graph/graph/names.rs#row_leads_to",
+  "src/graph/graph/names.rs#under_row",
   "src/graph/graph/names.rs#Graph::declare_name",
   "src/graph/graph/names.rs#upgrade",
   "src/graph/graph.rs#Graph::insert_concept",
@@ -839,18 +859,28 @@ rust = [
   "src/graph/graph/txn.rs#plan_relevant_change",
   "src/graph/resource.rs#legacy_non_resource",
   "src/graph/resource.rs#infer_identity",
+  "src/graph/resource.rs#infer_from",
   "src/graph/resource.rs#canonicalize_keyed",
+  "src/graph/resource.rs#canonicalize_resource",
+  "src/graph/derive.rs#ParentOf::identity",
   "src/graph/derive.rs#validate",
+  "src/graph/derive.rs#validate_planned",
   "src/graph/derive.rs#resolve_concept",
   "src/graph/derive.rs#reject_repeated_observation",
   "src/graph/derive.rs#reject_second_hierarchical_parent",
-  "src/graph/derive/cycles.rs#End",
-  "src/graph/derive/cycles.rs#end",
+  "src/graph/derive/plan.rs#End",
+  "src/graph/derive/plan.rs#PlannedEnd",
+  "src/graph/derive/plan.rs#PlannedNew",
+  "src/graph/derive/plan.rs#plan_ends",
+  "src/graph/derive/plan.rs#plan_one",
+  "src/graph/derive/plan.rs#match_in_call",
+  "src/graph/derive/plan.rs#infer_in_call",
   "src/graph/derive/cycles.rs#reject_parent_of_cycles",
-  "src/graph/cite.rs#validate_scoped",
+  "src/graph/cite.rs#validate_planned",
   "src/graph/hybrid.rs#validate_graph_inputs_scoped",
   "src/graph/hybrid.rs#validate_pairs",
   "src/graph/hybrid.rs#plan_inputs",
+  "src/graph/hybrid.rs#plan_inputs_from",
   "src/graph/hybrid.rs#merge_guard",
   "src/graph/hybrid.rs#derive_planned",
   "src/graph/hybrid.rs#resolve_concept",
@@ -863,4 +893,10 @@ rust = [
   "src/recall/layered.rs#merge",
   "src/canon/similar.rs#detect_similar",
   "src/store/rekey.rs#plan_rekey",
+  "src/store/rekey.rs#KeyRow",
+  "src/store/rekey.rs#Held",
+  "src/store/sqlite/schema.rs#KEY_INDEX",
+  "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
+  "src/store/sqlite/schema.rs#KeyIndex",
+  "src/store/sqlite/schema.rs#key_index_is_labels_only",
 ]

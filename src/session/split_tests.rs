@@ -928,9 +928,11 @@ fn unplaceable_or_unrepresentable_sources_are_refused() {
     source.created_at = None;
     assert!(refusal(&source).contains("created_at"));
 
-    // A canonical-key collision makes the source graph invalid.
+    // Two concepts with one canonical key and one word order make the
+    // source graph invalid (#375: the key alone no longer does).
     let mut source = self::source();
     source.concepts[1].canonical_key = source.concepts[0].canonical_key.clone();
+    source.concepts[1].content = source.concepts[0].content.clone();
     assert!(refusal(&source).contains("source graph is invalid"));
 
     let mut source = self::source();

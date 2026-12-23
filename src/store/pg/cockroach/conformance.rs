@@ -805,7 +805,7 @@ async fn check_keyword_mixed_case_ranks_like_memory_store(store: &CockroachStore
 
 async fn check_legal_demote_flush_partial_index(store: &CockroachStore) {
     // R2 (P3 review): the schema's canonical-key unique index is PARTIAL
-    // (`WHERE concept_type <> 'Observation'`, spec §4 errata / muse-spark M1-M2).
+    // (labels only since #375; Observations were always left out, spec §4 errata).
     // A legal demote (T2.5) writes Observations that share a canonical key
     // (identical sentences from different chunks); those must flush successfully
     // against the live store instead of colliding on the index.
@@ -864,7 +864,44 @@ async fn check_legal_demote_flush_partial_index(store: &CockroachStore) {
         .iter()
         .all(|c| c.chunk_group_id.as_deref() == Some("chunk-1")));
 
-    // Negative lock on the same index: a duplicate-key NON-Observation must be
+    // #375: two statements may share a key (the RAM graph tells them apart
+    // by word order), so the index leaves Logic and Constraint out.
+    let l1 = NodeId::new();
+    let l2 = NodeId::new();
+    let statements = MutationBatch {
+        mutation_epoch: 0,
+        gc_mark: Default::default(),
+        mutations: vec![
+            plant_concept_full(
+                &sid,
+                l1,
+                i1,
+                "store depends on embedder",
+                "depend embedd store",
+                ConceptType::Logic,
+                ts,
+                None,
+                None,
+            ),
+            plant_concept_full(
+                &sid,
+                l2,
+                i1,
+                "embedder depends on store",
+                "depend embedd store",
+                ConceptType::Logic,
+                ts,
+                None,
+                None,
+            ),
+        ],
+    };
+    store
+        .flush(&statements, None)
+        .await
+        .expect("two Logic rows with one key must flush (#375)");
+
+    // Negative lock on the same index: a duplicate-key label must be
     // rejected (the RAM graph rejects it as an invariant; the store fails loudly).
     let e1 = NodeId::new();
     let e2 = NodeId::new();
@@ -898,7 +935,7 @@ async fn check_legal_demote_flush_partial_index(store: &CockroachStore) {
     };
     assert!(
         store.flush(&bad, None).await.is_err(),
-        "duplicate-key non-Observation must violate concepts_key_non_obs_idx"
+        "two Entity rows with one key must violate concepts_key_label_idx"
     );
 }
 

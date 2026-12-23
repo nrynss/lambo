@@ -419,6 +419,67 @@ async fn a_layer_hit_merges_names_its_session_and_counts_its_own_access() {
     general.close().await.unwrap();
 }
 
+/// #375, end to end: the identities the merge compares are read from each
+/// session's graph with the concept's type and word order. A layer's
+/// statement with the caller's words in another order is its own hit; a
+/// layer's restatement in the same order is a copy of the caller's.
+#[tokio::test]
+async fn a_layers_reordered_statement_is_its_own_hit_and_a_restatement_is_a_copy() {
+    const FORWARD: &str = "the store depends on the embedder";
+    const REVERSE: &str = "the embedder depends on the store";
+    const RESTATED: &str = "Stores depend on embedders";
+    const QUERY: &str = "store embedder dependency";
+    let project = seeded("layered-order-project", &[(FORWARD, ConceptType::Logic)]).await;
+    let own = project
+        .graph
+        .read()
+        .concepts()
+        .find(|c| c.content == FORWARD)
+        .map(|c| c.id)
+        .unwrap();
+
+    let general = seeded_vectors("layered-order-general", &[(REVERSE, ConceptType::Logic)]).await;
+    crate::test_util::seed_layer_match(&general, REVERSE, QUERY).await;
+    let r = project
+        .recall_layered(&[LayerRef::new(&general)], query(QUERY))
+        .await
+        .unwrap();
+    let shown: Vec<(&str, &str)> = r
+        .hits
+        .iter()
+        .map(|h| (h.session.as_str(), h.hit.content.as_str()))
+        .collect();
+    assert!(
+        shown.contains(&("layered-order-project", FORWARD)),
+        "{shown:?}"
+    );
+    assert!(
+        shown.contains(&("layered-order-general", REVERSE)),
+        "{shown:?}"
+    );
+    assert!(r.hits.iter().all(|h| h.also.is_empty()), "{:?}", r.hits);
+
+    let team = seeded_vectors("layered-order-team", &[(RESTATED, ConceptType::Logic)]).await;
+    crate::test_util::seed_layer_match(&team, RESTATED, QUERY).await;
+    let r = project
+        .recall_layered(&[LayerRef::new(&team)], query(QUERY))
+        .await
+        .unwrap();
+    assert!(
+        r.hits.iter().all(|h| h.hit.content != RESTATED),
+        "{:?}",
+        r.hits
+    );
+    let hit = r.hits.iter().find(|h| h.hit.node_id == own).unwrap();
+    assert_eq!(hit.session.as_str(), "layered-order-project");
+    assert_eq!(hit.also.len(), 1, "{hit:?}");
+    assert_eq!(hit.also[0].session.as_str(), "layered-order-team");
+
+    project.close().await.unwrap();
+    general.close().await.unwrap();
+    team.close().await.unwrap();
+}
+
 #[tokio::test]
 async fn a_keyword_only_layer_has_no_ordinary_hits_without_vector_evidence() {
     let project = seeded(

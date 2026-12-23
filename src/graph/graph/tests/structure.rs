@@ -128,8 +128,8 @@ fn insert_concept_enforces_partial_canonical_key_uniqueness() {
     let iid = i1.id;
     g.insert_interaction(i1).unwrap();
 
-    // Two non-Observation concepts with the same canonical key -> rejected
-    // (schema §4 UNIQUE, spec errata 2026-08-11 / muse-spark M1).
+    // Two labels with the same canonical key -> rejected in any word order
+    // (#375; the statement cases are in `canonical/statement_tests.rs`).
     let mut c1 = concept(1, iid, "user schema");
     c1.canonical_key = "schema user".into();
     g.insert_concept(c1, iid).unwrap();

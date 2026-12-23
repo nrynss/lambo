@@ -1,8 +1,10 @@
 //! Repository-scoped local path identity (#129). No filesystem access.
 
+use std::collections::HashSet;
+
 use unicode_normalization::UnicodeNormalization;
 
-use crate::graph::canonical::{canonicalize, CanonicalizeResult};
+use crate::graph::canonical::{canonicalize, canonicalize_in_call, CanonicalizeResult};
 use crate::graph::Graph;
 use crate::types::{ConceptType, LamboError, Node, NodeId};
 
@@ -236,11 +238,16 @@ pub const KEYWORD_KEY_GUARD_SQL: &str = "substr(canonical_key, 1, 16) <> 'RepoRe
 /// not a Resource: a Logic `config.toml` or an Entity `TCP/IP` stays
 /// reachable by text under a scope, while an unscoped path Resource (a hub
 /// several repositories may have joined) does not.
+///
+/// Inferred text is a label, so it is asked as an `Entity` (#375): a durable
+/// name takes it in any word order, and by text it is the statement written
+/// in its own words, else the label with its key. The match may therefore
+/// still be a Logic in the text's own order.
 pub(crate) fn legacy_non_resource(
     content: &str,
     graph: &Graph,
 ) -> Result<Option<NodeId>, LamboError> {
-    Ok(match canonicalize(content, graph)? {
+    Ok(match canonicalize(content, ConceptType::Entity, graph)? {
         CanonicalizeResult::Matched { node, .. } => match graph.node(node) {
             Some(Node::Concept(c)) if c.concept_type != ConceptType::Resource => Some(node),
             _ => None,
@@ -249,16 +256,18 @@ pub(crate) fn legacy_non_resource(
     })
 }
 
-/// How inferred text keys under a scope.
+/// How inferred text keys under a scope. `T` names a concept that answers to
+/// the text: a stored one's id, or, where a call's planned concepts count
+/// too, the dry run's [`End`](crate::graph::derive::End).
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) enum Inferred {
+pub(crate) enum Inferred<T = NodeId> {
     /// The scoped key: an existing or planned scoped path, or a new one.
     Scoped(String),
     /// The legacy key: an existing non-Resource concept, or new prose.
     Legacy,
     /// Both an existing scoped path and an existing non-Resource concept
     /// answer to the text: the caller refuses it as ambiguous.
-    Ambiguous(Vec<NodeId>),
+    Ambiguous(Vec<T>),
 }
 
 /// The identity of text whose type is inferred (#129), under
@@ -272,28 +281,50 @@ pub(crate) fn infer_identity(
     repo_scope: &str,
     planned: impl Fn(&str) -> Option<NodeId>,
 ) -> Result<Inferred, LamboError> {
-    let scoped = is_path_like(content).then(|| scoped_key_unchecked(content, repo_scope));
-    let scoped_hit = scoped
-        .as_deref()
-        .and_then(|k| graph.concept_by_key(k).or_else(|| planned(k)));
-    let legacy_hit = legacy_non_resource(content, graph)?;
-    Ok(match (scoped_hit, legacy_hit) {
+    Ok(infer_from(
+        content,
+        repo_scope,
+        |k| graph.concept_by_key(k).or_else(|| planned(k)),
+        legacy_non_resource(content, graph)?,
+    ))
+}
+
+/// The rule of [`infer_identity`] over whatever holds the concepts:
+/// `scoped` finds the one with a scoped key, and `legacy_hit` is the
+/// non-Resource concept `content` names under its legacy key, if any. A
+/// derive's dry run asks it with the call's planned concepts beside the
+/// graph (`crate::graph::derive::plan`).
+pub(crate) fn infer_from<T>(
+    content: &str,
+    repo_scope: &str,
+    scoped: impl Fn(&str) -> Option<T>,
+    legacy_hit: Option<T>,
+) -> Inferred<T> {
+    let key = is_path_like(content).then(|| scoped_key_unchecked(content, repo_scope));
+    let scoped_hit = key.as_deref().and_then(scoped);
+    match (scoped_hit, legacy_hit) {
         (Some(a), Some(b)) => Inferred::Ambiguous(vec![a, b]),
-        (Some(_), None) => Inferred::Scoped(scoped.expect("a hit has a key")),
+        (Some(_), None) => Inferred::Scoped(key.expect("a hit has a key")),
         (None, Some(_)) => Inferred::Legacy,
         (None, None) if is_inferred_path(content) => {
             Inferred::Scoped(scoped_key_unchecked(content, repo_scope))
         }
         (None, None) => Inferred::Legacy,
-    })
+    }
 }
 
-/// Canonicalize `content` under an already decided identity: the scoped key
-/// when `scoped_key` is given (exact lookup, no synonyms), else the legacy
-/// canonicalizer.
+/// Canonicalize `content`, declared as `kind`, under an already decided
+/// identity: the scoped key when `scoped_key` is given (an exact key lookup,
+/// no synonyms, no durable name and no word order: a scoped key belongs to
+/// one path Resource), else the legacy canonicalizer
+/// ([`canonicalize_in_call`]) with the concepts this call has created so
+/// far. A caller that has written nothing (an ack, a plan) passes an empty
+/// set.
 pub(crate) fn canonicalize_keyed(
     content: &str,
     graph: &Graph,
+    kind: ConceptType,
+    created_this_call: &HashSet<NodeId>,
     scoped_key: Option<String>,
 ) -> Result<CanonicalizeResult, LamboError> {
     match scoped_key {
@@ -301,7 +332,7 @@ pub(crate) fn canonicalize_keyed(
             Some(node) => CanonicalizeResult::Matched { key, node },
             None => CanonicalizeResult::Unmatched { key },
         }),
-        None => canonicalize(content, graph),
+        None => canonicalize_in_call(content, kind, created_this_call, graph),
     }
 }
 
@@ -326,7 +357,9 @@ pub(crate) fn canonicalize_resource(
     } else {
         None
     };
-    canonicalize_keyed(content, graph, key)
+    // `record_action` plans against the graph and writes afterwards, so no
+    // concept of the call exists yet when this runs.
+    canonicalize_keyed(content, graph, kind, &HashSet::new(), key)
 }
 
 #[cfg(test)]

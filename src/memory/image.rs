@@ -136,6 +136,9 @@ impl Memory {
         } else {
             ParentOf::from_pairs(&pairs)
         };
+        // Before the interaction opens, so a refused pair or caption leaves
+        // nothing behind, as in `derive_as`.
+        self.image_prepass(&concepts, &parent_of)?;
         let prompt = hybrid::derive_prompt([content.as_str()]);
         let interaction = self.begin_interaction_full(agent, Some(prompt), event_time)?;
         let outcome = hybrid::derive_with(
@@ -210,10 +213,7 @@ impl Memory {
             } else {
                 ParentOf::from_pairs(&pairs)
             };
-            hybrid::validate_limits(&concepts, &parent_of, self.config.semantic_match_threshold)?;
-            let g = self.graph.read();
-            hybrid::validate_graph_inputs(&g, &parent_of)?;
-            hybrid::validate_embed_budget(&g, &concepts, &parent_of, true)?;
+            self.image_prepass(&concepts, &parent_of)?;
         }
         let prompt = hybrid::derive_prompt([content.as_str()]);
         let interaction = self.begin_interaction_full(agent, Some(prompt), event_time)?;
@@ -228,6 +228,23 @@ impl Memory {
                 deliver_to.cloned(),
             )
             .await)
+    }
+
+    /// An image derive's checks against the graph, on the call path of both
+    /// entry points and before either opens its interaction: hybrid's own
+    /// pre-pass. The image's concept goes through the dry run with its pairs
+    /// (#375), so a caption that reaches a durable name in another word
+    /// order, or has an empty key, is refused here. Not
+    /// [`LamboError::ImageIdTaken`]: that is decided under the commit lock.
+    fn image_prepass(
+        &self,
+        concepts: &[(&str, ConceptType)],
+        parent_of: &ParentOf<'_>,
+    ) -> Result<(), LamboError> {
+        hybrid::validate_limits(concepts, parent_of, self.config.semantic_match_threshold)?;
+        let g = self.graph.read();
+        let plan = hybrid::validate_graph_inputs_scoped(&g, parent_of, concepts)?;
+        hybrid::validate_embed_budget_planned(&plan, concepts, true)
     }
 
     /// The call-path work both image entry points share. See

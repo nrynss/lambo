@@ -16,6 +16,7 @@ import OracleExport.Fit
 import OracleExport.Fusion
 import OracleExport.Order
 import OracleExport.Score
+import OracleExport.Statement
 import OracleExport.TopK
 
 open Lambo.Oracle
@@ -29,7 +30,8 @@ def allVectors : List Vectors := [
   BatchQueue.vectors,
   Score.vectors,
   Fusion.vectors,
-  Canon.vectors
+  Canon.vectors,
+  Statement.vectors
 ]
 
 def main (args : List String) : IO UInt32 := do

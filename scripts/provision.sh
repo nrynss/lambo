@@ -137,7 +137,7 @@ run_sql_value() {
 #     changes case, still matches;
 #   * the predicate is then looked for in a BOUNDED window immediately after
 #     this index's name, so another partial index on the same table
-#     (concepts_key_non_obs_idx has its own WHERE) cannot false-positive it.
+#     (concepts_key_label_idx has its own WHERE) cannot false-positive it.
 # Worst case if CockroachDB reformats beyond recognition: a misclassification
 # rebuilds the index once and then the final verification gate fails LOUDLY.
 # It cannot degrade into a silent full-scan cluster, which is the failure this

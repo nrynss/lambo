@@ -747,7 +747,8 @@ pub(crate) async fn check_at(
                 tracing::info!(
                     stored_version = f.version,
                     version = CANARY_VERSION,
-                    "embedder canary set changed or the stored vectors are malformed; pinning                      it again"
+                    "embedder canary set changed or the stored vectors are malformed; pinning \
+                     it again"
                 );
                 None
             }

@@ -16,7 +16,7 @@ Use a binary with `lambo names` and the feature for your store. Use SQLite, Post
 | An old text citation created an alias Entity instead of citing the intended concept | `names migrate --map reviewed-aliases.txt` | Move eligible dependency citations, archive the alias, and bind its name to the intended target. |
 | A RAM-only synonym was lost with no surviving record | Review the intended target, then `names assign` | Reconstruct only the binding you can establish from evidence. Migration cannot infer lost names. |
 
-Names are normalized like canonical keys, including case, Unicode composition, token order and stemming. Several names may identify one concept. An identical declaration is a no-op; a name cannot shadow another identity or be retargeted. UUID-shaped and eight-hex names are refused. Deleting a named target leaves the name reserved, and references fail explicitly rather than attaching to a different concept.
+Names are normalized like canonical keys, including case, Unicode composition, token order and stemming. Several names may identify one concept. A name keeps the spelling that first took its key, and that spelling's word order is the one that counts when a statement is later written in the name's words (see [Statements and word order](#statements-and-word-order)). An identical declaration is a no-op, and so is a second spelling with the same key; a name cannot shadow another identity or be retargeted. UUID-shaped and eight-hex names are refused. Deleting a named target leaves the name reserved, and references fail explicitly rather than attaching to a different concept.
 
 ## Prepare the store
 
@@ -125,6 +125,39 @@ Rust callers using explicit struct literals must add `name: None` for unnamed `C
 A name is resolved within the addressed session. For a shared layer, use that layer's `scope`; a name does not enable cross-session citations. Repository-scoped resources must still resolve unambiguously: a name such as `README.md` cannot silently choose between different resource identities.
 
 Derive citations remain strict: each must already exist. `record_action.depends_on` retains its create-on-miss behavior for ordinary unregistered text, so a misspelled name may create a text concept. Use a registered name or an inspected ID, and verify the result. A registered name with a missing target always fails explicitly.
+
+## Statements and word order
+
+Up to 0.16.0 a concept was matched on its canonical key alone, which sorts the words. A statement with the same words in another order, such as `the embedder depends on the store` after `the store depends on the embedder`, was taken for the stored one, and its claim was lost without an error ([#375](https://github.com/nrynss/lambo/issues/375)). The key is unchanged. What decides a match now is the key and, for a statement (`logic`, `constraint`, `observation`), the word order; an `entity` or `resource` still matches on the key alone. [`lambo_derive`](/mcp#lambo_derive) has the rule in full. This section is what an existing store needs.
+
+**What does not change.** No stored concept is rewritten, and every store that loaded before loads now. Statements that an earlier version merged stay merged: the second text was never stored, so there is nothing to separate. Derive it again if you need it.
+
+**What is refused now.** A `logic`, `constraint` or `observation` whose text reaches a durable name in a word order that is neither the name's first spelling's nor the named concept's is refused before anything is written, where it used to be folded into the named concept. The error names the name and its concept. The ways out are to write the statement in the name's word order or the named concept's, or to reword it; it cannot be stored as its own concept while the name holds its key. The rule reads order, not meaning, so it also refuses a harmless reordering of a name's words and a statement written in a second spelling of a name. A content reference (`depends_on`, `against`) with the same words as a stored `logic` or `constraint` in another order now matches nothing and refuses its call, where it used to reach that statement; cite by id or by name. A `lambo_record_action` `depends_on` text is never refused: with the words of a stored statement in another order it used to cite that statement, and now creates a new `entity`.
+
+**What still merges.** Statements that differ only in stopwords, in a lowercase `a` used as a name or in a first-word `A`; a statement that a durable name spelled in the reverse order of its own statement accepts; and sentences that arrive as labels, above all two `lambo_record_action` actions whose texts differ only in direction, which stay one `resource` ([#385](https://github.com/nrynss/lambo/issues/385)).
+
+### Upgrade a store
+
+1. Let accepted writes finish and stop every writer, as in [Prepare the store](#prepare-the-store).
+2. Take a consistent backup, and keep the previous binary and its configuration. After step 5 the backup is the only way back.
+3. Run `lambo provision` with the new binary. It replaces the unique index on canonical keys with one over `entity` and `resource` concepts only. On SQLite and PostgreSQL the new binary refuses to attach until this has run. On CockroachDB nothing refuses the attach, and a cluster that was not provisioned again fails the flush of the second statement under one key, so do not skip it there.
+4. For each session whose legacy synonym rows were never imported as durable names (a store first written before 0.12.0), run [`lambo names migrate`](#import-surviving-synonyms) and apply it. Do this before the new binary takes writes.
+5. Start the new writer.
+
+Step 4 matters because a legacy synonym row no longer joins two statements, or a label and a statement. It still gives both texts one key and still joins two labels. Before, a `logic`, an action text or a `depends_on` text that was a synonym of a stored `logic` reached that `logic`. Now it becomes a new concept under the same key, unless the row's text is a durable name of that `logic`, which is what the import makes it. The import removes no row, and a statement written in an imported row's text is the named concept whatever its word order. {/* test: src/graph/derive/statement_tests.rs a_synonym_joins_labels_and_not_statements, an_imported_row_keeps_answering_after_the_reverse_is_stored */}
+
+### If the import was missed
+
+Suppose rows `register_user` and `signup_user` both lead to the `logic` `create_user`, and the new binary wrote the `logic` `register_user` before any import. That statement is now a second concept with `create_user`'s key. `names migrate` then finds two concepts under the key for every row onto it that has no name yet, `signup_user` as well as `register_user`. It refuses at the first such row as ambiguous and imports nothing.
+
+1. For each remaining row onto that key, run `names assign --name <the row's text> --target <the intended concept's full id>` and apply it. A row that already has a name is skipped by the import, and no other row is. One assignment covers two rows only when their texts normalize to one name. If the assignment is refused because another concept already holds the name's key, the row's own words are that concept's words, in some order: look at the concept the refusal names, retract it by its full id with the API's `retract` if it is the extra one, and assign again.
+2. Preview `names migrate` again. The refusal names one row at a time, so repeat step 1 for the row it names until the preview passes, then apply.
+
+In the example the import still refuses, on `signup_user`, after `names assign --name register_user`, and passes once both are assigned. The extra concept written in the meantime stays as it is unless you had to retract it in step 1; remove it with the API's `retract`, by its full id, if it is not wanted. Until a row has its name, each statement written as that row spells it becomes one more concept under the key. {/* test: src/graph/derive/statement_tests.rs an_import_after_a_rows_text_was_written_needs_a_name_per_row, a_late_import_of_a_reversed_row_needs_the_extra_concept_retracted_first */}
+
+### Rolling back
+
+Once the new binary has stored two statements under one canonical key, a build before this change may refuse the store: its provisioning recreates a unique index that such a pair violates, and its load check refuses two concepts with one key. There is no downgrade step. Stop the new writer and restore the backup from step 2 with its matching binary and configuration; writes made since the backup are lost.
 
 ## Recovery and compatibility
 
