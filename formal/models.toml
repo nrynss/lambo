@@ -148,8 +148,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "3c671e36"
-read_digest = "v2:sha256:a8dd088ca3c8d7683535962920319975927629f05be1519ad58e76bc32d28fb2"
+read_against = "9a98ff3d"
+read_digest = "v2:sha256:247f9e75a57750474ef11439673d90bdec77f72daa7de526b9f652e0dc254844"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -854,8 +854,8 @@ rust = [
 # Statement/Planned.lean; neither has an entry. Planned.lean has its own, below.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "3c671e36"
-read_digest = "v2:sha256:10238caa4f8140bdf95d4734ee871ff8ddcfc1e239f9a2597a5c8d0d1b5a00bc"
+read_against = "9a98ff3d"
+read_digest = "v2:sha256:46905ebb4c475d1aa4bede235127eb7e05126e3f605131e297b6fc6286a4c3d9"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
