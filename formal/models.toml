@@ -854,8 +854,8 @@ rust = [
 # Statement/Planned.lean; neither has an entry. Planned.lean has its own, below.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "9a98ff3d"
-read_digest = "v2:sha256:46905ebb4c475d1aa4bede235127eb7e05126e3f605131e297b6fc6286a4c3d9"
+read_against = "41caa3e5"
+read_digest = "v2:sha256:09d99ca536fd69577f2b4e5a6775ad84a44d5e92f26c8913b2e57624f7efbbf0"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
