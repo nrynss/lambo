@@ -39,7 +39,7 @@
 //! Duplicate *contents* in `concepts` are processed once (first occurrence
 //! wins, including its `ConceptType`). The pre-pass has already refused a
 //! repeat under another type that would be another concept (#403,
-//! [`plan_ends`]), so skipping the repeat loses nothing. Two different contents that canonicalize
+//! `plan_ends`), so skipping the repeat loses nothing. Two different contents that canonicalize
 //! to the same key are collapsed by the matcher: every colliding content
 //! resolves `Matched` to the same node and is recorded in `outcome.matched`.
 //! The within-call guard tracks every node **written** this call — created, or
