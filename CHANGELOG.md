@@ -54,28 +54,47 @@
   run in CI for a release only, started by hand on `main`.
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
-- Formal models: the statement identity model states the planned rule for
-  #385, #402 and #403, before the Rust, in a file of its own
-  (`formal/LamboProofs/Statement/Planned.lean`), which docs anchors cannot
-  cite. No behaviour changes yet, and the rule the Rust follows today is
-  untouched, so no oracle vector moved. The planned rule: a
-  citation may look a concept up loosely, a write may not. A write is one
-  concept or it is refused and writes nothing.
-  - #403: a label text that is both a label in another word order and a
-    statement in its own is refused, and both are listed (`ambiguous_iff`).
-    Storing concepts or declaring names does not move a text from one concept
-    to another while the text's key stays the same (`match_never_moves`), with
-    two exceptions: a text that is an Observation of its own call is a new
-    concept, or another stored one, in a later call (`call_observation_moves`),
-    and a name declared on the words of a text that has a legacy synonym row
-    takes the text over (`name_beside_row_moves_label`). Not covered: removing
-    a concept, and a text whose key changes, such as `docs/reference` in
-    `depends_on` under a repository scope, which moves from an unscoped Resource
-    to the scoped one once that is stored.
+- Formal models: the statement identity model follows the Rust for #403. `lookup`
+  answers `ambiguous` for a text that is the same concept as two (`matchText`,
+  over both legs of `Graph::match_concept`), and match-or-create writes nothing
+  for it. No oracle vector moved.
+  - Only a label is ever ambiguous, between a label in another word order and a
+    statement in its own, and the refusal lists those two
+    (`label_ambiguous_iff`). Storing concepts or declaring names does not move a
+    text from one concept to another while the text's key stays the same
+    (`match_stays`), with two exceptions: a text that is an Observation of its
+    own call is a new concept, or another stored one, in a later call
+    (`call_observation_moves`), and a name declared on the words of a text that
+    has a legacy synonym row takes the text over
+    (`name_beside_row_moves_label`). Not covered: removing a concept, and a text
+    whose key changes, such as `docs/reference` in `depends_on` under a
+    repository scope, which moves from an unscoped Resource to the scoped one
+    once that is stored.
+  - Applied text by text, the rule does not settle one text declared under two
+    types in a call (`text_twice_in_call`); the Rust checks that over the whole
+    call.
+  - Three results are gone with `find`, the old rule that took the statement
+    first: `find_same`, `find_iff` and `label_find_by_key`. `matched_iff` and
+    `label_match_by_key` say what they said about the rule as it is now, for a
+    text that reaches no durable name.
+  - Two results changed. `restatement_matches` no longer holds for a label
+    text when a label holds its key in another order: that text is refused
+    now, so the result has that as a hypothesis. `created_match_iff` says a
+    later text of a call is the concept the call created exactly when it is the
+    same concept as that one and as no other. These two, `matched_iff`,
+    `label_match_by_key` and `label_ambiguous_iff` ask for distinct concept ids.
+    `refused_writes_nothing` covers both refusals.
+- Formal models: the rule planned for #385 and #402 is stated before the Rust,
+  in a file of its own (`formal/LamboProofs/Statement/Planned.lean`), which docs
+  anchors cannot cite. The rule it completes: a citation may look a concept up
+  loosely, a write may not. A write is one concept or it is refused and writes
+  nothing.
   - #402: a statement that reaches a durable name is the name's target only in
     the target's own word order. The name's words and synonym rows no longer
     vouch for it (`sentence_own_order`, `nameOrder_iff`), so a name's own words
-    typed as a statement are refused (`strict_name_costs`).
+    typed as a statement are refused (`strict_name_costs`). Otherwise the
+    planned rule (`judge`) is `lookup`, and `judge_match_stays` is `match_stays`
+    for it.
   - #385: an action's text is a sentence, and its stored key carries its word
     order. Two action keys are equal exactly when the canonical keys and the
     word orders are (`actionKey_iff`), and none is another concept's key
@@ -87,31 +106,7 @@
     makes does (`index_of_load`, `toRow_actionRowsOk`).
   - Found: the planned rule still merges statements that differ only in
     stopwords and word endings, such as `402 blocks 385` and `402 is blocked on
-    385`, and a number and its negative (`order_rule_merges`). It needs a check
-    of its own for one text declared under two types in a call
-    (`text_twice_in_call`).
-
-- Formal models: the #403 part of that rule is now the rule the Rust follows,
-  so it moved from `Statement/Planned.lean` to `Statement/Spec.lean`, proved
-  in `Statement/Proofs.lean`, where docs anchors can cite it. `lookup` answers
-  `ambiguous` for a text that is the same concept as two (`matchText`, over
-  both legs of `Graph::match_concept`), and match-or-create writes nothing
-  for it. New results: `matched_iff`, `label_match_by_key`, and the planned
-  `ambiguous_iff` and `match_never_moves`, which are now stated over `lookup`
-  and so have new names, `label_ambiguous_iff` and `match_stays`. No oracle
-  vector moved.
-  - Three results are gone with `find`, the old rule that took the statement
-    first: `find_same`, `find_iff` and `label_find_by_key`. `matched_iff` and
-    `label_match_by_key` say what they said about the rule as it is now.
-  - Two results changed. `restatement_matches` no longer holds for a label
-    text when a label holds its key in another order: that text is refused
-    now, so the result has that as a hypothesis. `created_match_iff` says a
-    later text of a call is the concept the call created exactly when it is the
-    same concept as that one and as no other; with another it is refused.
-    Both, and the new results, ask for distinct concept ids.
-    `refused_writes_nothing` covers both refusals.
-  - The planned rule (`judge`) is now `lookup` with the stricter name rule
-    alone, and `judge_match_stays` is `match_stays` for it.
+    385`, and a number and its negative (`order_rule_merges`).
 
   The models now have 2,495 theorems in 63 files.
 

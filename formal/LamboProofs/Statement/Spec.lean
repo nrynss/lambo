@@ -20,8 +20,8 @@ Rust: every place that decides identity by key or by a durable name.
   write-step form `canonicalize_in_call` and its name leg `name_leg` (`lookup`), in
   `src/graph/canonical.rs`; `Graph::match_concept` (`matchText`), its answer `ConceptMatch` and
   its two legs `match_exact` and `match_label` (`cands`), in `src/graph/graph/keys.rs`; the
-  callers `canonicalize_keyed`, `legacy_non_resource` and `infer_identity` with its rule
-  `infer_from` (`src/graph/resource.rs`);
+  callers `canonicalize_keyed`, `legacy_non_resource`, which asks as if the graph held no
+  Resource, and `infer_identity` with its rule `infer_from` (`src/graph/resource.rs`);
 * the durable-name rule in the name leg: `Graph::name_for_text` (`nameOf`), `Graph::name_accepts`
   (`accepts`), `row_leads_to` (`rowLeads`), whose test for one candidate (`under_row`) the legacy
   synonym import `upgrade` shares (`src/graph/graph/names.rs`), and the typed refusals
@@ -57,12 +57,13 @@ PostgreSQL). `Uniq` for sentences is kept in RAM alone, by the insert gate and t
 Results:
 * `same_order`: a match with a sentence on either side has that sentence's word order;
   `label_same_iff`, `label_match_by_key`: labels match by key alone, as before #375, unless a
-  sentence holds the same key.
+  sentence holds the same key or the text reaches a durable name.
 * `sentence_fold`: with the durable names counted in, a sentence is matched to a stored concept
   only when that concept has its word order, or a name it reaches is bound to that concept and
   either the name has its word order or its synonym row leads there.
-* `matched_iff`: a text is matched to a concept exactly when that is the only matchable concept
-  it is the same as, so the match is decided by which concepts exist, not by their order or ids;
+* `matched_iff`: a text that reaches no durable name is matched to a concept exactly when that is
+  the only matchable concept it is the same as, so the match is decided by which concepts exist,
+  not by their order or ids;
   `restatement_matches`: a restatement in the same order matches; `created_match_iff`: exactly
   which later text of a call is a concept the call has created.
 * `label_ambiguous_iff`: only a label is ever ambiguous, between a label in another order and a
@@ -226,7 +227,9 @@ inductive Answer (ι : Type) where
 
 /-- `Graph::match_concept`, the key step of `canonicalize`, and its answer `ConceptMatch`: the one
 concept the text is the same as, none, or, with several, `Ambiguous`. The Rust reads the
-non-Observations from the key index and the Observations the call created from the call's set. -/
+non-Observations from the key index and the Observations the call created from the call's set.
+The two agree under `Uniq`, which the load check and the insert gate keep: without it each leg of
+the Rust takes the lowest id, where this lists every candidate. -/
 def matchText (ord : τ → ω) (call : List ι) (g : List (Concept ι κ τ)) (a : Item κ τ) :
     Answer ι :=
   match cands ord call g a with
@@ -329,9 +332,10 @@ def NamesOk (named : κ → Option (Name ι ω)) (g : List (Concept ι κ τ)) :
 the hybrid commit's own step for each declared concept, and `record_action`'s `resolve`: reuse the
 match, else create the concept under `fresh` and remember the call made it. The result is the
 concept the text is, or `none` for a text refused for either reason, which changes nothing (in the
-Rust the whole call is refused, at the ack and again at the commit). Every such step looks among what the call
-created: before #375 the hybrid step for a declared concept asked only `canonicalize`, which never
-matches an Observation, so an Observation one call declared in two spellings became two concepts.
+Rust the whole call is refused, at the ack and again at the commit). Every such step looks among
+what the call created: before #375 the hybrid step for a declared concept asked only
+`canonicalize`, which never matches an Observation, so an Observation one call declared in two
+spellings became two concepts.
 The dry run `plan_ends` is the same fold over the texts of a call with nothing written: its
 `End::New` is the concept this function would create. -/
 def matchOrCreate (ord : τ → ω) (named : κ → Option (Name ι ω)) (row : Option (Row ι κ))
@@ -450,7 +454,8 @@ abbrev Spec.label_same_iff : Prop :=
 
 /-- A text that reaches no durable name is matched to a concept exactly when that concept is
 matchable, the same concept as the text, and the only such one. So the answer does not depend on
-the order or ids of the concepts. -/
+the order or ids of the concepts. That ids are distinct, which this and the results below ask for,
+holds because the graph stores nodes by id. -/
 abbrev Spec.matched_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option (Name ι ω)) (row : Option (Row ι κ)) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
@@ -461,8 +466,9 @@ abbrev Spec.matched_iff : Prop :=
       ∃ c ∈ s.g, c.id = i ∧ eligible s.call c = true ∧ same ord a c.toItem = true ∧
         ∀ d ∈ s.g, eligible s.call d = true → same ord a d.toItem = true → d = c)
 
-/-- A label is matched by its key alone, as `concept_by_key` matched every text before #375,
-whenever no matchable sentence holds that key; what the rest of the graph holds does not matter. -/
+/-- A label that reaches no durable name is matched by its key alone, as `concept_by_key` matched
+every text before #375, whenever no matchable sentence holds that key; what the rest of the graph
+holds does not matter. -/
 abbrev Spec.label_match_by_key : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option (Name ι ω)) (row : Option (Row ι κ)) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
@@ -545,9 +551,10 @@ abbrev Spec.named_match : Prop :=
       rowLeads named s.g row a n.target = true) →
     matchOrCreate ord named row s raw a fresh = (s, some n.target)
 
-/-- What is refused, exactly: a sentence that reaches a durable name whose order sequence is
+/-- What a durable name refuses, exactly: a sentence that reaches the name whose order sequence is
 neither the name's nor the target's, and whose synonym row, if it has one, does not lead to the
-target. The refusal names the target. No label is refused, and no text that reaches no name. -/
+target. The refusal names the target. No label is refused for this, and no text that reaches no
+name; the other refusal is `label_ambiguous_iff`. -/
 abbrev Spec.refused_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option (Name ι ω)) (row : Option (Row ι κ)) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
@@ -597,8 +604,8 @@ abbrev Spec.sentence_fold : Prop :=
 
 /-- A restatement matches: a text that reaches no durable name and has the key and order sequence
 of a matchable concept is that concept, whatever either type, and nothing is created, unless the
-text is a label and a label holds its key in another order (`label_ambiguous_iff`). (One that reaches a
-name and has the order sequence of the name's target is the target, `named_match`.) -/
+text is a label and a label holds its key in another order (`label_ambiguous_iff`). (One that
+reaches a name and has the order sequence of the name's target is the target, `named_match`.) -/
 abbrev Spec.restatement_matches : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option (Name ι ω)) (row : Option (Row ι κ)) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
@@ -616,11 +623,11 @@ abbrev Spec.restatement_matches : Prop :=
 
 /-- Within a call, a later text is the concept the call just created exactly when no durable name
 holds its synonym-free key, it is the same concept as the created one, and it is the same concept
-as no other matchable one (an Observation the call created included, `created_this_call`); with
-another it is refused. So the checks that run before anything is written (reflexive pairs,
-cycles, a second parent, one name for two concepts) identify a planned concept this way, not
-by its key (`plan_ends`, `End`). A later text that reaches a name is the name's target or refuses
-the call; it is never the planned concept. -/
+as no other matchable one (an Observation the call created included, `created_this_call`). So the
+checks that run before anything is written (reflexive pairs, cycles, a second parent, one name for
+two concepts) identify a planned concept this way, not by its key (`plan_ends`, `End`). A later
+text that reaches a name is the name's target or refuses the call; it is never the planned
+concept. -/
 abbrev Spec.created_match_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option (Name ι ω)) (rowA rowB : Option (Row ι κ)) (s : St ι κ τ) (rawA rawB : κ)
@@ -684,7 +691,9 @@ ambiguous and the refusal lists that concept. So no later write redirects the te
 concept, with two exceptions, each the negation of a hypothesis: the text was matched, by no
 name, to an Observation its own call created, which no later call matches; and a name was
 declared on the words of a text whose legacy synonym row gives it another key. The text is one
-`raw` and one `a` before and after, so this says nothing about a text whose key changes. -/
+`raw`, one `a` and one `row` before and after, so this says nothing about a text whose key changes,
+or about a retired alias that is dropped from its row; and the later graph keeps the load check's
+rule for names (`NamesOk`). -/
 abbrev Spec.match_stays : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named named' : κ → Option (Name ι ω)) (row : Option (Row ι κ)) (s s' : St ι κ τ) (raw : κ)

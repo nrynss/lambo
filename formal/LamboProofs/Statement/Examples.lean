@@ -512,9 +512,10 @@ def obsAB : Concept Nat Nat (List Nat) := mk 3 .observation 7 [1, 2]
 
 /-- **The call's set holds what it created, not what it matched.** A graph with a Logic and an
 Observation of one text passes the load check, and the text matches the Logic. If a call that
-reached the Observation through its durable name counted it as its own, the invariant would fail
-over the call, and the text would be refused between two statements in one word order, which no
-spelling of it tells apart. -/
+reached the Observation through its durable name counted it as its own, `Uniq` would fail over the
+call. `lookup` then answers ambiguous, between two statements in one word order that no spelling
+tells apart; the Rust's `match_exact`, which asks the key index first, would answer the Logic, so
+the two agree only while the call holds no more than it created. -/
 theorem call_holds_created_only :
     LoadOk id [stmtAB, obsAB] ∧
       lookAB [] [obsAB, stmtAB] = .matched 2 ∧
@@ -620,10 +621,10 @@ theorem call_observation_moves :
 `user schema` as an Entity and as a Logic. Taken one after the other, the Entity first gives the
 stored Entity and a new Logic, two concepts for one text; the Logic first gives the new Logic, and
 then the Entity text is ambiguous. So `lookup` alone would accept or refuse the call by the order of
-the two entries, and the rule for a repeated text is a check of its own: the Rust asks every label
-text again once the whole call is planned, and refuses both orders (`plan_ends`). Two spellings of
-one text, `User schema` and `user schema`, do the same, so that check cannot compare the texts as
-written. Before #403 the second entry was skipped whatever its type, when the two were written
+the two entries, and the Rust refuses both orders by two checks of the whole call (`plan_ends`). A
+text written alike under two types must be one concept under both (`TypedTwice`). Two spellings of
+one text, `User schema` and `user schema`, do the same as one, and a comparison of the texts as
+written misses them, so every label text is asked again once the whole call is planned. Before #403 the second entry was skipped whatever its type, when the two were written
 alike, and in the first order the Logic was lost. -/
 theorem text_twice_in_call :
     let g := [stored 1 .entity "schema user"]
@@ -671,9 +672,9 @@ instance {ι τ : Type} [DecidableEq ι] [DecidableEq τ] (rows : List (Concept 
   infer_instance
 
 /-- **#385 under the planned rule.** No name is involved, so `writes` answers as the planned rule
-does (`planned_only_refuses`); what is planned is the kind `action`. The issue's two action texts are two concepts, so the edges
-each call writes start at its own action; the first text repeated, in other case and with other
-stopwords, is the first action. Their rows have different stored keys, pass the load check and
+does (`planned_only_refuses`); what is planned is the kind `action`. The issue's two action texts
+are two concepts, so the edges each call writes start at its own action; the first text repeated,
+in other case and with other stopwords, is the first action. Their rows have different stored keys, pass the load check and
 satisfy the unique index. An action text that spells a ruling's durable name in another order than
 the ruling's own words is refused, where today it becomes the ruling. -/
 theorem issue385_planned :
