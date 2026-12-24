@@ -91,7 +91,29 @@
     of its own for one text declared under two types in a call
     (`text_twice_in_call`).
 
-  The models now have 2,491 theorems in 63 files.
+- Formal models: the #403 part of that rule is now the rule the Rust follows,
+  so it moved from `Statement/Planned.lean` to `Statement/Spec.lean`, proved
+  in `Statement/Proofs.lean`, where docs anchors can cite it. `lookup` answers
+  `ambiguous` for a text that is the same concept as two (`matchText`, over
+  both legs of `Graph::match_concept`), and match-or-create writes nothing
+  for it. New results: `matched_iff`, `label_match_by_key`, and the planned
+  `ambiguous_iff` and `match_never_moves`, which are now stated over `lookup`
+  and so have new names, `label_ambiguous_iff` and `match_stays`. No oracle
+  vector moved.
+  - Three results are gone with `find`, the old rule that took the statement
+    first: `find_same`, `find_iff` and `label_find_by_key`. `matched_iff` and
+    `label_match_by_key` say what they said about the rule as it is now.
+  - Two results changed. `restatement_matches` no longer holds for a label
+    text when a label holds its key in another order: that text is refused
+    now, so the result has that as a hypothesis. `created_match_iff` says a
+    later text of a call is the concept the call created exactly when it is the
+    same concept as that one and as no other; with another it is refused.
+    Both, and the new results, ask for distinct concept ids.
+    `refused_writes_nothing` covers both refusals.
+  - The planned rule (`judge`) is now `lookup` with the stricter name rule
+    alone, and `judge_match_stays` is `match_stays` for it.
+
+  The models now have 2,495 theorems in 63 files.
 
 ## 0.17.0 (2026-12-23)
 

@@ -129,9 +129,9 @@ impl Graph {
     ///
     /// On a graph that passes [`Graph::assert_invariants`] each leg has at
     /// most one candidate, so the answer does not depend on ids or on
-    /// iteration order (Lean `Statement.find`, `Statement.find_iff`). The
-    /// lowest id is taken only so a graph that broke the invariant still
-    /// answers the same way twice.
+    /// iteration order (Lean `Statement.matchText`, `Statement.matched_iff`,
+    /// `Statement.label_ambiguous_iff`). The lowest id is taken only so a graph
+    /// that broke the invariant still answers the same way twice.
     pub fn match_concept(
         &self,
         kind: ConceptType,

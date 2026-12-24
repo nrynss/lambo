@@ -373,7 +373,7 @@ fn the_insert_gate_takes_a_reordered_statement_and_refuses_the_same_concept() {
     );
 }
 
-/// `Statement.find`: the concept in the text's own order; otherwise, for a
+/// `Statement.matchText`: the concept in the text's own order; otherwise, for a
 /// label, the label with its key.
 #[test]
 fn match_concept_takes_the_text_own_order_then_a_label() {
