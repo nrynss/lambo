@@ -165,8 +165,8 @@ pub enum ReferenceRefusalKind {
     },
     /// It answers to several concepts, and at least one of them is a concept
     /// this call itself creates, so there is no id to choose it by: an undeclared
-    /// `parent_of` end that names both a path and a non-Resource concept
-    /// under a repo scope.
+    /// `parent_of` end, or an action's `depends_on` entry, that names both a
+    /// path and a non-Resource concept under a repo scope.
     AmbiguousInCall,
     /// A label text (`Entity`, `Resource`, or text whose type is inferred)
     /// that the write itself declares or creates matches two concepts
@@ -387,8 +387,14 @@ impl fmt::Display for ReferenceRefusal {
             ReferenceRefusalKind::AmbiguousInCall => write!(
                 f,
                 "{field} {r}{on} matches both a path in this repository and a concept that is \
-                 not a Resource, and this call creates at least one of them; add it to concepts \
-                 with the type you mean, or reword it"
+                 not a Resource, and this call creates at least one of them; {}, or reword it",
+                // An action has no typed concepts, but its entry can be an
+                // id, and only the path can be the one it creates.
+                if self.field == ReferenceField::ActionDependsOn {
+                    "to mean the concept already stored, cite it by its id"
+                } else {
+                    "add it to concepts with the type you mean"
+                }
             ),
             ReferenceRefusalKind::AmbiguousText { label, statement } => {
                 // Only an action's `depends_on` entry cites. Any other text

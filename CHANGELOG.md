@@ -48,6 +48,13 @@
     an 8-hex `depends_on` entry of an action once a concept has that text, and
     the removal of a concept.
   - Not changed here: the durable-name rule (#402) and action keys (#385).
+- **A refused action no longer shows an id for a path it would have created.**
+  Under `repo_scope`, an action that creates a path and lists the same text in
+  `depends_on`, beside a stored concept with that text that is not a
+  `resource`, was refused with the ids of both. The path's id named nothing,
+  because the refused call writes nothing, and sent back it was stored as a new
+  concept. The refusal now says that the call creates one of the two, and to
+  cite the stored one by its id.
 
 ### Development
 

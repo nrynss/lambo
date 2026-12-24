@@ -924,6 +924,11 @@ fn resolve_dependency(
         {
             Inferred::Scoped(_) => ConceptType::Resource,
             Inferred::Legacy => ConceptType::Entity,
+            // A path this action creates has no id yet: the one planned for
+            // it would name nothing once the call is refused.
+            Inferred::Ambiguous(ids) if ids.iter().any(|id| graph.node(*id).is_none()) => {
+                return Err(refuse(ReferenceRefusalKind::AmbiguousInCall))
+            }
             Inferred::Ambiguous(ids) => {
                 return Err(refuse(ReferenceRefusalKind::Ambiguous {
                     candidates: crate::surface::resolve::candidates(graph, &ids),
