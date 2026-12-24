@@ -538,6 +538,26 @@ async fn one_text_under_two_types_is_one_concept_or_the_call_is_refused() {
                 .await
                 .expect_err("refused before a receipt exists");
         }
+        // A `depends_on` entry that is the statement's text, beside the label
+        // the action itself creates, keeps its own field: it can be an id.
+        for action in [
+            act(None, "ran the migration", &[LABEL], &[], &[TEXT]),
+            act(None, LABEL, &[], &[], &[RESPELLED]),
+            act(None, "ran the migration", &[], &[], &[TEXT, LABEL]),
+        ] {
+            let err = mem.record_action_as(&agent(), &action).unwrap_err();
+            match refusal_kind(&err, ReferenceField::ActionDependsOn) {
+                ReferenceRefusalKind::AmbiguousText { label, statement } => assert_eq!(
+                    (label.node, statement.node, statement.concept_type),
+                    (None, Some(logic), Logic),
+                    "{r:?}: {action:?}"
+                ),
+                other => panic!("{r:?}: {action:?}: {other:?}"),
+            }
+            mem.record_action_async_as(&agent(), &action)
+                .await
+                .expect_err("refused before a receipt exists");
+        }
         assert_eq!(mem.graph.read().snapshot(), before, "{r:?}");
         // Alone, each of them is accepted.
         let out = derive(&mem, &[(RESPELLED, Entity)], &[]).await.unwrap();
@@ -570,6 +590,97 @@ async fn one_text_under_two_types_is_one_concept_or_the_call_is_refused() {
                 .expect_err("refused before a receipt exists");
             assert_eq!(mem.graph.read().snapshot(), before, "{r:?}");
         }
+        mem.close().await.unwrap();
+    }
+}
+
+/// Every way out a refusal gives does what it says: the label's spelling
+/// reaches the label, the statement's durable name the statement, and in
+/// `depends_on` the full id printed there cites the statement. A field that
+/// takes no id is not offered one (it would be stored as a new concept), and
+/// a label too long to print whole is not offered as the text to write (the
+/// printed part would be a new concept).
+#[tokio::test]
+async fn every_way_out_the_refusal_gives_works() {
+    for r in RIGS {
+        let mem = rig(r, "ambiguous-ways-out").await;
+        let label = stored(&mem, LABEL, Entity).await;
+        let logic = stored(&mem, TEXT, Logic).await;
+        assert!(mem.declare_name("table-layout-ruling", logic).unwrap());
+
+        let produces = |text: &'static [&'static str]| act(None, "ran it", text, &[], &[]);
+        let err = mem
+            .record_action_as(&agent(), &produces(&[TEXT]))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("write it as \"schema user\""), "{err}");
+        assert!(err.contains("use its durable name"), "{err}");
+        assert!(!err.contains("full node id"), "{err}");
+        for (text, target) in [(&[LABEL], label), (&["table-layout-ruling"], logic)]
+            as [(&'static [&'static str], NodeId); 2]
+        {
+            let out = mem.record_action_as(&agent(), &produces(text)).unwrap();
+            assert!(
+                edge(&mem, out.action_node, target, EdgeType::Causal),
+                "{r:?}: {text:?}"
+            );
+        }
+        mem.close().await.unwrap();
+
+        // `depends_on` while the action creates the label: the statement's
+        // full id is in the message, and cites it.
+        let mem = rig(r, "ambiguous-ways-out-cited").await;
+        let logic = stored(&mem, TEXT, Logic).await;
+        let err = mem
+            .record_action_as(&agent(), &act(None, "ran it", &[LABEL], &[], &[TEXT]))
+            .unwrap_err()
+            .to_string();
+        let id = logic.0.to_string();
+        assert!(
+            err.contains("depends_on \"user schema\" on \"ran it\"")
+                && err.contains(&format!("cite it by its full node id, {id}")),
+            "{err}"
+        );
+        let out = mem
+            .record_action_as(&agent(), &act(None, "ran it", &[LABEL], &[], &[&id]))
+            .unwrap();
+        assert!(
+            edge(&mem, out.action_node, logic, EdgeType::Dependency),
+            "{r:?}"
+        );
+        mem.close().await.unwrap();
+
+        // A label longer than a refusal prints.
+        let words = "moved the lease store for every tenant in the eu region from the old graph \
+                     cluster to the new one";
+        let reordered = "every tenant in the eu region moved the lease store from the old graph \
+                         cluster to the new one for";
+        let mem = rig(r, "ambiguous-ways-out-long").await;
+        let label = stored(&mem, words, Entity).await;
+        stored(&mem, reordered, Logic).await;
+        let err = mem
+            .record_action_as(&agent(), &act(None, reordered, &[], &[], &[]))
+            .unwrap_err()
+            .to_string();
+        let short = &label.0.simple().to_string()[..8];
+        assert!(!err.contains("write it as \""), "{err}");
+        assert!(
+            err.contains(&format!("write it exactly as concept {short} is written")),
+            "{err}"
+        );
+        mem.close().await.unwrap();
+        // The same label, created by the refused call: it has no id to show.
+        let mem = rig(r, "ambiguous-ways-out-long-new").await;
+        stored(&mem, reordered, Logic).await;
+        let err = mem
+            .record_action_as(&agent(), &act(None, words, &[reordered], &[], &[]))
+            .unwrap_err()
+            .to_string();
+        assert!(!err.contains("write it as \""), "{err}");
+        assert!(
+            err.contains("write it exactly as this call's entry for that label"),
+            "{err}"
+        );
         mem.close().await.unwrap();
     }
 }

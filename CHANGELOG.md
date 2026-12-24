@@ -13,7 +13,7 @@
   and says what to send instead.
 - **Receipts.** A write queued by 0.17.0 that is ambiguous when this build
   applies it settles `failed` with that refusal. The writes behind it apply.
-- **Library.** `Graph::match_concept` returns a `ConceptMatch` (`None`, `One`,
+- **Breaking (library API):** `Graph::match_concept` returns a `ConceptMatch` (`None`, `One`,
   `Ambiguous`) where it returned an `Option<NodeId>`. `ReferenceRefusalKind`
   has two new variants, `AmbiguousText` and `TypedTwice`, and `ReferenceField`
   one, `ConceptText`; both enums are `#[non_exhaustive]`. `TextMatch` is new.
@@ -30,9 +30,9 @@
   statement as soon as one was stored, and the write's edges were recorded on
   the statement with no error. Now neither is chosen: the whole call is
   refused, both concepts are listed, and nothing is written. To mean the
-  label, use its own spelling; to mean the statement, declare the text as
-  `logic`; or reword it. An action's `depends_on` is refused as a reference
-  that matches 2 concepts, and a full node id selects either.
+  label, use its own spelling; to mean the statement, use its durable name or,
+  in a derive, declare the text as `logic`; or reword it. An action's
+  `depends_on` takes a full node id instead, and its refusal says so.
   - The check runs when the call is accepted and again when it is applied, in
     both match strategies. A queued write that became ambiguous in between
     settles `failed` and does not hold up the queue.
@@ -41,10 +41,12 @@
     entity and `user schema` as a logic is refused. One spelling listed under
     two types is one concept or the call is refused; before, the second entry
     was dropped without a word.
-  - A match can still move in four cases, none of them refused, listed under
+  - A match can still move in five cases, none of them refused, listed under
     *Where a match can still move* in the MCP reference: an observation of the
     text's own call, a legacy synonym row beside a later name, inferred text
-    under `repo_scope` once a scoped path exists, and the removal of a concept.
+    that is an unscoped `resource` under `repo_scope` once a scoped path exists,
+    an 8-hex `depends_on` entry of an action once a concept has that text, and
+    the removal of a concept.
   - Not changed here: the durable-name rule (#402) and action keys (#385).
 
 ### Development

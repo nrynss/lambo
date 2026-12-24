@@ -880,7 +880,7 @@ fn an_ambiguous_label_is_the_same_refusal_on_the_cli_and_over_mcp() {
         "\"schema user\", a label with the same words in another order",
         "a statement in this word order",
         "write it as \"schema user\"",
-        "declare the text as logic",
+        "in a derive, declare the text as logic",
     ] {
         assert!(refusal.contains(part), "{part:?} in:\n{refusal}");
     }

@@ -824,6 +824,24 @@ fn the_cases_where_a_match_still_moves_are_not_refused() {
     assert!(g
         .edge_between(again.action_node, unscoped, EdgeType::Dependency)
         .is_none());
+    // Only an unscoped Resource is passed over: beside a concept of another
+    // type the scoped path makes the text ambiguous, so it does not move.
+    let (mut g, i) = graph("moves-scope-entity");
+    let unscoped = concept(&mut g, i, "docs/reference", Entity);
+    let read = act(scope, "read the docs", &[], &path);
+    let out = record_action(&mut g, i, &agent(), &read).unwrap();
+    assert!(g
+        .edge_between(out.action_node, unscoped, EdgeType::Dependency)
+        .is_some());
+    record_action(
+        &mut g,
+        i,
+        &agent(),
+        &act(scope, "wrote the docs", &path, &[]),
+    )
+    .unwrap();
+    let err = record_action(&mut g, i, &agent(), &read).unwrap_err();
+    assert!(err.to_string().contains("matches 2 concepts"), "{err}");
 
     // Removing one of two matches leaves the other.
     let (mut g, i) = graph("moves-removal");

@@ -587,7 +587,7 @@ fn plan(graph: &Graph, action: &Action, expected: &[Option<NodeId>]) -> Result<P
 
     // #403: every text that matched a stored statement, again, against the
     // concepts this call creates. Read-only, like the rest of the plan.
-    call.refuse_ambiguous(graph)?;
+    call.refuse_ambiguous(graph, action.action)?;
     let planned = call.planned;
 
     // Step 4 — cycle check (read-only). Rejection leaves the graph byte-identical.
@@ -673,24 +673,46 @@ struct Call {
     resolved: HashMap<String, NodeId>,
     /// The concepts the call will create, in encounter order.
     planned: Vec<PlannedConcept>,
-    /// `(text, key, statement)`: a text of the call that matched a stored
-    /// statement by its key and word order (never a durable name, a scoped
-    /// path or an id), for [`Call::refuse_ambiguous`].
-    statements: Vec<(String, String, NodeId)>,
+    /// The texts of the call that matched a stored statement, for
+    /// [`Call::refuse_ambiguous`].
+    statements: Vec<StatementText>,
+}
+
+/// A text of the call that matched a stored statement by its key and word
+/// order (never a durable name, a scoped path or an id).
+struct StatementText {
+    /// [`ReferenceField::ActionDependsOn`] for a `depends_on` entry, which
+    /// an id can replace, else [`ReferenceField::ConceptText`].
+    field: ReferenceField,
+    content: String,
+    key: String,
+    node: NodeId,
 }
 
 impl Call {
-    /// Record that `content` matched the stored concept `node` under `key`,
-    /// when it did so by its text and `node` is a statement.
-    fn matched(&mut self, graph: &Graph, content: &str, key: &str, node: NodeId) {
+    /// Record that `content`, a text of `field`, matched the stored concept
+    /// `node` under `key`, when it did so by its text and `node` is a
+    /// statement.
+    fn matched(
+        &mut self,
+        graph: &Graph,
+        field: ReferenceField,
+        content: &str,
+        key: &str,
+        node: NodeId,
+    ) {
         let statement = matches!(graph.node(node), Some(Node::Concept(c))
             if !crate::graph::canonical::is_label(c.concept_type));
         if statement
             && !crate::graph::resource::is_scoped_key(key)
             && graph.name_for_text(content).is_none()
         {
-            self.statements
-                .push((content.to_string(), key.to_string(), node));
+            self.statements.push(StatementText {
+                field,
+                content: content.to_string(),
+                key: key.to_string(),
+                node,
+            });
         }
     }
 
@@ -702,23 +724,23 @@ impl Call {
     /// resolved, so this runs once, after everything is planned. A stored
     /// label is refused by the lookup itself
     /// ([`crate::graph::canonical::canonicalize`]).
-    fn refuse_ambiguous(&self, graph: &Graph) -> Result<(), LamboError> {
-        for (content, key, statement) in &self.statements {
+    fn refuse_ambiguous(&self, graph: &Graph, action: &str) -> Result<(), LamboError> {
+        for text in &self.statements {
             let Some(label) = self
                 .resolved
-                .get(key)
+                .get(&text.key)
                 .and_then(|id| self.planned.iter().find(|p| p.id == *id))
             else {
                 continue;
             };
-            return Err(crate::surface::resolve::ambiguous_text(
-                content,
-                crate::types::TextMatch {
-                    node: None,
-                    concept_type: label.concept_type,
-                    content: crate::types::shown(&label.content),
+            return Err(crate::surface::resolve::refusal(
+                text.field,
+                (text.field == ReferenceField::ActionDependsOn).then_some(action),
+                &text.content,
+                ReferenceRefusalKind::AmbiguousText {
+                    label: crate::types::TextMatch::new(None, label.concept_type, &label.content),
+                    statement: crate::surface::resolve::text_match(graph, text.node, false),
                 },
-                crate::surface::resolve::text_match(graph, *statement, false),
             ));
         }
         Ok(())
@@ -759,7 +781,7 @@ fn resolve(
             // GRAPH-8: a concept with an empty canonical key is junk regardless
             // of how it got in — reject at the entry point.
             reject_empty_key(content, &key)?;
-            call.matched(graph, content, &key, node);
+            call.matched(graph, ReferenceField::ConceptText, content, &key, node);
             Ok(node)
         }
         CanonicalizeResult::Unmatched { key } => {
@@ -829,7 +851,9 @@ pub(crate) fn unresolved_ids<'a>(
 /// An entry that matches both a stored label in another word order and a
 /// stored statement in its own is refused as
 /// [`ReferenceRefusalKind::Ambiguous`], naming both (#403): a full node id
-/// selects either.
+/// selects either. When the action itself creates the label there is only
+/// one id, and [`Call::refuse_ambiguous`] refuses the entry with
+/// [`ReferenceRefusalKind::AmbiguousText`], which gives it.
 fn resolve_dependency(
     graph: &Graph,
     call: &mut Call,
@@ -937,7 +961,7 @@ fn resolve_dependency(
         && let CanonicalizeResult::Matched { node, key } =
             canonicalize_resource(entry, graph, text_kind, repo_scope).map_err(ambiguous)?
     {
-        call.matched(graph, entry, &key, node);
+        call.matched(graph, ReferenceField::ActionDependsOn, entry, &key, node);
         pin = Some(node);
     }
     if let Some(accepted) = expected

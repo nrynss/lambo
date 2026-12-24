@@ -324,15 +324,11 @@ pub(crate) fn candidate(g: &Graph, node: NodeId) -> ReferenceCandidate {
 /// says the refused call itself created it, so it is shown without an id: a
 /// refusal undoes the call, and the id would name nothing.
 pub(crate) fn text_match(g: &Graph, node: NodeId, created: bool) -> crate::types::TextMatch {
-    let concept_type = match g.node(node) {
-        Some(Node::Concept(c)) => c.concept_type,
-        _ => ConceptType::Entity,
+    let (concept_type, content) = match g.node(node) {
+        Some(Node::Concept(c)) => (c.concept_type, c.content.as_str()),
+        _ => (ConceptType::Entity, ""),
     };
-    crate::types::TextMatch {
-        node: (!created).then_some(node),
-        concept_type,
-        content: candidate(g, node).content,
-    }
+    crate::types::TextMatch::new((!created).then_some(node), concept_type, content)
 }
 
 /// The refusal of a label text that matches both `label` and `statement`

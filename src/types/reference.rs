@@ -102,6 +102,22 @@ pub struct TextMatch {
     pub concept_type: ConceptType,
     /// Its content, shortened for display.
     pub content: String,
+    /// Whether `content` leaves out part of the text. A shortened text is
+    /// not one to send: it names another concept.
+    pub shortened: bool,
+}
+
+impl TextMatch {
+    /// The concept `node` (`None`: the refused call creates it) whose text
+    /// is `content`.
+    pub(crate) fn new(node: Option<NodeId>, concept_type: ConceptType, content: &str) -> Self {
+        Self {
+            node,
+            concept_type,
+            content: shown(content),
+            shortened: content.chars().nth(SHOWN_CHARS).is_some(),
+        }
+    }
 }
 
 /// Why a reference was refused.
@@ -151,6 +167,10 @@ pub enum ReferenceRefusalKind {
     /// (`Logic`, `Constraint`, or an `Observation` of the same call) in its
     /// own word order. Neither is chosen. Either may be a concept the
     /// refused call creates. The refusal's `reference` is the refused text.
+    /// The field is [`ReferenceField::ConceptText`], or
+    /// [`ReferenceField::ActionDependsOn`] for an action's `depends_on`
+    /// entry when the action itself creates the label; with both stored,
+    /// such an entry is [`Self::Ambiguous`].
     AmbiguousText {
         /// The label that holds the text's canonical key.
         label: TextMatch,
@@ -363,24 +383,40 @@ impl fmt::Display for ReferenceRefusal {
                  not a Resource, and this call creates at least one of them; add it to concepts \
                  with the type you mean, or reword it"
             ),
-            // The text is a concept's own content, so these two do not open
-            // with the field either.
-            ReferenceRefusalKind::AmbiguousText { label, statement } => write!(
-                f,
-                "concept text {r}{on} matches two concepts and is taken as neither: the {}, \
-                 a label with the same words in another order, and the {}, a statement in \
-                 this word order; to mean the label, write it as {}; to mean the statement, \
-                 declare the text as {} in a derive's concepts, or pass its full node id \
-                 where the field takes one; or reword it",
-                text_match(label),
-                text_match(statement),
-                label.content,
-                match statement.concept_type {
-                    ConceptType::Constraint => "constraint",
-                    ConceptType::Observation => "observation",
-                    _ => "logic",
-                },
-            ),
+            ReferenceRefusalKind::AmbiguousText { label, statement } => {
+                // Only an action's `depends_on` entry cites. Any other text
+                // is a concept's own content, so it does not open with the
+                // field, and an id in its place would be taken as text.
+                let cites = self.field == ReferenceField::ActionDependsOn;
+                let text = if cites { field } else { "concept text" };
+                let as_label = match label.node {
+                    _ if !label.shortened => format!("write it as {}", label.content),
+                    Some(id) => format!(
+                        "write it exactly as concept {} is written (inspect that id for the \
+                         full text)",
+                        short(id)
+                    ),
+                    None => "write it exactly as this call's entry for that label".to_string(),
+                };
+                let as_statement = match statement.node {
+                    Some(id) if cites => format!("cite it by its full node id, {}", id.0),
+                    _ => format!(
+                        "use its durable name if it has one or, in a derive, declare the text \
+                         as {}",
+                        type_name(statement.concept_type)
+                    ),
+                };
+                write!(
+                    f,
+                    "{text} {r}{on} matches two concepts and is taken as neither: the {}, a \
+                     label with the same words in another order, and the {}, a statement in \
+                     this word order; to mean the label, {as_label}; to mean the statement, \
+                     {as_statement}; or reword it",
+                    text_match(label),
+                    text_match(statement),
+                )
+            }
+            // The text is a concept's own content here too.
             ReferenceRefusalKind::TypedTwice { first, second } => write!(
                 f,
                 "concept text {r}{on} is listed as {} and as {} in this call, and the two \

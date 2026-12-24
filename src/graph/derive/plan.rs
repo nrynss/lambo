@@ -331,11 +331,7 @@ fn refuse_ambiguous(
 ) -> Result<Option<End>, LamboError> {
     let side = |end: End| match end {
         End::Node(id) => crate::surface::resolve::text_match(graph, id, false),
-        End::New(at) => TextMatch {
-            node: None,
-            concept_type: new[at].kind,
-            content: crate::types::shown(new[at].content),
-        },
+        End::New(at) => TextMatch::new(None, new[at].kind, new[at].content),
     };
     match found {
         ConceptMatch::None => Ok(None),
