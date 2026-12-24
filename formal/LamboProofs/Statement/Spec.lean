@@ -87,6 +87,39 @@ Results:
 `same` is not an equivalence relation across kinds; `Examples.lean` has the counterexample, what
 follows from it, and the pairs the order rule still merges or newly splits.
 
+**Planned, not in the Rust yet (#385, #402, #403).** The sections titled "Planned" hold the rule that
+is to replace `lookup` on the write path, beside the definitions the Rust follows today (`orderF`,
+`same`, `accepts`, `find`, `lookup`), which do not change here. It rests on three decisions of the
+owner of 2026-12-24: a label that matches two concepts is refused, not given to one of them; a
+sentence that reaches a durable name is accepted only in the target's own word order, which
+replaces the decision of 2026-12-22 below; and an action keeps its type, Resource, and carries its
+word order in its stored key. It also takes the plan's answers to two questions the owner has not
+ruled on by themselves: a label still reaches a durable name in any order (`ownOrder` and
+`nameOrder_iff` say so), and a `depends_on` text or an undeclared `parent_of` end is still asked as
+a label.
+* `match_never_moves`: a text that is a stored concept stays that concept, or is refused as
+  ambiguous, whatever concepts and names are added later, as long as the text's key does not change
+  and with two exceptions. A text that is an Observation its own call created is not that
+  Observation in a later call: it is a new concept there, or another stored one
+  (`call_observation_moves`). And a name declared on the words of a text that a legacy synonym row
+  keys elsewhere takes the text over (`name_beside_row_moves_label`, both in `Examples.lean`).
+* `ambiguous_iff`: only a label is ever ambiguous, between a label in another order and a sentence
+  in its own (`Clash`), and the refusal lists those two.
+* `sentence_own_order`: a sentence is only ever a concept in its own word order, with no exception
+  for names or synonym rows. `nameOrder_iff`: exactly what a name refuses.
+* `refusal_writes_nothing`; `planned_only_refuses`: for a text of a given kind the rule creates
+  what `lookup`'s match-or-create does and matches nothing that `lookup` does not, so `Uniq` and
+  `NamesOk` are kept. An action's text changes kind, from `resource` to `action`, so there the two
+  differ further: its reverse is matched today and is created under the plan.
+* An action is a sentence (`Kind.action`), so all of the above and every result about `same` hold
+  for it. `actionKey_iff`, `actionKey_apart`: its stored key determines its canonical key and word
+  order, and is no other concept's key. `write_keyOk`, `ofRow_toRow`: it reads back as the same
+  action.
+* `index_of_load`: rows that pass the load check satisfy the stores' unique index, provided each
+  action key carries the word order of its row's content. Writes make only such rows
+  (`toRow_actionRowsOk`). The load check alone does not give it (`load_check_misses_index` in
+  `Examples.lean`).
+
 Synonyms change the key and never the order sequence, which is a function of the content alone:
 `declare_synonym` is session state that can change after a concept is written, and a sequence
 read through it could make two stored statements the same concept with no write to either
@@ -97,9 +130,10 @@ target, whatever the types: the registry is asked with the text's synonym-free k
 `synonym_onto_name`); the row that gave that key leads to the target, which is the third
 acceptance rule.
 
-The acceptance rules are the owner's decision of 2026-12-22 (option B of the design note). They
-apply to a text declared Logic, Constraint or Observation. Labels, undeclared `parent_of` ends,
-content references and the retract target stay key-only: each is asked as a label.
+The acceptance rules are the owner's decision of 2026-12-22 (option B of the design note), which the
+Rust follows until the planned rule above replaces them. They apply to a text declared Logic,
+Constraint or Observation. Labels, undeclared `parent_of` ends, content references and the retract
+target stay key-only: each is asked as a label.
 
 Boundary: the order sequence is computed from content at compare time and is a parameter
 (`ord`) of the graph results, so a change of tokenizer (#374) changes it for every stored
@@ -109,15 +143,29 @@ that `a.key` is the key its target text gives, and which retired aliases held on
 keys, is not derived. Not modelled either: repository-scoped Resource
 keys (labels, matched on the key), the id and name legs of reference resolution and retired names
 (`Names.lean`), the exact-content leg of retract, the vector leg of the cross-layer dedupe and
-its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes, that the
-re-key's loop ends (its refused set only grows), and concurrency.
+its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes (the planned
+part states the labels index as `IndexOk`), that the
+re-key's loop ends (its refused set only grows), and concurrency. Of the planned rule, not modelled:
+that a refusal of one text refuses its whole call; the rule that one text declared under two types in
+a call is one concept or the call is refused, which `judge` applied text by text does not give
+(`text_twice_in_call` in `Examples.lean`); the edges an action writes; how the stores search and
+re-key action keys; and builds that do not know the action key. Nor is a path-like action text under
+a repository scope, which the plan leaves a label under its path's key. That key drops a line
+reference, so `/etc/app.conf now listens on 0.0.0.0:443` and the same text with `:80` have one key
+and stay one concept: nothing here is about such a text. Nor is a text's key changing between two
+writes, which is a third way for a match to move. A `depends_on` text or undeclared `parent_of` end
+under a repository scope takes its path's key once that path is stored (`infer_from`), so
+`docs/reference` goes from an unscoped Resource to the scoped one with no refusal. A tokenizer
+change (#374) changes keys too. Nor is the removal of a concept, which can move a match as well: a
+label refused between two concepts is the other one once the first is retracted or collected, and an
+alias repair makes the alias's text a name of the ruling.
 -/
 
 import LamboProofs.Canonical
 
 namespace Lambo.Statement
 
-open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty)
+open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty joinSp canonicalKeyF)
 
 /-! ## The order sequence -/
 
@@ -144,12 +192,15 @@ def orderF (stop : Token → Bool) (stem : Token → Token) (s : Text) : List To
 
 /-! ## Concepts and the match -/
 
-/-- `ConceptType`. -/
+/-- `ConceptType`, and `action`, which is not one. `action` is the planned kind of an action's own
+text (#385): `record_action`'s `action` argument, stored as a Resource under an action key
+(`actionKey`). No Rust makes one yet: today that text is a `resource`. -/
 inductive Kind where
-  | entity | logic | constraint | resource | observation
+  | entity | logic | constraint | resource | observation | action
   deriving DecidableEq, Repr
 
-/-- Entity and Resource are labels; Logic, Constraint and Observation are sentences. -/
+/-- Entity and Resource are labels; Logic, Constraint and Observation are sentences, and so is the
+planned `action`. -/
 def Kind.isLabel : Kind → Bool
   | .entity => true
   | .resource => true
@@ -404,6 +455,128 @@ def newlyRefused (ord : τ → ω) (new : ι → Option κ) (refused : List ι)
   let live := rows.filter (eligible ([] : List ι))
   rekeyRound ord ((live.filter (fun c => !moves new refused c)).map (·.toItem))
     ((live.filter (moves new refused)).map (rekeyed new refused))
+
+/-! ## Planned: a write matches one concept or is refused (#402, #403)
+
+Not in the Rust yet. `judge` is to replace `lookup` on the write path. A citation goes on looking a
+concept up as it does now. -/
+
+/-- The stored concepts a text is the same concept as, among those a write may match. `find` takes
+one of them; `refCands` is this list for a content reference. -/
+def cands (ord : τ → ω) (call : List ι) (g : List (Concept ι κ τ)) (a : Item κ τ) :
+    List (Concept ι κ τ) :=
+  g.filter (fun c => eligible call c && same ord a c.toItem)
+
+/-- What the planned `canonicalize` answers for a text: no concept, one concept, or one of two
+refusals. `nameOrder` is today's `NameOrder`; `ambiguous` is new and carries every candidate. -/
+inductive Verdict (ι : Type) where
+  | unmatched
+  | matched (id : ι)
+  | nameOrder (target : ι)
+  | ambiguous (ids : List ι)
+  deriving DecidableEq
+
+/-- The planned `Graph::name_accepts` (#402): a label that reaches the durable name `n` is its
+target in any order, as now; a sentence only in the word order of the target's own content. The
+name's spelling and the text's synonym row no longer count, which are the first and third rules of
+`accepts`. -/
+def ownOrder (ord : τ → ω) (g : List (Concept ι κ τ)) (a : Item κ τ) (n : Name ι ω) : Bool :=
+  a.kind.isLabel ||
+    g.any (fun d => decide (d.id = n.target) && decide (ord d.content = ord a.content))
+
+/-- The planned `canonicalize`: a durable name decides first, by `ownOrder`; a text that reaches
+none is the one concept it is the same as, or a new one, or, with several, refused (#403). As for
+`lookup`, a name whose target is gone refuses as `Retired` before either and is not modelled. -/
+def judge (ord : τ → ω) (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) :
+    Verdict ι :=
+  match nameOf named raw a with
+  | some n => if ownOrder ord s.g a n then .matched n.target else .nameOrder n.target
+  | none =>
+    match cands ord s.call s.g a with
+    | [] => .unmatched
+    | [c] => .matched c.id
+    | cs => .ambiguous (cs.map (·.id))
+
+/-- The planned match-or-create: `matchOrCreate` over `judge`. Both refusals leave the graph and
+the call as they were; in the Rust either refuses the whole call. -/
+def writeText (ord : τ → ω) (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ)
+    (a : Item κ τ) (fresh : ι) : St ι κ τ × Option ι :=
+  match judge ord named s raw a with
+  | .unmatched =>
+    ({ g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call }, some fresh)
+  | .matched i => (s, some i)
+  | .nameOrder _ => (s, none)
+  | .ambiguous _ => (s, none)
+
+/-- Two stored concepts a label text cannot be told between: `c`, a label with its key in another
+word order, and `d`, a sentence with its key in its own. -/
+def Clash (ord : τ → ω) (s : St ι κ τ) (a : Item κ τ) (c d : Concept ι κ τ) : Prop :=
+  (c ∈ s.g ∧ eligible s.call c = true ∧ c.key = a.key ∧
+      c.kind.isLabel = true ∧ ord c.content ≠ ord a.content) ∧
+    d ∈ s.g ∧ eligible s.call d = true ∧ d.key = a.key ∧
+      d.kind.isLabel = false ∧ ord d.content = ord a.content
+
+/-! ## Planned: the stored key of an action (#385)
+
+Not in the Rust yet. In memory an action is a concept of kind `action` under its canonical key, so
+every rule above treats it as a sentence. A store has no such type: it holds a Resource whose key
+carries the word order. -/
+
+/-- The start of an action's stored key. -/
+def actionPrefix : Text := "Action:v1:".toList
+
+/-- `RESOURCE_KEY_PREFIX` (`src/graph/resource.rs`), the start of a repository-scoped path's key. -/
+def scopedPrefix : Text := "RepoResource:v1:".toList
+
+/-- The stored key of an action: the prefix, its canonical key, a tab, its stems in the order
+written. -/
+def actionKey (key : Text) (order : List Token) : Text :=
+  actionPrefix ++ (key ++ '\t' :: joinSp order)
+
+/-- A text cut at its first tab, or `none` when it has none. -/
+def cutTab : Text → Option (Text × Text)
+  | [] => none
+  | c :: cs => if c = '\t' then some ([], cs) else (cutTab cs).map (fun p => (c :: p.1, p.2))
+
+/-- A stored key read back as an action's: its canonical key and its order half. `none` for a key
+of any other form. -/
+def readKey (k : Text) : Option (Text × Text) :=
+  if actionPrefix.isPrefixOf k then cutTab (k.drop actionPrefix.length) else none
+
+/-- The row a store holds for a concept: an action is a Resource under its action key, anything
+else is itself. -/
+def toRow (ord : τ → List Token) (c : Concept ι Text τ) : Concept ι Text τ :=
+  if c.kind = .action then
+    { c with kind := .resource, key := actionKey c.key (ord c.content) }
+  else c
+
+/-- The concept a row is read as: a Resource under a key of the action form is an action, under its
+canonical key. -/
+def ofRow (r : Concept ι Text τ) : Concept ι Text τ :=
+  match r.kind, readKey r.key with
+  | .resource, some (k, _) => { r with kind := .action, key := k }
+  | _, _ => r
+
+/-- The stores' unique index (`concepts_key_label_idx`): two rows of type Entity or Resource never
+share a stored key. It reads no content. -/
+def IndexOk (rows : List (Concept ι Text τ)) : Prop :=
+  ∀ r ∈ rows, ∀ s ∈ rows, r.kind.isLabel = true → s.kind.isLabel = true → r.key = s.key → r = s
+
+/-- The keys of a concept as a write makes them: an action's canonical key has no tab in it, and
+no other concept's key has the action form. -/
+def KeyOk (c : Concept ι Text τ) : Prop :=
+  if c.kind = .action then '\t' ∉ c.key else readKey c.key = none
+
+/-- Every stored key of the action form is on a Resource, and its order half is the word order of
+the row's own content. -/
+def ActionRowsOk (ord : τ → List Token) (rows : List (Concept ι Text τ)) : Prop :=
+  ∀ r ∈ rows, ∀ k o, readKey r.key = some (k, o) →
+    r.kind = .resource ∧ o = joinSp (ord r.content)
+
+/-- A stemmer that puts no separator in a stem, the stem of `a` included: `orderF` stems an `A`
+that `NoSep` does not cover, because `a` is a stopword. -/
+def NoSepA (stop : Token → Bool) (stem : Token → Token) : Prop :=
+  Lambo.Canonical.NoSep stop stem ∧ ∀ c ∈ stem ['a'], Lambo.Canonical.isSep c = false
 
 /-! ## Results -/
 
@@ -708,5 +881,144 @@ abbrev Spec.orderF_eq_tokensF : Prop :=
   ∀ (stop : Token → Bool) (stem : Token → Token) (s : Text),
     (∀ t ∈ (written s).tail, t ≠ ['A']) →
     orderF stop stem s = Lambo.Canonical.tokensF stop stem s
+
+/-! ### Planned (#385, #402, #403) -/
+
+/-- When the planned rule keeps a match. When a text is a stored concept, then after any concepts
+are stored and any durable names declared, with none removed, it is still that concept, or it is
+refused as ambiguous and the refusal lists that concept. So no later write redirects the text to
+another concept (#403), with two exceptions, each the negation of a hypothesis:
+* the text was matched, by no name, to an Observation its own call created. A later call does not
+  match that Observation. There the text is a new concept, or, with no refusal, another stored
+  concept it is the same as (`call_observation_moves` in `Examples.lean`);
+* a name was declared on the words of a text whose legacy synonym row gives it another key
+  (`name_beside_row_moves_label`).
+
+The text is one `raw` and one `a` before and after, so this says nothing about a text whose key
+changes in between (the boundary at the top of the file). -/
+abbrev Spec.match_never_moves : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named named' : κ → Option (Name ι ω)) (s s' : St ι κ τ) (raw : κ) (a : Item κ τ) (i : ι),
+    (∀ c ∈ s.g, c ∈ s'.g) →
+    (nameOf named raw a = none → ∀ c ∈ s.g, c.id = i → c.kind = .observation → i ∈ s'.call) →
+    (∀ k n, named k = some n → named' k = some n) →
+    NamesOk named' s'.g →
+    raw = a.key ∨ named' raw = named raw →
+    judge ord named s raw a = .matched i →
+    judge ord named' s' raw a = .matched i ∨
+      ∃ ids, judge ord named' s' raw a = .ambiguous ids ∧ i ∈ ids
+
+/-- When a write is refused as ambiguous, exactly, on a graph that keeps `Uniq` and whose ids are
+distinct, which a load checks and match-or-create keeps (`create_uniq`): the text reaches no durable
+name and is a label, and beside a label with its key in another word order there is a sentence with
+its key in its own word order (`Clash`). The refusal lists those two and nothing else. So a Logic, Constraint,
+Observation or action text is never ambiguous, nor is a label while only labels hold its key. -/
+abbrev Spec.ambiguous_iff : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ),
+    Uniq ord s.call s.g →
+    (s.g.map (·.id)).Nodup →
+    ((∃ ids, judge ord named s raw a = .ambiguous ids) ↔
+        nameOf named raw a = none ∧ a.kind.isLabel = true ∧ ∃ c d, Clash ord s a c d) ∧
+      ∀ ids, judge ord named s raw a = .ambiguous ids → ∀ c d, Clash ord s a c d →
+        ids = [c.id, d.id] ∨ ids = [d.id, c.id]
+
+/-- Under the planned rule a sentence is only ever a concept in its own word order, a durable name
+or a synonym row notwithstanding. `sentence_fold` without its exceptions (#402); for an action's
+text it is #385's rule. -/
+abbrev Spec.sentence_own_order : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (i : ι),
+    a.kind.isLabel = false →
+    judge ord named s raw a = .matched i →
+    ∃ c ∈ s.g, c.id = i ∧ ord c.content = ord a.content
+
+/-- What the planned `NameOrder` refuses, exactly: a sentence that reaches a durable name and is
+not in the word order of the name's target. A label is never refused by it, nor is a restatement of
+the target in the target's order. -/
+abbrev Spec.nameOrder_iff : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (t : ι),
+    judge ord named s raw a = .nameOrder t ↔
+      ∃ n, nameOf named raw a = some n ∧ n.target = t ∧ a.kind.isLabel = false ∧
+        ∀ d ∈ s.g, d.id = t → ord d.content ≠ ord a.content
+
+/-- Under the planned rule a text refused for either reason writes nothing: no concept is created,
+none is matched, and the call's set does not change. -/
+abbrev Spec.refusal_writes_nothing : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (fresh : ι),
+    ((∃ t, judge ord named s raw a = .nameOrder t) ∨
+      ∃ ids, judge ord named s raw a = .ambiguous ids) →
+    writeText ord named s raw a fresh = (s, none)
+
+/-- What the planned rule changes in `lookup`, for a text of a given kind: only that some matches
+become refusals. It creates a concept exactly when `lookup` finds none, so what it writes is what
+match-or-create writes, and the load check and the names' keys are kept as before (`create_uniq`,
+`create_names_ok`); and when it matches, it is the concept `lookup` answers, whatever the text's
+synonym row. It does not compare an action's text with what is done today, because that text is
+looked up as a `resource` now and as an `action` under the plan. -/
+abbrev Spec.planned_only_refuses : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι ω)) (row : Option (Row ι κ)) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
+    (fresh : ι),
+    (writeText ord named s raw a fresh).1 = (matchOrCreate ord named row s raw a fresh).1 ∧
+      ∀ i, judge ord named s raw a = .matched i → lookup ord named row s raw a = .matched i
+
+/-- Two texts have one action key exactly when their canonical keys and their word orders are both
+equal, whatever synonyms either key was read through. So the stores' index accepts two actions that
+differ only in direction and still rejects a second copy of one. -/
+abbrev Spec.actionKey_iff : Prop :=
+  ∀ (stop : Token → Bool) (stem : Token → Token) (syn syn' : Text → Option Text) (s t : Text),
+    NoSepA stop stem →
+    (actionKey (canonicalKeyF stop stem syn s) (orderF stop stem s) =
+        actionKey (canonicalKeyF stop stem syn' t) (orderF stop stem t) ↔
+      canonicalKeyF stop stem syn s = canonicalKeyF stop stem syn' t ∧
+        orderF stop stem s = orderF stop stem t)
+
+/-- An action key is never the canonical key of any text, nor a repository-scoped path's key. So an
+action shares no stored key with a label or a scoped path. -/
+abbrev Spec.actionKey_apart : Prop :=
+  ∀ (stop : Token → Bool) (stem : Token → Token) (syn : Text → Option Text) (key s rest : Text)
+    (order : List Token),
+    Lambo.Canonical.NoSep stop stem →
+    actionKey key order ≠ canonicalKeyF stop stem syn s ∧
+      actionKey key order ≠ scopedPrefix ++ rest
+
+/-- Every key a write makes is `KeyOk`: the canonical key of a text, for a concept of any kind, and
+the key of a repository-scoped path, which is never an action's. -/
+abbrev Spec.write_keyOk : Prop :=
+  ∀ {ι τ : Type} (stop : Token → Bool) (stem : Token → Token) (syn : Text → Option Text)
+    (s rest : Text) (c : Concept ι Text τ),
+    Lambo.Canonical.NoSep stop stem →
+    (c.key = canonicalKeyF stop stem syn s ∨
+      (c.kind ≠ .action ∧ c.key = scopedPrefix ++ rest)) →
+    KeyOk c
+
+/-- A concept stored and read back is itself: a restart keeps an action an action, under its own
+canonical key, and turns nothing else into one. -/
+abbrev Spec.ofRow_toRow : Prop :=
+  ∀ {ι τ : Type} (ord : τ → List Token) (c : Concept ι Text τ),
+    KeyOk c → ofRow (toRow ord c) = c
+
+/-- The rows written for a graph have consistent action keys, which is what `index_of_load` asks
+for beside the load check. -/
+abbrev Spec.toRow_actionRowsOk : Prop :=
+  ∀ {ι τ : Type} (ord : τ → List Token) (g : List (Concept ι Text τ)),
+    (∀ c ∈ g, KeyOk c) →
+    ActionRowsOk ord (g.map (toRow ord))
+
+/-- Rows that pass the load check, and whose action keys carry the word order of their own content,
+satisfy the stores' unique index. The load check alone does not give it: it reads an action's word
+order from the content and the index reads it from the key
+(`load_check_misses_index` in `Examples.lean`). The first hypothesis, that no word of an order
+sequence is empty or holds a separator, is true of `orderF` when no stem holds one (`NoSepA`;
+`orderF_good` in `Proofs.lean`). -/
+abbrev Spec.index_of_load : Prop :=
+  ∀ {ι τ : Type} [DecidableEq ι] (ord : τ → List Token) (rows : List (Concept ι Text τ)),
+    (∀ t, ∀ w ∈ ord t, Lambo.Canonical.Good w) →
+    LoadOk ord (rows.map ofRow) →
+    ActionRowsOk ord rows →
+    IndexOk rows
 
 end Lambo.Statement

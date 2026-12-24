@@ -854,7 +854,7 @@ rust = [
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "54a330df"
-read_digest = "v2:sha256:7ce0ea45102eab801b466e3378d99ca8972e06767bc94b6462fb832238b94f06"
+read_digest = "v2:sha256:e911190146bbda378f7e1494a4db0fbb627858b14129c1f4deb73eb11ab5f3f9"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
@@ -880,6 +880,7 @@ rust = [
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
+  "src/graph/resource.rs#RESOURCE_KEY_PREFIX",
   "src/graph/resource.rs#legacy_non_resource",
   "src/graph/resource.rs#infer_identity",
   "src/graph/resource.rs#infer_from",
