@@ -59,6 +59,7 @@ import LamboProofs.Tiered.History
 import LamboProofs.Discovery
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
+import LamboProofs.Statement.Planned
 import LamboProofs.Statement.Examples
 
 /-
@@ -943,7 +944,7 @@ open Lambo
 #print axioms Lambo.Discovery.fixed_no_erased_listed
 #print axioms Lambo.Discovery.one_read_at_a_time
 
--- Statement identity (#375): the rule the Rust will implement, and its findings
+-- Statement identity (#375): the rule the Rust follows
 #print axioms Lambo.Statement.same_order
 #print axioms Lambo.Statement.label_same_iff
 #print axioms Lambo.Statement.find_same
@@ -969,6 +970,7 @@ open Lambo
 #print axioms Lambo.Statement.dedupe_same
 #print axioms Lambo.Statement.dedupe_joins
 #print axioms Lambo.Statement.orderF_eq_tokensF
+-- The rule planned to replace it for writes (#385, #402, #403), not in the Rust yet
 #print axioms Lambo.Statement.match_never_moves
 #print axioms Lambo.Statement.ambiguous_iff
 #print axioms Lambo.Statement.sentence_own_order
@@ -981,6 +983,7 @@ open Lambo
 #print axioms Lambo.Statement.ofRow_toRow
 #print axioms Lambo.Statement.toRow_actionRowsOk
 #print axioms Lambo.Statement.index_of_load
+-- Findings about the rule the Rust follows
 #print axioms Lambo.Statement.issue375_pairs
 #print axioms Lambo.Statement.plain_order_merges_migrate
 #print axioms Lambo.Statement.restatements_match
@@ -1004,6 +1007,7 @@ open Lambo
 #print axioms Lambo.Statement.call_holds_created_only
 #print axioms Lambo.Statement.rekey_plan_cases
 #print axioms Lambo.Statement.order_rule_change_breaks_uniq
+-- Findings about the planned rule
 #print axioms Lambo.Statement.issue385_planned
 #print axioms Lambo.Statement.old_action_rows
 #print axioms Lambo.Statement.issue402_planned

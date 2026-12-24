@@ -124,7 +124,8 @@ MODEL_DIR = "formal/LamboProofs"
 # #295 and the replay before #294; the tiered mirror before #319 and the fixes
 # it did not take), kept as the evidence for their findings, which docs do not
 # cite; and the drain and statement models' concrete cases, evaluated by
-# `decide` over the definitions of their Spec files, which have entries.
+# `decide` over the definitions of their Spec files and of
+# Statement/Planned.lean, which have entries.
 SKIP_MODELS = {
     "Audit.lean",
     "Drain/History.lean",

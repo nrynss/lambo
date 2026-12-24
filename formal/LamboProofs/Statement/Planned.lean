@@ -41,7 +41,8 @@ still asked as a label.
   `Examples.lean`).
 
 Boundary: what `Spec.lean` leaves out is left out here too, except the stores' labels index, which is
-stated as `IndexOk`. Not modelled either: that a refusal of one text refuses its whole call; the rule
+stated as `IndexOk`, and the form of a repository-scoped path's key, which no action key has
+(`scopedPrefix`, `actionKey_apart`). Not modelled either: that a refusal of one text refuses its whole call; the rule
 that one text declared under two types in a call is one concept or the call is refused, which `judge`
 applied text by text does not give (`text_twice_in_call` in `Examples.lean`); the edges an action
 writes; how the stores search and re-key action keys; and builds that do not know the action key. Nor
@@ -789,7 +790,7 @@ satisfy the stores' unique index. The load check alone does not give it: it read
 order from the content and the index reads it from the key
 (`load_check_misses_index` in `Examples.lean`). The first hypothesis, that no word of an order
 sequence is empty or holds a separator, is true of `orderF` when no stem holds one (`NoSepA`;
-`orderF_good` in `Proofs.lean`). -/
+`orderF_good`). -/
 theorem index_of_load :
   ∀ {ι τ : Type} [DecidableEq ι] (ord : τ → List Token) (rows : List (Concept ι Text τ)),
     (∀ t, ∀ w ∈ ord t, Lambo.Canonical.Good w) →
