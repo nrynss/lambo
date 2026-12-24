@@ -216,7 +216,8 @@ stay fail-closed and stop until recall succeeds (see
   the whole call and lists both (`ReferenceRefusalKind::AmbiguousText`, or `Ambiguous`
   for a `lambo_record_action.depends_on` text when both are stored). Use the label's own
   spelling, the statement's durable name or, in a derive, the type `logic`; or reword. A
-  full node id works only in `depends_on`; in any other field it is stored as new text.
+  full node id works in `depends_on` and `against`; as an action, `produces` or
+  `modifies` text, a concept's content or a `parent_of` end it is stored as new text.
   Never resend the same text hoping for one of the two.
   *Enforced:* a statement whose text reaches a durable name in a word order that is
   neither the name's nor the named statement's refuses the whole call

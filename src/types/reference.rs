@@ -93,6 +93,7 @@ pub struct ReferenceCandidate {
 
 /// One of the two concepts a label text matches
 /// ([`ReferenceRefusalKind::AmbiguousText`]).
+#[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct TextMatch {
     /// The concept, or `None` for one the refused call itself creates: it
@@ -102,20 +103,26 @@ pub struct TextMatch {
     pub concept_type: ConceptType,
     /// Its content, shortened for display.
     pub content: String,
-    /// Whether `content` leaves out part of the text. A shortened text is
-    /// not one to send: it names another concept.
-    pub shortened: bool,
+    /// Whether `content`, without its quotes, is the text itself. It is not
+    /// when it had to be cut or escaped for display, and sending it would
+    /// then name another concept.
+    pub verbatim: bool,
+    /// Whether the text is a path once a call has a `repo_scope`, and so
+    /// names that repository's path and not this concept.
+    path_like: bool,
 }
 
 impl TextMatch {
     /// The concept `node` (`None`: the refused call creates it) whose text
     /// is `content`.
     pub(crate) fn new(node: Option<NodeId>, concept_type: ConceptType, content: &str) -> Self {
+        let display = shown(content);
         Self {
             node,
             concept_type,
-            content: shown(content),
-            shortened: content.chars().nth(SHOWN_CHARS).is_some(),
+            verbatim: display == format!("\"{content}\""),
+            content: display,
+            path_like: crate::graph::resource::is_path_like(content),
         }
     }
 }
@@ -390,13 +397,21 @@ impl fmt::Display for ReferenceRefusal {
                 let cites = self.field == ReferenceField::ActionDependsOn;
                 let text = if cites { field } else { "concept text" };
                 let as_label = match label.node {
-                    _ if !label.shortened => format!("write it as {}", label.content),
+                    _ if label.verbatim => format!("write it as {}", label.content),
                     Some(id) => format!(
                         "write it exactly as concept {} is written (inspect that id for the \
                          full text)",
                         short(id)
                     ),
                     None => "write it exactly as this call's entry for that label".to_string(),
+                };
+                // The label has no scoped key (no statement can hold one), so
+                // a scoped call would take a path to be the repository's.
+                let unscoped = if label.path_like {
+                    " in a call without repo_scope, under which that text is a path of the \
+                     repository"
+                } else {
+                    ""
                 };
                 let as_statement = match statement.node {
                     Some(id) if cites => format!("cite it by its full node id, {}", id.0),
@@ -410,7 +425,7 @@ impl fmt::Display for ReferenceRefusal {
                     f,
                     "{text} {r}{on} matches two concepts and is taken as neither: the {}, a \
                      label with the same words in another order, and the {}, a statement in \
-                     this word order; to mean the label, {as_label}; to mean the statement, \
+                     this word order; to mean the label, {as_label}{unscoped}; to mean the statement, \
                      {as_statement}; or reword it",
                     text_match(label),
                     text_match(statement),

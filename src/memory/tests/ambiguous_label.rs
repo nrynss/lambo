@@ -597,9 +597,10 @@ async fn one_text_under_two_types_is_one_concept_or_the_call_is_refused() {
 /// Every way out a refusal gives does what it says: the label's spelling
 /// reaches the label, the statement's durable name the statement, and in
 /// `depends_on` the full id printed there cites the statement. A field that
-/// takes no id is not offered one (it would be stored as a new concept), and
-/// a label too long to print whole is not offered as the text to write (the
-/// printed part would be a new concept).
+/// takes no id is not offered one (it would be stored as a new concept). A
+/// label that is not printed as it is stored (cut or escaped) is not offered
+/// as the text to write, and one that is a path is offered for a call
+/// without a scope only: both would be new concepts.
 #[tokio::test]
 async fn every_way_out_the_refusal_gives_works() {
     for r in RIGS {
@@ -667,6 +668,39 @@ async fn every_way_out_the_refusal_gives_works() {
         assert!(
             err.contains(&format!("write it exactly as concept {short} is written")),
             "{err}"
+        );
+        mem.close().await.unwrap();
+        // One whose text is printed escaped.
+        let mem = rig(r, "ambiguous-ways-out-escaped").await;
+        stored(&mem, "schema\nuser", Entity).await;
+        stored(&mem, TEXT, Logic).await;
+        let err = mem
+            .record_action_as(&agent(), &produces(&[TEXT]))
+            .unwrap_err()
+            .to_string();
+        assert!(!err.contains("write it as \""), "{err}");
+        assert!(err.contains("write it exactly as concept"), "{err}");
+        mem.close().await.unwrap();
+        // A path is this label only in a call without a scope.
+        let mem = rig(r, "ambiguous-ways-out-path").await;
+        let label = stored(&mem, "src/store-lease.rs", Resource).await;
+        stored(&mem, "lease.rs in src/store", Logic).await;
+        let err = mem
+            .record_action_as(
+                &agent(),
+                &act(SCOPES[1], "edited it", &[], &["lease.rs in src/store"], &[]),
+            )
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("write it as \"src/store-lease.rs\" in a call without repo_scope"),
+            "{err}"
+        );
+        let edit = act(None, "edited it", &[], &["src/store-lease.rs"], &[]);
+        let out = mem.record_action_as(&agent(), &edit).unwrap();
+        assert!(
+            edge(&mem, out.action_node, label, EdgeType::Causal),
+            "{r:?}"
         );
         mem.close().await.unwrap();
         // The same label, created by the refused call: it has no id to show.
