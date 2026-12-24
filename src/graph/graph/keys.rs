@@ -20,7 +20,9 @@
 //! labels, or two concepts with one word order: `insert_concept`'s gate
 //! refuses the second, and so does a load, since [`Graph::from_snapshot`]
 //! runs `assert_invariants` (which checks the same rule) before it returns.
-//! [`Graph::match_concept`] is the lookup that applies the rule;
+//! [`Graph::match_concept`] is the lookup that applies the rule, and it
+//! refuses to choose between such a label and a statement in the text's own
+//! order (#403);
 //! `Graph::concept_by_key` reads the key alone and is right only where the
 //! key can hold one concept (a repository-scoped Resource key); it is
 //! crate-private.
@@ -36,6 +38,39 @@ use std::collections::HashSet;
 use super::Graph;
 use crate::graph::canonical::{is_label, ordered_stems, same_concept};
 use crate::types::{Concept, ConceptType, Node, NodeId};
+
+/// What [`Graph::match_concept`] answers (#403).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConceptMatch<T = NodeId> {
+    /// The text is a new concept.
+    None,
+    /// The text is this concept.
+    One(T),
+    /// A label text matches two concepts, and the write is refused.
+    Ambiguous {
+        /// The label with the text's key, in another word order.
+        label: T,
+        /// The statement in the text's word order.
+        statement: T,
+    },
+}
+
+impl<T: PartialEq> ConceptMatch<T> {
+    /// The answer from the two legs: `exact`, the concept with the text's
+    /// key and word order, and `label`, the label with its key (asked only
+    /// for a label text). Two different concepts are ambiguous. `T` is a
+    /// node id, or the dry run's `End` where a call's planned concepts
+    /// count too.
+    pub(crate) fn of(exact: Option<T>, label: Option<T>) -> Self {
+        match (exact, label) {
+            (Some(statement), Some(label)) if statement != label => {
+                ConceptMatch::Ambiguous { label, statement }
+            }
+            (Some(one), _) | (None, Some(one)) => ConceptMatch::One(one),
+            (None, None) => ConceptMatch::None,
+        }
+    }
+}
 
 impl Graph {
     /// The first non-`Observation` concept carrying `key`, by id, whatever
@@ -60,17 +95,29 @@ impl Graph {
         self.concept_keys.get(key).map_or(&[], Vec::as_slice)
     }
 
-    /// The concept a text of type `kind`, canonical key `key` and order
-    /// sequence `order` ([`ordered_stems`]) is (#375), among the
+    /// Which concept a text of type `kind`, canonical key `key` and order
+    /// sequence `order` ([`ordered_stems`]) is (#375, #403), among the
     /// non-`Observation` concepts and the concepts this call created
-    /// (`created_this_call`): the one with this key and this word order;
-    /// otherwise, for a label, the label with this key. `None` when the text
-    /// is a new concept.
+    /// (`created_this_call`). Three answers ([`ConceptMatch`]):
     ///
-    /// A label therefore prefers a statement written in its own words to a
-    /// label in another order, and a sentence never matches a concept in
-    /// another order. `kind` decides only the fallback: the first leg
-    /// matches a concept of any type.
+    /// * **One**: the concept with this key and this word order; or, for a
+    ///   label, the label with this key when no concept has this word order.
+    /// * **Ambiguous**, for a label only: a statement in the text's word
+    ///   order **and** a label with its key in another order. Neither is
+    ///   chosen, whatever their ids (#403). Before, the statement won, so a
+    ///   label text that had been the stored label became the statement as
+    ///   soon as one was written, and a write's edges moved with it.
+    /// * **None**: the text is a new concept.
+    ///
+    /// A sentence never matches a concept in another order and is never
+    /// ambiguous. `kind` decides only whether the label leg is asked: the
+    /// first leg matches a concept of any type.
+    ///
+    /// Storing more concepts therefore turns `None` into `One` and `One`
+    /// into `Ambiguous`, and never one concept into another, with the
+    /// exceptions the reference docs list (an Observation of the text's own
+    /// call, a legacy synonym row, an inferred path under a repository
+    /// scope, and a concept's removal).
     ///
     /// `created_this_call` is how an `Observation` the call created is found:
     /// the index leaves Observations out, so they are looked up there. It
@@ -91,9 +138,10 @@ impl Graph {
         key: &str,
         order: &[String],
         created_this_call: &HashSet<NodeId>,
-    ) -> Option<NodeId> {
-        self.match_exact(key, order, created_this_call)
-            .or_else(|| is_label(kind).then(|| self.match_label(key)).flatten())
+    ) -> ConceptMatch {
+        let exact = self.match_exact(key, order, created_this_call);
+        let label = is_label(kind).then(|| self.match_label(key)).flatten();
+        ConceptMatch::of(exact, label)
     }
 
     /// The first leg of [`Graph::match_concept`]: the concept, of any type,

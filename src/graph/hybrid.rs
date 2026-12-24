@@ -861,7 +861,10 @@ pub fn validate_graph_inputs(graph: &Graph, parent_of: &ParentOf<'_>) -> Result<
 /// exists: a sentence that reaches a durable name in a word order that is
 /// neither the name's nor its target's
 /// ([`crate::types::ReferenceRefusalKind::NameOrder`]), a text that reaches
-/// a name whose target is gone, and a declared concept with an empty key.
+/// a name whose target is gone, a label text that matches two concepts
+/// ([`crate::types::ReferenceRefusalKind::AmbiguousText`], #403), one text
+/// under two types that are not one concept, and a declared concept with an
+/// empty key.
 ///
 /// **Hybrid's pre-pass is not the synchronous path's.** It deliberately omits
 /// `graph::derive`'s repeated-`Observation` and single-`Hierarchical`-parent
@@ -1637,11 +1640,11 @@ async fn derive_planned(
                 // `resolve_concept` — instead of becoming a second node (for
                 // an Observation, silently: `insert_concept`'s gate exempts
                 // Observations; for any other type a hard error and a
-                // partial write). This must run before a planned
-                // `Resolution::CanonicalMatch` is used: a label the plan
-                // matched to a stored label in another order is, by now, the
-                // statement this call created in its own words (Lean
-                // `Statement.label_fallback_not_stable`). `plan_still_holds`
+                // partial write). A label the plan matched to a stored
+                // label in another order cannot, by now, also be a
+                // statement this call created in its own words: the dry run
+                // refuses that call as ambiguous (#403), and this lookup
+                // would refuse it again. `plan_still_holds`
                 // proved every item's match against the stored graph is what
                 // it was at plan, so the only newly Matched node here is one
                 // written earlier in THIS call. The folded item's plan-time
@@ -2244,7 +2247,9 @@ fn plan_still_holds(g: &Graph, plan: &PlanRead<'_, '_>) -> Result<Verdict, Lambo
     };
     // The dry run again, against the graph as it is now and with nothing
     // created yet: the name rule's refusal, should a name have been bound
-    // since the plan, is returned here as a replan would return it.
+    // since the plan, is returned here as a replan would return it, and so
+    // is a label text a rival write has made ambiguous (#403). Returned,
+    // never `Stale`: planning again would only meet the same refusal.
     let planned = validate_pairs(g, plan.parent_of, plan.concepts)?;
     let (items, parent_ends) = plan_inputs_from(&planned, plan.concepts)?;
     if &items != plan.items || &parent_ends != plan.parent_ends {

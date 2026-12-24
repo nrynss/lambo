@@ -58,13 +58,29 @@ fn same(ka: ConceptType, a: &str, kb: ConceptType, b: &str) -> bool {
     same_concept(ka, &canonical_key(a, none), &ordered_stems(a), &stored)
 }
 
-fn found(g: &Graph, kind: ConceptType, text: &str, created: &HashSet<NodeId>) -> Option<NodeId> {
+/// [`Graph::match_concept`]'s whole answer.
+fn asked(
+    g: &Graph,
+    kind: ConceptType,
+    text: &str,
+    created: &HashSet<NodeId>,
+) -> crate::graph::ConceptMatch {
     g.match_concept(
         kind,
         &canonical_key(text, none),
         &ordered_stems(text),
         created,
     )
+}
+
+/// The one concept the text is, or `None` for a new one. An ambiguous
+/// answer fails the test: the cases that expect one use [`asked`].
+fn found(g: &Graph, kind: ConceptType, text: &str, created: &HashSet<NodeId>) -> Option<NodeId> {
+    match asked(g, kind, text, created) {
+        crate::graph::ConceptMatch::One(node) => Some(node),
+        crate::graph::ConceptMatch::None => None,
+        ambiguous => panic!("{kind:?} {text:?}: {ambiguous:?}"),
+    }
 }
 
 use ConceptType::{Constraint, Entity, Logic, Observation, Resource};
@@ -393,28 +409,122 @@ fn match_concept_takes_the_text_own_order_then_a_label() {
     assert_eq!(found(&g, Entity, "store depends on the index", &no), None);
 }
 
-/// `label_has_two_matches` and `label_fallback_not_stable`: a label text
-/// that is the same concept as a label in another order and as a statement
-/// in its own takes the statement, whichever has the lower id.
+/// `label_has_two_matches` and #403: a label text that is the same concept
+/// as a label in another order and as a statement in its own is ambiguous,
+/// whichever has the lower id and whichever was stored first. Before #403
+/// it took the statement, so the text moved from the label to the statement
+/// when the statement was written.
 #[test]
-fn a_label_prefers_the_statement_in_its_own_order_whatever_the_ids() {
+fn a_label_between_a_label_and_a_statement_is_ambiguous_whatever_the_ids() {
+    use crate::graph::ConceptMatch::Ambiguous;
     for (label_id, statement_id) in [(1, 2), (2, 1)] {
-        let (mut g, i) = graph("two-matches");
-        let no = HashSet::new();
-        let label = put(&mut g, i, label_id, "schema user", Entity).unwrap();
-        // Alone, the label answers on the key in any order.
-        assert_eq!(found(&g, Entity, "user schema", &no), Some(label));
-        assert_eq!(found(&g, Resource, "schema of the user", &no), Some(label));
-        // A sentence in another order does not match a label.
-        assert_eq!(found(&g, Logic, "user schema", &no), None);
-        let statement = put(&mut g, i, statement_id, "user schema", Logic).unwrap();
-        g.assert_invariants().unwrap();
-        // Once the statement exists the same label text is the statement.
-        assert_eq!(found(&g, Entity, "user schema", &no), Some(statement));
-        assert_eq!(found(&g, Logic, "user schema", &no), Some(statement));
-        assert_eq!(found(&g, Entity, "schema user", &no), Some(label));
-        assert_eq!(found(&g, Logic, "schema user", &no), Some(label));
+        for label_first in [true, false] {
+            let what = format!("ids {label_id}/{statement_id}, label first: {label_first}");
+            let (mut g, i) = graph("two-matches");
+            let no = HashSet::new();
+            let (label, statement) = if label_first {
+                let label = put(&mut g, i, label_id, "schema user", Entity).unwrap();
+                // Alone, the label answers on the key in any order.
+                assert_eq!(found(&g, Entity, "user schema", &no), Some(label), "{what}");
+                assert_eq!(
+                    found(&g, Resource, "schema of the user", &no),
+                    Some(label),
+                    "{what}"
+                );
+                // A sentence in another order does not match a label.
+                assert_eq!(found(&g, Logic, "user schema", &no), None, "{what}");
+                let statement = put(&mut g, i, statement_id, "user schema", Logic).unwrap();
+                (label, statement)
+            } else {
+                // The mirror history: the statement first. Alone, it is what
+                // the label text in its order is.
+                let statement = put(&mut g, i, statement_id, "user schema", Logic).unwrap();
+                assert_eq!(
+                    found(&g, Entity, "user schema", &no),
+                    Some(statement),
+                    "{what}"
+                );
+                assert_eq!(found(&g, Entity, "schema user", &no), None, "{what}");
+                let label = put(&mut g, i, label_id, "schema user", Entity).unwrap();
+                (label, statement)
+            };
+            g.assert_invariants().unwrap();
+            // With both stored the label text in the statement's order is
+            // neither: it never moves from one to the other.
+            for kind in [Entity, Resource] {
+                assert_eq!(
+                    asked(&g, kind, "user schema", &no),
+                    Ambiguous { label, statement },
+                    "{what} {kind:?}"
+                );
+                assert_eq!(
+                    asked(&g, kind, "User Schemas", &no),
+                    Ambiguous { label, statement },
+                    "{what} {kind:?}"
+                );
+                // The label's own spelling, and any third order, is the label.
+                assert_eq!(found(&g, kind, "schema user", &no), Some(label), "{what}");
+                assert_eq!(
+                    found(&g, kind, "schema of the user", &no),
+                    Some(label),
+                    "{what}"
+                );
+            }
+            // A sentence is never ambiguous.
+            for kind in [Logic, Constraint, Observation] {
+                assert_eq!(
+                    found(&g, kind, "user schema", &no),
+                    Some(statement),
+                    "{what}"
+                );
+                assert_eq!(found(&g, kind, "schema user", &no), Some(label), "{what}");
+            }
+            // `canonicalize` refuses it with both concepts, and writes nothing.
+            let before = g.snapshot();
+            let err = canonicalize("user schema", Entity, &g).unwrap_err();
+            let LamboError::Reference(r) = &err else {
+                panic!("{err}")
+            };
+            assert_eq!(r.field, crate::types::ReferenceField::ConceptText, "{err}");
+            match &r.kind {
+                crate::types::ReferenceRefusalKind::AmbiguousText {
+                    label: l,
+                    statement: st,
+                } => {
+                    assert_eq!((l.node, l.concept_type), (Some(label), Entity), "{err}");
+                    assert_eq!(
+                        (st.node, st.concept_type),
+                        (Some(statement), Logic),
+                        "{err}"
+                    );
+                }
+                other => panic!("{other:?}"),
+            }
+            assert_eq!(g.snapshot(), before, "{what}");
+        }
     }
+}
+
+/// #403 with an Observation of the text's own call as the statement: the
+/// created set makes it a match in the text's word order, and a stored label
+/// in another order then makes the label text ambiguous.
+#[test]
+fn a_label_between_a_label_and_the_calls_own_observation_is_ambiguous() {
+    let (mut g, i) = graph("two-matches-observation");
+    let label = put(&mut g, i, 1, "schema user", Entity).unwrap();
+    let obs = put(&mut g, i, 2, "user schema", Observation).unwrap();
+    // A stored Observation is never matched, so the text is the label.
+    assert_eq!(
+        found(&g, Entity, "user schema", &HashSet::new()),
+        Some(label)
+    );
+    assert_eq!(
+        asked(&g, Entity, "user schema", &HashSet::from([obs])),
+        crate::graph::ConceptMatch::Ambiguous {
+            label,
+            statement: obs
+        }
+    );
 }
 
 /// `call_holds_created_only`: a stored Observation is never matched; one the

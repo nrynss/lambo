@@ -4,7 +4,10 @@ use std::collections::HashSet;
 
 use unicode_normalization::UnicodeNormalization;
 
-use crate::graph::canonical::{canonicalize, canonicalize_in_call, CanonicalizeResult};
+use crate::graph::canonical::{
+    canonicalize_in_call, name_leg, ordered_stems, text_key, CanonicalizeResult,
+};
+use crate::graph::ConceptMatch;
 use crate::graph::Graph;
 use crate::types::{ConceptType, LamboError, Node, NodeId};
 
@@ -243,17 +246,46 @@ pub const KEYWORD_KEY_GUARD_SQL: &str = "substr(canonical_key, 1, 16) <> 'RepoRe
 /// name takes it in any word order, and by text it is the statement written
 /// in its own words, else the label with its key. The match may therefore
 /// still be a Logic in the text's own order.
+///
+/// Resources are dropped **before** the two legs are judged (#403), as the
+/// reference resolver drops them: an unscoped Resource in another word
+/// order does not make the text ambiguous here. A statement in the text's
+/// order beside an `Entity` in another order does, and is refused
+/// ([`crate::types::ReferenceRefusalKind::AmbiguousText`]). This answer
+/// only decides between the scoped and the legacy key; the lookup that
+/// follows under the legacy key ([`canonicalize_keyed`]) sees the Resources
+/// again and refuses a text they make ambiguous.
 pub(crate) fn legacy_non_resource(
     content: &str,
     graph: &Graph,
 ) -> Result<Option<NodeId>, LamboError> {
-    Ok(match canonicalize(content, ConceptType::Entity, graph)? {
-        CanonicalizeResult::Matched { node, .. } => match graph.node(node) {
-            Some(Node::Concept(c)) if c.concept_type != ConceptType::Resource => Some(node),
-            _ => None,
-        },
-        CanonicalizeResult::Unmatched { .. } => None,
-    })
+    let non_resource = |node: &NodeId| {
+        matches!(graph.node(*node), Some(Node::Concept(c))
+            if c.concept_type != ConceptType::Resource)
+    };
+    if let Some(CanonicalizeResult::Matched { node, .. }) =
+        name_leg(content, ConceptType::Entity, graph)?
+    {
+        return Ok(Some(node).filter(non_resource));
+    }
+    let key = text_key(content, graph);
+    let order = ordered_stems(content);
+    let exact = graph
+        .match_exact(&key, &order, &HashSet::new())
+        .filter(non_resource);
+    let label = graph.match_label(&key).filter(non_resource);
+    match ConceptMatch::of(exact, label) {
+        ConceptMatch::One(node) => Ok(Some(node)),
+        ConceptMatch::None => Ok(None),
+        ConceptMatch::Ambiguous { label, statement } => {
+            let side = |node| crate::surface::resolve::text_match(graph, node, false);
+            Err(crate::surface::resolve::ambiguous_text(
+                content,
+                side(label),
+                side(statement),
+            ))
+        }
+    }
 }
 
 /// How inferred text keys under a scope. `T` names a concept that answers to

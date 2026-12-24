@@ -29,12 +29,19 @@ enum Is {
     /// Refused by the name rule: the name's target and `stored_as`.
     NameOrder(NodeId, Option<NodeId>),
     Retired,
+    /// Refused as a label that matches two concepts (#403): the label and
+    /// the statement.
+    Ambiguous(Option<NodeId>, Option<NodeId>),
 }
 
 fn refused(err: &LamboError) -> Is {
     let LamboError::Reference(r) = err else {
         panic!("not a reference refusal: {err}")
     };
+    if let ReferenceRefusalKind::AmbiguousText { label, statement } = &r.kind {
+        assert_eq!(r.field, ReferenceField::ConceptText, "{err}");
+        return Is::Ambiguous(label.node, statement.node);
+    }
     assert_eq!(r.field, ReferenceField::Name, "{err}");
     match &r.kind {
         ReferenceRefusalKind::NameOrder {
@@ -94,27 +101,55 @@ fn nodes_with_key(g: &Graph, text: &str) -> usize {
 #[test]
 fn the_dry_run_plans_one_new_concept_per_statement() {
     let (g, _) = graph("plan-ends");
-    let pairs = ParentOf::from_pairs(&[
-        ("a doc", "Store depending on embedders"),
-        ("a doc", REVERSE),
-    ]);
-    let plan = plan_ends(&g, &[(FORWARD, Observation), (FORWARD, Logic)], &pairs).unwrap();
+    let declared = [(FORWARD, Observation), (FORWARD, Logic)];
+    let restated = ParentOf::from_pairs(&[("a doc", "Store depending on embedders")]);
+    let plan = plan_ends(&g, &declared, &restated).unwrap();
     assert_eq!(plan.concepts[0].end, plan.concepts[1].end);
-    assert_eq!(plan.new.len(), 3, "the statement, the doc, the reverse");
+    assert_eq!(plan.new.len(), 2, "the statement and the doc");
     assert_eq!(
         plan.new[0].kind, Observation,
         "the first declaration creates it"
     );
-    let ends: Vec<End> = plan.pairs.iter().map(|[_, child]| child.end).collect();
-    // A restatement as an end is the declared concept. The reverse is a
-    // label here (the call does not declare it), and a label in another
-    // order is not a statement: a third new concept.
-    assert_eq!(ends[0], plan.concepts[0].end);
-    assert_ne!(ends[1], plan.concepts[0].end);
-    assert!(matches!(ends[1], End::New(_)));
-    assert_eq!(plan.pairs[0][0].end, plan.pairs[1][0].end, "one doc");
-    let declared: Vec<bool> = plan.new.iter().map(|n| n.declared).collect();
-    assert_eq!(declared.iter().filter(|d| **d).count(), 1);
+    // A restatement as an end is the declared concept.
+    assert_eq!(plan.pairs[0][1].end, plan.concepts[0].end);
+    let declared_new: Vec<bool> = plan.new.iter().map(|n| n.declared).collect();
+    assert_eq!(declared_new, [true, false]);
+
+    // The reverse as an end is a label (the call does not declare it), and
+    // a label in another order is not a statement: a third new concept.
+    let reversed = ParentOf::from_pairs(&[("a doc", REVERSE)]);
+    let plan = plan_ends(&g, &declared, &reversed).unwrap();
+    assert_eq!(plan.new.len(), 3, "the statement, the doc, the reverse");
+    assert_ne!(plan.pairs[0][1].end, plan.concepts[0].end);
+    assert!(matches!(plan.pairs[0][1].end, End::New(_)));
+
+    // Both ends in one call (#403): the restatement would then be the
+    // declared statement and the new label at once, so the call is refused,
+    // in either order of the pairs.
+    for pairs in [
+        [
+            ("a doc", "Store depending on embedders"),
+            ("a doc", REVERSE),
+        ],
+        [
+            ("a doc", REVERSE),
+            ("a doc", "Store depending on embedders"),
+        ],
+    ] {
+        let err = plan_ends(&g, &declared, &ParentOf::from_pairs(&pairs)).unwrap_err();
+        let LamboError::Reference(r) = &err else {
+            panic!("{err}")
+        };
+        let ReferenceRefusalKind::AmbiguousText { label, statement } = &r.kind else {
+            panic!("{err}")
+        };
+        assert_eq!((label.node, label.concept_type), (None, Entity), "{err}");
+        assert_eq!(
+            (statement.node, statement.concept_type),
+            (None, Observation),
+            "{err}"
+        );
+    }
 
     // Declared in both orders, each end takes its own.
     let plan = plan_ends(
@@ -621,4 +656,183 @@ fn a_scoped_end_that_is_a_concept_of_the_same_call_is_seen_by_the_dry_run() {
             "{msg}"
         );
     }
+}
+
+fn act<'a>(
+    repo_scope: Option<&'a str>,
+    action: &'a str,
+    produces: &'a [&'a str],
+    depends_on: &'a [&'a str],
+) -> Action<'a> {
+    Action {
+        repo_scope,
+        event_time: None,
+        action,
+        produces,
+        modifies: &[],
+        depends_on,
+    }
+}
+
+/// #403: the dry run and the write agree on a label text that matches two
+/// concepts. Both refuse it, with the same two concepts, and the label's
+/// own spelling and the statement declared as a statement are still each
+/// one concept.
+#[test]
+fn the_dry_run_and_the_write_agree_on_an_ambiguous_label() {
+    let (mut g, i) = graph("plan-ambiguous");
+    let label = concept(&mut g, i, "schema user", Entity);
+    assert_eq!(asked(&g, i, Entity, "user schema"), Is::Matched(label));
+    assert_eq!(asked(&g, i, Logic, "user schema"), Is::New);
+    let logic = concept(&mut g, i, "user schema", Logic);
+    assert_ne!(label, logic);
+    for kind in [Entity, Resource] {
+        for text in ["user schema", "User schemas", "the schema of a user"] {
+            let expected = if text.starts_with("the") {
+                Is::Matched(label)
+            } else {
+                Is::Ambiguous(Some(label), Some(logic))
+            };
+            assert_eq!(asked(&g, i, kind, text), expected, "{kind:?} {text:?}");
+        }
+        assert_eq!(asked(&g, i, kind, "schema user"), Is::Matched(label));
+    }
+    for kind in [Logic, Constraint] {
+        assert_eq!(asked(&g, i, kind, "User schemas"), Is::Matched(logic));
+        assert_eq!(asked(&g, i, kind, "schema user"), Is::Matched(label));
+    }
+}
+
+/// #403, the race in the synchronous path: a write that passed the pre-pass
+/// while only the label existed is refused by the write itself once the
+/// statement is stored, and leaves the graph as it was. `record_action`
+/// likewise, for `produces` and for a `depends_on` entry pinned at the ack.
+#[test]
+fn a_write_accepted_before_the_second_match_is_refused_at_the_commit() {
+    use crate::graph::action::{record_action_pinned, validate_pinned, ActionEmbeddings};
+    let (mut g, i) = graph("commit-ambiguous");
+    let label = concept(&mut g, i, "schema user", Entity);
+    let concepts = [("user schema", Entity), ("beside it", Entity)];
+    let pairs = [("a doc", "User schemas")];
+    let parent_of = ParentOf::from_pairs(&pairs);
+    validate(&g, &concepts, &ParentOf::none()).expect("one match at the ack");
+    validate(&g, &[], &parent_of).expect("one match at the ack");
+    let produces = act(None, "ran the migration", &["user schema"], &[]);
+    let depends = act(None, "ran the migration", &[], &["user schema"]);
+    assert!(validate_pinned(&g, &produces).unwrap().is_empty());
+    let pins = validate_pinned(&g, &depends).unwrap();
+    assert_eq!(pins, vec![Some(label)]);
+
+    let logic = concept(&mut g, i, "user schema", Logic);
+    let before = g.snapshot();
+    let both = Is::Ambiguous(Some(label), Some(logic));
+    let err = derive(&mut g, i, &agent(), &concepts, &ParentOf::none(), 10).unwrap_err();
+    assert_eq!(refused(&err), both);
+    let err = derive(&mut g, i, &agent(), &[], &parent_of, 10).unwrap_err();
+    assert_eq!(refused(&err), both);
+    let none = ActionEmbeddings::new();
+    let err = record_action_pinned(&mut g, i, &agent(), &produces, &none, &[]).unwrap_err();
+    assert_eq!(refused(&err), both);
+    let err = record_action_pinned(&mut g, i, &agent(), &depends, &none, &pins).unwrap_err();
+    let LamboError::Reference(r) = &err else {
+        panic!("{err}")
+    };
+    assert_eq!(r.field, ReferenceField::ActionDependsOn, "{err}");
+    match &r.kind {
+        ReferenceRefusalKind::Ambiguous { candidates } => {
+            let mut ids: Vec<NodeId> = candidates.iter().map(|c| c.node).collect();
+            ids.sort_by_key(|id| id.0);
+            let mut expected = vec![label, logic];
+            expected.sort_by_key(|id| id.0);
+            assert_eq!(ids, expected, "{err}");
+        }
+        other => panic!("{other:?}"),
+    }
+    assert_eq!(g.snapshot(), before, "a refusal writes nothing");
+}
+
+/// The cases the reference docs list under "Where a match can still move":
+/// none of them is refused, and each really moves. An Observation of the
+/// text's own call, a legacy synonym row beside a later name, inferred text
+/// under a repository scope, and a removed concept.
+#[test]
+fn the_cases_where_a_match_still_moves_are_not_refused() {
+    // An Observation is matched only in the call that created it.
+    let (mut g, i) = graph("moves-observation");
+    let out = derive(
+        &mut g,
+        i,
+        &agent(),
+        &[("user schema", Observation), ("User schemas", Entity)],
+        &ParentOf::none(),
+        10,
+    )
+    .unwrap();
+    assert_eq!(out.created.len(), 1);
+    let observed = out.created[0];
+    assert_eq!(out.matched, vec![observed]);
+    let label = concept(&mut g, i, "schema user", Entity);
+    assert_ne!(label, observed);
+    assert_eq!(asked(&g, i, Entity, "User schemas"), Is::Matched(label));
+
+    // A synonym row gives the text another text's key; a name declared
+    // later on the text's own words takes it.
+    let (mut g, i) = graph("moves-row");
+    g.declare_synonym("register_user", "create_user");
+    let created = concept(&mut g, i, "create_user", Entity);
+    assert_eq!(asked(&g, i, Entity, "register_user"), Is::Matched(created));
+    let other = concept(&mut g, i, "accounts are opened by an admin", Logic);
+    g.declare_name("register-user", other).unwrap();
+    assert_eq!(asked(&g, i, Entity, "register_user"), Is::Matched(other));
+
+    // Under a repository scope, inferred text that is not clearly a path is
+    // the unscoped concept until a scoped path of that spelling exists.
+    let (mut g, i) = graph("moves-scope");
+    let scope = Some("github.com/x/y");
+    let unscoped = concept(&mut g, i, "docs/reference", Resource);
+    let path = ["docs/reference"];
+    let read = record_action(
+        &mut g,
+        i,
+        &agent(),
+        &act(scope, "read the docs", &[], &path),
+    )
+    .unwrap();
+    assert!(g
+        .edge_between(read.action_node, unscoped, EdgeType::Dependency)
+        .is_some());
+    let wrote = record_action(
+        &mut g,
+        i,
+        &agent(),
+        &act(scope, "wrote the docs", &path, &[]),
+    )
+    .unwrap();
+    assert_eq!(wrote.created.len(), 2, "the action and the scoped path");
+    let scoped = wrote.created[1];
+    assert_ne!(scoped, unscoped);
+    let again = record_action(
+        &mut g,
+        i,
+        &agent(),
+        &act(scope, "read the docs again", &[], &path),
+    )
+    .unwrap();
+    assert!(g
+        .edge_between(again.action_node, scoped, EdgeType::Dependency)
+        .is_some());
+    assert!(g
+        .edge_between(again.action_node, unscoped, EdgeType::Dependency)
+        .is_none());
+
+    // Removing one of two matches leaves the other.
+    let (mut g, i) = graph("moves-removal");
+    let label = concept(&mut g, i, "schema user", Entity);
+    let logic = concept(&mut g, i, "user schema", Logic);
+    assert_eq!(
+        asked(&g, i, Entity, "user schema"),
+        Is::Ambiguous(Some(label), Some(logic))
+    );
+    g.remove_node(logic).unwrap();
+    assert_eq!(asked(&g, i, Entity, "user schema"), Is::Matched(label));
 }

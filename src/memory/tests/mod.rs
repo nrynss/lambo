@@ -29,6 +29,7 @@ use std::time::Duration;
 
 mod access;
 mod against;
+mod ambiguous_label;
 mod attach;
 mod calibration;
 mod citations;

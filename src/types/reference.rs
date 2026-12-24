@@ -18,7 +18,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use super::NodeId;
+use super::{ConceptType, NodeId};
 
 /// Which request field a [`ReferenceRefusal`] is about.
 #[non_exhaustive]
@@ -42,6 +42,12 @@ pub enum ReferenceField {
     /// scope, text that names both a scoped path and a non-Resource concept
     /// is refused as ambiguous.
     ParentOf,
+    /// The text of a concept the write itself declares or creates (#403): a
+    /// derive concept, a `parent_of` end the call does not declare, or a
+    /// `record_action`'s `action`, `produces` or `modifies` entry. The
+    /// lookup that refuses it does not know which, so the message opens
+    /// with the text and not with a field.
+    ConceptText,
 }
 
 impl ReferenceField {
@@ -54,6 +60,7 @@ impl ReferenceField {
             ReferenceField::Against | ReferenceField::ActionAgainst => "against",
             ReferenceField::RetractTarget => "target",
             ReferenceField::ParentOf => "parent_of",
+            ReferenceField::ConceptText => "content",
         }
     }
 
@@ -80,6 +87,19 @@ impl ReferenceField {
 pub struct ReferenceCandidate {
     /// The concept.
     pub node: NodeId,
+    /// Its content, shortened for display.
+    pub content: String,
+}
+
+/// One of the two concepts a label text matches
+/// ([`ReferenceRefusalKind::AmbiguousText`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TextMatch {
+    /// The concept, or `None` for one the refused call itself creates: it
+    /// has no id yet, and the call writes nothing.
+    pub node: Option<NodeId>,
+    /// Its type.
+    pub concept_type: ConceptType,
     /// Its content, shortened for display.
     pub content: String,
 }
@@ -125,6 +145,29 @@ pub enum ReferenceRefusalKind {
     /// `parent_of` end that names both a path and a non-Resource concept
     /// under a repo scope.
     AmbiguousInCall,
+    /// A label text (`Entity`, `Resource`, or text whose type is inferred)
+    /// that the write itself declares or creates matches two concepts
+    /// (#403): a label with its words in another order, and a statement
+    /// (`Logic`, `Constraint`, or an `Observation` of the same call) in its
+    /// own word order. Neither is chosen. Either may be a concept the
+    /// refused call creates. The refusal's `reference` is the refused text.
+    AmbiguousText {
+        /// The label that holds the text's canonical key.
+        label: TextMatch,
+        /// The statement written in the text's word order.
+        statement: TextMatch,
+    },
+    /// One call lists the same text under two types, and the two entries
+    /// are not one concept (#403): a repository path declared `resource`
+    /// and again as another type, or a label that is a stored label beside
+    /// a statement that would be new. The refusal's `reference` is the
+    /// text.
+    TypedTwice {
+        /// The type of the first entry.
+        first: ConceptType,
+        /// The type of the later entry.
+        second: ConceptType,
+    },
     /// A full node id that names an interaction, not a concept.
     NotAConcept,
     /// It names nothing in this session but resolves in another session this
@@ -204,6 +247,35 @@ fn short(node: NodeId) -> String {
 
 fn candidate(c: &ReferenceCandidate) -> String {
     format!("{} {}", short(c.node), c.content)
+}
+
+/// A concept type as the wire spells it in a request.
+fn type_name(t: ConceptType) -> &'static str {
+    match t {
+        ConceptType::Entity => "entity",
+        ConceptType::Logic => "logic",
+        ConceptType::Constraint => "constraint",
+        ConceptType::Resource => "resource",
+        ConceptType::Observation => "observation",
+    }
+}
+
+/// One side of an [`ReferenceRefusalKind::AmbiguousText`]: type, id (or
+/// that the call creates it) and content.
+fn text_match(m: &TextMatch) -> String {
+    match m.node {
+        Some(node) => format!(
+            "{} {} {}",
+            type_name(m.concept_type),
+            short(node),
+            m.content
+        ),
+        None => format!(
+            "{} {} (which this call creates)",
+            type_name(m.concept_type),
+            m.content
+        ),
+    }
 }
 
 impl ReferenceRefusal {
@@ -290,6 +362,31 @@ impl fmt::Display for ReferenceRefusal {
                 "{field} {r}{on} matches both a path in this repository and a concept that is \
                  not a Resource, and this call creates at least one of them; add it to concepts \
                  with the type you mean, or reword it"
+            ),
+            // The text is a concept's own content, so these two do not open
+            // with the field either.
+            ReferenceRefusalKind::AmbiguousText { label, statement } => write!(
+                f,
+                "concept text {r}{on} matches two concepts and is taken as neither: the {}, \
+                 a label with the same words in another order, and the {}, a statement in \
+                 this word order; to mean the label, write it as {}; to mean the statement, \
+                 declare the text as {} in a derive's concepts, or pass its full node id \
+                 where the field takes one; or reword it",
+                text_match(label),
+                text_match(statement),
+                label.content,
+                match statement.concept_type {
+                    ConceptType::Constraint => "constraint",
+                    ConceptType::Observation => "observation",
+                    _ => "logic",
+                },
+            ),
+            ReferenceRefusalKind::TypedTwice { first, second } => write!(
+                f,
+                "concept text {r}{on} is listed as {} and as {} in this call, and the two \
+                 entries are not one concept; send it once, with the type you mean",
+                type_name(*first),
+                type_name(*second)
             ),
             ReferenceRefusalKind::NotAConcept => write!(
                 f,

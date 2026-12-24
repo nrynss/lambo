@@ -320,6 +320,38 @@ pub(crate) fn candidate(g: &Graph, node: NodeId) -> ReferenceCandidate {
     ReferenceCandidate { node, content }
 }
 
+/// One stored concept as a side of an ambiguous label text (#403). `created`
+/// says the refused call itself created it, so it is shown without an id: a
+/// refusal undoes the call, and the id would name nothing.
+pub(crate) fn text_match(g: &Graph, node: NodeId, created: bool) -> crate::types::TextMatch {
+    let concept_type = match g.node(node) {
+        Some(Node::Concept(c)) => c.concept_type,
+        _ => ConceptType::Entity,
+    };
+    crate::types::TextMatch {
+        node: (!created).then_some(node),
+        concept_type,
+        content: candidate(g, node).content,
+    }
+}
+
+/// The refusal of a label text that matches both `label` and `statement`
+/// (#403): [`ReferenceField::ConceptText`] with
+/// [`ReferenceRefusalKind::AmbiguousText`]. A typed reference refusal, so a
+/// queued write that meets it at apply settles `failed`.
+pub(crate) fn ambiguous_text(
+    content: &str,
+    label: crate::types::TextMatch,
+    statement: crate::types::TextMatch,
+) -> LamboError {
+    refusal(
+        ReferenceField::ConceptText,
+        None,
+        content,
+        ReferenceRefusalKind::AmbiguousText { label, statement },
+    )
+}
+
 /// Resolve `reference` to exactly one existing concept of `g`, or refuse it
 /// as `field` of `concept` with the typed reason.
 #[cfg(test)]

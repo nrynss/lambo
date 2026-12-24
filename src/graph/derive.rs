@@ -37,7 +37,9 @@
 //! ## Within-call dedup
 //!
 //! Duplicate *contents* in `concepts` are processed once (first occurrence
-//! wins, including its `ConceptType`). Two different contents that canonicalize
+//! wins, including its `ConceptType`). The pre-pass has already refused a
+//! repeat under another type that would be another concept (#403,
+//! [`plan_ends`]), so skipping the repeat loses nothing. Two different contents that canonicalize
 //! to the same key are collapsed by the matcher: every colliding content
 //! resolves `Matched` to the same node and is recorded in `outcome.matched`.
 //! The within-call guard tracks every node **written** this call — created, or
@@ -538,7 +540,9 @@ pub(crate) fn validate_planned<'a>(
     // Pre-pass (read-only): hoist every fallible input check here so the write
     // loop below cannot fail mid-call — derive is validate-then-mutate, never
     // partially applied. The dry run writes nothing. It refuses a sentence
-    // that reaches a durable name in another word order (#375), and it gives
+    // that reaches a durable name in another word order (#375) and a label
+    // text that matches two concepts, among the stored ones and the ones
+    // this call creates (#403), and it gives
     // every text its planned identity, an [`End`], which the checks below
     // compare instead of canonical keys: two reversed statements share a key
     // and are two concepts.
@@ -629,6 +633,8 @@ fn derive_after_validation(
     // `resolve_concept` for why every step that may create needs it.
     let mut created_this_call: HashSet<NodeId> = HashSet::new();
     for &(content, concept_type) in concepts {
+        // A repeat is the concept its first entry is, whatever its type:
+        // `validate` refused the call otherwise (#403, `plan_ends`).
         if !seen_contents.insert(content) {
             continue;
         }

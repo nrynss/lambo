@@ -25,19 +25,19 @@ const RESTATED: &str = "Store depending on embedders";
 const OWN_WORDS: &str = "store-depends-embedder";
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Rig {
+pub(super) enum Rig {
     Canonical,
     Hybrid,
     HybridNoVectors,
 }
 
-const RIGS: [Rig; 3] = [Rig::Canonical, Rig::Hybrid, Rig::HybridNoVectors];
+pub(super) const RIGS: [Rig; 3] = [Rig::Canonical, Rig::Hybrid, Rig::HybridNoVectors];
 
-fn agent() -> AgentId {
+pub(super) fn agent() -> AgentId {
     AgentId::new("agent-a")
 }
 
-async fn memory_with(
+pub(super) async fn memory_with(
     store: Arc<dyn GraphStore>,
     session: &str,
     strategy: MatchStrategy,
@@ -56,7 +56,7 @@ async fn memory_with(
         .expect("build")
 }
 
-async fn rig(rig: Rig, session: &str) -> Memory {
+pub(super) async fn rig(rig: Rig, session: &str) -> Memory {
     let session = format!("{session}-{rig:?}");
     let plain: Arc<dyn GraphStore> = Arc::new(MemoryStore::new());
     let (store, strategy) = match rig {
@@ -70,7 +70,7 @@ async fn rig(rig: Rig, session: &str) -> Memory {
     memory_with(store, &session, strategy, Arc::new(FixtureEmbedder::new())).await
 }
 
-async fn derive(
+pub(super) async fn derive(
     mem: &Memory,
     concepts: &[(&str, ConceptType)],
     pairs: &[(&str, &str)],
@@ -80,7 +80,7 @@ async fn derive(
 }
 
 /// The asynchronous ack, then its settled receipt.
-async fn derive_async(
+pub(super) async fn derive_async(
     mem: &Memory,
     concepts: &[(&str, ConceptType)],
     pairs: &[(&str, &str)],
@@ -91,7 +91,7 @@ async fn derive_async(
     Ok(settle(mem, submitted.receipt).await)
 }
 
-async fn settle(mem: &Memory, receipt: ReceiptId) -> ReceiptAnswer {
+pub(super) async fn settle(mem: &Memory, receipt: ReceiptId) -> ReceiptAnswer {
     let answer = mem
         .pipeline()
         .wait(&agent(), receipt, RECEIPT_WAIT_MAX)
@@ -101,7 +101,7 @@ async fn settle(mem: &Memory, receipt: ReceiptId) -> ReceiptAnswer {
 }
 
 /// Derive one concept and return its node.
-async fn stored(mem: &Memory, content: &str, kind: ConceptType) -> NodeId {
+pub(super) async fn stored(mem: &Memory, content: &str, kind: ConceptType) -> NodeId {
     let out = derive(mem, &[(content, kind)], &[]).await.unwrap();
     assert_eq!(out.created.len(), 1, "{content:?} is new");
     out.created[0]
@@ -115,7 +115,7 @@ async fn named(mem: &Memory, content: &str, kind: ConceptType, name: &str) -> No
 }
 
 /// The ids of the concepts whose content is `content`.
-fn with_content(mem: &Memory, content: &str) -> Vec<NodeId> {
+pub(super) fn with_content(mem: &Memory, content: &str) -> Vec<NodeId> {
     mem.graph
         .read()
         .concepts()
@@ -125,7 +125,7 @@ fn with_content(mem: &Memory, content: &str) -> Vec<NodeId> {
 }
 
 /// The ids of the concepts with the canonical key of `text`.
-fn with_key_of(mem: &Memory, text: &str) -> Vec<NodeId> {
+pub(super) fn with_key_of(mem: &Memory, text: &str) -> Vec<NodeId> {
     let key = canonical_key(text, |_| None);
     mem.graph
         .read()
@@ -135,14 +135,14 @@ fn with_key_of(mem: &Memory, text: &str) -> Vec<NodeId> {
         .collect()
 }
 
-fn kind_of(mem: &Memory, id: NodeId) -> ConceptType {
+pub(super) fn kind_of(mem: &Memory, id: NodeId) -> ConceptType {
     match mem.graph.read().node(id) {
         Some(Node::Concept(c)) => c.concept_type,
         other => panic!("{id} is not a concept: {other:?}"),
     }
 }
 
-fn edge(mem: &Memory, source: NodeId, target: NodeId, edge_type: EdgeType) -> bool {
+pub(super) fn edge(mem: &Memory, source: NodeId, target: NodeId, edge_type: EdgeType) -> bool {
     mem.graph
         .read()
         .edge_between(source, target, edge_type)
@@ -169,7 +169,7 @@ fn name_order(err: &LamboError) -> (String, NodeId, Option<NodeId>) {
 }
 
 /// Wait until a held embed has been entered: a background write has planned.
-async fn wait_entered(entered: &AtomicUsize) {
+pub(super) async fn wait_entered(entered: &AtomicUsize) {
     let deadline = std::time::Instant::now() + Duration::from_secs(10);
     while entered.load(std::sync::atomic::Ordering::SeqCst) == 0 {
         assert!(std::time::Instant::now() < deadline, "the embed must start");
@@ -177,7 +177,7 @@ async fn wait_entered(entered: &AtomicUsize) {
     }
 }
 
-fn cite(content: &str, depends_on: &[&str]) -> ConceptCitations {
+pub(super) fn cite(content: &str, depends_on: &[&str]) -> ConceptCitations {
     ConceptCitations {
         name: None,
         content: content.to_string(),
@@ -237,42 +237,50 @@ async fn a_reversed_statement_is_a_second_concept_and_a_restatement_is_the_first
     }
 }
 
-/// A label is the statement written in its own words before it is the label
-/// with its key: Entity `schema user` and Logic `user schema` are stored;
-/// the Entity `user schema` is the Logic.
+/// A label text that is a stored label in another word order and a stored
+/// statement in its own is neither (#403): Entity `schema user` and Logic
+/// `user schema` are stored, and the Entity `user schema` is refused. Before
+/// #403 it was the Logic. The cases are in `ambiguous_label`; this one keeps
+/// the place of the test that pinned the old answer.
 #[tokio::test]
-async fn a_label_is_the_statement_in_its_own_words_before_another_label() {
+async fn a_label_between_a_label_and_a_statement_is_refused() {
     for r in RIGS {
         let mem = rig(r, "order-label").await;
         let label = stored(&mem, "schema user", Entity).await;
         let logic = stored(&mem, "user schema", Logic).await;
         assert_ne!(label, logic, "{r:?}");
-        let out = derive(&mem, &[("user schema", Entity)], &[]).await.unwrap();
-        assert_eq!((out.created.len(), out.matched), (0, vec![logic]), "{r:?}");
-        // The same in one call: the plan matched the stored label, and the
-        // commit must look again once the statement exists.
+        let before = mem.graph.read().snapshot();
+        let err = derive(&mem, &[("user schema", Entity)], &[])
+            .await
+            .unwrap_err();
+        match refusal_kind(&err, ReferenceField::ConceptText) {
+            ReferenceRefusalKind::AmbiguousText {
+                label: l,
+                statement,
+            } => assert_eq!(
+                (l.node, statement.node),
+                (Some(label), Some(logic)),
+                "{r:?}"
+            ),
+            other => panic!("{r:?}: {other:?}"),
+        }
+        assert_eq!(mem.graph.read().snapshot(), before, "{r:?}");
+        // The same in one call, where the call creates the statement: the
+        // plan would match the stored label and the commit the statement,
+        // so the call is refused before either.
         let mem2 = rig(r, "order-label-one-call").await;
-        let label = stored(&mem2, "schema user", Entity).await;
-        let out = derive(
-            &mem2,
-            &[("user schema", Logic), ("user schema", Entity)],
-            &[],
-        )
-        .await
-        .unwrap();
-        assert_eq!(out.created.len(), 1, "{r:?}");
-        assert_eq!(with_key_of(&mem2, "user schema").len(), 2, "{r:?}");
-        let answer = derive_async(
-            &mem2,
-            &[("User Schema", Logic), ("User schema", Entity)],
-            &[],
-        )
-        .await
-        .unwrap();
-        assert_eq!(answer.tag(), "applied", "{r:?}: {}", answer.describe());
-        assert_eq!(with_key_of(&mem2, "user schema").len(), 2, "{r:?}");
-        assert!(!with_content(&mem2, "schema user").is_empty());
-        let _ = label;
+        stored(&mem2, "schema user", Entity).await;
+        let before = mem2.graph.read().snapshot();
+        for concepts in [
+            [("user schema", Logic), ("user schema", Entity)],
+            [("User Schema", Logic), ("User schema", Entity)],
+        ] {
+            derive(&mem2, &concepts, &[]).await.unwrap_err();
+            derive_async(&mem2, &concepts, &[])
+                .await
+                .expect_err("refused before a receipt exists");
+            assert_eq!(mem2.graph.read().snapshot(), before, "{r:?}");
+        }
         mem.close().await.unwrap();
         mem2.close().await.unwrap();
     }
@@ -774,7 +782,7 @@ async fn retract_refuses_a_text_that_is_an_observations_content_too() {
 }
 
 /// The kind of a reference refusal on `field`.
-fn refusal_kind(err: &LamboError, field: ReferenceField) -> &ReferenceRefusalKind {
+pub(super) fn refusal_kind(err: &LamboError, field: ReferenceField) -> &ReferenceRefusalKind {
     match err {
         LamboError::Reference(r) => {
             assert_eq!(r.field, field, "{err}");
@@ -785,7 +793,7 @@ fn refusal_kind(err: &LamboError, field: ReferenceField) -> &ReferenceRefusalKin
 }
 
 /// The candidate ids of an `Ambiguous` refusal on `field`, sorted.
-fn ambiguous(err: &LamboError, field: ReferenceField) -> Vec<NodeId> {
+pub(super) fn ambiguous(err: &LamboError, field: ReferenceField) -> Vec<NodeId> {
     match refusal_kind(err, field) {
         ReferenceRefusalKind::Ambiguous { candidates } => {
             let mut ids: Vec<NodeId> = candidates.iter().map(|c| c.node).collect();
@@ -796,7 +804,7 @@ fn ambiguous(err: &LamboError, field: ReferenceField) -> Vec<NodeId> {
     }
 }
 
-fn sorted(mut ids: Vec<NodeId>) -> Vec<NodeId> {
+pub(super) fn sorted(mut ids: Vec<NodeId>) -> Vec<NodeId> {
     ids.sort_by_key(|n| n.0);
     ids
 }

@@ -68,6 +68,7 @@ mod transitions;
 mod txn;
 mod unflushed;
 
+pub use keys::ConceptMatch;
 pub use root_goal::root_goal_texts;
 pub(crate) use txn::NODE_WRITE_WINDOW;
 

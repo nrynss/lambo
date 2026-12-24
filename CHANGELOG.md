@@ -2,6 +2,51 @@
 
 ## Unreleased
 
+### Upgrading from 0.17.0
+
+- **Some writes that succeeded are now refused (#403).** A label text that
+  matches both a stored label in another word order and a stored statement in
+  its own, such as the entity `user schema` when memory holds the entity
+  `schema user` and the logic `user schema`, used to be taken as the statement.
+  It is now refused, on `lambo_derive` and on `lambo_record_action`, which was
+  never refused for a text's word order before. The refusal lists both concepts
+  and says what to send instead.
+- **Receipts.** A write queued by 0.17.0 that is ambiguous when this build
+  applies it settles `failed` with that refusal. The writes behind it apply.
+- **Library.** `Graph::match_concept` returns a `ConceptMatch` (`None`, `One`,
+  `Ambiguous`) where it returned an `Option<NodeId>`. `ReferenceRefusalKind`
+  has two new variants, `AmbiguousText` and `TypedTwice`, and `ReferenceField`
+  one, `ConceptText`; both enums are `#[non_exhaustive]`. `TextMatch` is new.
+- No schema change, no migration, and nothing stored changes.
+
+### Fixed
+
+- **A label write no longer changes its target when a second match appears
+  (#403).** A label text (`entity`, `resource`, or text whose type is inferred:
+  an undeclared `parent_of` end, and the action, `produces`, `modifies` and
+  `depends_on` text of `lambo_record_action`) can match two concepts, a label
+  with its words in another order and a statement in its own word order. The
+  statement used to win, so a text that had been the stored label became the
+  statement as soon as one was stored, and the write's edges were recorded on
+  the statement with no error. Now neither is chosen: the whole call is
+  refused, both concepts are listed, and nothing is written. To mean the
+  label, use its own spelling; to mean the statement, declare the text as
+  `logic`; or reword it. An action's `depends_on` is refused as a reference
+  that matches 2 concepts, and a full node id selects either.
+  - The check runs when the call is accepted and again when it is applied, in
+    both match strategies. A queued write that became ambiguous in between
+    settles `failed` and does not hold up the queue.
+  - The concepts a call creates count, whatever the order of its entries: with
+    the entity `schema user` stored, a call that declares `User schema` as an
+    entity and `user schema` as a logic is refused. One spelling listed under
+    two types is one concept or the call is refused; before, the second entry
+    was dropped without a word.
+  - A match can still move in four cases, none of them refused, listed under
+    *Where a match can still move* in the MCP reference: an observation of the
+    text's own call, a legacy synonym row beside a later name, inferred text
+    under `repo_scope` once a scoped path exists, and the removal of a concept.
+  - Not changed here: the durable-name rule (#402) and action keys (#385).
+
 ### Development
 
 - Pull requests and pushes to `main` run only formatting and clippy for Rust,
