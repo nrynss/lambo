@@ -72,10 +72,10 @@ broken: a `Spec` proposition that the theorem of its name does not prove (a
 result stated and not proved), a theorem stated as another name's
 proposition, a theorem declared in a `Spec` file, a `Spec` proposition
 declared in a `Proofs` file, or a lemma of a `Proofs` file that no proof
-outside `History.lean` and `Examples.lean` uses (formal/README.md's rule: a
-`Spec` proposition exists only for a guarantee about the Rust, a lemma only
-history or examples use goes beside them, and anything else a proof does
-not use is deleted). CI runs it.
+outside `History.lean`, `Examples.lean` and `Planned.lean` uses
+(formal/README.md's rule: a `Spec` proposition exists only for a guarantee
+about the Rust, a lemma only history, examples or a planned rule use goes
+beside them, and anything else a proof does not use is deleted). CI runs it.
 
 `--duplicates` lists theorems that state the same thing (the same `shape`:
 binders named by depth, universe parameters by position) in more than one
@@ -138,13 +138,14 @@ def is_proofs_module(module):
     return "Proofs" in module.split(".")[1:]
 
 
-HISTORY_FILES = ("History.lean", "Examples.lean")
+HISTORY_FILES = ("History.lean", "Examples.lean", "Planned.lean")
 
 
 def is_history_module(module):
-    """Whether a module is a history layer or an examples file
-    (`LamboProofs.Drain.History`, `LamboProofs.Drain.Examples`): neither
-    layer of a model in Spec and Proofs form."""
+    """Whether a module is a history layer, an examples file or a planned
+    layer (`LamboProofs.Drain.History`, `LamboProofs.Drain.Examples`,
+    `LamboProofs.Statement.Planned`): neither layer of a model in Spec and
+    Proofs form."""
     return module.split(".")[-1] + ".lean" in HISTORY_FILES
 
 
@@ -594,8 +595,9 @@ def check(m, reviewed, deleted):
     had that doc comment reviewed (`reviewed`, the review file's verdicts)."""
     refs = all_refs(m)
     used = set(refs["proof"]) | set(refs["named"]) | set(refs["simp"])
-    # What a `Proofs` lemma needs: a use outside the history layers and the
-    # examples, which are not specification and need no lemma of the proofs.
+    # What a `Proofs` lemma needs: a use outside the history layers, the
+    # examples and the planned layers, which are not specification and keep
+    # their own lemmas.
     used_by_model = set(refs["simp"])
     used_by_model |= {n for n, us in refs["proof"].items()
                       if any(not is_history_module(m.user[o]["module"]) for o in us)}
@@ -629,8 +631,8 @@ def check(m, reviewed, deleted):
                         f"its Proofs file proves")
         if is_proofs_module(d["module"]) and not d.get("spec") and n not in used_by_model:
             form.append(f"{where}: {local_name(n)} is a lemma of a Proofs file that no proof outside "
-                        f"{' and '.join(HISTORY_FILES)} uses: state it in Spec form, if it is a guarantee about "
-                        f"the Rust, move it beside the history or examples that use it, or delete it")
+                        f"{', '.join(HISTORY_FILES)} uses: state it in Spec form, if it is a guarantee about "
+                        f"the Rust, move it beside the file that uses it, or delete it")
         if d.get("spec"):
             if d["spec"] != spec_name(n):
                 form.append(f"{where}: {local_name(n)} is stated as {local_name(d['spec'])}, not as its own "

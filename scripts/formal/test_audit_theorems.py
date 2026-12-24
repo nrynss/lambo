@@ -387,11 +387,11 @@ class SpecForm(unittest.TestCase):
         # A theorem in Spec form needs no proof to use it.
         self.assertNotIn("g_id is a lemma", out)
 
-    def test_a_proofs_lemma_only_history_or_examples_uses_fails(self):
+    def test_a_proofs_lemma_only_history_examples_or_a_plan_uses_fails(self):
         proofs = PROOFS.replace("end Lambo.L", "/-- One is one. -/\ntheorem helper : g 1 = 1 := rfl\n\nend Lambo.L")
         (self.root / "formal" / "LamboProofs" / "L" / "Proofs.lean").write_text(proofs, encoding="utf-8")
         helper = ldecl("helper", 8, "Eq (g 1) 1", "LamboProofs.L.Proofs", span=[7, 8])
-        for layer in ("History", "Examples"):
+        for layer in ("History", "Examples", "Planned"):
             (self.root / "formal" / "LamboProofs" / "L" / f"{layer}.lean").write_text(
                 f"namespace Lambo.L\n\ntheorem old : g 1 = 1 := helper\n\nend Lambo.L\n", encoding="utf-8")
             old = ldecl("old", 3, "Eq (g 1) 1", f"LamboProofs.L.{layer}", uses=["Lambo.L.helper"])
@@ -399,7 +399,7 @@ class SpecForm(unittest.TestCase):
             code, out = self.check()
             self.assertEqual(code, 1)
             self.assertIn("L/Proofs.lean:8: helper is a lemma of a Proofs file that no proof outside "
-                          "History.lean and Examples.lean uses", out)
+                          "History.lean, Examples.lean, Planned.lean uses", out)
             (self.root / "formal" / "LamboProofs" / "L" / f"{layer}.lean").unlink()
         # A proof of the Proofs layer that uses it settles it.
         decls = [dict(d, uses=["Lambo.L.helper"]) if d["name"] == "Lambo.L.g_id" else d for d in LDECLS]

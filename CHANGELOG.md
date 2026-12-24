@@ -55,9 +55,10 @@
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
 - Formal models: the statement identity model states the planned rule for
-  #385, #402 and #403, before the Rust (`formal/LamboProofs/Statement/`, the
-  sections titled "Planned"). No behaviour changes yet, and the rule the Rust
-  follows today is untouched, so no oracle vector moved. The planned rule: a
+  #385, #402 and #403, before the Rust, in a file of its own
+  (`formal/LamboProofs/Statement/Planned.lean`), which docs anchors cannot
+  cite. No behaviour changes yet, and the rule the Rust follows today is
+  untouched, so no oracle vector moved. The planned rule: a
   citation may look a concept up loosely, a write may not. A write is one
   concept or it is refused and writes nothing.
   - #403: a label text that is both a label in another word order and a
@@ -90,7 +91,7 @@
     of its own for one text declared under two types in a call
     (`text_twice_in_call`).
 
-  The models now have 2,491 theorems in 62 files.
+  The models now have 2,491 theorems in 63 files.
 
 ## 0.17.0 (2026-12-23)
 

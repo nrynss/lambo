@@ -2,10 +2,11 @@
 # Statement identity: worked cases and findings (#375)
 
 Concrete cases, checked by `decide`, of the rule in `Statement/Spec.lean`, which #375's Rust
-implements, and of the planned rule after it (#385, #402, #403). **Every theorem in this file is a
-finding about one of the two**: the issue's pairs under the first, what the order rule still merges
-or newly splits, what follows from `same` not being an equivalence relation across kinds, and what
-the planned rule changes and costs. A docs page may not cite this file.
+implements, and of the rule planned to follow it, in `Statement/Planned.lean` (#385, #402, #403).
+**Every theorem in this file is a finding about one of the two**: the issue's pairs under the first,
+what the order rule still merges or newly splits, what follows from `same` not being an equivalence
+relation across kinds, and what the planned rule changes and costs. A docs page may not cite this
+file.
 
 The stopwords are the real `STOPWORDS` (`Canonical.stop0`). The stemmer is `Canonical.stem0`
 with a few more Snowball English stems, written by hand; the cases depend only on which words
@@ -57,7 +58,7 @@ share a stem, never on the stem's spelling, and `src/graph/canonical/statement_t
 * `order_rule_change_breaks_uniq`: `Uniq` depends on the order function, so a tokenizer change
   can break it without any key changing, and no re-key round notices.
 
-Under the planned rule, which the Rust does not follow yet (`Spec.lean`, "Planned"):
+Under the planned rule, which the Rust does not follow yet (`Planned.lean`):
 * `issue385_planned`, `old_action_rows`: the two reversed actions are two concepts with two stored
   keys; an action stored before the change is still matched in its own order, and its reverse is a
   new action.
@@ -66,18 +67,19 @@ Under the planned rule, which the Rust does not follow yet (`Spec.lean`, "Planne
 * `issue403_planned`, `prefer_label_moves`: the issue's last write is refused, in its mirror case
   too, which preferring the label would not fix.
 * `call_observation_moves`, `name_beside_row_moves_label`: the two ways a match can still move while
-  the text's key stays the same and nothing is removed. A text that is an Observation of its own call is a new concept or
-  another stored one in a later call, and a name declared on the words of a text that has a legacy
-  synonym row takes the text over.
+  the text's key stays the same and nothing is removed. A text that is an Observation of its own
+  call is a new concept or another stored one in a later call, and a name declared on the words of a
+  text that has a legacy synonym row takes the text over.
 * `text_twice_in_call`: one text under two types in a call is two concepts or a refusal, by the
   order of the two.
 * `load_check_misses_index`: rows that pass the load check and break the unique index, when an
   action's stored key does not carry its content's word order.
 
-Boundary: each case is one concrete input; the general statements are in the specification.
+Boundary: each case is one concrete input; the general statements are in the specification, or, for the
+planned rule, in `Planned.lean`.
 -/
 
-import LamboProofs.Statement.Proofs
+import LamboProofs.Statement.Planned
 
 namespace Lambo.Statement
 
