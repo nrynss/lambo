@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2491 theorems in 57 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2491 theorems in 58 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -66,7 +66,8 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Resolve/Serve.lean` | 43 | 23 | 1 | 1 | 0 | 0 |
 | `Score.lean` | 40 | 18 | 19 | 19 | 0 | 0 |
 | `Statement/Examples.lean` | 33 | 0 | 0 | 0 | 0 | 0 |
-| `Statement/Proofs.lean` | 73 | 43 | 0 | 0 | 0 | 0 |
+| `Statement/Planned.lean` | 30 | 18 | 0 | 0 | 0 | 0 |
+| `Statement/Proofs.lean` | 43 | 25 | 0 | 0 | 0 | 0 |
 | `Supersession/Pass.lean` | 41 | 24 | 5 | 5 | 0 | 0 |
 | `Supersession/Recall.lean` | 13 | 5 | 1 | 1 | 0 | 0 |
 | `Supersession/Suspected.lean` | 58 | 37 | 9 | 9 | 0 | 0 |
