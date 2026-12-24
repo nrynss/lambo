@@ -60,5 +60,6 @@ import LamboProofs.Tiered.History
 import LamboProofs.Discovery
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
+import LamboProofs.Statement.Planned
 import LamboProofs.Statement.Examples
 import LamboProofs.Audit

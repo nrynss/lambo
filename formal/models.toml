@@ -850,7 +850,8 @@ rust = [
 # not seen here. Left out: `ReferenceRefusalKind` (the model has the refusal,
 # not its text) and the stores' callers of `plan_rekey`.
 # Statement/Proofs.lean proves this file's propositions and
-# Statement/Examples.lean is concrete cases over it; neither has an entry.
+# Statement/Examples.lean is concrete cases over it and over
+# Statement/Planned.lean; neither has an entry. Planned.lean has its own, below.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "54a330df"
@@ -918,6 +919,24 @@ rust = [
   "src/store/rekey.rs#plan_rekey",
   "src/store/rekey.rs#KeyRow",
   "src/store/rekey.rs#Held",
+  "src/store/sqlite/schema.rs#KEY_INDEX",
+  "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
+  "src/store/sqlite/schema.rs#KeyIndex",
+  "src/store/sqlite/schema.rs#key_index_is_labels_only",
+]
+
+# The rule planned for #385, #402 and #403, which the Rust does not follow yet.
+# It reads two things of its own: the prefix of a repository-scoped path's key,
+# which an action's key must differ from, and the stores' labels-only unique
+# index, which it states as `IndexOk`. For the index the SQLite preflight items
+# stand, as in Statement/Spec.lean's entry above. The rest it reads through
+# Statement/Spec.lean, whose entry covers it.
+[[model]]
+lean = "formal/LamboProofs/Statement/Planned.lean"
+read_against = "51ee1c5e"
+read_digest = "v2:sha256:a2d3f9f69aef66d5672294f8f754ce7663593df89ede00f5ee8a7da1628a556c"
+rust = [
+  "src/graph/resource.rs#RESOURCE_KEY_PREFIX",
   "src/store/sqlite/schema.rs#KEY_INDEX",
   "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
   "src/store/sqlite/schema.rs#KeyIndex",

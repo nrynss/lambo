@@ -178,7 +178,7 @@ class Lean(Fixture):
                 self.assertEqual(len(errors), 1, errors)
                 self.assertIn(says, errors[0])
 
-    def test_a_split_model_resolves_across_its_files_but_not_its_history_or_findings(self):
+    def test_a_split_model_resolves_across_its_files_but_not_its_history_findings_or_plans(self):
         self.write("formal/LamboProofs/Split/Base.lean",
                    "namespace Lambo.Split\ndef base : Nat := 0\nend Lambo.Split\n")
         self.write("formal/LamboProofs/Split/Close.lean",
@@ -187,11 +187,13 @@ class Lean(Fixture):
                    "namespace Lambo.Split\ntheorem old : True := trivial\nend Lambo.Split\n")
         self.write("formal/LamboProofs/Split/Examples.lean",
                    "namespace Lambo.Split\ntheorem finding : True := trivial\nend Lambo.Split\n")
+        self.write("formal/LamboProofs/Split/Planned.lean",
+                   "namespace Lambo.Split\ntheorem plan : True := trivial\nend Lambo.Split\n")
         self.assertEqual(self.errors("{/* lean: Split.base, Split.closes */}"), [])
-        for name in ("old", "finding"):
+        for name in ("old", "finding", "plan"):
             errors = self.errors(f"{{/* lean: Split.{name} */}}")
             self.assertEqual(len(errors), 1, errors)
-            self.assertIn("formal/LamboProofs/Split/ (outside History.lean and Examples.lean) "
+            self.assertIn("formal/LamboProofs/Split/ (outside History.lean, Examples.lean, Planned.lean) "
                           f"declares no {name}", errors[0])
         errors = self.errors("{/* lean: Split.nope */}")
         self.assertEqual(len(errors), 1, errors)
@@ -206,12 +208,15 @@ class Lean(Fixture):
                    "theorem step_ok : Spec.step_ok := rfl\nend Lambo.Layered\n")
         self.write("formal/LamboProofs/Layered/History.lean",
                    "namespace Lambo.Layered\ntheorem old : True := trivial\nend Lambo.Layered\n")
+        self.write("formal/LamboProofs/Layered/Planned.lean",
+                   "namespace Lambo.Layered\ntheorem plan : True := trivial\nend Lambo.Layered\n")
         self.assertEqual(self.errors("{/* lean: Layered.step, Layered.Spec.step_ok */}"), [])
         for name, says in [
             ("step_ok", "a theorem of the proofs layer; cite its proposition Layered.Spec.step_ok"),
             ("helper", "a lemma of the proofs layer, which the specification "
                        "(formal/LamboProofs/Layered/Spec) does not state"),
             ("old", "formal/LamboProofs/Layered/Spec declares no old"),
+            ("plan", "formal/LamboProofs/Layered/Spec declares no plan"),
             ("Spec.helper", "formal/LamboProofs/Layered/Spec declares no Spec.helper"),
         ]:
             with self.subTest(name=name):

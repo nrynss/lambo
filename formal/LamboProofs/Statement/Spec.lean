@@ -99,7 +99,8 @@ acceptance rule.
 
 The acceptance rules are the owner's decision of 2026-12-22 (option B of the design note). They
 apply to a text declared Logic, Constraint or Observation. Labels, undeclared `parent_of` ends,
-content references and the retract target stay key-only: each is asked as a label.
+content references and the retract target stay key-only: each is asked as a label. The rule that is to
+replace them on the write path (#385, #402, #403) is in `Planned.lean`, not here.
 
 Boundary: the order sequence is computed from content at compare time and is a parameter
 (`ord`) of the graph results, so a change of tokenizer (#374) changes it for every stored
@@ -144,12 +145,14 @@ def orderF (stop : Token → Bool) (stem : Token → Token) (s : Text) : List To
 
 /-! ## Concepts and the match -/
 
-/-- `ConceptType`. -/
+/-- `ConceptType`, and `action`, which is not one: no Rust makes it. It is the kind `Planned.lean`
+gives an action's own text (#385), which today is stored and looked up as a `resource`. -/
 inductive Kind where
-  | entity | logic | constraint | resource | observation
+  | entity | logic | constraint | resource | observation | action
   deriving DecidableEq, Repr
 
-/-- Entity and Resource are labels; Logic, Constraint and Observation are sentences. -/
+/-- Entity and Resource are labels; Logic, Constraint and Observation are sentences, and so is
+`action`. -/
 def Kind.isLabel : Kind → Bool
   | .entity => true
   | .resource => true

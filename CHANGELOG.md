@@ -9,6 +9,44 @@
   run in CI for a release only, started by hand on `main`.
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
+- Formal models: the statement identity model states the planned rule for
+  #385, #402 and #403, before the Rust, in a file of its own
+  (`formal/LamboProofs/Statement/Planned.lean`), which docs anchors cannot
+  cite. No behaviour changes yet, and the rule the Rust follows today is
+  untouched, so no oracle vector moved. The planned rule: a
+  citation may look a concept up loosely, a write may not. A write is one
+  concept or it is refused and writes nothing.
+  - #403: a label text that is both a label in another word order and a
+    statement in its own is refused, and both are listed (`ambiguous_iff`).
+    Storing concepts or declaring names does not move a text from one concept
+    to another while the text's key stays the same (`match_never_moves`), with
+    two exceptions: a text that is an Observation of its own call is a new
+    concept, or another stored one, in a later call (`call_observation_moves`),
+    and a name declared on the words of a text that has a legacy synonym row
+    takes the text over (`name_beside_row_moves_label`). Not covered: removing
+    a concept, and a text whose key changes, such as `docs/reference` in
+    `depends_on` under a repository scope, which moves from an unscoped Resource
+    to the scoped one once that is stored.
+  - #402: a statement that reaches a durable name is the name's target only in
+    the target's own word order. The name's words and synonym rows no longer
+    vouch for it (`sentence_own_order`, `nameOrder_iff`), so a name's own words
+    typed as a statement are refused (`strict_name_costs`).
+  - #385: an action's text is a sentence, and its stored key carries its word
+    order. Two action keys are equal exactly when the canonical keys and the
+    word orders are (`actionKey_iff`), and none is another concept's key
+    (`actionKey_apart`). Actions stored before the change keep their key and are
+    still matched in their own order (`old_action_rows`).
+  - Found: the load check alone does not imply the stores' unique index once
+    keys carry the word order (`load_check_misses_index`). It does when each
+    action key carries the order of its own content, which every key a write
+    makes does (`index_of_load`, `toRow_actionRowsOk`).
+  - Found: the planned rule still merges statements that differ only in
+    stopwords and word endings, such as `402 blocks 385` and `402 is blocked on
+    385`, and a number and its negative (`order_rule_merges`). It needs a check
+    of its own for one text declared under two types in a call
+    (`text_twice_in_call`).
+
+  The models now have 2,491 theorems in 63 files.
 
 ## 0.17.0 (2026-12-23)
 

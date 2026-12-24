@@ -27,10 +27,11 @@ The rules:
   Status.rank` inside `namespace Lambo.Canon`, and `Canon.rank` does not.
   A model split into a directory (`formal/LamboProofs/Flush/*.lean`, one
   namespace `Lambo.Flush`) resolves across its files, except a
-  `History.lean` or `Examples.lean` in it (`Tiered/`): a history
-  layer describes no current Rust, and every theorem in an examples file is
-  a finding about the Rust before a fix, so a page citing either would
-  present superseded behaviour as current. A model in Spec and Proofs form
+  `History.lean`, `Examples.lean` or `Planned.lean` in it (`Tiered/`): a
+  history layer describes no current Rust, every theorem in an examples file
+  is a finding about the Rust before a fix, and a planned layer states a rule
+  the Rust does not follow yet, so a page citing any of them would present
+  behaviour the Rust does not have as current. A model in Spec and Proofs form
   (`formal/LamboProofs/<Model>/Spec.lean` or `<Model>/Spec/*.lean`, with its
   proofs in `<Model>/Proofs.lean` or `<Model>/Proofs/*.lean`) resolves in its
   Spec files only: a page cites a definition as before and a result as its
@@ -131,9 +132,10 @@ REQUIRED: dict[str, tuple[str, ...]] = {
 CONSTANTS_FILE = "src/formal_constants_tests.rs"
 LEAN_DIR = "formal/LamboProofs"
 # In a model split into a directory, the files a docs anchor may not cite:
-# the history layer, and the worked examples, whose theorems are all findings
-# about the Rust before a fix.
-LEAN_NOT_CITABLE = ("History.lean", "Examples.lean")
+# the history layer; the worked examples, whose theorems are all findings
+# about the Rust before a fix; and the planned layer, a rule the Rust does not
+# follow yet.
+LEAN_NOT_CITABLE = ("History.lean", "Examples.lean", "Planned.lean")
 # In a model in Spec and Proofs form, the layer a docs anchor cites and the
 # one it may not: `<Model>/Spec.lean` or `<Model>/Spec/*.lean`, and the same
 # for `Proofs`.
@@ -410,7 +412,7 @@ def check_lean(body: str, sources: Sources) -> list[str]:
                 continue
             where = (f"{LEAN_DIR}/{model}.lean" if (sources.root / LEAN_DIR / f"{model}.lean").is_file()
                      else f"{LEAN_DIR}/{model}/{LEAN_SPEC}" if sources.proofs(model) or sources.layer(model, LEAN_SPEC) is not None
-                     else f"{LEAN_DIR}/{model}/ (outside {' and '.join(LEAN_NOT_CITABLE)})")
+                     else f"{LEAN_DIR}/{model}/ (outside {', '.join(LEAN_NOT_CITABLE)})")
             errors.append(f"lean: {ref}: {where} declares no {name}")
     return errors
 

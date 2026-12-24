@@ -2,14 +2,16 @@
 # Statement identity: worked cases and findings (#375)
 
 Concrete cases, checked by `decide`, of the rule in `Statement/Spec.lean`, which #375's Rust
-implements. **Every theorem in this file is a finding about the rule**: the issue's pairs
-under it, what the order rule still merges or newly splits, and what follows from `same` not
-being an equivalence relation across kinds. A docs page may not cite this file.
+implements, and of the rule planned to follow it, in `Statement/Planned.lean` (#385, #402, #403).
+**Every theorem in this file is a finding about one of the two**: the issue's pairs under the first,
+what the order rule still merges or newly splits, what follows from `same` not being an equivalence
+relation across kinds, and what the planned rule changes and costs. A docs page may not cite this
+file.
 
 The stopwords are the real `STOPWORDS` (`Canonical.stop0`). The stemmer is `Canonical.stem0`
 with a few more Snowball English stems, written by hand; the cases depend only on which words
 share a stem, never on the stem's spelling, and `src/graph/canonical/statement_tests.rs` asserts
-`ordered_stems` on the cases' texts.
+`ordered_stems` on the texts of #375's cases. No Rust test covers the texts the planned cases add.
 
 ## Results
 
@@ -20,7 +22,7 @@ share a stem, never on the stem's spelling, and `src/graph/canonical/statement_t
   the same concept, `the lease` / `lease`, a first-word `A` and `holds a lease` /
   `holds the lease` included.
 * `labels_ignore_order`: two labels match on the key, in any order, as before #375.
-* `order_rule_merges`: what the order rule still merges.
+* `order_rule_merges`: what the order rule still merges, under the planned rule too.
 * `order_rule_splits`: what it newly splits, where the key alone merged, and what that does to a
   reference and to a repeated Observation.
 * `label_text_merges_reversed`: reversed sentences that both arrive as labels still merge, two
@@ -56,21 +58,40 @@ share a stem, never on the stem's spelling, and `src/graph/canonical/statement_t
 * `order_rule_change_breaks_uniq`: `Uniq` depends on the order function, so a tokenizer change
   can break it without any key changing, and no re-key round notices.
 
-Boundary: each case is one concrete input; the general statements are in the specification.
+Under the planned rule, which the Rust does not follow yet (`Planned.lean`):
+* `issue385_planned`, `old_action_rows`: the two reversed actions are two concepts with two stored
+  keys; an action stored before the change is still matched in its own order, and its reverse is a
+  new action.
+* `issue402_planned`, `strict_name_costs`: a reversed statement is refused whatever the name's or a
+  synonym row's words; so are a name's own words typed as a statement.
+* `issue403_planned`, `prefer_label_moves`: the issue's last write is refused, in its mirror case
+  too, which preferring the label would not fix.
+* `call_observation_moves`, `name_beside_row_moves_label`: the two ways a match can still move while
+  the text's key stays the same and nothing is removed. A text that is an Observation of its own
+  call is a new concept or another stored one in a later call, and a name declared on the words of a
+  text that has a legacy synonym row takes the text over.
+* `text_twice_in_call`: one text under two types in a call is two concepts or a refusal, by the
+  order of the two.
+* `load_check_misses_index`: rows that pass the load check and break the unique index, when an
+  action's stored key does not carry its content's word order.
+
+Boundary: each case is one concrete input; the general statements are in the specification, or, for the
+planned rule, in `Planned.lean`.
 -/
 
-import LamboProofs.Statement.Proofs
+import LamboProofs.Statement.Planned
 
 namespace Lambo.Statement
 
-open Lambo.Canonical (Text Token stop0 stem0 keyF tokensF canonicalKeyF)
+open Lambo.Canonical (Text Token stop0 stem0 keyF tokensF canonicalKeyF joinSp)
 
 /-! ## The order rule on concrete text -/
 
 def stemTable1 : List (String × String) :=
   [("depends", "depend"), ("depending", "depend"), ("embedder", "embedd"),
    ("embedders", "embedd"), ("stores", "store"), ("replaces", "replac"),
-   ("migrate", "migrat"), ("expires", "expir"), ("holds", "hold")]
+   ("migrate", "migrat"), ("expires", "expir"), ("holds", "hold"), ("moved", "move"),
+   ("issue", "issu"), ("blocks", "block"), ("blocked", "block")]
 
 /-- `stem0` with the stems above. -/
 def stem1 (t : Token) : Token :=
@@ -136,14 +157,19 @@ theorem labels_ignore_order :
 
 /-- **What the order rule still merges.** A stopword other than `a` used as a term
 (`on` / `off`); statements that differ only in stopwords (`and` / `or`, `to` / `for`); a
-first-word `A` that is a name, not an article; and `a` used as a name in lower case. Each pair is
-one Logic concept. -/
+first-word `A` that is a name, not an article; `a` used as a name in lower case; `blocks` and
+`is blocked on`, which say opposite things and differ only in stopwords and a word ending; and a
+number and its negative, because `-` separates words. Each pair is one Logic concept, and stays one
+under the planned rule, which compares the same order sequence. -/
 theorem order_rule_merges :
     same1 (item .logic "switch on to off") (item .logic "switch off to on") = true ∧
       same1 (item .logic "retry and fail") (item .logic "retry or fail") = true ∧
       same1 (item .logic "copy X to Y") (item .logic "copy X for Y") = true ∧
       same1 (item .logic "A replaces B") (item .logic "replaces B") = true ∧
-      same1 (item .logic "migrate a to b") (item .logic "migrate b to a") = true := by
+      same1 (item .logic "migrate a to b") (item .logic "migrate b to a") = true ∧
+      same1 (item .logic "issue 402 blocks issue 385")
+        (item .logic "issue 402 is blocked on issue 385") = true ∧
+      same1 (item .logic "the retry limit is -1") (item .logic "the retry limit is 1") = true := by
   decide
 
 /-- A registry with no durable name. -/
@@ -499,5 +525,217 @@ theorem order_rule_change_breaks_uniq :
       newlyRefused (fun _ : List Nat => ()) (fun _ => none) []
         [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] = [] := by
   decide
+
+/-! ## Planned: the three issues under the planned rule (#385, #402, #403)
+
+The Rust does not do this yet; what it does today is above. -/
+
+/-- The planned answer for a text that has no synonym row, in a call of its own. -/
+def judge1 (named : Text → Option (Name Nat (List Token))) (g : List (Concept Nat Text String))
+    (a : Item Text String) : Verdict Nat :=
+  judge ord1 named ⟨g, []⟩ a.key a
+
+/-- The planned answer for a text whose synonym row gives it `target`'s key. -/
+def judgeRow (named : Text → Option (Name Nat (List Token))) (g : List (Concept Nat Text String))
+    (k : Kind) (s target : String) : Verdict Nat :=
+  judge ord1 named ⟨g, []⟩ (keyF stop0 stem1 s.toList)
+    { kind := k, key := keyF stop0 stem1 target.toList, content := s }
+
+/-- Texts written one call each to a graph, the new concepts numbered from `i`: the answer to each
+text, and the graph at the end. -/
+def writes : Nat → List (Concept Nat Text String) → List (Item Text String) →
+    List (Verdict Nat) × List (Concept Nat Text String)
+  | _, g, [] => ([], g)
+  | i, g, a :: as =>
+    let rest := writes (i + 1) (writeText ord1 noName ⟨g, []⟩ a.key a i).1.g as
+    (judge1 noName g a :: rest.1, rest.2)
+
+/-- Texts written in one call to a graph, the new concepts numbered from `i`: the answer to each
+text, and the graph at the end. -/
+def oneCall (i : Nat) (g : List (Concept Nat Text String)) (as : List (Item Text String)) :
+    List (Verdict Nat) × List (Concept Nat Text String) :=
+  let rec go : Nat → St Nat Text String → List (Item Text String) →
+      List (Verdict Nat) × List (Concept Nat Text String)
+    | _, s, [] => ([], s.g)
+    | i, s, a :: as =>
+      let rest := go (i + 1) (writeText ord1 noName s a.key a i).1 as
+      (judge ord1 noName s a.key a :: rest.1, rest.2)
+  go i ⟨g, []⟩ as
+
+/-- `IndexOk` over concrete rows is decidable. -/
+instance {ι τ : Type} [DecidableEq ι] [DecidableEq τ] (rows : List (Concept ι Text τ)) :
+    Decidable (IndexOk rows) := by
+  unfold IndexOk
+  infer_instance
+
+/-- **#385 under the planned rule.** The issue's two action texts are two concepts, so the edges
+each call writes start at its own action; the first text repeated, in other case and with other
+stopwords, is the first action. Their rows have different stored keys, pass the load check and
+satisfy the unique index. An action text that spells a ruling's durable name in another order than
+the ruling's own words is refused, where today it becomes the ruling. -/
+theorem issue385_planned :
+    let there := "moved lease from store to graph"
+    let back := "moved lease from graph to store"
+    let g := [stored 1 .action there, stored 2 .action back]
+    writes 1 [] [item .action there, item .action back, item .action "Moved the lease from store to graph"]
+        = ([.unmatched, .unmatched, .matched 1], g) ∧
+      g.map (fun c => (toRow ord1 c).key) =
+        ["Action:v1:from graph leas move store\tmove leas from store graph".toList,
+          "Action:v1:from graph leas move store\tmove leas from graph store".toList] ∧
+      g.map (fun c => (toRow ord1 c).kind) = [.resource, .resource] ∧
+      LoadOk ord1 ((g.map (toRow ord1)).map ofRow) ∧ IndexOk (g.map (toRow ord1)) ∧
+      judge1 (named1 "embedder-depends-store") [stored 1 .logic "the store depends on the embedder"]
+        (item .action "the embedder depends on the store") = .nameOrder 1 := by
+  decide +kernel
+
+/-- **Actions stored before the change keep their plain key**, and count as labels. Repeating one in
+its own order is still that action. Its reverse is a new action, and the two pass the load check
+and the unique index together. Citing the new action by its text then finds both and is refused,
+because a label answers in any order; the old action's text still finds the old one alone. -/
+theorem old_action_rows :
+    let there := "moved lease from store to graph"
+    let back := "moved lease from graph to store"
+    let old := stored 1 .resource there
+    let g := [old, stored 3 .action back]
+    writes 2 [old] [item .action there, item .action back] = ([.matched 1, .unmatched], g) ∧
+      ofRow old = old ∧ LoadOk ord1 g ∧ IndexOk (g.map (toRow ord1)) ∧
+      ref1 g back = .ambiguous [1, 3] ∧ ref1 g there = .concept 1 := by
+  decide +kernel
+
+/-- **#402 under the planned rule.** With the Logic `the store depends on the embedder` named
+`embedder-depends-store`, the reversed statement is refused, as a Constraint and an Observation too,
+where today it is folded into that Logic (`name_in_reverse_order_folds`). So is it when a synonym
+row that spells the reverse leads to the Logic, and when the name's target says the opposite of
+what the text's row leads to, whether or not that opposite statement is stored. The target's own
+words are still the target, a label still reaches it in any order, and a name on other words
+changes nothing. -/
+theorem issue402_planned :
+    let g := [stored 1 .logic "the store depends on the embedder"]
+    let own := named1 "embedder-depends-store"
+    let rev := "the embedder depends on the store"
+    judge1 own g (item .logic rev) = .nameOrder 1 ∧
+      judge1 own g (item .constraint rev) = .nameOrder 1 ∧
+      judge1 own g (item .observation rev) = .nameOrder 1 ∧
+      judgeRow (named1 "store-depends-embedder") g .logic rev "the store depends on the embedder"
+        = .nameOrder 1 ∧
+      judgeRow (namedAt 2 "X replaces Y") [stored 2 .logic rev] .logic "Y replaces X"
+        "the store depends on the embedder" = .nameOrder 2 ∧
+      judgeRow (namedAt 2 "X replaces Y") (g ++ [stored 2 .logic rev]) .logic "Y replaces X"
+        "the store depends on the embedder" = .nameOrder 2 ∧
+      judge1 own g (item .logic "Store depending on embedders") = .matched 1 ∧
+      judge1 own g (item .entity rev) = .matched 1 ∧
+      judge1 (named1 "retry-policy") g (item .logic rev) = .unmatched := by
+  decide
+
+/-- **What the strict name rule costs.** Each of these texts is the ruling today and is refused
+under the planned rule, with nothing written: the name's own words typed as a Logic, when the ruling
+says it in other words; the text of a legacy synonym row (`synonym_onto_name`); and a second row's
+spelling of the name (`second_row_spelling`). -/
+theorem strict_name_costs :
+    judge1 (named1 "embedder-ruling") [stored 1 .logic "the store depends on the embedder"]
+        (item .logic "embedder ruling") = .nameOrder 1 ∧
+      judgeRow (named1 "create-user") [stored 1 .logic "create_user"] .logic "register_user"
+        "create_user" = .nameOrder 1 ∧
+      judgeRow (named1 "lease rule") [stored 1 .logic "the store depends on the embedder"] .logic
+        "RULE LEASE" "the store depends on the embedder" = .nameOrder 1 := by
+  decide
+
+/-- **#403 under the planned rule, and its mirror.** The issue's writes: the Entity `schema user`,
+the Entity text `user schema`, the Logic `user schema`, and that Entity text again. The text is the
+Entity at first; once the Logic exists it is refused, and both concepts are listed. Mirror: with the
+Logic stored first the text is the Logic, and once the Entity `schema user` exists it is refused.
+In both, each concept's own words still reach it. A Resource text is refused as an Entity is. -/
+theorem issue403_planned :
+    let ba := item .entity "schema user"
+    let ab := item .entity "user schema"
+    let stmt := item .logic "user schema"
+    (writes 1 [] [ba, ab, stmt, ab, ba, stmt, item .resource "user schema"]).1 =
+        [.unmatched, .matched 1, .unmatched, .ambiguous [1, 3], .matched 1, .matched 3,
+          .ambiguous [1, 3]] ∧
+      (writes 1 [] [stmt, ab, ba, ab, ba, stmt]).1 =
+        [.unmatched, .matched 1, .unmatched, .ambiguous [1, 3], .matched 3, .matched 1] := by
+  decide +kernel
+
+/-- **Preferring the label would not fix #403.** Were a label text to take the label with its key
+before the statement in its own order, the issue's case would keep its Entity; but in the mirror
+case the text `user schema` is the Logic until the Entity `schema user` is stored, and the Entity
+from then on. -/
+theorem prefer_label_moves :
+    let prefer := fun g => (g.find? (labelHit [] probeAB)).or (g.find? (exactHit id [] probeAB))
+    prefer [labelBA] = some labelBA ∧ prefer [labelBA, stmtAB] = some labelBA ∧
+      prefer [stmtAB] = some stmtAB ∧ prefer [stmtAB, labelBA] = some labelBA := by
+  decide
+
+/-- **A text that is an Observation of its own call is something else in a later call**, the first
+case `match_never_moves` leaves out. One call declares the Observation `retry before failover` and
+the Logic `Retry before failover`, and the Logic is the Observation, which that call created. The
+next call matches no Observation, so the same Logic is created there, and is itself from then on.
+A label can go to another stored concept instead: the Entity `User schema` is the Observation
+`user schema` of its own call, and once the Entity `schema user` is stored it is that Entity, with
+no refusal in between. The present rule does the same in both (`call_holds_created_only` is why a
+call may match only what it created). -/
+theorem call_observation_moves :
+    let obs := item .observation "retry before failover"
+    let stmt := item .logic "Retry before failover"
+    let g := [stored 1 .observation "retry before failover"]
+    let seen := item .observation "user schema"
+    let ent := item .entity "User schema"
+    let h := [stored 1 .observation "user schema"]
+    oneCall 1 [] [obs, stmt] = ([.unmatched, .matched 1], g) ∧
+      (writes 2 g [stmt, stmt]).1 = [.unmatched, .matched 2] ∧
+      oneCall 1 [] [seen, ent] = ([.unmatched, .matched 1], h) ∧
+      (writes 2 h [item .entity "schema user", ent]).1 = [.unmatched, .matched 2] := by
+  decide +kernel
+
+/-- **One text under two types in a call.** With the Entity `schema user` stored, a call declares
+`user schema` as an Entity and as a Logic. Taken one after the other, the Entity first gives the
+stored Entity and a new Logic, two concepts for one text; the Logic first gives the new Logic, and
+then the Entity text is ambiguous. So `judge` alone would accept or refuse the call by the order of
+the two entries, and the rule for a repeated text has to be a check of its own. Two spellings of one
+text, `User schema` and `user schema`, do the same, so that check cannot compare the texts as
+written. Today the second entry is skipped whatever its type, when the two are written alike, and in
+the first order the Logic is lost. -/
+theorem text_twice_in_call :
+    let g := [stored 1 .entity "schema user"]
+    let ent := item .entity "user schema"
+    let stmt := item .logic "user schema"
+    let ent' := item .entity "User schema"
+    (oneCall 2 g [ent, stmt]).1 = [.matched 1, .unmatched] ∧
+      (oneCall 2 g [stmt, ent]).1 = [.unmatched, .ambiguous [1, 2]] ∧
+      (oneCall 2 g [ent', stmt]).1 = [.matched 1, .unmatched] ∧
+      (oneCall 2 g [stmt, ent']).1 = [.unmatched, .ambiguous [1, 2]] := by
+  decide +kernel
+
+/-- **A name can still move a text that has a legacy synonym row**, the second case
+`match_never_moves` leaves out. The row gives the Entity text `register_user` the key of
+`create_user`, and the text is that Entity. Naming another ruling `register-user` is allowed,
+because no concept holds that key, and the name is asked first, with the text's own words: the text
+is then the ruling. The Logic text is refused here, because the ruling has other words; a sentence
+can move this way too, but only between two concepts in its own word order
+(`sentence_own_order`). -/
+theorem name_beside_row_moves_label :
+    let g := [stored 1 .entity "create_user", stored 2 .logic "signup ruling"]
+    let named := namedAt 2 "register-user"
+    judgeRow noName g .entity "register_user" "create_user" = .matched 1 ∧
+      (∀ c ∈ g, named c.key = none) ∧
+      judgeRow named g .entity "register_user" "create_user" = .matched 2 ∧
+      judgeRow named g .logic "register_user" "create_user" = .nameOrder 2 := by
+  decide
+
+/-- **The load check alone does not give the unique index.** Two rows with one action key, whose
+contents are the two directions, pass the load check: it reads each word order from the content,
+finds two, and takes them for two statements. The index reads the key and refuses the second row.
+What is wrong is the second row's key, whose order half is not its content's (`ActionRowsOk`). The
+writes of one build make no such row (`toRow_actionRowsOk`); a tokenizer change (#374) can leave one,
+whose key was written under the old order. -/
+theorem load_check_misses_index :
+    let key := actionKey (keyF stop0 stem1 "moved lease from store to graph".toList)
+      (ord1 "moved lease from store to graph")
+    let row := fun i s => ({ kind := .resource, key := key, content := s, id := i } :
+      Concept Nat Text String)
+    let rows := [row 1 "moved lease from store to graph", row 2 "moved lease from graph to store"]
+    LoadOk ord1 (rows.map ofRow) ∧ ¬ IndexOk rows ∧
+      (readKey key).map (·.2) ≠ some (joinSp (ord1 "moved lease from graph to store")) := by
+  decide +kernel
 
 end Lambo.Statement
