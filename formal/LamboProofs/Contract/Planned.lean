@@ -17,7 +17,7 @@ embedder out of reach each refuse (`attachGuarded_ok_iff`); everything else is
 today's attach (`attachGuarded_only_refuses`, `attachGuarded_no_vectors`).
 The guard compares the pins itself (`compare_pin`) and never takes
 `RecentlyVerified` for an answer: under `canary = "warn"` a check the old
-model passed within the last ten minutes would admit the new one.
+model passed within the last ten minutes would accept the new one.
 
 "Reproduces" is every canary phrase at cosine `CANARY_MIN_COSINE` (0.99) or
 more: noise passes, a re-quantised model may not. It is a relation here
