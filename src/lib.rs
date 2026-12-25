@@ -84,6 +84,7 @@ pub mod cli;
 pub mod config;
 pub mod daemon;
 pub mod embed;
+pub mod feedback;
 #[cfg(feature = "fixtures")]
 pub mod fixtures;
 #[cfg(test)]
