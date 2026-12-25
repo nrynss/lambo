@@ -104,15 +104,15 @@ Other references, theorems with at least one: named 1521, simp 37, example 6, an
 
 ## `Canonical.lean`
 
-- (a) `canonicalKey_syn` (line 653): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
-- (a) `canonicalKey_no_syn` (line 659): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
-- (a) `key_lower_of_noLower` (line 711): reviewed against the rule: `canonical_key` of a spelling with no lowercase letter equals its lowercased key.
-- (a) `tokens_stopword` (line 719): reviewed against the rule, its doc comment narrowed: the doc omitted the no-camelCase-boundary hypothesis; it now states it.
-- (a) `key_eq_iff_count` (line 832): reviewed against the rule, its doc comment narrowed: the doc omitted the Sane-stemmer hypothesis; it now states it and that the real stemmer is not Sane.
-- (a) `nameKey_some` (line 873): reviewed against the rule: `name_key`'s key is the canonical key and never empty.
-- (a) `nameKey_swap` (line 914): reviewed against the rule: `name_key` (#290): swapped pieces are one name.
-- (a) `nameKey_stop_segment` (line 921): reviewed against the rule: `name_key` (#290): a stopword piece does not distinguish names.
-- (a) `keyF_eq_key_of_sane` (line 1136): reviewed against the rule: the #301 empty-stem filter in `canonical_key` changes nothing for a Sane stemmer.
+- (a) `canonicalKey_syn` (line 657): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
+- (a) `canonicalKey_no_syn` (line 663): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
+- (a) `key_lower_of_noLower` (line 715): reviewed against the rule: `canonical_key` of a spelling with no lowercase letter equals its lowercased key.
+- (a) `tokens_stopword` (line 723): reviewed against the rule, its doc comment narrowed: the doc omitted the no-camelCase-boundary hypothesis; it now states it.
+- (a) `key_eq_iff_count` (line 836): reviewed against the rule, its doc comment narrowed: the doc omitted the Sane-stemmer hypothesis; it now states it and that the real stemmer is not Sane.
+- (a) `nameKey_some` (line 877): reviewed against the rule: `name_key`'s key is the canonical key and never empty.
+- (a) `nameKey_swap` (line 918): reviewed against the rule: `name_key` (#290): swapped pieces are one name.
+- (a) `nameKey_stop_segment` (line 925): reviewed against the rule: `name_key` (#290): a stopword piece does not distinguish names.
+- (a) `keyF_eq_key_of_sane` (line 1140): reviewed against the rule: the #301 empty-stem filter in `canonical_key` changes nothing for a Sane stemmer.
 
 ## `Cite.lean`
 
@@ -421,15 +421,15 @@ Other references, theorems with at least one: named 1521, simp 37, example 6, an
 
 ## `Supersession/Suspected.lean`
 
-- (a) `datedAt_le` (line 120): reviewed against the rule: a future `event_time` never dates a write after it was written, in the #198 trigger.
-- (a) `candidate_self` (line 182): reviewed against the rule: the #198 trigger never suspects a concept of superseding itself.
-- (a) `candidate_settled` (line 251): reviewed against the rule: the #198 trigger never suspects a pair settled by `against` or `depends_on`.
-- (a) `recordRefused_extends` (line 359): reviewed against the rule: the doc states what `record_refused_hits` does, no more broadly than the statement.
-- (a) `suspected_not_both_ways` (line 417): reviewed against the rule: `record_refused_hits` never leaves SuspectedSupersedes edges both ways on a well-dated graph.
-- (a) `settle_keeps_other` (line 448): reviewed against the rule: `settle` removes only SuspectedSupersedes edges between the pair.
-- (a) `select_length` (line 600): reviewed against the rule: the doc states what `REPLACEMENT_CANDIDATE_LIMIT` does, no more broadly than the statement.
-- (a) `select_newer_not_replaced` (line 657): reviewed against the rule: a replacement candidate marked newer is never one the trigger records as replaced (the weak form; its doc says so).
-- (a) `select_tie_not_newer` (line 690): reviewed against the rule: replacement candidates: a tie is not marked newer (the Rust doc quoted).
+- (a) `datedAt_le` (line 121): reviewed against the rule: a future `event_time` never dates a write after it was written, in the #198 trigger.
+- (a) `candidate_self` (line 183): reviewed against the rule: the #198 trigger never suspects a concept of superseding itself.
+- (a) `candidate_settled` (line 252): reviewed against the rule: the #198 trigger never suspects a pair settled by `against` or `depends_on`.
+- (a) `recordRefused_extends` (line 360): reviewed against the rule: the doc states what `record_refused_hits` does, no more broadly than the statement.
+- (a) `suspected_not_both_ways` (line 418): reviewed against the rule: `record_refused_hits` never leaves SuspectedSupersedes edges both ways on a well-dated graph.
+- (a) `settle_keeps_other` (line 449): reviewed against the rule: `settle` removes only SuspectedSupersedes edges between the pair.
+- (a) `select_length` (line 601): reviewed against the rule: the doc states what `REPLACEMENT_CANDIDATE_LIMIT` does, no more broadly than the statement.
+- (a) `select_newer_not_replaced` (line 658): reviewed against the rule: a replacement candidate marked newer is never one the trigger records as replaced (the weak form; its doc says so).
+- (a) `select_tie_not_newer` (line 691): reviewed against the rule: replacement candidates: a tie is not marked newer (the Rust doc quoted).
 
 ## `Tiered/Machine.lean`
 

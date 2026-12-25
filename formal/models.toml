@@ -1039,16 +1039,17 @@ rust = [
 # functions that will read a text through `outer` (the key, the order
 # sequence, the name key), the check that refuses an empty key, which the
 # trim must never newly trip, and the scoped key of a path, which does not go
-# through it. The tokenizer itself it reads through Canonical.lean and
-# Statement/Spec.lean, whose entries cover it.
+# through it. The tokenizer itself (`key_tokens`) it reads through
+# Canonical.lean and Statement/Spec.lean, whose entries cover it. The search
+# rule (`normalize_tokens`) is in the Rust and is not modelled.
 [[model]]
 lean = "formal/LamboProofs/Statement/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:19503456bfe9007952b293a55504f5a55b915e7839fe78b941120486b9d54b9c"
+read_against = "f4bae319"
+read_digest = "v2:sha256:f170e11753c60413b009a8560139d2d0f7e5bede9956317981a9bf5b84d52a11"
 rust = [
   "src/graph/canonical.rs#canonical_key",
   "src/graph/canonical.rs#ordered_stems",
-  "src/graph/canonical.rs#normalize_tokens",
+  "src/graph/canonical.rs#key_tokens",
   "src/graph/graph/names.rs#name_key",
   "src/graph/stored_key.rs#action_key",
   "src/graph/derive.rs#reject_empty_key",

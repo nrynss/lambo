@@ -438,10 +438,11 @@
     lease (`gate_refuses_iff`), but an attach that waits counts toward the cap
     on unplaced attaches, so many such sessions can use the cap up.
   - `formal/LamboProofs/Statement/Planned.lean` (#374): identity reads a text
-    without its outside marks (`outer`). The trim never drops a word and never
-    leaves a text without a key (`outer_words`, `outer_key`), once is enough
-    (`outer_idem`), and a text with and without one final mark is one text
-    when the mark may go (`outer_final_mark`). The test that no word of the
+    without its outside marks (`outer`), the part of #374 that the new rule
+    for search terms (Fixed, above) leaves out. The trim never drops a word and
+    never leaves a text without a key (`outer_words`, `outer_key`), once is
+    enough (`outer_idem`), and a text with and without one final mark is one
+    text when the mark may go (`outer_final_mark`). The test that no word of the
     order sequence is lost is not enough alone: `the A.` would trim to `the A`,
     whose key is empty, so the rule also keeps the key from becoming empty. And
     it leaves no path: a pair never comes off one, spaces in it or not, and a

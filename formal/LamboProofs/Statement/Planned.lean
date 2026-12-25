@@ -34,9 +34,11 @@ are erased and after NFC, or `lease.` with a zero-width joiner behind it keeps i
 round per mark is quadratic on a text of `;` as long as the size limit allows, so the Rust trims in
 one pass or bounds the rounds.
 
-Boundary: ASCII marks only; the Rust also trims the marks of other scripts and curly quotes. The
-search terms (`normalize_tokens`), which trim every word, only rank and are not modelled. Synonym
-lookup stays on the raw text, as in `Canonical.lean`. A scoped path's key skips `outer`.
+Boundary: ASCII marks only; the Rust is also to trim the marks of other scripts and curly quotes.
+The words are those of `key_tokens` (`Canonical.tokensF`). The search rule of #374, which drops the
+marks at the edges of every word (`normalize_tokens`), is in the Rust; it only ranks and is not
+modelled. Synonym lookup stays on the raw text, as in `Canonical.lean`. A scoped path's key skips
+`outer`.
 -/
 
 import LamboProofs.Statement.Examples
