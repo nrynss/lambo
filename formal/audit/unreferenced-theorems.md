@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2598 theorems in 66 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2600 theorems in 66 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -28,8 +28,8 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
 | `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
 | `Conflict/Planned.lean` | 16 | 9 | 0 | 0 | 0 | 0 |
-| `Contract/Planned.lean` | 4 | 2 | 0 | 0 | 0 | 0 |
-| `Contract/Reembed.lean` | 102 | 40 | 33 | 33 | 0 | 0 |
+| `Contract/Planned.lean` | 6 | 3 | 0 | 0 | 0 | 0 |
+| `Contract/Reembed.lean` | 102 | 41 | 32 | 32 | 0 | 0 |
 | `Contract/Repin/Planned.lean` | 5 | 3 | 0 | 0 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
@@ -84,9 +84,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
-| **Total** | 2598 | 1557 | 245 | 245 | 0 | 0 |
+| **Total** | 2600 | 1559 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1514, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 921.
+Other references, theorems with at least one: named 1516, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 922.
 
 ## `BatchQueue/Pure.lean`
 
@@ -174,7 +174,6 @@ Other references, theorems with at least one: named 1514, simp 37, example 6, an
 ## `Contract/Reembed.lean`
 
 - (a) `attach_follows_classify` (line 539): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `attach_ok_contract_live` (line 577): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
 - (a) `attach_override_width_refused` (line 607): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
 - (a) `attach_override_cross_kind_refused` (line 616): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
 - (a) `attach_override_records` (line 627): reviewed against the rule, its doc comment narrowed: the doc claimed the SetEmbedding is flushed before the attach returns, which the model does not model; dropped, and the contract-change hypothesis stated.

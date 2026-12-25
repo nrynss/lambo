@@ -286,11 +286,12 @@ rust = [
 [[model]]
 lean = "formal/LamboProofs/Contract/Planned.lean"
 read_against = "649ad475"
-read_digest = "v2:sha256:3ab8687ae47ada2a7bf1ed69be885bbe162b141674cf86ef4a8d94f23c7d334a"
+read_digest = "v2:sha256:268800a74860a1fe27b469d63e0ddb15b6cf8f0524dd424c2e46e3af6bf6fc53"
 rust = [
   "src/memory/builder.rs#build_attach",
   "src/graph/graph/embeddings.rs#replace_embedding_with_operator_override",
   "src/embed/canary.rs#compare_pin",
+  "src/embed/canary.rs#CANARY_MIN_COSINE",
 ]
 
 # The store applying a re-embed's batch (#322).

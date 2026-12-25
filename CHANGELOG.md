@@ -347,9 +347,12 @@
     must reproduce the canary pin of the stored contract, and that of the live
     contract if there is one (`attachGuarded_ok_iff`). The guard only refuses
     (`attachGuarded_only_refuses`), a session without vectors needs no pin
-    (`attachGuarded_no_vectors`), and a guarded relabel leaves every vector in
-    the live embedder's space when the stored vectors are in the space the old
-    pin was taken from (`guarded_relabel_one_space`).
+    (`attachGuarded_no_vectors`), and after a guarded relabel the live embedder
+    reproduces the space of every stored vector when those vectors are in the
+    space the old pin was taken from (`guarded_relabel_reproduces`). The
+    relabel carries the old pin to the new contract, so a chain of renames is
+    judged against the first pin as long as no name on the way holds another
+    pin (`renames_judged_by_first_pin`).
   - `formal/LamboProofs/Contract/Repin/Planned.lean` (#396): the pin is swapped
     after the flush and before the release, and a refresh that answers the
     re-embed's own token shows that no other writer held the lease in between
@@ -388,7 +391,7 @@
     accepted feedback per handle (`one_accepted_per_handle`); and a refusal
     leaves the table as it was (`refusal_keeps_state`).
 
-  With them the models have 2,598 theorems in 71 files.
+  With them the models have 2,600 theorems in 71 files.
 
 ## 0.17.0 (2026-12-23)
 

@@ -323,7 +323,8 @@ open Lambo
 #print axioms Contract.attachGuarded_ok_iff
 #print axioms Contract.attachGuarded_only_refuses
 #print axioms Contract.attachGuarded_no_vectors
-#print axioms Contract.guarded_relabel_one_space
+#print axioms Contract.guarded_relabel_reproduces
+#print axioms Contract.renames_judged_by_first_pin
 -- The order planned for #396, not in the Rust yet
 #print axioms Contract.PinLease.pinned_before_admitted
 #print axioms Contract.PinLease.stale_flush_no_pin
