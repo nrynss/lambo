@@ -607,7 +607,7 @@ theorem text_twice_in_call :
 `create_user`, and the text is that Entity. Naming another ruling `register-user` is allowed,
 because no concept holds that key, and the name is asked first, with the text's own words: the text
 is then the ruling. Declared as a Logic the text is refused there, not moved: a sentence can move
-that way only between two concepts in its own word order (`sentence_own_order`). -/
+that way only between two concepts in its own word order (`sentence_match_order`). -/
 theorem name_beside_row_moves_label :
     let g := [stored 1 .entity "create_user", stored 2 .logic "signup ruling"]
     let named := namedAt 2 "register-user"

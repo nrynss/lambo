@@ -161,7 +161,7 @@
   `accepts` reads the order sequence of the name's target and nothing else, a
   name has no spelling in the model, and `rowLeads` and `rowCands` are gone.
   - A sentence is matched to a stored concept only when that concept has its
-    word order, through a name or not (`sentence_own_order`, which replaces
+    word order, through a name or not (`sentence_match_order`, which replaces
     `sentence_fold`). `named_match`, `refused_iff`, `refused_writes_nothing`,
     `named_answer_stable` and `match_stays` are restated for the rule.
   - Gone with the earlier rule: `rowLeads_mono`, and from the examples
@@ -169,9 +169,10 @@
     `second_spelling_without_row`, whose cases are now refusals in `issue402`
     (was `issue402_planned`) and `strict_name_costs`, which takes in
     `named_refusal_costs`. Gone from `Planned.lean`, as the same results now
-    stand in the model: `ownOrder_iff`, `judge_noName`, `judge_match_stays`,
-    `nameOrder_iff` and `refusal_writes_nothing`; and `planned_only_refuses`,
-    which compared the planned rule with the one it has replaced.
+    stand in the model, about its own lookup: `sentence_own_order`,
+    `ownOrder_iff`, `judge_noName`, `judge_match_stays`, `nameOrder_iff` and
+    `refusal_writes_nothing`; and `planned_only_refuses`, which compared the
+    planned rule with the one it has replaced.
   - The `accepts` oracle vectors are regenerated
     (`formal/oracle/Statement.json`): the Rust replay binds the text itself as
     the name and, in half the cases, adds a synonym row from the text to the

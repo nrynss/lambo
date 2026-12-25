@@ -7,7 +7,7 @@ Each result is stated in full beside its proof, as in a history layer. When the 
 its definitions move to `Spec.lean`, and each of its results becomes a `Spec` proposition there,
 proved in `Proofs.lean`. The parts of #403 and #402 have done so: a label that matches two concepts
 is refused (`Spec.label_ambiguous_iff`, `Spec.match_stays`), and a sentence that reaches a durable
-name is its target only in the target's own word order (`Spec.sentence_own_order`,
+name is its target only in the target's own word order (`Spec.sentence_match_order`,
 `Spec.refused_iff`).
 
 It rests on a decision of the owner of 2026-12-24: an action keeps its type, Resource, and carries

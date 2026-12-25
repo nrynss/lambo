@@ -958,7 +958,7 @@ open Lambo
 #print axioms Lambo.Statement.refused_iff
 #print axioms Lambo.Statement.refused_writes_nothing
 #print axioms Lambo.Statement.named_answer_stable
-#print axioms Lambo.Statement.sentence_own_order
+#print axioms Lambo.Statement.sentence_match_order
 #print axioms Lambo.Statement.restatement_matches
 #print axioms Lambo.Statement.created_match_iff
 #print axioms Lambo.Statement.sentence_match_unique

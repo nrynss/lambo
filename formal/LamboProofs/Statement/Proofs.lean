@@ -360,7 +360,7 @@ theorem named_answer_stable : Spec.named_answer_stable := by
       exact ⟨d, (hg d ht).mpr hd, ht, ho⟩
   simp only [lookup, hn, hacc]
 
-theorem sentence_own_order : Spec.sentence_own_order := by
+theorem sentence_match_order : Spec.sentence_match_order := by
   intro ι κ τ ω _ _ _ ord named s raw a i hl h
   cases hn : nameOf named raw a with
   | some n =>

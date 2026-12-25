@@ -108,7 +108,7 @@ impl Graph {
     /// name's target and on nothing else the graph holds or a call creates,
     /// so an ack and its commit agree. Lean: `Statement.accepts`,
     /// `Statement.named_match`, `Statement.refused_iff`,
-    /// `Statement.sentence_own_order`, `Statement.named_answer_stable`.
+    /// `Statement.sentence_match_order`, `Statement.named_answer_stable`.
     pub fn name_accepts(&self, kind: ConceptType, order: &[String], entry: &ConceptName) -> bool {
         is_label(kind)
             || matches!(
