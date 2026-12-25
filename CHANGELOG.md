@@ -4,6 +4,54 @@
 
 ### Upgrading from 0.17.0
 
+- **Breaking: identity no longer reads a text's outside marks, and every store
+  needs `lambo provision` (#374).** A text with and without its final full
+  stop, comma or semicolon, or inside one pair of quotes, backticks or round
+  brackets, is now one concept: `Renew the writer lease.` and
+  `Renew the writer lease` were two. Marks inside a text stay. A mark also
+  stays when a word would be lost without it (`the flag is on.`), when the key
+  would be empty, or when what is left would be a path (`src/foo.rs.`). The
+  rule is under `lambo_derive` in `docs/reference/mcp.mdx`.
+  - The canonical key and the word order of nearly every stored sentence
+    change. Let queued writes finish, stop every process on the store, back
+    up, and run `lambo provision` with the new binary. It re-keys concepts,
+    durable names, action keys and synonym rows in one transaction; ids,
+    texts, edges and receipts do not change, and nothing is merged.
+  - The new version refuses to attach to a store that was not re-keyed, on
+    SQLite, PostgreSQL and CockroachDB, and the error names `lambo provision`.
+    A store created by this version needs nothing.
+  - Upgrade every process on a store together, readers included. A binary
+    older than this change must not write to the store afterwards: it writes
+    keys of its own rule and nothing fences it out. After such a write, stop
+    it and run `lambo provision --rekey`. Roll back only by restoring the
+    backup.
+  - Two concepts that would become one are both kept: one keeps its old key,
+    or is set aside under a placeholder key, and the provision line lists it.
+    A session with a durable name that is now an id (`deadbeef.`), with two
+    names that now share a key, or with a name whose key another concept
+    holds, is listed as `BLOCKED`: nothing of it is written and it does not
+    load until one `concept_names` row is deleted and provision has run again.
+    `docs/reference/migration.mdx`, "Outside marks", has every case.
+  - Known limits: `x = 1.` and `x = 1` are one concept, and so are `"null"`
+    and `null`; `TCP/IP.` keeps its full stop while `use TCP/IP.` loses it;
+    `./my notes.md.` takes the key of the path `./my notes.md`; quotes stay
+    around a text that starts with a stopword or that is a path; a `-` or `_`
+    after a mark keeps the mark.
+  - A durable name that is an id once its marks are trimmed is refused, and a
+    statement that reaches a durable name in another word order is refused
+    with or without its full stop.
+  - Formal models: the rule and its re-key were stated before the Rust and
+    are now the Statement model's own (`formal/LamboProofs/Statement/Spec.lean`).
+    The trim never drops a word and never leaves a text without a key
+    (`outer_words`, `outer_key`), once is enough (`outer_idem`), and it leaves
+    no path without whitespace (`outer_bare_path`). After the re-key the
+    concept rows pass the load check with nothing assumed of the rows that
+    keep their key (`rekey_plan_load`, which replaces `rekey_plan_uniq`), the
+    names pass it when none is blocked (`rekey_names_load`), and a blocked
+    session loads under no keys of its name rows (`blocked_never_loads`).
+    The oracle vectors gain `outer` cases (`formal/oracle/Statement.json`).
+    Not modelled: the marks of other scripts, the bound of 32 rounds, synonym
+    rows, the marker and the attach gate.
 - **Two actions that differ only in direction are now two concepts (#385).**
   The `action` text of `lambo_record_action` is matched to a stored concept
   only in that concept's own word order, where it was matched on its canonical
@@ -11,7 +59,8 @@
   What this changes for a store and its clients:
   - Let queued writes finish, stop every writer, back up, and upgrade every
     process on the store together, readers included. There is no schema change
-    and no migration step, and `lambo provision` leaves action keys alone.
+    and no migration step for this change by itself; the re-key for #374,
+    above, writes action keys again.
   - Roll back only by restoring the backup. Nothing fences an older build out
     of an upgraded store: it reads an action key as an ordinary key, does not
     find the action, and can write the same action again under the plain key.
@@ -437,26 +486,6 @@
     (`unanswered_stays_unattachable`). The rule refuses no other session's
     lease (`gate_refuses_iff`), but an attach that waits counts toward the cap
     on unplaced attaches, so many such sessions can use the cap up.
-  - `formal/LamboProofs/Statement/Planned.lean` (#374): identity reads a text
-    without its outside marks (`outer`), the part of #374 that the new rule
-    for search terms (Fixed, above) leaves out. The trim never drops a word and
-    never leaves a text without a key (`outer_words`, `outer_key`), once is
-    enough (`outer_idem`), and a text with and without one final mark is one
-    text when the mark may go (`outer_final_mark`). The test that no word of the
-    order sequence is lost is not enough alone: `the A.` would trim to `the A`,
-    whose key is empty, so the rule also keeps the key from becoming empty. And
-    it leaves no path: a pair never comes off one, spaces in it or not, and a
-    final mark never comes off one without whitespace, so neither
-    `src/foo.rs.` nor a path in quotes takes the path's key (`outer_path`,
-    `outer_bare_path`). `./my notes.md.` still does, a known limit.
-  - `formal/LamboProofs/Statement/Rekey/Planned.lean` (#374): the re-key that
-    change needs. The rows that keep their key are checked too, so the result
-    passes the load check with nothing assumed of them (`rekey_plan_load`), and
-    only keys change. A row that was set aside is taken up again by the next
-    run. A session does not load after it while a durable name is blocked,
-    whatever keys its names are given, or while an action row has a stale key
-    (`rekey_names_load`, `blocked_never_loads`, `rekey_action_rows`); for a
-    blocked name the operator removes one name row and provisions again.
   - `formal/LamboProofs/Statement/Demote/Planned.lean` (#386): `demote` as one
     plan and one transaction. A refused call writes nothing
     (`demote_refused_unchanged`), and a call is refused exactly for a sentence

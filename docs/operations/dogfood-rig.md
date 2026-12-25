@@ -252,7 +252,7 @@ Open the backup with `?immutable=1` when checking it; `mode=ro` can fail with er
 "$RIG/bin/lambo-$V" --config "$RIG/lambo.toml" provision
 ```
 
-It is idempotent. It prints `sqlite schema provisioned (init_schema, idempotent)` and any re-key it did or skipped (`docs/reference/cli.mdx`, "Provision a store"). A refusal that names a held session means a writer still holds it: go back to step 3. Run any post-provision verb that step 1 of "Before you start" found, now, while the writer is stopped.
+It is idempotent. It prints `sqlite schema provisioned (init_schema, idempotent)` and any re-key it did or skipped (`docs/reference/cli.mdx`, "Provision a store"). From the version that stops reading outside marks (#374) on, this step is not optional: that binary refuses to start on a store it has not re-keyed, and a pre-#374 binary must not write to the store afterwards. Read the whole line. If it starts with `BLOCKED`, a session will not load until a durable name is removed, and if it lists concepts it left, decide whether to retract one; `docs/reference/migration.mdx`, "Outside marks", has each case. A refusal that names a held session means a writer still holds it: go back to step 3. Run any post-provision verb that step 1 of "Before you start" found, now, while the writer is stopped.
 
 7. Replace the first launch argument with the new binary path. The
    `plutil -replace ProgramArguments.0` command can insert a second path

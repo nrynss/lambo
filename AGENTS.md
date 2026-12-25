@@ -157,19 +157,26 @@ stay fail-closed and stop until recall succeeds (see
      (zero-width joiner and non-joiner, variation selectors and the like, which some
      scripts and emoji need) are erased from the key, so the words on either side join
      into one; any other invisible character refuses the name.
-  3. Split into words at `-`, `_` and any whitespace, and at camelCase boundaries. A
+  3. Trim the outside marks (#374): a final full stop, comma or semicolon, and one pair
+     of quotes, backticks or round brackets around the whole text, again and again. A
+     mark stays when a word would be lost without it, when the key would be empty, or
+     when what is left would be a path, and a final full stop stays after another full
+     stop, a `/`, a `\` or a space. Only whitespace is trimmed at the ends, so a `-` or
+     `_` after a mark keeps it.
+  4. Split into words at `-`, `_` and any whitespace, and at camelCase boundaries. A
      camelCase boundary is only an ASCII lowercase letter directly followed by an ASCII
      uppercase letter.
-  4. Lowercase.
-  5. Drop the stopwords: the, a, an, for, of, at, in, to, on, and, or, is, are.
-  6. Reduce each word to its English (Snowball) stem, except words containing an ASCII
+  5. Lowercase.
+  6. Drop the stopwords: the, a, an, for, of, at, in, to, on, and, or, is, are.
+  7. Reduce each word to its English (Snowball) stem, except words containing an ASCII
      digit, `.` or `/`, which are kept as written apart from case. Empty stems are
      dropped.
-  7. Sort the words.
+  8. Sort the words.
 
   These collide: word order (`single-writer-lease`, `lease-writer-single`, `writer
   single lease`); separators (`-`, `_`, spaces and tabs are interchangeable, and a run
-  counts once); case (`SINGLE_WRITER_LEASE`); camelCase (`SingleWriterLeases`,
+  counts once); outside marks (`single-writer-lease.`, `"single-writer-lease"`); case
+  (`SINGLE_WRITER_LEASE`); camelCase (`SingleWriterLeases`,
   `singleWriterLease`; `XmlParser` is `xml-parser`, `leaseV2` is `v2-lease`; a camelCase
   boundary splits even inside a dotted or slashed piece, so `src/MyFile.rs` is `File.rs
   src/My`); word forms (`leases`, `leasing`, `lease`); stopwords (`the-lease` is
@@ -185,15 +192,18 @@ stay fail-closed and stop until recall succeeds (see
   synonyms; observations count; the name's own target does not block it); when its key
   is empty (only stopwords or separators, such as `the` or `the-of`; only words whose
   stems are empty, such as `''s`; or only the invisible characters step 2 allows); when
-  it is id-shaped (a UUID, or exactly 8 hex digits such as `DeadBeef`); or when it fails
+  it is id-shaped (a UUID, or exactly 8 hex digits such as `DeadBeef`), as typed or once
+  step 3 has trimmed it (`deadbeef.`); or when it fails
   the size and character check (over the content size limit, a control character other
   than tab and newline, or an invisible character step 2 does not allow).
 
   What is proved, and what is not: `formal/LamboProofs/Canonical.lean` models steps 1
-  and 3 to 7 for ASCII input and any stemmer whose stems contain no separator, and
+  and 4 to 8 for ASCII input and any stemmer whose stems contain no separator, and
   proves that two inputs share a key exactly when their nonempty stems form the same
   multiset (`keyF_eq_iff_perm`). It leaves out step 2, non-ASCII lowercasing and the
-  Snowball stemmer itself; its stem examples (`issue290_order`, `issue290_stopword`) use
+  Snowball stemmer itself. Step 3 is `outer` in `formal/LamboProofs/Statement/Spec.lean`,
+  for the ASCII marks: it drops no word and empties no key (`outer_words`, `outer_key`).
+  The key model's stem examples (`issue290_order`, `issue290_stopword`) use
   a small table checked against a debug build, not Snowball. Of the refusals, the
   model covers the empty key (`nameKeyF_all_empty`, `issue301_fixed`) and an id-shaped
   name, and `formal/LamboProofs/Names.lean` proves a name never shadows another

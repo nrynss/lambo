@@ -167,7 +167,7 @@ On PostgreSQL a 0.16.0 binary refuses the store once step 3 has run. On any stor
 
 Up to 0.17.0 the `action` text of `lambo_record_action` was a label, matched on its canonical key alone. Two actions whose texts differ only in direction, such as `moved lease from store to graph` and `moved lease from graph to store`, were one `resource`: the second call reported success and its edges were recorded on the first action ([#385](https://github.com/nrynss/lambo/issues/385)). The action text is now a sentence, matched only in its own word order, and a new action is stored under a key that carries that order (`Action:v1:`, the canonical key, a tab, and the words in the order written). [`lambo_record_action`](/lambo/mcp/#lambo_record_action) has the rule. This section is what an existing store needs.
 
-**What does not change.** No stored concept is rewritten and there is no schema change or migration step: `lambo provision` has nothing new to do, and the re-key it runs leaves action keys alone. An action recorded by 0.17.0 or earlier keeps its plain key and stays a label. The same text in the same word order is still that action, so an upgrade duplicates nothing; its reverse is a new action; and a `produces`, `modifies` or `depends_on` text or a content reference with its words in any order still reaches the old one. Actions that an earlier version merged stay merged: the edges of both calls are on the one action. Record the second again if you need it apart.
+**What does not change.** No stored concept is rewritten and there is no schema change or migration step: `lambo provision` had nothing new to do for this change. Since the change to [outside marks](#outside-marks) its re-key writes action keys again. An action recorded by 0.17.0 or earlier keeps its plain key and stays a label. The same text in the same word order is still that action, so an upgrade duplicates nothing; its reverse is a new action; and a `produces`, `modifies` or `depends_on` text or a content reference with its words in any order still reaches the old one. Actions that an earlier version merged stay merged: the edges of both calls are on the one action. Record the second again if you need it apart.
 
 **What is refused now.** An action whose text reaches a durable name and is not written in the named concept's word order is refused before anything is written, where it used to be recorded as the named concept. Reword the action and cite the named concept in `depends_on` or `against`. A `produces`, `modifies` or `depends_on` entry that has the action's own words in the action's word order, when a label holds that key in another order, is refused as matching both; leave the entry out, since an action cannot produce, modify or depend on itself. One queued by 0.17.0 settles `failed` and the writes behind it apply.
 
@@ -182,6 +182,42 @@ Up to 0.17.0 the `action` text of `lambo_record_action` was a label, matched on 
 3. Start the new version in every process that opens the store, readers included. Upgrade them together.
 
 To roll back, restore the backup from step 2 with its matching binary; writes made since are lost. Do not point a 0.17.0 or earlier build at a store the new version has written actions to. Nothing fences it out: it reads an action key as an ordinary canonical key, so it does not find the action, and recording that action again writes a second row under the plain key. From then on the new version refuses to load the session, naming both concepts and the cause. Restore the backup. No command merges the two rows: doing it by hand means moving the edges of the row without the action key to the action and deleting that row, in the database, with every writer stopped.
+
+## Outside marks
+
+Up to 0.17.0 identity read every character of a text, so `Renew the writer lease.` and `Renew the writer lease` were two concepts, and a rule cited with its full stop did not reach the rule stored without one ([#374](https://github.com/nrynss/lambo/issues/374)). A text is now read without its outside marks: a final full stop, comma or semicolon, and one pair of quotes, backticks or round brackets around the whole text, again and again. Marks inside a text stay. [`lambo_derive`](/mcp#lambo_derive) has the rule and its limits. This section is what an existing store needs.
+
+**This is a breaking change for every store.** The canonical key and the word order of nearly every stored sentence change, because most sentences end in a full stop. Every store needs `lambo provision` with the new binary before the new version attaches to it, and until then the attach is refused with a message that names `lambo provision`. Upgrade every process that uses a store together, readers included. A binary older than this change must not write to the store afterwards: it writes keys of its own rule, which the new version does not find, and nothing fences it out.
+
+**What provision does.** After the schema it reads every concept, durable name and synonym row and writes the keys the current rule gives them, in one transaction, and refuses while any session is held. Only keys change: ids, texts, edges, names' targets, receipts and vectors stay as they are, and nothing is merged or deleted except the second spelling of a name (below). A concept takes the key of its text. A durable name takes the key of its spelling. An action's key carries its word order, so both halves are written again. A synonym row whose target no longer gives the key of the concept it led to is pointed at that concept's text. Then the store records the rule it follows (`374-outer-marks` in `store_meta`), and a second run reads no concept and says so.
+
+**What it reports instead of merging.** Two texts that were two concepts and would now be one stay two, and the line lists them by id:
+
+| Case | What provision does | What to do |
+| --- | --- | --- |
+| Two concepts would be the same under one new key: two labels (`entity`, `resource`), or two statements in one word order, such as `Renew the lease.` and `Renew the lease;` | The first by id takes the key. The other keeps its old key and is listed as a collision. A concept that already has the key wins over one that would move to it. | Both stay readable by id and in recall; a write of the text reaches the one that holds the key. To end the report, retract one with the API's `retract`, by its full id, and provision again. |
+| Two statements have one new key and different word orders | Both take the key. They are two concepts, as [Statements and word order](#statements-and-word-order) describes. | Nothing. |
+| A concept's new key is the key of a durable name bound to another concept | It keeps its old key and is listed as a collision. | Nothing, or retract it. |
+| Two concepts keep the key a legacy synonym row gave both, and are the same concept now that the full stop is not read | The later by id is set aside under the placeholder key `~lambo-rekey~:<id>` and listed. | Retract one of the two and provision again; the one set aside then takes the key of its text. |
+| A second spelling of one durable name on one concept now has the first spelling's key (`lease-rule.` beside `lease-rule`) | The second row is removed and listed. Every spelling still resolves to the concept. | Nothing. |
+| An action's key carries a word order that is not its text's | The row is left and listed, and its session does not load, as before. | Repair the row by hand; no write of any version makes one. |
+| A synonym row leads to no single concept any more | It is listed. | Import it as a durable name with [`lambo names migrate`](#import-surviving-synonyms), or ignore it. |
+
+While anything is listed the store records `374-outer-marks:open` instead. The new version attaches to such a store, and every `lambo provision` checks and lists again until nothing is left.
+
+**A blocked session.** In four cases provision writes nothing of a session, lists it first as `BLOCKED`, and the session does not load until you resolve it. Other sessions of the store are re-keyed as usual. The cases: a durable name that is an id once its marks are trimmed (`deadbeef.`); two names bound to two concepts that now have one key (`lease-rule.` on one and `lease-rule` on another); a name whose new key is held by a concept it is not bound to (the name `first sentence here.` beside a concept `first sentence here`); and a concept stored under another concept's placeholder key, which only a hand edit makes. Provision cannot choose which name gives way, so you do: with every writer stopped, delete one row, `DELETE FROM concept_names WHERE session_id = '<session>' AND name_key = '<name_key>' AND name = '<name>'` with the values the report prints, and run `lambo provision` again. The concept the name was bound to is untouched, and you can bind another name to it afterwards with [`lambo names assign`](#name-an-existing-concept). For the placeholder case, give that concept another `canonical_key`.
+
+### Upgrade a store for outside marks
+
+1. Let accepted writes finish and stop every process on the store, as in [Prepare the store](#prepare-the-store).
+2. Take a consistent backup, and keep the previous binary and its configuration. The backup is the only way back.
+3. Run `lambo provision` with the new binary and read its line. On CockroachDB, run it from inside a checkout of the new version's tag.
+4. Resolve what it lists as `BLOCKED`, and what else you want resolved, and run it again.
+5. Start the new version in every process that opens the store, readers included.
+
+To roll back, stop the new version and restore the backup from step 2 with its matching binary; writes made since are lost. If an older binary did write to an upgraded store, stop it and run `lambo provision --rekey`, which checks every concept again whatever the store records.
+
+**What changes for clients.** A text with and without its outside marks is one concept, in whichever spelling was stored first, for a write, a citation by text and a durable name. A statement that reaches a durable name in another word order is refused with or without its full stop, where the full stop used to make it a new concept. A name that is an id once its marks are trimmed is refused.
 
 ## Recovery and compatibility
 
