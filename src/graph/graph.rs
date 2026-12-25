@@ -405,9 +405,7 @@ impl Graph {
         // `Statement.insert_uniq`.
         // #385: an action key that does not say what the content says is
         // refused here as the load check refuses it.
-        if let Some(wrong) =
-            crate::graph::stored_key::action_key_error(&c, self.synonym(c.content.trim()).is_some())
-        {
+        if let Some(wrong) = crate::graph::stored_key::action_key_error(&c) {
             return Err(invariant(wrong));
         }
         if c.concept_type != ConceptType::Observation

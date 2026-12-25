@@ -626,7 +626,7 @@ instance {ι τ : Type} [DecidableEq ι] [DecidableEq τ] (rows : List (Concept 
 
 /-- **#385.** The issue's two action texts are two concepts, so the edges each call writes start
 at its own action; the first text repeated, in other case and with other stopwords, is the first
-action. Their rows have different stored keys, pass the load check and satisfy the unique index. An
+action. Their rows have different stored keys, pass `LoadOk` and satisfy the unique index. An
 action text that spells a ruling's durable name in another order than the ruling's own words is
 refused, where before #385 it became the ruling. -/
 theorem issue385 :
@@ -645,8 +645,8 @@ theorem issue385 :
   decide +kernel
 
 /-- **Actions stored before #385 keep their plain key**, and count as labels. Repeating one in
-its own order is still that action. Its reverse is a new action, and the two pass the load check
-and the unique index together. Citing the new action by its text then finds both and is refused,
+its own order is still that action. Its reverse is a new action, and the two pass `LoadOk` and
+the unique index together. Citing the new action by its text then finds both and is refused,
 because a label answers in any order; the old action's text still finds the old one alone. -/
 theorem old_action_rows :
     let there := "moved lease from store to graph"

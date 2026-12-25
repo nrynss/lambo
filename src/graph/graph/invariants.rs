@@ -189,16 +189,12 @@ impl Graph {
         }
 
         // An action key says what its row's content says (#385, Lean
-        // `Statement.ActionRowsOk`): it is on a Resource, and its two halves
-        // are the canonical key and the word order of the content. The
-        // check below reads word order from the content and the stores'
-        // unique index reads the key, so a key that said otherwise could
-        // pass one and break the other.
+        // `Statement.ActionRowsOk`): it is on a Resource, and its order half
+        // is the word order of the content. The check below reads word order
+        // from the content and the stores' unique index reads the key, so a
+        // key that said otherwise could pass one and break the other.
         for c in self.concepts() {
-            if let Some(wrong) = crate::graph::stored_key::action_key_error(
-                c,
-                self.synonym(c.content.trim()).is_some(),
-            ) {
+            if let Some(wrong) = crate::graph::stored_key::action_key_error(c) {
                 v.push(wrong);
             }
         }

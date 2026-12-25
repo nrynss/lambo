@@ -153,12 +153,10 @@ impl Concept {
 }
 
 /// What is wrong with `c`'s action key, if anything (#385): an action key
-/// belongs on a `Resource`, its order half is the order sequence of the
-/// concept's own content, and its canonical half is the canonical key of
-/// that content. `has_synonym` says whether the session has a legacy synonym
-/// row for the content: the canonical half then came through the row as it
-/// was when the action was written, which nothing stored can reproduce, so
-/// that half is not compared.
+/// belongs on a `Resource`, and its order half is the order sequence of the
+/// concept's own content. The canonical half is not compared with the
+/// content, as no concept's canonical key is: a legacy synonym row of the
+/// content may have given it, and the row may be gone since.
 ///
 /// The insert gate and the load check both ask
 /// ([`crate::graph::Graph::insert_concept`],
@@ -167,8 +165,8 @@ impl Concept {
 /// order from the content, and break the stores' unique index, which reads
 /// the key (Lean `Statement.ActionRowsOk`, `Statement.index_of_load`,
 /// `Statement.uniq_alone_misses_index`).
-pub(crate) fn action_key_error(c: &Concept, has_synonym: bool) -> Option<String> {
-    let StoredKey::Action { key, order } = StoredKey::of(&c.canonical_key) else {
+pub(crate) fn action_key_error(c: &Concept) -> Option<String> {
+    let StoredKey::Action { order, .. } = StoredKey::of(&c.canonical_key) else {
         return None;
     };
     if c.concept_type != ConceptType::Resource {
@@ -180,13 +178,6 @@ pub(crate) fn action_key_error(c: &Concept, has_synonym: bool) -> Option<String>
     if order != crate::graph::canonical::ordered_stems(&c.content).join(" ") {
         return Some(format!(
             "concept {} has an action key whose word order is not that of its content (#385)",
-            c.id
-        ));
-    }
-    if !has_synonym && key != crate::graph::canonical::canonical_key(&c.content, |_| None) {
-        return Some(format!(
-            "concept {} has an action key whose canonical half is not the canonical key of \
-             its content (#385)",
             c.id
         ));
     }

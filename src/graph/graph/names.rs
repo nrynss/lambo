@@ -393,8 +393,13 @@ pub fn upgrade(g: &mut Graph, pairs: &[(NodeId, NodeId)]) -> Result<NameUpgradeR
             // Some historical rows contain a canonical key and others raw
             // target text. Stemming is not idempotent: consider both forms,
             // deduplicate their identities, and never choose between two.
-            let mut targets: Vec<_> = g.concepts().filter(|c| under_row(c.lookup_key(), &key, &target_key)).map(|c| c.id).collect();
+            // An action (#385) is the target only when nothing else is: rows
+            // are older than action keys, so one beside another concept is
+            // not what the row was written for.
+            let (actions, others): (Vec<_>, Vec<_>) = g.concepts().filter(|c| under_row(c.lookup_key(), &key, &target_key)).partition(|c| c.is_action());
+            let mut targets: Vec<_> = others.iter().map(|c| c.id).collect();
             targets.extend(g.retired_aliases().filter(|a| under_row(a.concept.lookup_key(), &key, &target_key)).map(|a| a.target));
+            if targets.is_empty() { targets.extend(actions.iter().map(|c| c.id)); }
             targets.sort_by_key(|id| id.0);
             targets.dedup();
             let target = match targets.as_slice() {

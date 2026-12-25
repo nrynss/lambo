@@ -26,7 +26,8 @@ Rust: every place that decides identity by key or by a durable name.
   `src/graph/canonical.rs`; `Graph::match_concept` (`matchText`), its answer `ConceptMatch` and
   its two legs `match_exact` and `match_label` (`cands`), in `src/graph/graph/keys.rs`; the
   callers `canonicalize_keyed`, `legacy_non_resource`, which asks as if the graph held no
-  Resource, and `infer_identity` with its rule `infer_from` (`src/graph/resource.rs`);
+  Resource but the actions that are sentences (`is_path_hub`), and `infer_identity` with its rule
+  `infer_from` (`src/graph/resource.rs`);
 * the durable-name rule in the name leg: `Graph::name_for_text` (`nameOf`), `Graph::name_accepts`
   (`accepts`) (`src/graph/graph/names.rs`), and the typed refusals
   `ReferenceRefusalKind::NameOrder`, built by `Graph::name_order_refusal`, and
@@ -152,15 +153,16 @@ keys (labels, matched on the key), the id and name legs of reference resolution 
 its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes other than
 the labels index (`IndexOk`), that the
 re-key's loop ends (its refused set only grows), and concurrency. Of an action: the edges it
-writes; that the load check also compares the canonical half of an action key with the key of the
-row's content; how the stores search and order action keys; a build from before #385, which reads
+writes; how the stores search and order action keys; a build from before #385, which reads
 an action key as a plain key and can write a plain-key duplicate; and an action text that is a
-path (`is_path_like`). With no whitespace in it such a text is no action but the path, a label:
-under its scoped key under a repository scope, under its canonical key without one. With
-whitespace it is an action, except that under a repository scope it is still matched to a Resource
-an earlier build stored for it under the scoped key, when the two have one word order
+path (`is_path_like`) under a repository scope. With no whitespace in it such a text is no action
+but the path, a label under its scoped key. With whitespace it is an action, except that when no
+concept is the text it is still matched to a Resource stored for it under the scoped key, by an
+earlier build or as a `produces` or `modifies` text, if the two have one word order
 (`canonicalize_action`). That key drops a line reference, so before #385
-`/etc/app.conf now listens on 0.0.0.0:443` and the same text with `:80` were one concept.
+`/etc/app.conf now listens on 0.0.0.0:443` and the same text with `:80` were one concept. An
+action stored before #385 has a plain key and is a `resource` here, a label (`old_action_rows` in
+`Examples.lean`).
 -/
 
 import LamboProofs.Canonical
@@ -464,7 +466,8 @@ def toRow (ord : τ → List Token) (c : Concept ι Text τ) : Concept ι Text �
   else c
 
 /-- The concept a row is read as (`Concept::lookup_key`, `Concept::is_action`): a Resource under a
-key of the action form is an action, under its canonical key. -/
+key of the action form is an action, under its canonical key. A row of another type under such a
+key is left as it is; `ActionRowsOk` refuses it. -/
 def ofRow (r : Concept ι Text τ) : Concept ι Text τ :=
   match r.kind, readKey r.key with
   | .resource, some (k, _) => { r with kind := .action, key := k }
@@ -482,8 +485,8 @@ def KeyOk (c : Concept ι Text τ) : Prop :=
 
 /-- What the load check and the insert gate ask of every row beside `LoadOk` (`action_key_error`,
 `src/graph/stored_key.rs`): a stored key of the action form is on a Resource, and its order half is
-the word order of the row's own content. The Rust also compares the canonical half with the
-content's key, which is not stated here. -/
+the word order of the row's own content. The canonical half is not compared with the content, as
+no concept's key is: a synonym row that is gone since may have given it. -/
 def ActionRowsOk (ord : τ → List Token) (rows : List (Concept ι Text τ)) : Prop :=
   ∀ r ∈ rows, ∀ k o, readKey r.key = some (k, o) →
     r.kind = .resource ∧ o = joinSp (ord r.content)
@@ -644,8 +647,8 @@ abbrev Spec.named_answer_stable : Prop :=
     lookup ord named s raw a = lookup ord named s' raw a
 
 /-- A sentence is never folded into a concept in another word order, a named one included (#402).
-When `canonicalize` answers a stored concept for a Logic, Constraint or Observation text, that
-concept has the text's order sequence, whether the text reached it by its key or through a durable
+When `canonicalize` answers a stored concept for a Logic, Constraint, Observation or action text,
+that concept has the text's order sequence, whether the text reached it by its key or through a durable
 name, and whatever synonym row gave the text its key. -/
 abbrev Spec.sentence_match_order : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
@@ -725,8 +728,8 @@ abbrev Spec.two_matches : Prop :=
 /-- When a write is refused as ambiguous, exactly, on a graph that keeps `Uniq` and whose ids are
 distinct: the text reaches no durable name and is a label, and beside a label with its key in
 another word order there is a sentence with its key in its own (`Clash`). The refusal lists those
-two and nothing else. So a Logic, Constraint or Observation text is never ambiguous, nor is a
-label while only labels hold its key. -/
+two and nothing else. So a Logic, Constraint, Observation or action text is never ambiguous, nor is
+a label while only labels hold its key. -/
 abbrev Spec.label_ambiguous_iff : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option (Name ι)) (s : St ι κ τ) (raw : κ)

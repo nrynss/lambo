@@ -256,12 +256,20 @@ pub(crate) fn legacy_non_resource(
 }
 
 /// Whether `c` is a Resource that inferred text and a reference do not
-/// reach under a repository scope (#129): a `Resource` under a plain key,
-/// which may be a path several repositories joined. An action (#385) is a
-/// `Resource` too, but it is a sentence and no path, so it stays reachable
-/// by its text.
+/// reach under a repository scope (#129): one several repositories may have
+/// joined. That is a `Resource` under a plain key, and an action (#385)
+/// whose whole text is a path ([`is_bare_path`]), recorded without a scope.
+/// Any other action is a sentence and no path, so it stays reachable by its
+/// text.
 pub(crate) fn is_path_hub(c: &crate::types::Concept) -> bool {
-    c.concept_type == ConceptType::Resource && !c.is_action()
+    c.concept_type == ConceptType::Resource && (!c.is_action() || is_bare_path(&c.content))
+}
+
+/// Whether `content` is a path and nothing else: [`is_path_like`], with no
+/// whitespace in it (`src/main.rs`, `README.md:12`). An action text with
+/// whitespace is a sentence, even one that starts with a path (#385).
+fn is_bare_path(content: &str) -> bool {
+    is_path_like(content) && !content.trim().chars().any(char::is_whitespace)
 }
 
 /// How inferred text keys under a scope. `T` names a concept that answers to
@@ -378,35 +386,40 @@ pub(crate) fn canonicalize_resource(
 /// never ambiguous. `Unmatched` carries the key a new action is stored
 /// under, its action key ([`crate::graph::stored_key::action_key`]).
 ///
-/// A text that [`is_path_like`] is treated in one of two ways:
+/// Under a `repo_scope`, a text that [`is_path_like`] is treated in one of
+/// two ways. Without one, it is a sentence like any other action text.
 ///
-/// * with no whitespace in it (`src/main.rs`, `README.md:12`) it is a path,
-///   and a label as before #385: under its scoped key with a `repo_scope`,
-///   under its canonical key without one
-///   ([`canonicalize_resource`]);
-/// * with whitespace (`/etc/app.conf now listens on 0.0.0.0:443`) it is a
-///   sentence like any other action. Under a `repo_scope`, a build before
-///   #385 stored such a text under the scoped key, which drops a trailing
-///   line reference, so the `:443` text and the `:80` text were one
-///   Resource. The stored one is still matched by a text with its word
-///   order, so an upgrade does not duplicate it; any other text is a new
-///   action.
+/// * With no whitespace in it (`src/main.rs`, `README.md:12`) it is the
+///   repository's path, a label under its scoped key
+///   ([`canonicalize_resource`]). A scoped key is the exact path, so no two
+///   word orders share one.
+/// * With whitespace (`/etc/app.conf now listens on 0.0.0.0:443`) it is a
+///   sentence. A build before #385 stored such a text under the scoped key,
+///   which drops a trailing line reference, so the `:443` text and the
+///   `:80` text were one Resource. When no other concept is the text, a
+///   Resource under that key is, if it has the text's word order: an
+///   upgrade then duplicates nothing. The action is asked first, so a path
+///   stored for the same text later (a `produces` or `modifies` text) does
+///   not take over the action's.
 pub(crate) fn canonicalize_action(
     content: &str,
     graph: &Graph,
     repo_scope: Option<&str>,
 ) -> Result<CanonicalizeResult, LamboError> {
-    if is_path_like(content) && !content.trim().chars().any(char::is_whitespace) {
+    let scoped = scoped_resource_key(content, repo_scope);
+    if scoped.is_some() && is_bare_path(content) {
         return canonicalize_resource(content, graph, ConceptType::Resource, repo_scope);
     }
-    if let Some(key) = scoped_resource_key(content, repo_scope)
+    let as_action = canonicalize_in_call(content, TextKind::Action, &HashSet::new(), graph);
+    if !matches!(as_action, Ok(CanonicalizeResult::Matched { .. }))
+        && let Some(key) = scoped
         && let Some(node) = graph.concept_by_key(&key)
         && matches!(graph.node(node), Some(Node::Concept(c))
             if ordered_stems(&c.content) == ordered_stems(content))
     {
         return Ok(CanonicalizeResult::Matched { key, node });
     }
-    canonicalize_in_call(content, TextKind::Action, &HashSet::new(), graph)
+    as_action
 }
 
 #[cfg(test)]

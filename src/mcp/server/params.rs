@@ -331,8 +331,8 @@ pub struct RecordActionParams {
     #[schemars(length(max = 16_384))]
     pub scope: Option<String>,
     /// Optional: the repository this action's path-like `produces`,
-    /// `modifies` and `depends_on` entries, and a path-like `action` text
-    /// itself, belong to, so that `README.md` in two repositories is two
+    /// `modifies` and `depends_on` entries, and an `action` text that is a
+    /// path with no whitespace, belong to, so that `README.md` in two repositories is two
     /// concepts (the action text is checked against a shared layer the same
     /// way). Not the session written to (that is
     /// `scope`). Send one stable id per repository, the same from every clone

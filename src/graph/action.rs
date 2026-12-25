@@ -35,7 +35,7 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::graph::canonical::{canonicalize, ordered_stems, CanonicalizeResult};
+use crate::graph::canonical::{canonicalize, ordered_stems, text_key, CanonicalizeResult};
 use crate::graph::resource::{
     canonicalize_action, canonicalize_resource, infer_identity, Inferred,
 };
@@ -527,6 +527,7 @@ fn plan(graph: &Graph, action: &Action, expected: &[Option<NodeId>]) -> Result<P
     // Step 2 — resolve + plan concepts (read-only; nothing touches the graph).
     let mut call = Call::default();
     let action_node = resolve_action(graph, &mut call, action.action, action.repo_scope)?;
+    call.action_node = Some(action_node);
 
     // Step 3 — plan edges, deduplicated by natural key.
     let mut planned_edges: Vec<(NodeId, NodeId, EdgeType)> = Vec::new();
@@ -691,6 +692,8 @@ struct Call {
     resolved: HashMap<String, NodeId>,
     /// The action the call creates, when it is a sentence.
     own: Option<OwnAction>,
+    /// The action, stored or created.
+    action_node: Option<NodeId>,
     /// The concepts the call will create, in encounter order.
     planned: Vec<PlannedConcept>,
     /// The texts of the call that matched a stored statement, for
@@ -820,12 +823,12 @@ fn resolve_action(
         CanonicalizeResult::Unmatched { key } => {
             let id = NodeId::new();
             match StoredKey::of(&key) {
-                StoredKey::Action { key: inner, order } => {
+                StoredKey::Action { key: inner, .. } => {
                     reject_empty_key(content, inner)?;
                     call.own = Some(OwnAction {
                         id,
                         key: inner.to_string(),
-                        order: order.split(' ').map(str::to_string).collect(),
+                        order: ordered_stems(content),
                         content: content.to_string(),
                         cited_by: None,
                     });
@@ -914,6 +917,16 @@ fn resolve(
         crate::graph::canonical::is_label(concept_type),
         "produces, modifies and depends_on texts are labels"
     );
+    // Under a scope an action text that starts with a path is a sentence,
+    // and the same text here would be the path: it is the action itself.
+    if repo_scope.is_some()
+        && crate::graph::resource::is_path_like(content)
+        && let Some(node) = call.action_node
+        && text_key(content, graph) == text_key(action, graph)
+        && ordered_stems(content) == ordered_stems(action)
+    {
+        return Ok(node);
+    }
     match canonicalize_resource(content, graph, concept_type, repo_scope)? {
         CanonicalizeResult::Matched { key, node } => {
             // GRAPH-8: a concept with an empty canonical key is junk regardless

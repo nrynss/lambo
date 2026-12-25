@@ -27,18 +27,22 @@
   - An action whose text reaches a durable name in another word order than the
     named concept's is now refused, where it was recorded as that concept. One
     queued by 0.17.0 settles `failed`, and the writes behind it apply.
-  - The load check also compares each action key with its row's content: the
-    key is on a `resource`, its order half is the word order of the content,
-    and its canonical half is the canonical key of the content (not compared
-    when the content has a legacy synonym row). A row that disagrees stops the
-    session from loading, and the error names the concept. No write of this
-    version makes one.
+  - The load check also covers action keys: each is on a `resource`, and its
+    order half is the word order of its row's content. A row that disagrees
+    stops the session from loading, and the error names the concept. No write
+    of this version makes one.
   - Under `repo_scope`, an action text that is a path and holds whitespace,
     such as `/etc/app.conf now listens on 0.0.0.0:443`, is now a sentence like
     any other action and is no longer scoped to the repository. It used to take
     its path's scoped key, which drops a trailing `:443`, so it merged with the
     same sentence ending `:80`. One stored that way is still matched by its own
-    text. An action text that is a path with no whitespace is unchanged.
+    text. An action text that is a path with no whitespace is still the
+    repository's path. Without `repo_scope` every action text is a sentence, so
+    `migrate/from-store-to-graph` and `migrate/from-graph-to-store` are two
+    actions.
+  - `names migrate` and `session split` give a legacy synonym row to the
+    concept it was written for when an action holds the same words in another
+    order. Rows are older than action keys.
   - Not run: the PostgreSQL and CockroachDB changes (the keyword search and
     tie order over action keys, and the name-collision check) against a live
     database. Their SQL is the SQLite SQL with `strpos` and `chr` for `instr`

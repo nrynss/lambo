@@ -1750,6 +1750,33 @@ fn a_supersession_source_is_remapped_with_its_concept() {
     assert!(seen > 0);
 }
 
+/// A legacy row names the concept it was written for. Rows are older than
+/// action keys (#385), so an action with that concept's words in another
+/// order does not make the row ambiguous; alone under the key it is the
+/// target, as any concept there was.
+#[test]
+fn an_action_beside_a_synonyms_target_does_not_block_the_split() {
+    use crate::graph::canonical::ordered_stems;
+    use crate::graph::stored_key::action_key;
+    let mut source = source();
+    let concept = |s: &GraphSnapshot, n| s.concepts.iter().position(|c| c.id == id(n)).unwrap();
+    // The two rows lead to README.md, which is in alpha and in beta. The
+    // action is in beta.
+    let (file, action) = (concept(&source, 13), concept(&source, 12));
+    let key = source.concepts[file].canonical_key.clone();
+    assert_eq!(source.synonyms[1].canonical_key, key);
+    let c = &mut source.concepts[action];
+    c.concept_type = ConceptType::Resource;
+    c.canonical_key = action_key(&key, &ordered_stems(&c.content));
+    let rows = |s: &GraphSnapshot| {
+        let out = build_split(&plan_for(s), s).unwrap();
+        ["alpha", "beta"].map(|name| target(&out, name).synonyms.len())
+    };
+    assert_eq!(rows(&source), [2, 2]);
+    source.concepts[file].canonical_key = "another key".into();
+    assert_eq!(rows(&source), [0, 2]);
+}
+
 /// #385: a split copies an action with its key unchanged, and the target
 /// loads with the action still an action under the canonical key of its
 /// text.

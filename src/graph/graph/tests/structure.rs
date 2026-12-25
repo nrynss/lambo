@@ -898,12 +898,12 @@ fn insert_concept_takes_reversed_actions_and_refuses_a_second_in_one_word_order(
     assert_eq!(g.node_count(), 3);
 }
 
-/// #385 (a): an action key must say what its row's content says, at the
-/// insert gate and at load, and the refusal names the concept. The key is
-/// on a `Resource`; its order half is the word order of the content; its
-/// canonical half is the canonical key of the content, unless the content
-/// has a legacy synonym row, whose target no stored row can reproduce. The
-/// prefix without a tab is an ordinary text key.
+/// #385 (a): an action key is on a `Resource`, and its order half is the
+/// word order of the row's content, at the insert gate and at load; the
+/// refusal names the concept. The canonical half is not compared: a legacy
+/// synonym row may have given it, and the session still loads, and the
+/// action can still be written, when the row is gone. The prefix without a
+/// tab is an ordinary text key.
 #[test]
 fn an_action_key_that_disagrees_with_its_content_is_refused_at_insert_and_at_load() {
     use crate::graph::stored_key::action_key;
@@ -920,18 +920,9 @@ fn an_action_key_that_disagrees_with_its_content_is_refused_at_insert_and_at_loa
     not_a_resource.concept_type = crate::types::ConceptType::Logic;
     let mut wrong_order = good.clone();
     wrong_order.canonical_key = action(9, iid, BACK).canonical_key;
-    let mut wrong_key = good.clone();
-    wrong_key.canonical_key = action_key(
-        "leas move store",
-        &crate::graph::canonical::ordered_stems(THERE),
-    );
     for (bad, why) in [
         (&not_a_resource, "only a Resource holds one"),
         (&wrong_order, "word order is not that of its content"),
-        (
-            &wrong_key,
-            "canonical half is not the canonical key of its content",
-        ),
     ] {
         let (mut g, iid) = base();
         let err = g.insert_concept(bad.clone(), iid).unwrap_err().to_string();
@@ -956,9 +947,14 @@ fn an_action_key_that_disagrees_with_its_content_is_refused_at_insert_and_at_loa
         &crate::graph::canonical::canonical_key("lease relocation", |_| None),
         &crate::graph::canonical::ordered_stems(THERE),
     );
-    g.insert_concept(through_row, iid).unwrap();
+    g.insert_concept(through_row.clone(), iid).unwrap();
     g.assert_invariants().unwrap();
-    Graph::from_snapshot(g.snapshot()).unwrap();
+    let mut snap = g.snapshot();
+    Graph::from_snapshot(snap.clone()).unwrap();
+    // The row is gone (one declared through the library is never stored).
+    snap.synonyms.clear();
+    let mut without_row = Graph::from_snapshot(snap).unwrap();
+    without_row.insert_concept(through_row, iid).unwrap();
 
     // The prefix alone is text: an Entity may hold it.
     let (mut g, iid) = base();

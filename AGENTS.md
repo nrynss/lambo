@@ -206,8 +206,8 @@ stay fail-closed and stop until recall succeeds (see
   another order are two concepts. The `action` text of `lambo_record_action` is a
   sentence too (#385): two actions that differ only in direction are two concepts, each
   with its own edges, and an action is reached by a later text only in its own word
-  order. (An action text that is a path with no whitespace is that path, and an action
-  recorded by 0.17.0 or earlier stays a label.) An `entity` or `resource`, and text whose
+  order. (Under `repo_scope`, an action text that is a path with no whitespace is that
+  path, and an action recorded by 0.17.0 or earlier stays a label.) An `entity` or `resource`, and text whose
   type is inferred (an action's `produces`, `modifies` and `depends_on` text, an undeclared
   `parent_of` end, a content reference), is a label. Two labels match on the key alone,
   but a label or a content reference reaches a stored `logic` or `constraint` only in that

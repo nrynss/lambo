@@ -19,8 +19,12 @@
 //! (a repository-scoped Resource key, an action key (#385), a key a current
 //! build wrote) is left alone, so a rerun finds nothing to do. An action
 //! still holds the canonical key of its text against the rows that move
-//! ([`crate::graph::stored_key::lookup_key`]), as a statement. Already-merged concepts stay merged:
-//! the surviving concept keeps the content its first write gave it.
+//! ([`crate::graph::stored_key::lookup_key`]), as a statement. That holds for
+//! the rules above, which are all older than action keys. A later change to
+//! the tokenizer or the stemmer must re-key actions too: a load compares the
+//! order half of an action key with the content, so a session whose actions
+//! keep the old order half would not load. Already-merged concepts stay
+//! merged: the surviving concept keeps the content its first write gave it.
 //!
 //! A row whose new key would make it the same concept as another concept in
 //! the session (possible only when a current build wrote that concept before

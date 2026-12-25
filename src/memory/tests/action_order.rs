@@ -293,13 +293,13 @@ async fn produces_modifies_and_depends_on_texts_still_match_in_any_order() {
     }
 }
 
-/// The path cases (#385 (b)). A path with no whitespace is a path, a label
-/// as before: under its scoped key with a `repo_scope`, under its canonical
-/// key without one, and a `modifies` entry with that path is the same
-/// concept. A text that is a path under a scope and holds whitespace is an
-/// action: the `:443` text and the `:80` text, one Resource until #385, are
-/// two. One stored under the scoped key before #385 is still matched by its
-/// own text, so an upgrade duplicates nothing.
+/// The path cases (#385 (b)). Under a `repo_scope` a path with no
+/// whitespace is the repository's path, a label under its scoped key.
+/// Without one it is an action. Either way a `modifies` entry with that path
+/// is the same concept. A text that is a path under a scope and holds
+/// whitespace is an action: the `:443` text and the `:80` text, one Resource
+/// until #385, are two. One stored under the scoped key before #385 is still
+/// matched by its own text, so an upgrade duplicates nothing.
 #[tokio::test]
 async fn a_path_action_keeps_its_key_and_a_path_sentence_is_an_action() {
     const LISTENS: &str = "/etc/app.conf now listens on 0.0.0.0:443";
@@ -323,11 +323,7 @@ async fn a_path_action_keeps_its_key_and_a_path_sentence_is_an_action() {
             .unwrap()
             .action_node;
         assert_ne!(plain, scoped, "{r:?}");
-        assert_eq!(
-            key_of(&mem, plain),
-            canonical_key("src/main.rs", |_| None),
-            "{r:?}"
-        );
+        assert_eq!(key_of(&mem, plain), action_key_of("src/main.rs"), "{r:?}");
         for (scope, node) in [(SCOPE, scoped), (None, plain)] {
             let again = mem
                 .record_action_as(&agent(), &act(scope, "src/main.rs", &[], &[], &[]))
@@ -383,6 +379,116 @@ async fn a_path_action_keeps_its_key_and_a_path_sentence_is_an_action() {
             .action_node;
         assert_ne!(other, old, "{r:?}: no longer folded into :443");
         assert_eq!(key_of(&mem, other), action_key_of(LISTENED), "{r:?}");
+        mem.graph.read().assert_invariants().unwrap();
+        mem.close().await.unwrap();
+    }
+}
+
+/// Texts with a slash and no whitespace, such as branch names, are paths to
+/// `is_path_like`. Without a `repo_scope` they are actions like any other
+/// text: two that differ only in direction are two, each with its own edge.
+/// Under one each is its own exact path.
+#[tokio::test]
+async fn two_reversed_branch_names_are_two_actions_with_and_without_a_scope() {
+    const TO_GRAPH: &str = "migrate/from-store-to-graph";
+    const TO_STORE: &str = "migrate/from-graph-to-store";
+    assert!(is_path_like(TO_GRAPH) && is_path_like(TO_STORE));
+    let key = |t| canonical_key(t, |_| None);
+    assert_eq!(key(TO_GRAPH), key(TO_STORE));
+    for r in RIGS {
+        for scope in [None, SCOPE] {
+            let mem = rig(r, "action-branches").await;
+            let there = mem
+                .record_action_as(&agent(), &act(scope, TO_GRAPH, &["first output"], &[], &[]))
+                .unwrap();
+            let back = mem
+                .record_action_as(
+                    &agent(),
+                    &act(scope, TO_STORE, &["second output"], &[], &[]),
+                )
+                .unwrap();
+            assert_ne!(there.action_node, back.action_node, "{r:?} {scope:?}");
+            let first = with_content(&mem, "first output")[0];
+            let second = with_content(&mem, "second output")[0];
+            let causal = |from, to| edge(&mem, from, to, EdgeType::Causal);
+            assert!(causal(there.action_node, first) && causal(back.action_node, second));
+            assert!(!causal(there.action_node, second) && !causal(back.action_node, first));
+            mem.graph.read().assert_invariants().unwrap();
+            mem.close().await.unwrap();
+        }
+    }
+}
+
+/// A path recorded as an action without a scope may be any repository's
+/// (#129): under a scope, a `depends_on` entry with that path is the
+/// repository's own path, and not that action. A sentence recorded without a
+/// scope is still reached.
+#[tokio::test]
+async fn a_scoped_path_does_not_reach_an_unscoped_path_action() {
+    for r in RIGS {
+        let mem = rig(r, "action-hub").await;
+        let hub = mem
+            .record_action_as(&agent(), &act(None, "src/main.rs", &[], &[], &[]))
+            .unwrap()
+            .action_node;
+        let sentence = mem
+            .record_action_as(&agent(), &act(None, THERE, &[], &[], &[]))
+            .unwrap()
+            .action_node;
+        let out = mem
+            .record_action_as(
+                &agent(),
+                &act(
+                    SCOPE,
+                    "read the entry point",
+                    &[],
+                    &[],
+                    &["src/main.rs", THERE],
+                ),
+            )
+            .unwrap()
+            .action_node;
+        assert!(!edge(&mem, out, hub, EdgeType::Dependency), "{r:?}");
+        assert!(edge(&mem, out, sentence, EdgeType::Dependency), "{r:?}");
+        let path = mem
+            .graph
+            .read()
+            .concept_by_key(&scoped_resource_key("src/main.rs", SCOPE).unwrap())
+            .expect("the repository's path");
+        assert!(edge(&mem, out, path, EdgeType::Dependency), "{r:?}");
+        mem.close().await.unwrap();
+    }
+}
+
+/// Under a scope, an action that starts with a path and a `modifies` text of
+/// another call with the same words are two concepts, the sentence and the
+/// path. The action's text stays the action once the path is stored, so
+/// later edges are not moved to the path.
+#[tokio::test]
+async fn a_path_stored_later_does_not_take_over_a_path_sentence() {
+    const LISTENS: &str = "/etc/app.conf now listens on 0.0.0.0:443";
+    for r in RIGS {
+        let mem = rig(r, "action-path-later").await;
+        let action = mem
+            .record_action_as(&agent(), &act(SCOPE, LISTENS, &[], &["one"], &[]))
+            .unwrap()
+            .action_node;
+        mem.record_action_as(&agent(), &act(SCOPE, "edited it", &[], &[LISTENS], &[]))
+            .unwrap();
+        let path = mem
+            .graph
+            .read()
+            .concept_by_key(&scoped_resource_key(LISTENS, SCOPE).unwrap())
+            .expect("the path");
+        assert_ne!(path, action, "{r:?}");
+        let again = mem
+            .record_action_as(&agent(), &act(SCOPE, LISTENS, &[], &["two"], &[]))
+            .unwrap()
+            .action_node;
+        assert_eq!(again, action, "{r:?}");
+        let two = with_content(&mem, "two")[0];
+        assert!(edge(&mem, action, two, EdgeType::Causal), "{r:?}");
+        assert!(!edge(&mem, path, two, EdgeType::Causal), "{r:?}");
         mem.graph.read().assert_invariants().unwrap();
         mem.close().await.unwrap();
     }
@@ -516,10 +622,22 @@ async fn an_action_that_names_itself_is_still_refused() {
         let mem = rig(r, "action-self").await;
         let before = mem.graph.read().snapshot();
         let own = [RESTATED];
+        // Under a scope this text as an entry would be a path of its own.
+        let path = ["/etc/app.conf now listens on 0.0.0.0:443"];
+        // A legacy row gives a text of stopwords a key and no word order.
+        mem.graph.write().declare_synonym("the", "lease rotation");
+        let before = {
+            assert_eq!(mem.graph.read().snapshot().concepts, before.concepts);
+            mem.graph.read().snapshot()
+        };
         for action in [
             act(None, THERE, &own, &[], &[]),
             act(None, THERE, &[], &own, &[]),
             act(None, THERE, &[], &[], &own),
+            act(SCOPE, path[0], &path, &[], &[]),
+            act(SCOPE, path[0], &[], &path, &[]),
+            act(SCOPE, path[0], &[], &[], &path),
+            act(None, "the", &["the"], &[], &[]),
         ] {
             let err = mem.record_action_as(&agent(), &action).unwrap_err();
             assert!(
