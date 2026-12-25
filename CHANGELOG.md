@@ -45,9 +45,9 @@
     order. Rows are older than action keys.
   - Not run: the PostgreSQL and CockroachDB changes (the keyword search and
     tie order over action keys, and the name-collision check) against a live
-    database. Their SQL is the SQLite SQL with `strpos` and `chr` for `instr`
-    and `char`; the SQLite text is run against the Rust, and the live
-    conformance test that covers actions is ignored without a DSN.
+    database. Their SQL for reading a key is run on SQLite, with `instr` and
+    `char` for `strpos` and `chr`, against the Rust, and the live conformance
+    test that covers actions is ignored without a DSN.
 - **Some writes that succeeded are now refused (#403).** A label text that
   matches both a stored label in another word order and a stored statement in
   its own, such as the entity `user schema` when memory holds the entity
@@ -188,8 +188,10 @@
     written `A` after the first word, which 0.17.0 took when the name was the
     statement's words in order.
   - Unchanged: an `entity` or `resource` text, an undeclared `parent_of` end,
-    the texts of `lambo_record_action`, and every reference (`depends_on`,
-    `against`, `retract`, `inspect`) reach a name in any word order. A name
+    the `produces`, `modifies` and `depends_on` texts of
+    `lambo_record_action`, and every reference (`depends_on`, `against`,
+    `retract`, `inspect`) reach a name in any word order. The `action` text
+    does not (#385, above). A name
     whose target is gone still refuses as retired, and a name still holds its
     key alone.
   - The check runs when the call is accepted and again when it is applied, in
@@ -198,7 +200,7 @@
     the queue.
 - **A label write no longer changes its target when a second match appears
   (#403).** A label text (`entity`, `resource`, or text whose type is inferred:
-  an undeclared `parent_of` end, and the action, `produces`, `modifies` and
+  an undeclared `parent_of` end, and the `produces`, `modifies` and
   `depends_on` text of `lambo_record_action`) can match two concepts, a label
   with its words in another order and a statement in its own word order. The
   statement used to win, so a text that had been the stored label became the

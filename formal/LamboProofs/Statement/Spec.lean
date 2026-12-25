@@ -129,11 +129,10 @@ whatever the types: the registry is asked with the text's synonym-free key, as
 `synonym_onto_name`). A label that reaches the name that way is its target; a sentence is refused
 unless it has the target's word order, as any sentence is.
 
-The name rule is the owner's decision of 2026-12-24 (#402). It applies to a text declared Logic,
-Constraint or Observation, and to the `action` text of a `record_action` (the owner's decision of
-the same day, #385). Labels, undeclared `parent_of` ends, content
-references and the retract target stay key-only: each is asked as a label, and so are the
-`produces`, `modifies` and `depends_on` texts of a `record_action`.
+The name rule applies to a text declared Logic, Constraint or Observation, and to the `action` text
+of a `record_action`. Labels, undeclared `parent_of` ends, content references and the retract target
+stay key-only: each is asked as a label, and so are the `produces`, `modifies` and `depends_on`
+texts of a `record_action`.
 
 Boundary: the order sequence is computed from content at compare time and is a parameter
 (`ord`) of the graph results, so a change of tokenizer (#374) changes it for every stored
@@ -153,16 +152,12 @@ keys (labels, matched on the key), the id and name legs of reference resolution 
 its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes other than
 the labels index (`IndexOk`), that the
 re-key's loop ends (its refused set only grows), and concurrency. Of an action: the edges it
-writes; how the stores search and order action keys; a build from before #385, which reads
-an action key as a plain key and can write a plain-key duplicate; and an action text that is a
-path (`is_path_like`) under a repository scope. With no whitespace in it such a text is no action
+writes; how the stores search and order action keys; a build that reads an action key as a plain
+key, and can write a plain-key duplicate; and an action text that is a path (`is_path_like`) under a repository scope. With no whitespace in it such a text is no action
 but the path, a label under its scoped key. With whitespace it is an action, except that when no
-concept is the text it is still matched to a Resource stored for it under the scoped key, by an
-earlier build or as a `produces`, `modifies` or `depends_on` text, if the two have one word order
-(`canonicalize_action`). That key drops a line reference, so before #385
-`/etc/app.conf now listens on 0.0.0.0:443` and the same text with `:80` were one concept. An
-action stored before #385 has a plain key and is a `resource` here, a label (`old_action_rows` in
-`Examples.lean`).
+concept is the text it is matched to a Resource stored under the scoped key, if the two have one
+word order (`canonicalize_action`). An action stored under a plain key is a `resource` here, a label
+(`old_action_rows` in `Examples.lean`).
 -/
 
 import LamboProofs.Canonical
@@ -833,8 +828,7 @@ abbrev Spec.orderF_eq_tokensF : Prop :=
     orderF stop stem s = Lambo.Canonical.tokensF stop stem s
 
 /-- Two texts have one action key exactly when their canonical keys and their word orders are both
-equal, whatever synonyms either key was read through. So the stores' index accepts two actions that
-differ only in direction and still rejects a second copy of one. -/
+equal, whatever synonyms either key was read through. -/
 abbrev Spec.actionKey_iff : Prop :=
   ∀ (stop : Token → Bool) (stem : Token → Token) (syn syn' : Text → Option Text) (s t : Text),
     NoSepA stop stem →
@@ -843,9 +837,7 @@ abbrev Spec.actionKey_iff : Prop :=
       canonicalKeyF stop stem syn s = canonicalKeyF stop stem syn' t ∧
         orderF stop stem s = orderF stop stem t)
 
-/-- An action key is never the canonical key of any text, nor a repository-scoped path's key. So an
-action shares no stored key with a label or a scoped path, and no content, name or synonym gives a
-key that reads as an action's. -/
+/-- An action key is never the canonical key of any text, nor a repository-scoped path's key. -/
 abbrev Spec.actionKey_apart : Prop :=
   ∀ (stop : Token → Bool) (stem : Token → Token) (syn : Text → Option Text) (key s rest : Text)
     (order : List Token),
@@ -863,8 +855,7 @@ abbrev Spec.write_keyOk : Prop :=
       (c.kind ≠ .action ∧ c.key = scopedPrefix ++ rest)) →
     KeyOk c
 
-/-- A concept stored and read back is itself: a restart keeps an action an action, under its own
-canonical key, and turns nothing else into one. -/
+/-- A concept stored and read back is itself. -/
 abbrev Spec.ofRow_toRow : Prop :=
   ∀ {ι τ : Type} (ord : τ → List Token) (c : Concept ι Text τ),
     KeyOk c → ofRow (toRow ord c) = c
@@ -877,11 +868,7 @@ abbrev Spec.toRow_actionRowsOk : Prop :=
     ActionRowsOk ord (g.map (toRow ord))
 
 /-- Rows that pass the load check, both parts of it (`LoadOk` of the rows as read, and
-`ActionRowsOk`), satisfy the stores' unique index. `LoadOk` alone does not give it: it reads an
-action's word order from the content and the index reads it from the key
-(`uniq_alone_misses_index` in `Examples.lean`). The first hypothesis, that no word of an order
-sequence is empty or holds a separator, is true of `orderF` when no stem holds one (`NoSepA`,
-which the proof of `actionKey_iff` uses the same way). -/
+`ActionRowsOk`), satisfy the stores' unique index. -/
 abbrev Spec.index_of_load : Prop :=
   ∀ {ι τ : Type} [DecidableEq ι] (ord : τ → List Token) (rows : List (Concept ι Text τ)),
     (∀ t, ∀ w ∈ ord t, Lambo.Canonical.Good w) →

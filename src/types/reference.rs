@@ -44,9 +44,9 @@ pub enum ReferenceField {
     ParentOf,
     /// The text of a concept the write itself declares or creates (#403): a
     /// derive concept, a `parent_of` end the call does not declare, or a
-    /// `record_action`'s `action`, `produces` or `modifies` entry. The
-    /// lookup that refuses it does not know which, so the message opens
-    /// with the text and not with a field.
+    /// `record_action`'s `produces` or `modifies` entry. The lookup that
+    /// refuses it does not know which, so the message opens with the text
+    /// and not with a field.
     ConceptText,
     /// The `action` text of a `record_action` (#385), for the one refusal
     /// that knows it has the action's text: a

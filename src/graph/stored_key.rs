@@ -217,7 +217,7 @@ pub fn keyword_key(stored: &str) -> Option<&str> {
 /// The SQL dialects the key expressions are written for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeySql {
-    /// SQLite: `instr`, `char`.
+    /// SQLite: `instr`, `char`, and an action's half cut as bytes.
     Sqlite,
     /// PostgreSQL and CockroachDB: `strpos`, `chr`.
     Postgres,
@@ -242,9 +242,16 @@ impl KeySql {
     }
 
     /// The SQL spelling of an action key's canonical half, valid where
-    /// [`KeySql::is_action`] holds.
+    /// [`KeySql::is_action`] holds. SQLite cuts it as bytes: its `substr` of
+    /// a text stops at a NUL, which the library accepts in an action text
+    /// (Postgres and CockroachDB store none).
     fn action_half(self) -> String {
-        format!("substr(canonical_key, 11, {} - 11)", self.tab_at())
+        match self {
+            KeySql::Sqlite => "CAST(substr(CAST(canonical_key AS BLOB), 11, \
+                 instr(CAST(canonical_key AS BLOB), X'09') - 11) AS TEXT)"
+                .into(),
+            KeySql::Postgres => format!("substr(canonical_key, 11, {} - 11)", self.tab_at()),
+        }
     }
 
     /// The SQL spelling of [`keyword_key`] over a `canonical_key` column:
@@ -381,30 +388,13 @@ mod tests {
         assert_eq!(keyword_key(&scoped), None);
     }
 
-    /// The PostgreSQL and CockroachDB spelling of the key expressions, which
-    /// no test here can run: the SQLite spelling is run against the Rust in
-    /// `store::sqlite::tests::structural`, and the two differ only in the
-    /// names of `instr`/`strpos` and `char`/`chr`, which take the same
+    /// The PostgreSQL and CockroachDB spelling of the keyword expression. No
+    /// test here can run it as it is; `store::sqlite::tests::structural`
+    /// runs it, `tie_form` and `lookup_key_is` against the Rust on SQLite,
+    /// with `instr` and `char` for `strpos` and `chr`, which take the same
     /// arguments and count from 1 in both.
     #[test]
-    fn the_postgres_key_sql_is_the_sqlite_one_with_strpos_and_chr() {
-        for (lite, pg) in [
-            (KeySql::Sqlite.keyword_key(), KeySql::Postgres.keyword_key()),
-            (KeySql::Sqlite.tie_form(), KeySql::Postgres.tie_form()),
-            (
-                KeySql::Sqlite.lookup_key_is("$2"),
-                KeySql::Postgres.lookup_key_is("$2"),
-            ),
-        ] {
-            assert!(lite.contains("instr(canonical_key, char(9))"), "{lite}");
-            assert_eq!(
-                lite.replace(
-                    "instr(canonical_key, char(9))",
-                    "strpos(canonical_key, chr(9))"
-                ),
-                pg
-            );
-        }
+    fn the_postgres_keyword_key_sql() {
         assert_eq!(
             KeySql::Postgres.keyword_key(),
             "CASE WHEN substr(canonical_key, 1, 16) = 'RepoResource:v1:' THEN '' \

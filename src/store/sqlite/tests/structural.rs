@@ -1092,8 +1092,11 @@ async fn keyword_leg_reads_an_action_by_its_text_and_never_by_its_key_prefix() {
 
 /// The SQL the stores use to read a stored key agrees with the Rust helper
 /// (`stored_key::keyword_key`, `tie_form`, `lookup_key`) on every shape of
-/// key: plain, scoped, an action, the action prefix with no tab (plain
-/// text), and a plain key that holds a tab.
+/// key: plain, scoped, an action, one with a NUL or a multi-byte character
+/// in it, the action prefix with no tab (plain text), and a plain key that
+/// holds a tab. The PostgreSQL and CockroachDB SQL runs here too, with the
+/// two functions SQLite spells otherwise, on every key those stores can hold
+/// (a text with a NUL they refuse).
 #[tokio::test]
 async fn the_key_sql_reads_a_stored_key_as_the_rust_helper_does() {
     use crate::graph::stored_key::{keyword_key, lookup_key, tie_form, KeySql};
@@ -1103,30 +1106,39 @@ async fn the_key_sql_reads_a_stored_key_as_the_rust_helper_does() {
         "leas store",
         "RepoResource:v1:[\"github.com/x/y\",\"src/main.rs\"]",
         "Action:v1:from graph leas move store\tmove leas from store graph",
+        "Action:v1:./x\u{0}.rs fix\tfix ./x\u{0}.rs",
+        "Action:v1:caf\u{e9} \u{79df}\t\u{79df} caf\u{e9}",
         "Action:v1:\t",
         "Action:v1:no tab here",
         "action:v1:lower\tcase",
         "plain\tkey with a tab",
         "",
     ];
-    let sql = format!(
-        "SELECT {}, {}, {} FROM (SELECT ?1 AS canonical_key)",
-        KeySql::Sqlite.keyword_key(),
-        KeySql::Sqlite.tie_form(),
-        KeySql::Sqlite.lookup_key_is("?2"),
-    );
-    for key in keys {
-        for probe in [lookup_key(key), key, "something else"] {
-            let (keyword, tie, is): (String, String, bool) =
-                sqlx::query_as(sqlx::AssertSqlSafe(sql.clone()))
-                    .bind(key)
-                    .bind(probe)
-                    .fetch_one(store.pool())
-                    .await
-                    .unwrap();
-            assert_eq!(keyword, keyword_key(key).unwrap_or(""), "{key:?}");
-            assert_eq!(tie, tie_form(key), "{key:?}");
-            assert_eq!(is, probe == lookup_key(key), "{key:?} read as {probe:?}");
+    for dialect in [KeySql::Sqlite, KeySql::Postgres] {
+        let sql = format!(
+            "SELECT {}, {}, {} FROM (SELECT ?1 AS canonical_key)",
+            dialect.keyword_key(),
+            dialect.tie_form(),
+            dialect.lookup_key_is("?2"),
+        )
+        .replace("strpos(", "instr(")
+        .replace("chr(", "char(");
+        for key in keys {
+            if dialect == KeySql::Postgres && key.contains('\u{0}') {
+                continue;
+            }
+            for probe in [lookup_key(key), key, "./x", "something else"] {
+                let (keyword, tie, is): (String, String, bool) =
+                    sqlx::query_as(sqlx::AssertSqlSafe(sql.clone()))
+                        .bind(key)
+                        .bind(probe)
+                        .fetch_one(store.pool())
+                        .await
+                        .unwrap();
+                assert_eq!(keyword, keyword_key(key).unwrap_or(""), "{key:?}");
+                assert_eq!(tie, tie_form(key), "{key:?}");
+                assert_eq!(is, probe == lookup_key(key), "{key:?} read as {probe:?}");
+            }
         }
     }
 }

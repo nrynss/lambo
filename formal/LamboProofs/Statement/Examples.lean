@@ -664,7 +664,9 @@ finds two, and takes them for two statements. The index reads the key and refuse
 What is wrong is the second row's key, whose order half is not its content's, which is why the load
 check also asks `ActionRowsOk` and refuses these rows. The
 writes of one build make no such row (`toRow_actionRowsOk`); a tokenizer change (#374) can leave one,
-whose key was written under the old order, and the session then does not load. -/
+whose key was written under the old order, and the session then does not load. `index_of_load` also
+asks that no word of an order sequence is empty or holds a separator, which is true of `orderF` when
+no stem holds one (`NoSepA`). -/
 theorem uniq_alone_misses_index :
     let key := actionKey (keyF stop0 stem1 "moved lease from store to graph".toList)
       (ord1 "moved lease from store to graph")
