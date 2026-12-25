@@ -311,3 +311,122 @@ fn structured_root_goal_is_stored_without_promotion() {
     );
     assert!(g.canonization_events().is_empty());
 }
+
+/// Insert a concept keyed as a write keys it, which [`concept`] does not.
+fn keyed(
+    g: &mut Graph,
+    id: u64,
+    origin: NodeId,
+    content: &str,
+    ty: crate::types::ConceptType,
+) -> NodeId {
+    let mut c = concept(id, origin, content);
+    c.canonical_key = crate::graph::canonical::canonical_key(content, |_| None);
+    c.concept_type = ty;
+    let cid = c.id;
+    g.insert_concept(c, origin).unwrap();
+    cid
+}
+
+/// #374: `Ship the release.` and `Ship the release` are one concept to every
+/// write, so a goal spelled one way names the concept stored the other way.
+/// Compared as raw text it named nothing, and nothing said so: no promotion,
+/// no drift, no protection in GC.
+#[test]
+fn a_goal_names_the_concept_a_reference_with_its_text_reaches() {
+    use crate::types::{CanonizationStatus::Venerable, ConceptType};
+    for (stored, goal) in [
+        ("Ship the release", "Ship the release."),
+        ("Ship the release.", "Ship the release"),
+        ("Ship the release", "\"Ship the release.\""),
+        ("Ship the release", "ship releases"),
+    ] {
+        for ty in [
+            ConceptType::Entity,
+            ConceptType::Resource,
+            ConceptType::Logic,
+            ConceptType::Constraint,
+        ] {
+            let (mut g, _, other) = goal_graph();
+            let iid = g.interactions().next().unwrap().id;
+            let id = keyed(&mut g, 3, iid, stored, ty);
+            g.set_root_goal(Some(serde_json::json!([goal])));
+            assert_eq!(g.root_goal_concepts(), vec![id], "{goal:?} on {ty:?}");
+            assert_eq!(status_of(&g, id), Venerable, "{goal:?} on {ty:?}");
+            assert_ne!(status_of(&g, other), Venerable);
+        }
+    }
+}
+
+/// The same test a reference makes, so the word order of a statement counts:
+/// a goal is not the statement that says the opposite. A label and a durable
+/// name are reached in any order.
+#[test]
+fn a_goal_does_not_name_a_statement_in_another_word_order() {
+    use crate::types::{CanonizationStatus, ConceptType};
+    let goal = "the embedder depends on the store.";
+    let stored = "the store depends on the embedder";
+    for (ty, named) in [
+        (ConceptType::Logic, false),
+        (ConceptType::Constraint, false),
+        (ConceptType::Entity, true),
+    ] {
+        let (mut g, _, _) = goal_graph();
+        let iid = g.interactions().next().unwrap().id;
+        let id = keyed(&mut g, 3, iid, stored, ty);
+        g.set_root_goal(Some(serde_json::json!(goal)));
+        assert_eq!(!g.root_goal_concepts().is_empty(), named, "{ty:?}");
+        assert_eq!(
+            status_of(&g, id) == CanonizationStatus::Venerable,
+            named,
+            "{ty:?}"
+        );
+    }
+
+    let (mut g, _, _) = goal_graph();
+    let iid = g.interactions().next().unwrap().id;
+    let ruling = keyed(
+        &mut g,
+        3,
+        iid,
+        "a writer keeps its lease until it stops",
+        ConceptType::Logic,
+    );
+    g.declare_name("writer-lease", ruling).unwrap();
+    g.set_root_goal(Some(serde_json::json!("The lease of the writer.")));
+    assert_eq!(g.root_goal_concepts(), vec![ruling], "through its name");
+    // A name keeps its spelling when its target is gone, and names nothing.
+    g.remove_node(ruling).unwrap();
+    assert!(g.root_goal_concepts().is_empty());
+}
+
+/// The rule only adds matches: a goal that is a statement's stored key still
+/// names it, whatever the word order; a goal that a reference would be
+/// refused for, because it means two concepts, names both; and a goal is
+/// never read as an id.
+#[test]
+fn a_goal_text_names_every_match_and_no_id() {
+    use crate::types::ConceptType;
+    let (mut g, _, _) = goal_graph();
+    let iid = g.interactions().next().unwrap().id;
+    let statement = keyed(&mut g, 3, iid, "user schema", ConceptType::Logic);
+    let label = keyed(&mut g, 4, iid, "schema user", ConceptType::Entity);
+    // The stored key of both, and in the statement's order.
+    for goal in ["schema user", "User schema."] {
+        g.set_root_goal(Some(serde_json::json!(goal)));
+        assert_eq!(g.root_goal_concepts(), vec![statement, label], "{goal:?}");
+    }
+    let observation = keyed(&mut g, 5, iid, "late flush", ConceptType::Observation);
+    g.set_root_goal(Some(serde_json::json!("late flush")));
+    assert_eq!(g.root_goal_concepts(), vec![observation]);
+    g.set_root_goal(Some(serde_json::json!("late flush.")));
+    assert!(g.root_goal_concepts().is_empty());
+
+    for id in [
+        statement.to_string(),
+        crate::recall::format::short_id(statement),
+    ] {
+        g.set_root_goal(Some(serde_json::json!(id)));
+        assert!(g.root_goal_concepts().is_empty(), "{id:?}");
+    }
+}

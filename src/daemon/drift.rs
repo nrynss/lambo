@@ -13,9 +13,9 @@
 //! ## Interpretation notes (T4.4 design decisions)
 //!
 //! * **Root goal nodes.** Spec §9: "Root goal nodes are automatically
-//!   `Venerable`" — a goal *concept* is any node whose `content` or
-//!   `canonical_key` is named by the session's `root_goal`
-//!   ([`root_goal_nodes`], over [`Graph::root_goal_texts`] — the same reading
+//!   `Venerable`" — a goal *concept* is any concept the session's `root_goal`
+//!   names ([`root_goal_nodes`], over [`Graph::root_goal_concepts`], which has
+//!   the matching rule — the same reading
 //!   [`Graph::set_root_goal`] and GC's exclusion list use, so the three cannot
 //!   disagree). A goal may be a string, **an array of strings** (spec §6.1's own
 //!   example, ALGO-6) or the `{content, key}` object form; a session with no root
@@ -72,7 +72,7 @@ use std::collections::{HashMap, HashSet, VecDeque};
 
 use crate::daemon::hotlist::{Condition, HotList, HotListEntry, HotListPayload};
 use crate::graph::Graph;
-use crate::types::{tie_break_by_key, EdgeType, NodeId};
+use crate::types::{tie_break_by_key, EdgeType, Node, NodeId};
 
 /// Spec §9 `drift_threshold` — warn strictly beyond this many hops.
 pub const DRIFT_THRESHOLD: usize = 5;
@@ -128,23 +128,19 @@ pub struct DriftHit {
     pub detail: String,
 }
 
-/// The session's root goal concept nodes: concepts whose `content` or
-/// `canonical_key` equals the `root_goal` string. Empty when the goal is
-/// unset, non-string, or matches no concept. Deterministic, canonical key
+/// The session's root goal concept nodes: the concepts the `root_goal` names
+/// ([`Graph::root_goal_concepts`]). Empty when the goal is
+/// unset, names no text, or matches no concept. Deterministic, canonical key
 /// ascending then id ascending ([`tie_break_by_key`]): this is the seed order
 /// `detect`'s BFS attributes nearest-goal ties with, and the ids alone are
 /// minted per run (issue #2, remediation round 1 — was id-ascending).
 pub fn root_goal_nodes(graph: &Graph) -> Vec<NodeId> {
-    let texts = graph.root_goal_texts();
-    if texts.is_empty() {
-        return Vec::new();
-    }
     let mut goals: Vec<&crate::types::Concept> = graph
-        .concepts()
-        .filter(|c| {
-            texts
-                .iter()
-                .any(|t| c.content == *t || c.lookup_key() == *t)
+        .root_goal_concepts()
+        .into_iter()
+        .filter_map(|id| match graph.node(id) {
+            Some(Node::Concept(c)) => Some(c),
+            _ => None,
         })
         .collect();
     goals.sort_by(|a, b| {
@@ -471,6 +467,46 @@ mod tests {
         g2.insert_concept(c, iid).unwrap();
         g2.set_root_goal(Some(serde_json::json!("launch product")));
         assert_eq!(root_goal_nodes(&g2), vec![cid]);
+    }
+
+    /// #374: the goal is the concept a reference with its text reaches, so a
+    /// final full stop on either side does not switch drift off, and a
+    /// statement in another word order is no goal.
+    #[test]
+    fn a_goal_with_a_full_stop_still_anchors_drift() {
+        let keyed = |id: u64, iid: NodeId, content: &str| {
+            let mut c = concept(id, iid, content);
+            c.canonical_key = crate::graph::canonical::canonical_key(content, |_| None);
+            c.concept_type = ConceptType::Logic;
+            c
+        };
+        let (mut g, _, chain) = chain_graph(1);
+        let iid = g.interactions().next().unwrap().id;
+        let goal = keyed(500, iid, "the store depends on the embedder");
+        let goal_id = goal.id;
+        g.insert_concept(goal, iid).unwrap();
+        g.upsert_edge(edge(5000, goal_id, chain[0], EdgeType::Dependency))
+            .unwrap();
+
+        g.set_root_goal(Some(serde_json::json!(
+            "the store depends on the embedder."
+        )));
+        assert_eq!(root_goal_nodes(&g), vec![goal_id]);
+        let hit = detect(&g, 0)
+            .into_iter()
+            .find(|h| h.node == chain[0])
+            .expect("one hop is beyond threshold 0");
+        assert_eq!((hit.goal, hit.hops), (Some(goal_id), Some(1)));
+        assert_eq!(drift_at(&g, chain[0], 0), Some(hit));
+
+        g.set_root_goal(Some(serde_json::json!(
+            "the embedder depends on the store."
+        )));
+        assert!(root_goal_nodes(&g).is_empty(), "the reverse statement");
+        assert!(
+            detect(&g, 0).is_empty(),
+            "no goal concept, nothing to drift from"
+        );
     }
 
     /// Issue-2 remediation round 1: when two goals are equidistant from a

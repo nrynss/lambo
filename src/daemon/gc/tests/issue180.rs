@@ -341,7 +341,7 @@ fn gc_sets(graph: &Graph, params: GcParams) -> GcSets {
     };
 
     let mut graph = graph.clone();
-    let goals = graph.root_goal_texts();
+    let goals: HashSet<NodeId> = graph.root_goal_concepts().into_iter().collect();
     let mut protected: HashSet<NodeId> = graph
         .concepts()
         .filter(|c| {

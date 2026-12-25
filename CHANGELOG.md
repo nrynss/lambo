@@ -44,6 +44,16 @@
   - A durable name that is an id once its marks are trimmed is refused, and a
     statement that reaches a durable name in another word order is refused
     with or without its full stop.
+  - A session's root goal follows the same rule. `Memory::set_root_goal`, drift
+    detection and garbage collection compared the goal's text with each
+    concept's exact content and stored key, so with `Ship the release` stored
+    the goal `Ship the release.` named nothing, and nothing said so: no
+    promotion to Venerable, no drift warning, no protection from collection.
+    A goal now also names the concept that a content reference with its text
+    would reach, through a durable name too, and a statement only in its own
+    word order. This only adds matches. Drift and collection apply it to the
+    goal a session already has; the promotion happens when a goal is set. All
+    three ask one function, the new `Graph::root_goal_concepts`.
   - Formal models: the rule and its re-key were stated before the Rust and
     are now the Statement model's own (`formal/LamboProofs/Statement/Spec.lean`).
     The trim never drops a word and never leaves a text without a key
