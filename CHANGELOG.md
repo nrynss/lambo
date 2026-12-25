@@ -168,7 +168,8 @@
     (was `issue402_planned`) and `strict_name_costs`, which takes in
     `named_refusal_costs`. Gone from `Planned.lean`, as the same results now
     stand in the model: `ownOrder_iff`, `judge_noName`, `judge_match_stays`,
-    `nameOrder_iff`, `refusal_writes_nothing` and `planned_only_refuses`.
+    `nameOrder_iff` and `refusal_writes_nothing`; and `planned_only_refuses`,
+    which compared the planned rule with the one it has replaced.
   - The `accepts` oracle vectors are regenerated
     (`formal/oracle/Statement.json`): the Rust replay binds the text itself as
     the name and, in half the cases, adds a synonym row from the text to the

@@ -108,11 +108,8 @@ whatever the types: the registry is asked with the text's synonym-free key, as
 `synonym_onto_name`). A label that reaches the name that way is its target; a sentence is refused
 unless it has the target's word order, as any sentence is.
 
-The name rule is the owner's decision of 2026-12-24 (#402). It replaces the decision of
-2026-12-22, under which a sentence was also the target in the word order of the name's own
-spelling, or when a legacy synonym row of the text led to the target: a name or a row spelled in
-the reverse order of its statement folded the opposite statement into it. The rule applies to a
-text declared Logic, Constraint or Observation. Labels, undeclared `parent_of` ends, content
+The name rule is the owner's decision of 2026-12-24 (#402). It applies to a text declared Logic,
+Constraint or Observation. Labels, undeclared `parent_of` ends, content
 references and the retract target stay key-only: each is asked as a label. The stored key of an
 action (#385) is in `Planned.lean`, not here.
 
@@ -121,7 +118,8 @@ Boundary: the order sequence is computed from content at compare time and is a p
 concept at once; nothing here says `Uniq` survives that, and `rekey_plan_uniq` asks for the new
 sequence to be checked on the rows that keep their key. A text's synonym row is an input: `a.key`
 is the key the row's target text gives, and the row itself is not modelled, nor is the import of
-legacy rows (`upgrade`). Not modelled either: that a refusal of one text refuses its whole call; the
+legacy rows (`upgrade`). Not modelled either: that a refusal of one text refuses its whole call; what a
+name's refusal tells the caller besides the target (`stored_as`, `own_words`); the
 rule that one text listed under two types in a call is one concept or the call is refused
 (`ReferenceRefusalKind::TypedTwice`), and that a call's label texts are asked again once all of it
 is planned, which `lookup` applied text by text does not give (`text_twice_in_call` in

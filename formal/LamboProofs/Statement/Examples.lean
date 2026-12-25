@@ -52,7 +52,8 @@ share a stem, never on the stem's spelling, and `src/graph/canonical/statement_t
 * `call_observation_moves`, `name_beside_row_moves_label`: the two ways a match can still move while
   the text's key stays the same and nothing is removed. A text that is an Observation of its own
   call is a new concept or another stored one in a later call, and a name declared on the words of a
-  label text that has a legacy synonym row takes the text over.
+  text that has a legacy synonym row takes the text over: a label always, and a sentence when the
+  name's target has its word order (it is refused otherwise).
 * `text_twice_in_call`: one text under two types in a call is two concepts or a refusal, by the
   order of the two, when `lookup` is applied text by text; the Rust refuses both orders.
 * `rekey_plan_cases`: rows may trade keys, and two statements in different orders may take one
@@ -282,8 +283,9 @@ theorem issue402 :
     look1 own g (item .logic rev) = .refused 1 ∧
       look1 own g (item .constraint rev) = .refused 1 ∧
       look1 own g (item .observation rev) = .refused 1 ∧
-      lookRow (named1 "store-depends-embedder") g .logic rev "the store depends on the embedder"
-        = .refused 1 ∧
+      (∀ k ∈ [Kind.logic, .constraint, .observation],
+        lookRow (named1 "store-depends-embedder") g k rev "the store depends on the embedder"
+          = .refused 1) ∧
       lookRow (namedAt 2 "X replaces Y") [stored 2 .logic rev] .logic "Y replaces X"
         "the store depends on the embedder" = .refused 2 ∧
       lookRow (namedAt 2 "X replaces Y") (g ++ [stored 2 .logic rev]) .logic "Y replaces X"
@@ -294,8 +296,8 @@ theorem issue402 :
   decide
 
 /-- **What the refusal costs.** It also refuses sentences that are not reversals; nothing is
-written for any of them. Before #375 each was folded into the name's target, and until #402 the
-second, fourth and fifth still were.
+written for any of them. Before #375 each was folded into the name's target. Until #402 the
+second, fourth and fifth still were, and the third when the name is the statement's words in order.
 * A harmless reordering of a name's words: with `writer-lease` naming a ruling in other words, the
   Logic `lease of the writer` is refused.
 * The name's own words typed as a Logic, when the ruling says it in other words: `embedder ruling`.
