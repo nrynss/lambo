@@ -13,6 +13,16 @@ awaits the owner now. Every item says who labelled it (`labeller`,
 note and is kept out of the export and out of every reported number until
 the owner settles it.
 
+## What v0 is, and is not
+
+**v0 is a development and regression set. Its `held_out` split is not held-out evidence.** Use it to develop a change and to see that a later change did not make things worse. Do not quote a `held_out` number from it as an independent measurement. The split names stay as they are, so that old reports can still be compared with new runs.
+
+There are three reasons, each counted from the files here. First, the split leaks. It is a hash of the item id, not of the subject, so one subject is on both sides: all 21 topics have queries in both splits, 60 of the 100 concepts are named by queries in both, 82 of the 97 `held_out` answerable queries name a concept that a `dev` query also names, and 117 of the 185 `held_out` pairs share a text with a `dev` pair. Second, the `held_out` half has been read many times. Nine committed reports quote numbers from it: `evidence/eval-set/`, `evidence/issue-87-calibration/`, `evidence/issue-173-fusion/`, `evidence/issue-181/`, `evidence/issue-198-trigger/`, `evidence/issue-198c-candidates/`, `evidence/issue-221/`, `evidence/issue-237/` and `evidence/issue-254/`. Each tuned on `dev` only, but the set has guided choices since October 2026, and a half that is read after every change is no longer unseen. Third, every one of the 106 no-answer queries was written to have no answer, by the same labeller that wrote the corpus, and 32 of them are in `held_out`. Their style may give them away, and no rate of real misses follows from them.
+
+Every query has one labeller, and no item was labelled twice. Of the 547 pairs, 395 and 142 were labelled by one agent each and 10 by the owner. The committed BGE-M3 run in `evidence/eval-set/` was taken on an earlier state of the files (403 pairs, 204 answerable queries); it has not been taken again on the 547 and 262 here.
+
+An independent number needs a slice that was split by subject before it was labelled, labelled twice without scores, and frozen before the first run. That slice is being built in `blind/`; its rules are in `blind/PROTOCOL.md` once that file is committed. Real ledger queries are not part of either: a ledger query is not public text, and none is committed here.
+
 ## Files
 
 | File | What |
@@ -91,8 +101,8 @@ Per consumer:
 - **#173**: 262 answerable queries with graded ids; nDCG@10 is computed by
   the measurement example.
 - **#174**: 106 no-answer queries (32 in held-out); #174 wants at least 100
-  per contract, so a held-out-only evaluation is short until the owner adds
-  ledger misses.
+  per contract, so this set cannot give #174 an evaluation number. The
+  `blind/` slice is meant for that (see "What v0 is, and is not").
 - **#175 (concluded, not adopted)**: the separate frozen-store experiment is
   archived under [`research/issue-175/`](../../research/issue-175/), with its
   [final disposition](../../research/issue-175/disposition-2026-11-12.md).
@@ -296,9 +306,13 @@ place (labeller "Narayan SS (owner)"), keeping its id, split and
    `python3 scripts/eval/sample_store_pairs.py --store copy.db --session lambo-dev --out sheet.json --key key.json`
    draws 60 pairs per cosine bin ([0.55, 0.65) to [0.85, 1]) and writes the
    store's SHA-256 into the key file.
-2. `python3 scripts/eval/ledger_misses.py --ledger calls.jsonl --out misses.json`
-   lists every distinct recall query, weakest view first: queries that once
-   returned nothing, then the lowest best cosine, then unranked ones.
+2. `python3 scripts/eval/ledger_misses.py --ledger calls.jsonl --session <session> --out misses.json --key misses-key.json`
+   writes every distinct recall query of that one session as a sheet of query
+   text only, in a seeded random order, with any leading `[work ...]` tag
+   removed. Hit counts and cosines go to the key file, which the labeller
+   does not open; nothing is chosen or ordered by a score. A ledger records
+   no judgement, so the sheet lists candidates, not misses. Keep both files
+   outside the repository.
 3. Label both sheets. A row is kept only when its `label` is set and its
    `private` is set to `false`, after checking that both texts may be
    published; leave `private` as `null` (or set `true`) on anything unsure,
