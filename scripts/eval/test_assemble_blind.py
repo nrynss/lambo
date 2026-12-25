@@ -237,7 +237,7 @@ class StopAndFreeze(unittest.TestCase):
         m = json.loads((s.blind / "manifest.json").read_text(encoding="utf-8"))
         # The test stops at 2 a side; the manifest still measures against the protocol's 100.
         self.assertEqual((m["protocol_revision"], m["seed"], m["batches_labelled"], m["short_sides"]),
-                         (2, cb.SEED, 2, ["calibration", "evaluation"]))
+                         (3, cb.SEED, 2, ["calibration", "evaluation"]))
         self.assertEqual(m["labellers"], {"a": {"model": "model-one", "family": "F"},
                                           "b": {"model": "model-two", "family": "F"}})
         self.assertEqual(m["sessions"], {"standing_context": ["AGENTS.md of this repository"],

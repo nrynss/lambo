@@ -1,6 +1,6 @@
 # The blind slice: protocol (#190)
 
-Protocol revision 2, 2026-12-25. Revision 1 was written and committed before any concept, question or label of the slice existed. Revision 2 was written before any label existed and before any question was committed or read by anyone working on the slice, but while the questions were being written. The git history of this directory shows the order of the commits. Section 13 says what revision 2 changed. A labeller or a question writer who reads only the part addressed to them can work from it.
+Protocol revision 3, 2026-12-25. Revision 1 was written before any concept, question or label of the slice existed, and committed together with the corpus. Revision 2 was written before any label existed and before any question was committed or read by anyone working on the slice, but while the questions were being written. Revision 3 was written after the freeze: it corrects statements about the slice and changes no rule. Section 13 says what each revision changed, what the git history shows of the order of the work, and what rests on the operator's word. A labeller or a question writer who reads only the part addressed to them can work from it.
 
 ## 1. What the slice is for
 
@@ -12,7 +12,7 @@ Every label here is made by a model. Section 10 says what that can show and what
 
 ## 2. The order of work
 
-The work is done in this order, and each step is its own commit, so that the order can be checked later.
+The work is done in this order, and each step is its own commit. The commits show only a part of the order; section 13, under revision 3, says which part.
 
 1. This protocol.
 2. The corpus and the groups (`corpus.json`, `groups.json`). The task sheet for the question writers is made at the same time and is kept outside the repository.
@@ -36,7 +36,7 @@ Concept ids are `bc-001`, `bc-002` and so on, given in the order of the SHA-256 
 
 A **group** is a source issue with its pull requests. Issues and pull requests are joined into one group when a pull request closes the issue, when a pull request's title names the issue or another pull request by number, or when an issue's title names another issue by number. Joining is carried through: if one pull request names three issues, all are one group. A group that holds an issue is called `issue-N` after its lowest issue number. A pull request joined to no issue is its own group, `pull-N`.
 
-**The seed is `lambo-190-blind-v1`.** For a group id `g`, take `h`, the SHA-256 of the text `lambo-190-blind-v1:g` in hexadecimal. The first eight digits of `h`, read as a number, decide the side: even is **calibration**, odd is **evaluation**. The next eight digits, read as a number, decide whether the group is in the corpus: even is **in the corpus**, odd is **held back**.
+**The seed is `lambo-190-blind-v1`.** Section 13, under revision 3, says how it was chosen. For a group id `g`, take `h`, the SHA-256 of the text `lambo-190-blind-v1:g` in hexadecimal. The first eight digits of `h`, read as a number, decide the side: even is **calibration**, odd is **evaluation**. The next eight digits, read as a number, decide whether the group is in the corpus: even is **in the corpus**, odd is **held back**.
 
 All concepts and all questions of a group are on the group's side. No concept is taken from a held-back group, or from a group whose issues are all still open and which has no merged pull request. Questions are written for every group that holds an issue opened after 2026-10-27, held back or not. The held-back groups are what makes "no answer" a found fact and not a written one: their questions come from the same kind of task, by the same writer, as the questions that do have an answer.
 
@@ -147,13 +147,25 @@ After a constant has been chosen with knowledge of an evaluation-side result, th
 - `queries.json`: `{id, group, side, issue, batch, query, kind}`, with `kind` computed as in section 7.
 - `labels-a.json`, `labels-b.json`: as in section 6.
 - `agreement.json`: the output of `scripts/eval/agreement.py`.
-- `manifest.json`: the protocol revision, the seed, the dates, the model ids of section 10, `sessions.standing_context` as section 10 describes it, the number of batches labelled, the counts of each kind on each side, and the SHA-256 of every other file here.
+- `manifest.json`: the protocol revision the slice was labelled under, the seed, the dates, the model ids of section 10, `sessions.standing_context` as section 10 describes it, the number of batches labelled, the counts of each kind on each side, and the SHA-256 of every other file here.
 - `reads.md`: the log of section 11.
 
-`scripts/eval/check_blind.py` checks what can be checked from the files: the schema, the hash rule for every group, that no group is on both sides, the hygiene rules of section 3, and that no text is shared with v0.
+`scripts/eval/check_blind.py` checks what can be checked from the files: the schema, the hash rule for every group, that no group is on both sides, and that no text is shared with v0. From the questions and the labels it computes again every kind, the agreement report, and the manifest's counts, number of questions and number of batches, and it refuses a difference. Of the hygiene rules in sections 3 and 5 it covers only what has a form to search for: home and temporary paths, e-mail and IP addresses, account handles, and known kinds of key. **It cannot detect the name of a person, an employer or a machine.** That no text holds one rests on whoever read the texts, and no file here shows that reading.
 
 ## 13. Changing this protocol
 
 A change gets a new revision number at the top and its own commit, and says what it changed and why. A change made after labels exist cannot be used to keep or drop a labelled item, except through the kappa rule of section 9.
 
 **Revision 2, 2026-12-25.** Revision 1 said that writers and labellers get "nothing else". That was not quite true: each runs as an agent session whose standing context also holds this repository's `AGENTS.md` and the operator's own agent rules. Sections 2, 5, 6 and 10 now say so, section 5 tells writers not to draw on those rules, section 6 tells labellers that a fact known from them is not in the corpus, section 11 lists it as a known weakness, and the manifest gains `sessions.standing_context` (sections 10 and 12). Section 5 also now says that the tasks may be shared out among several writers. The three question writers were started while this revision was being written, so it does not come before the first question was written; they were given instructions of the same content (work only from the sheet, do not draw on the standing rules), and the revision was made before any label existed and before any question was committed or read by anyone working on the slice. No concept, group, seed, class or stop rule changed.
+
+**Revision 3, 2026-12-25.** Written after the labels and the freeze, when a review of the slice found four things in this file that were wrong, said too much or were missing. No rule, class, stop rule, concept, group, side, question, label or kind changed, and the text given to writers and labellers (sections 5 to 7) is the same as in revision 2. The clock times below are the operator's local time, as in the commits (+05:30).
+
+*The first commit.* Revision 2 said that revision 1 was "written and committed before any concept, question or label of the slice existed", and the message of the commit that added revision 1 says the same. It was written before any concept, but the corpus was finished by the time it was committed. Revision 1 was first written at 15:44:57 and the corpus was finished at 15:54:32; the two were then committed one after the other with one time, 15:55:47. So revision 1 was written before any concept and committed together with the corpus.
+
+*What the commits show.* Section 2 said that each step is its own commit "so that the order can be checked later", and the top of this file said that the git history shows the order. The history shows that the corpus, the groups and revisions 1 and 2 were committed before the questions and the labels, and that the corpus and the groups have not changed since. It does not show that the questions came before the labels: the two commits carry one time, 16:14:00, and the `queries.json` of the first already holds the kinds computed from the labels of the second. A commit's time is also no more than what the committing machine wrote. The rest is the operator's word: that revision 1 was written before any concept and the questions before any label, and the two earlier times above. The session logs, which are not public, were read by the operator's side only; they give the time of the seed script below, and they show each writer and each labeller opening only its own sheet. Two things were not verified at all: that the writer's model is the one the manifest names, since the writers' files do not name it, and that no embedding or score was computed on the slice before the freeze.
+
+*The seed.* Revisions 1 and 2 gave the seed and did not say how it was chosen. At 15:41:58, about three minutes before revision 1 was first written, a script printed the number of groups and of tasks on each side for five seeds, `lambo-190-blind-v1` to `lambo-190-blind-v5`. The first of them, `lambo-190-blind-v1`, which is also the script's default, was used. No concept, question or label existed then. Because those counts had been printed, it cannot be said that the seed was chosen without sight of the splits.
+
+*The checker.* Section 12 said that `check_blind.py` checks the hygiene rules of section 3. It searches for patterns, and a name has none, so it cannot detect the name of a person, an employer or a machine. The step that removes questions before labelling (section 5) uses the same search, so the 0 private questions in the manifest's `removed_before_labelling` means only that no pattern was found. Section 12 now says what is searched for, and what else the checker computes since this revision.
+
+The manifest keeps `protocol_revision` at 2, because the slice was labelled and frozen under revision 2. Its hash of this file is the hash of revision 3, and a note in it says so.
