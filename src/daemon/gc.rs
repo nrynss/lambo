@@ -1060,7 +1060,7 @@ fn is_protected(c: &Concept, goal_texts: &[String]) -> bool {
 fn is_root_goal_concept(c: &Concept, goal_texts: &[String]) -> bool {
     goal_texts
         .iter()
-        .any(|t| c.content == *t || c.canonical_key == *t)
+        .any(|t| c.content == *t || c.lookup_key() == *t)
 }
 
 /// Edge ids qualifying for step-1 removal, id-ascending and deduplicated.

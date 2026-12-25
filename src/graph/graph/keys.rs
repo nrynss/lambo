@@ -1,5 +1,8 @@
-//! The canonical-key index (#102): every non-`Observation` concept, by its
-//! canonical key, smallest id first.
+//! The canonical-key index (#102): every non-`Observation` concept, by the
+//! key it is looked up under ([`Concept::lookup_key`]), smallest id first.
+//! That is its `canonical_key`, except for an action (#385), which is filed
+//! under the canonical key of its text and not under its stored key, so a
+//! lookup by text finds it.
 //!
 //! Before it, [`crate::graph::canonical::canonicalize`] and
 //! [`Graph::insert_concept`]'s canonical-key gate each scanned every node, so
@@ -13,10 +16,11 @@
 //! one key are kept sorted by their UUID.
 //!
 //! A key can hold several ids (#375). Two concepts are one concept only when
-//! [`same_concept`] holds: equal keys and, unless both are labels (`Entity`,
-//! `Resource`), equal word order. So one key may carry several statements in
-//! different word orders, and beside them at most one label, whose word order
-//! is not that of any statement under the key. What it never carries is two
+//! [`same_concept`] holds: equal keys and, unless both are labels (an
+//! `Entity`, or a `Resource` that is not an action), equal word order. So one
+//! key may carry several statements and actions in different word orders,
+//! and beside them at most one label, whose word order is not that of any
+//! of them. What it never carries is two
 //! labels, or two concepts with one word order: `insert_concept`'s gate
 //! refuses the second, and so does a load, since [`Graph::from_snapshot`]
 //! runs `assert_invariants` (which checks the same rule) before it returns.
@@ -36,7 +40,7 @@
 use std::collections::HashSet;
 
 use super::Graph;
-use crate::graph::canonical::{is_label, ordered_stems, same_concept};
+use crate::graph::canonical::{is_label, ordered_stems, same_concept, TextKind};
 use crate::types::{Concept, ConceptType, Node, NodeId};
 
 /// What [`Graph::match_concept`] answers (#403).
@@ -134,7 +138,7 @@ impl Graph {
     /// that broke the invariant still answers the same way twice.
     pub fn match_concept(
         &self,
-        kind: ConceptType,
+        kind: impl Into<TextKind>,
         key: &str,
         order: &[String],
         created_this_call: &HashSet<NodeId>,
@@ -173,14 +177,15 @@ impl Graph {
         created_this_call
             .iter()
             .filter_map(concept)
-            .filter(|c| c.concept_type == ConceptType::Observation && c.canonical_key == key)
+            .filter(|c| c.concept_type == ConceptType::Observation && c.lookup_key() == key)
             .filter(exact)
             .min_by_key(|c| c.id.0)
             .map(|c| c.id)
     }
 
     /// The fallback leg of [`Graph::match_concept`], for a label: the label
-    /// (`Entity`, `Resource`) with this key, in any word order.
+    /// (an `Entity`, or a `Resource` that is not an action) with this key,
+    /// in any word order.
     pub(crate) fn match_label(&self, key: &str) -> Option<NodeId> {
         self.concepts_by_key(key)
             .iter()
@@ -188,14 +193,14 @@ impl Graph {
                 Some(Node::Concept(c)) => Some(c),
                 _ => None,
             })
-            .find(|c| is_label(c.concept_type))
+            .find(|c| c.is_label())
             .map(|c| c.id)
     }
 
     /// A non-`Observation` concept other than `c` that is the same concept
     /// as `c` ([`same_concept`]): the insert gate's question (#375).
     pub(super) fn same_concept_other_than(&self, c: &Concept) -> Option<NodeId> {
-        let others = self.concept_keys.get(&c.canonical_key)?;
+        let others = self.concept_keys.get(c.lookup_key())?;
         if others.iter().all(|id| *id == c.id) {
             return None;
         }
@@ -207,7 +212,7 @@ impl Graph {
                 Some(Node::Concept(other)) => Some(other),
                 _ => None,
             })
-            .find(|other| same_concept(c.concept_type, &c.canonical_key, &order, other))
+            .find(|other| same_concept(c.text_kind(), c.lookup_key(), &order, other))
             .map(|other| other.id)
     }
 
@@ -218,7 +223,7 @@ impl Graph {
         }
         let ids = self
             .concept_keys
-            .entry(c.canonical_key.clone())
+            .entry(c.lookup_key().to_string())
             .or_default();
         if let Err(at) = ids.binary_search_by(|probe| probe.0.cmp(&c.id.0)) {
             ids.insert(at, c.id);
@@ -230,10 +235,10 @@ impl Graph {
         if c.concept_type == ConceptType::Observation {
             return;
         }
-        if let Some(ids) = self.concept_keys.get_mut(&c.canonical_key) {
+        if let Some(ids) = self.concept_keys.get_mut(c.lookup_key()) {
             ids.retain(|id| *id != c.id);
             if ids.is_empty() {
-                self.concept_keys.remove(&c.canonical_key);
+                self.concept_keys.remove(c.lookup_key());
             }
         }
     }
@@ -244,10 +249,7 @@ impl Graph {
             std::collections::HashMap::new();
         for c in self.concepts() {
             if c.concept_type != ConceptType::Observation {
-                expected
-                    .entry(c.canonical_key.as_str())
-                    .or_default()
-                    .push(c.id);
+                expected.entry(c.lookup_key()).or_default().push(c.id);
             }
         }
         for ids in expected.values_mut() {

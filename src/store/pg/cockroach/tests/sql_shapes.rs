@@ -260,9 +260,14 @@ WHERE session_id = $1
             }
             let n = i + 2;
             // #129 (#33 PR 7): a repository-scoped key's text is not matched.
+            // #385: an action key is matched in its canonical half, the text
+            // between the prefix and the first tab.
             sql.push_str(&format!(
-                "strpos(lower(content), ${n}) > 0 OR (substr(canonical_key, 1, 16) <> \
-                 'RepoResource:v1:' AND strpos(lower(canonical_key), ${n}) > 0)"
+                "strpos(lower(content), ${n}) > 0 OR strpos(lower(CASE WHEN \
+                 substr(canonical_key, 1, 16) = 'RepoResource:v1:' THEN '' WHEN \
+                 (substr(canonical_key, 1, 10) = 'Action:v1:' AND strpos(canonical_key, \
+                 chr(9)) > 0) THEN substr(canonical_key, 11, strpos(canonical_key, chr(9)) - \
+                 11) ELSE canonical_key END), ${n}) > 0"
             ));
         }
         sql.push(')');

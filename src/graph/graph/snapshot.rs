@@ -210,7 +210,7 @@ impl Graph {
                 || matches!(g.node(name.node_id), Some(Node::Interaction(_)))
                 || g.retired_alias(name.node_id).is_some()
                 || g.concepts()
-                    .any(|c| c.canonical_key == key && c.id != name.node_id)
+                    .any(|c| c.lookup_key() == key && c.id != name.node_id)
                 || g.names.insert(key, name.clone()).is_some()
             {
                 return Err(invariant(format!(

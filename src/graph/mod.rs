@@ -61,6 +61,8 @@ pub use graph::names;
 
 // Canonicalization pipeline (T2.2) — spec §7.1 steps 1–5.
 pub mod canonical;
+// #385 — the stored forms of `canonical_key` and the one reader of them.
+pub mod stored_key;
 // T2.3 — `derive()`, the primary write path (spec §7; see `derive.rs`).
 pub mod derive;
 // #36 PR 4 — citations (`depends_on`) and names on a derive (see `cite.rs`).

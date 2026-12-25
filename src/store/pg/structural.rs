@@ -24,9 +24,9 @@ use crate::types::{InteractionSpan, NodeId, Scored, SessionId, StoreError};
 /// [`PgStore::normalize_tokens`].
 pub(super) fn score_keyword_hits(content: &str, canonical_key: &str, tokens: &[String]) -> usize {
     let content = content.to_lowercase();
-    // #129: a scoped key's text is not matched (see `keyword_matches_key`).
-    let key = crate::graph::resource::keyword_matches_key(canonical_key)
-        .then(|| canonical_key.to_lowercase());
+    // #129, #385: a scoped key's text is not matched, and an action key is
+    // matched in its canonical half only (see `keyword_key`).
+    let key = crate::graph::stored_key::keyword_key(canonical_key).map(str::to_lowercase);
     tokens
         .iter()
         .filter(|t| {

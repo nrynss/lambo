@@ -1049,9 +1049,18 @@ async fn write_concept_name(
             ));
         }
     }
-    let collision: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM concepts WHERE session_id = ? AND canonical_key = ? AND id <> ?)")
-        .bind(name.session_id.as_str()).bind(&name.name_key).bind(name.node_id.to_string())
-        .fetch_one(&mut *tx).await.map_err(|e| db_err("check concept name", e))?;
+    // #385: an action holds the canonical key of its text, which its stored
+    // key carries beside its word order.
+    let collision: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS(SELECT 1 FROM concepts WHERE session_id = ?1 AND {} AND id <> ?3)",
+        crate::graph::stored_key::KeySql::Sqlite.lookup_key_is("?2")
+    )))
+    .bind(name.session_id.as_str())
+    .bind(&name.name_key)
+    .bind(name.node_id.to_string())
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(|e| db_err("check concept name", e))?;
     if collision {
         return Err(StoreError::Invariant(
             "concept name collides with an existing concept key".into(),
@@ -1085,7 +1094,8 @@ async fn check_named_concept_keys(
     let mut qb = sqlx::QueryBuilder::<sqlx::Sqlite>::new("WITH incoming(session_id, key, id) AS (");
     qb.push_values(rows, |mut b, row| {
         b.push_bind(row.concept.session_id.as_str())
-            .push_bind(&row.concept.canonical_key)
+            // #385: an action holds the canonical key of its text.
+            .push_bind(row.concept.lookup_key())
             .push_bind(row.concept.id.to_string());
     });
     qb.push(") SELECT 1 FROM incoming i JOIN concept_names n ON n.session_id = i.session_id AND n.name_key = i.key WHERE n.node_id <> i.id UNION ALL SELECT 1 FROM incoming i JOIN retired_aliases r ON r.alias_id = i.id LIMIT 1");

@@ -144,7 +144,7 @@ pub fn root_goal_nodes(graph: &Graph) -> Vec<NodeId> {
         .filter(|c| {
             texts
                 .iter()
-                .any(|t| c.content == *t || c.canonical_key == *t)
+                .any(|t| c.content == *t || c.lookup_key() == *t)
         })
         .collect();
     goals.sort_by(|a, b| {

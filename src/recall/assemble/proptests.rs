@@ -7,7 +7,7 @@ use proptest::collection::vec;
 use proptest::prelude::*;
 
 use super::*;
-use crate::test_util::props::{self, cid, key, origin};
+use crate::test_util::props::{self, cid, origin};
 use crate::types::{Concept, ConceptType};
 
 /// A node in no graph (a stale durable-vector id).
@@ -42,7 +42,7 @@ fn rank_case() -> impl Strategy<Value = (Vec<RankConcept>, Vec<f64>, Vec<usize>)
     (0usize..8).prop_flat_map(|n| {
         let members: Vec<usize> = (0..n + 2).collect();
         (
-            vec((key(), any::<bool>()), n),
+            vec((props::graph_key(), any::<bool>()), n),
             vec(score(), n + 2),
             Just(members).prop_shuffle(),
         )

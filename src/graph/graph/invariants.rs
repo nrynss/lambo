@@ -9,7 +9,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::{edge_endpoint_error, invariant, Graph};
-use crate::graph::canonical::{is_label, ordered_stems};
+use crate::graph::canonical::ordered_stems;
 use crate::types::{Concept, ConceptType, EdgeType, LamboError, Node, NodeId};
 
 impl Graph {
@@ -29,7 +29,7 @@ impl Graph {
                 || self.retired_alias(name.node_id).is_some()
                 || self
                     .concepts()
-                    .any(|c| c.canonical_key == *key && c.id != name.node_id)
+                    .any(|c| c.lookup_key() == *key && c.id != name.node_id)
             {
                 v.push(format!("invalid durable name binding for {}", name.node_id));
             }
@@ -188,18 +188,35 @@ impl Graph {
             }
         }
 
+        // An action key says what its row's content says (#385, Lean
+        // `Statement.ActionRowsOk`): it is on a Resource, and its two halves
+        // are the canonical key and the word order of the content. The
+        // check below reads word order from the content and the stores'
+        // unique index reads the key, so a key that said otherwise could
+        // pass one and break the other.
+        for c in self.concepts() {
+            if let Some(wrong) = crate::graph::stored_key::action_key_error(
+                c,
+                self.synonym(c.content.trim()).is_some(),
+            ) {
+                v.push(wrong);
+            }
+        }
+
         // One concept per canonical key and word order (#375, Lean
-        // `Statement.LoadOk`): among the non-Observations under one key, no
-        // two are labels and no two have the same word order. Observations
-        // are exempt: demote creates context-overflow duplicates by design
-        // (spec errata 2026-08-11 / muse-spark M1-M2). A key held once, the
-        // usual case, costs no tokenizing.
+        // `Statement.LoadOk`): among the non-Observations under one lookup
+        // key, no two are labels and no two have the same word order. An
+        // action counts under the canonical key of its text and is not a
+        // label (#385). Observations are exempt: demote creates
+        // context-overflow duplicates by design (spec errata 2026-08-11 /
+        // muse-spark M1-M2). A key held once, the usual case, costs no
+        // tokenizing.
         let mut by_key: HashMap<&str, Vec<&Concept>> = HashMap::new();
         for c in self
             .concepts()
             .filter(|c| c.concept_type != ConceptType::Observation)
         {
-            by_key.entry(c.canonical_key.as_str()).or_default().push(c);
+            by_key.entry(c.lookup_key()).or_default().push(c);
         }
         let mut shared: Vec<(&str, Vec<&Concept>)> = by_key
             .into_iter()
@@ -212,7 +229,7 @@ impl Graph {
                 group.iter().map(|c| ordered_stems(&c.content)).collect();
             for (a, first) in group.iter().enumerate() {
                 for (b, second) in group.iter().enumerate().skip(a + 1) {
-                    let both_labels = is_label(first.concept_type) && is_label(second.concept_type);
+                    let both_labels = first.is_label() && second.is_label();
                     if both_labels || orders[a] == orders[b] {
                         v.push(format!(
                             "concepts {} and {} share canonical_key {key:?} and {} (one \

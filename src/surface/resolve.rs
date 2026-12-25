@@ -256,7 +256,7 @@ pub(crate) fn resolve_reference_scoped(
             if !legacy.is_empty() {
                 for &node in g.concepts_by_key(&legacy) {
                     if matches!(g.node(node), Some(Node::Concept(c))
-                        if c.concept_type != ConceptType::Resource
+                        if !crate::graph::resource::is_path_hub(c)
                             && same_concept(ConceptType::Entity, &legacy, &order, c))
                     {
                         push(node, Leg::Key);
@@ -310,6 +310,7 @@ pub(crate) fn candidate(g: &Graph, node: NodeId) -> ReferenceCandidate {
     let content = match g.node(node) {
         // #129: a repository-scoped path names its repository, so two
         // repositories' `README.md` candidates can be told apart.
+        // A raw-key read: only a scoped key names a repository.
         Some(Node::Concept(c)) => match crate::graph::resource::repo_scope_of_key(&c.canonical_key)
         {
             Some(repo) => format!("{} (repo {repo:?})", shown(&c.content)),
@@ -324,12 +325,13 @@ pub(crate) fn candidate(g: &Graph, node: NodeId) -> ReferenceCandidate {
 /// says the refused call itself created it, so it is shown without an id: a
 /// refusal undoes the call, and the id would name nothing.
 pub(crate) fn text_match(g: &Graph, node: NodeId, created: bool) -> crate::types::TextMatch {
-    let (concept_type, content) = match g.node(node) {
-        Some(Node::Concept(c)) => (c.concept_type, c.content.as_str()),
-        _ => (ConceptType::Entity, ""),
+    let (concept_type, content, action) = match g.node(node) {
+        Some(Node::Concept(c)) => (c.concept_type, c.content.as_str(), c.is_action()),
+        _ => (ConceptType::Entity, "", false),
     };
     crate::types::TextMatch::new((!created).then_some(node), concept_type, content)
         .reached(written_as(g, content) == Some(node))
+        .action(action)
 }
 
 /// The one concept a label write of `content` is, without a repo scope, if

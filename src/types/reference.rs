@@ -48,6 +48,10 @@ pub enum ReferenceField {
     /// lookup that refuses it does not know which, so the message opens
     /// with the text and not with a field.
     ConceptText,
+    /// The `action` text of a `record_action` (#385), for the one refusal
+    /// that knows it has the action's text: a
+    /// [`ReferenceRefusalKind::NameOrder`].
+    ActionText,
 }
 
 impl ReferenceField {
@@ -61,6 +65,7 @@ impl ReferenceField {
             ReferenceField::RetractTarget => "target",
             ReferenceField::ParentOf => "parent_of",
             ReferenceField::ConceptText => "content",
+            ReferenceField::ActionText => "action",
         }
     }
 
@@ -113,6 +118,9 @@ pub struct TextMatch {
     /// Whether a write of the text itself is this concept. A legacy synonym
     /// row on the text gives it another text's key.
     reached: bool,
+    /// Whether the concept is an action (#385): a `Resource` that is a
+    /// sentence, which no text declared `resource` reaches.
+    action: bool,
 }
 
 impl TextMatch {
@@ -127,7 +135,18 @@ impl TextMatch {
             content: display,
             path_like: crate::graph::resource::is_path_like(content),
             reached: true,
+            action: false,
         }
+    }
+
+    /// The same, for a concept that is an action (#385).
+    pub(crate) fn action(self, action: bool) -> Self {
+        Self { action, ..self }
+    }
+
+    /// Whether the concept is an action (#385).
+    pub fn is_action(&self) -> bool {
+        self.action
     }
 
     /// The same, where `reached` says whether a write of the text is this
@@ -165,12 +184,14 @@ pub enum ReferenceRefusalKind {
     /// Another identity already owns this normalized name or concept key.
     NameTaken { target: NodeId },
     /// A concept text declared as a sentence (`Logic`, `Constraint` or
-    /// `Observation`) reaches a durable name and is not written in the word
-    /// order of the name's target (#375, #402). The name's own spelling and
-    /// a legacy synonym row of the text do not vouch for it. It is not
-    /// folded into the target, and it cannot be created while the name
-    /// holds its key. The refusal's `reference` is the refused text, not a
-    /// name declaration.
+    /// `Observation`), or the `action` text of a `record_action` (#385),
+    /// reaches a durable name and is not written in the word order of the
+    /// name's target (#375, #402). The name's own spelling and a legacy
+    /// synonym row of the text do not vouch for it. It is not folded into
+    /// the target, and it cannot be created while the name holds its key.
+    /// The refusal's `reference` is the refused text, not a name
+    /// declaration. The field is [`ReferenceField::Name`], or
+    /// [`ReferenceField::ActionText`] for an action's text.
     NameOrder {
         /// The name as first registered, shortened and escaped for display.
         name: String,
@@ -203,8 +224,8 @@ pub enum ReferenceRefusalKind {
     /// A label text (`Entity`, `Resource`, or text whose type is inferred)
     /// that the write itself declares or creates matches two concepts
     /// (#403): a label with its words in another order, and a statement
-    /// (`Logic`, `Constraint`, or an `Observation` of the same call) in its
-    /// own word order. Neither is chosen. Either may be a concept the
+    /// (`Logic`, `Constraint`, an `Observation` of the same call, or an
+    /// action, #385) in its own word order. Neither is chosen. Either may be a concept the
     /// refused call creates. The refusal's `reference` is the refused text.
     /// The field is [`ReferenceField::ConceptText`], or
     /// [`ReferenceField::ActionDependsOn`] for an action's `depends_on`
@@ -322,18 +343,16 @@ fn type_name(t: ConceptType) -> &'static str {
 /// One side of an [`ReferenceRefusalKind::AmbiguousText`]: type, id (or
 /// that the call creates it) and content.
 fn text_match(m: &TextMatch) -> String {
+    // An action is stored as a Resource, and `resource` would read as the
+    // label it is not.
+    let kind = if m.action {
+        "action"
+    } else {
+        type_name(m.concept_type)
+    };
     match m.node {
-        Some(node) => format!(
-            "{} {} {}",
-            type_name(m.concept_type),
-            short(node),
-            m.content
-        ),
-        None => format!(
-            "{} {} (which this call creates)",
-            type_name(m.concept_type),
-            m.content
-        ),
+        Some(node) => format!("{kind} {} {}", short(node), m.content),
+        None => format!("{kind} {} (which this call creates)", m.content),
     }
 }
 
@@ -380,29 +399,46 @@ impl fmt::Display for ReferenceRefusal {
             // The text is a concept's content, not a name declaration, so
             // this one does not open with the field.
             ReferenceRefusalKind::NameOrder { name, target, stored_as, own_words } => {
-                // The text is a derive concept's content, so an id in its
-                // place would be taken as text: the id is for `depends_on`
-                // and `against`. A citation does not change the text, so the
-                // same text with one is refused again: it is offered for a
-                // reworded text. The target's words are offered only when
-                // they are the target and are shown whole.
+                // The text is a derive concept's content or an action's
+                // text, so an id in its place would be taken as text: the id
+                // is for `depends_on` and `against`. A citation does not
+                // change the text, so the same text with one is refused
+                // again: it is offered for a reworded text. The target's
+                // words are offered only when they are the target and are
+                // shown whole.
+                let action = self.field == ReferenceField::ActionText;
+                let (what, restated, other, reworded) = if action {
+                    (
+                        "action text",
+                        "to record that concept as the action",
+                        "to record something else, reword the action",
+                        "action's",
+                    )
+                } else {
+                    (
+                        "concept text",
+                        "to restate that concept",
+                        "to say something else, reword this text",
+                        "concept's",
+                    )
+                };
                 let restate = match own_words {
                     OwnWords::No => String::new(),
                     OwnWords::Shown => {
-                        format!("to restate that concept, write it as {}; ", target.content)
+                        format!("{restated}, write it as {}; ", target.content)
                     }
-                    OwnWords::Inspect => "to restate that concept, write it exactly as that \
-                                          concept is written (inspect that id for the full \
-                                          text); "
-                        .to_string(),
+                    OwnWords::Inspect => format!(
+                        "{restated}, write it exactly as that concept is written (inspect \
+                         that id for the full text); "
+                    ),
                 };
                 write!(
                     f,
-                    "concept text {r}{on} reaches the durable name {name}, which belongs to \
+                    "{what} {r}{on} reaches the durable name {name}, which belongs to \
                      concept {}, and is not written in that concept's word order, so it is \
-                     not taken as the same statement; {restate}to say something else, reword \
-                     this text; to rest on that concept or contradict it, cite that id in the \
-                     reworded concept's depends_on or against",
+                     not taken as the same statement; {restate}{other}; to rest on that \
+                     concept or contradict it, cite that id in the reworded {reworded} \
+                     depends_on or against",
                     candidate(target)
                 )?;
                 match stored_as {
@@ -470,22 +506,37 @@ impl fmt::Display for ReferenceRefusal {
                 } else {
                     ""
                 };
+                // An action is a Resource, and a text declared `resource`
+                // is a label, which is this refusal again: a sentence type
+                // reaches it. `logic` is the one that never refuses a text
+                // as a repeat.
+                let declared = if statement.action {
+                    "logic"
+                } else {
+                    type_name(statement.concept_type)
+                };
                 let as_statement = match statement.node {
                     Some(id) if cites => format!("cite it by its full node id, {}", id.0),
+                    // The call's own action: it has no id, and it cannot be
+                    // its own produces, modifies or depends_on entry.
+                    None if statement.action => "leave this entry out, since an action cannot \
+                                                 produce, modify or depend on itself"
+                        .to_string(),
                     _ => format!(
                         "use its durable name if it has one or, in a derive, declare the text \
-                         as {}",
-                        type_name(statement.concept_type)
+                         as {declared}"
                     ),
                 };
+                let sentence = if statement.action { "action" } else { "statement" };
                 write!(
                     f,
                     "{text} {r}{on} matches two concepts and is taken as neither: the {}, a \
-                     label with the same words in another order, and the {}, a statement in \
-                     this word order; to mean the label, {as_label}{unscoped}; to mean the statement, \
-                     {as_statement}; or reword it",
+                     label with the same words in another order, and the {}, {} {sentence} in \
+                     this word order; to mean the label, {as_label}{unscoped}; to mean the \
+                     {sentence}, {as_statement}; or reword it",
                     text_match(label),
                     text_match(statement),
+                    if statement.action { "an" } else { "a" },
                 )
             }
             // The text is a concept's own content here too.

@@ -340,7 +340,7 @@ impl Graph {
         if self.retired_alias(c.id).is_some() {
             return Err(invariant("a retired alias id cannot be reused"));
         }
-        if let Some(name) = self.names.get(&c.canonical_key)
+        if let Some(name) = self.names.get(c.lookup_key())
             && name.node_id != c.id
         {
             return Err(invariant(format!(
@@ -403,6 +403,13 @@ impl Graph {
         // Answered from the canonical-key index (#102), which holds exactly
         // the non-Observation concepts this gate compares against. Lean:
         // `Statement.insert_uniq`.
+        // #385: an action key that does not say what the content says is
+        // refused here as the load check refuses it.
+        if let Some(wrong) =
+            crate::graph::stored_key::action_key_error(&c, self.synonym(c.content.trim()).is_some())
+        {
+            return Err(invariant(wrong));
+        }
         if c.concept_type != ConceptType::Observation
             && let Some(other) = self.same_concept_other_than(&c)
         {
@@ -410,7 +417,8 @@ impl Graph {
                 "concept {} canonical_key {:?} collides with concept {other}: two labels, or \
                  two concepts with one word order, cannot share a canonical key (#375; \
                  Observations exempt)",
-                c.id, c.canonical_key
+                c.id,
+                c.lookup_key()
             )));
         }
         let node = Node::Concept(c.clone());

@@ -5,7 +5,7 @@ use std::collections::HashSet;
 use unicode_normalization::UnicodeNormalization;
 
 use crate::graph::canonical::{
-    canonicalize_in_call, name_leg, ordered_stems, text_key, CanonicalizeResult,
+    canonicalize_in_call, name_leg, ordered_stems, text_key, CanonicalizeResult, TextKind,
 };
 use crate::graph::ConceptMatch;
 use crate::graph::Graph;
@@ -16,11 +16,11 @@ use crate::types::{ConceptType, LamboError, Node, NodeId};
 pub const RESOURCE_KEY_PREFIX: &str = "RepoResource:v1:";
 
 /// The longest `repo_scope`, in bytes. A scoped key holds the scope and the
-/// path, and the stores' unique `(session, canonical_key)` btree index has a
-/// per-entry size limit (about 2.7 KB in Postgres). The cap keeps the scope
-/// from being what overflows it; it does not bound the entry, since the
-/// path can still be as long as any content, exactly as a legacy key can.
-/// A real remote id (`host/owner/repo`) is far shorter.
+/// path, and SQLite and CockroachDB index the key itself (PostgreSQL indexes
+/// a digest of it, #323). The cap keeps the scope from being what makes an
+/// entry long; it does not bound the entry, since the path can still be as
+/// long as any content, exactly as a legacy key can. A real remote id
+/// (`host/owner/repo`) is far shorter.
 pub const MAX_REPO_SCOPE_BYTES: usize = 512;
 
 /// Invisible format characters a scope may not hold anywhere: zero-width
@@ -206,37 +206,6 @@ pub fn is_scoped_key(key: &str) -> bool {
     key.starts_with(RESOURCE_KEY_PREFIX)
 }
 
-/// The lowercase spelling of [`RESOURCE_KEY_PREFIX`], for [`tie_form`].
-const TIE_PREFIX: &str = "reporesource:v1:";
-
-/// A key's form in the canonical-key tie order (issue #2). A legacy key is
-/// itself. A scoped key's ASCII prefix is lowercased, so the uppercase
-/// prefix no longer sorts every scoped key ahead of every legacy one; the
-/// stores' SQL computes the same bytes (`'reporesource:v1:' ||
-/// substr(canonical_key, 17)`).
-pub fn tie_form(key: &str) -> std::borrow::Cow<'_, str> {
-    match key.strip_prefix(RESOURCE_KEY_PREFIX) {
-        Some(rest) => std::borrow::Cow::Owned(format!("{TIE_PREFIX}{rest}")),
-        None => std::borrow::Cow::Borrowed(key),
-    }
-}
-
-/// The SQL spelling of [`tie_form`] over a `canonical_key` column, shared by
-/// the SQLite and Postgres keyword legs.
-pub const TIE_FORM_SQL: &str = "CASE WHEN substr(canonical_key, 1, 16) = 'RepoResource:v1:' \
-     THEN 'reporesource:v1:' || substr(canonical_key, 17) ELSE canonical_key END";
-
-/// Whether the keyword leg may match tokens inside `key`. A scoped key's
-/// text is a fixed prefix and a JSON tuple, so substring-matching it would
-/// let `repo` or `resource` match every scoped path; its content (the path)
-/// is matched instead.
-pub fn keyword_matches_key(key: &str) -> bool {
-    !is_scoped_key(key)
-}
-
-/// The SQL guard for [`keyword_matches_key`].
-pub const KEYWORD_KEY_GUARD_SQL: &str = "substr(canonical_key, 1, 16) <> 'RepoResource:v1:'";
-
 /// The concept `content` names under its legacy key, when that concept is
 /// not a Resource: a Logic `config.toml` or an Entity `TCP/IP` stays
 /// reachable by text under a scope, while an unscoped path Resource (a hub
@@ -259,10 +228,8 @@ pub(crate) fn legacy_non_resource(
     content: &str,
     graph: &Graph,
 ) -> Result<Option<NodeId>, LamboError> {
-    let non_resource = |node: &NodeId| {
-        matches!(graph.node(*node), Some(Node::Concept(c))
-            if c.concept_type != ConceptType::Resource)
-    };
+    let non_resource =
+        |node: &NodeId| matches!(graph.node(*node), Some(Node::Concept(c)) if !is_path_hub(c));
     if let Some(CanonicalizeResult::Matched { node, .. }) =
         name_leg(content, ConceptType::Entity, graph)?
     {
@@ -286,6 +253,15 @@ pub(crate) fn legacy_non_resource(
             ))
         }
     }
+}
+
+/// Whether `c` is a Resource that inferred text and a reference do not
+/// reach under a repository scope (#129): a `Resource` under a plain key,
+/// which may be a path several repositories joined. An action (#385) is a
+/// `Resource` too, but it is a sentence and no path, so it stays reachable
+/// by its text.
+pub(crate) fn is_path_hub(c: &crate::types::Concept) -> bool {
+    c.concept_type == ConceptType::Resource && !c.is_action()
 }
 
 /// How inferred text keys under a scope. `T` names a concept that answers to
@@ -394,6 +370,46 @@ pub(crate) fn canonicalize_resource(
     canonicalize_keyed(content, graph, kind, &HashSet::new(), key)
 }
 
+/// Which stored concept the `action` text of a `record_action` is (#385).
+///
+/// An action's text is a sentence ([`TextKind::Action`]): it is a stored
+/// concept only in that concept's own word order, of whatever type, through
+/// a durable name too ([`crate::graph::canonical::canonicalize`]), and it is
+/// never ambiguous. `Unmatched` carries the key a new action is stored
+/// under, its action key ([`crate::graph::stored_key::action_key`]).
+///
+/// A text that [`is_path_like`] is treated in one of two ways:
+///
+/// * with no whitespace in it (`src/main.rs`, `README.md:12`) it is a path,
+///   and a label as before #385: under its scoped key with a `repo_scope`,
+///   under its canonical key without one
+///   ([`canonicalize_resource`]);
+/// * with whitespace (`/etc/app.conf now listens on 0.0.0.0:443`) it is a
+///   sentence like any other action. Under a `repo_scope`, a build before
+///   #385 stored such a text under the scoped key, which drops a trailing
+///   line reference, so the `:443` text and the `:80` text were one
+///   Resource. The stored one is still matched by a text with its word
+///   order, so an upgrade does not duplicate it; any other text is a new
+///   action.
+pub(crate) fn canonicalize_action(
+    content: &str,
+    graph: &Graph,
+    repo_scope: Option<&str>,
+) -> Result<CanonicalizeResult, LamboError> {
+    if is_path_like(content) && !content.trim().chars().any(char::is_whitespace) {
+        return canonicalize_resource(content, graph, ConceptType::Resource, repo_scope);
+    }
+    if let Some(key) = scoped_resource_key(content, repo_scope) {
+        if let Some(node) = graph.concept_by_key(&key)
+            && matches!(graph.node(node), Some(Node::Concept(c))
+                if ordered_stems(&c.content) == ordered_stems(content))
+        {
+            return Ok(CanonicalizeResult::Matched { key, node });
+        }
+    }
+    canonicalize_in_call(content, TextKind::Action, &HashSet::new(), graph)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -500,18 +516,6 @@ mod tests {
         ] {
             assert_eq!(k(spelled), k("src/main.rs"), "{spelled}");
         }
-    }
-
-    /// The tie form lowercases a scoped key's ASCII prefix, so
-    /// scoped keys sort among legacy keys rather than ahead of all of them.
-    #[test]
-    fn tie_form_removes_the_uppercase_prefix_bias() {
-        let scoped = scoped_key_unchecked("notes.md", "r");
-        assert_eq!(tie_form("aaa notes"), "aaa notes");
-        assert!(tie_form(&scoped).starts_with("reporesource:v1:"));
-        assert!(*tie_form("aaa notes") < *tie_form(&scoped));
-        assert!(*tie_form(&scoped) < *tie_form("zzz notes"));
-        assert!(!keyword_matches_key(&scoped) && keyword_matches_key("aaa notes"));
     }
 
     #[test]

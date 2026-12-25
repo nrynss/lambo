@@ -106,9 +106,10 @@ pub fn plain_graph(n: u64) -> Graph {
 }
 
 /// A canonical key as the ranking comparators see one: none, a plain key, a
-/// scoped (`RepoResource:v1:`) key, or a plain key spelled like a scoped
-/// key's tie form, so `tie_form` collisions are drawn too. Short alphabets
-/// make ties likely.
+/// scoped (`RepoResource:v1:`) key, a plain key spelled like a scoped
+/// key's tie form, or an action key (`Action:v1:`, #385) and that prefix
+/// with no tab after it, which is a plain key, so `tie_form` collisions are
+/// drawn too. Short alphabets make ties likely.
 pub fn key() -> impl Strategy<Value = Option<String>> {
     let text = "[aAbZ:]{0,3}";
     prop_oneof![
@@ -116,18 +117,39 @@ pub fn key() -> impl Strategy<Value = Option<String>> {
         text.prop_map(Some),
         text.prop_map(|t| Some(format!("{RESOURCE_KEY_PREFIX}{t}"))),
         text.prop_map(|t| Some(format!("reporesource:v1:{t}"))),
+        (text, text).prop_map(|(k, o)| Some(format!("Action:v1:{k}\t{o}"))),
+        text.prop_map(|t| Some(format!("Action:v1:{t}"))),
     ]
 }
 
-/// The tie form, spelled out from its definition (#129) rather than taken
-/// from `resource::tie_form`, so the property tests have an oracle of their
-/// own: a key under the scoped prefix `RepoResource:v1:` compares with that
-/// ASCII prefix lowercased; every other key is itself. Lean leaves the key
-/// order abstract (`keyCmp` in `formal/LamboProofs/Order.lean`); this is the
-/// instance Lambo uses.
+/// [`key`] without the action keys, for a case that puts its keys on
+/// concepts of a graph: the insert gate takes an action key only on a
+/// `Resource` whose content it encodes (#385), which a random key is not.
+/// The tie order of action keys is checked where no graph is needed
+/// (`types::proptests`).
+pub fn graph_key() -> impl Strategy<Value = Option<String>> {
+    key().prop_filter("an action key needs its own content", |k| {
+        !k.as_deref()
+            .is_some_and(|k| crate::graph::stored_key::StoredKey::of(k).is_action())
+    })
+}
+
+/// The tie form, spelled out from its definition (#129, #385) rather than
+/// taken from `stored_key::tie_form`, so the property tests have an oracle
+/// of their own: a key under the scoped prefix `RepoResource:v1:` compares
+/// with that ASCII prefix lowercased; a key under `Action:v1:` with a tab
+/// in it compares as the text between the prefix and the first tab; every
+/// other key is itself. Lean leaves the key order abstract (`keyCmp` in
+/// `formal/LamboProofs/Order.lean`); this is the instance Lambo uses.
 pub fn spec_tie_form(key: &str) -> String {
-    match key.strip_prefix("RepoResource:v1:") {
-        Some(rest) => format!("reporesource:v1:{rest}"),
+    if let Some(rest) = key.strip_prefix("RepoResource:v1:") {
+        return format!("reporesource:v1:{rest}");
+    }
+    match key
+        .strip_prefix("Action:v1:")
+        .and_then(|rest| rest.split_once('\t'))
+    {
+        Some((canonical, _)) => canonical.to_owned(),
         None => key.to_owned(),
     }
 }

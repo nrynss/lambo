@@ -287,8 +287,11 @@ fn a_synonym_onto_a_named_statement_reaches_the_name_until_it_is_removed() {
             .edge_between(out.action_node, t, EdgeType::Dependency)
             .is_some());
         assert_eq!(out.created, vec![out.action_node], "{target_text}");
+        // #385: an action's text is a sentence, so the name takes it only
+        // in its target's word order, which a synonym row does not give.
         let mut acted = g.clone();
-        let out = record_action(
+        let before = acted.snapshot();
+        let err = record_action(
             &mut acted,
             i,
             &agent(),
@@ -301,8 +304,18 @@ fn a_synonym_onto_a_named_statement_reaches_the_name_until_it_is_removed() {
                 depends_on: &[],
             },
         )
-        .unwrap();
-        assert_eq!(out.action_node, t, "{target_text}: action text is a label");
+        .unwrap_err();
+        match err {
+            LamboError::Reference(r) => {
+                assert_eq!(r.field, crate::types::ReferenceField::ActionText);
+                assert!(
+                    matches!(r.kind, ReferenceRefusalKind::NameOrder { .. }),
+                    "{target_text}: {r}"
+                );
+            }
+            other => panic!("{target_text}: {other}"),
+        }
+        assert_eq!(acted.snapshot(), before, "{target_text}");
 
         g.remove_node(t).unwrap();
         for kind in [Logic, Entity] {

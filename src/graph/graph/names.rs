@@ -7,7 +7,9 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use super::{invariant, Graph};
-use crate::graph::canonical::{canonical_key, is_label, ordered_stems, same_concept, text_key};
+use crate::graph::canonical::{
+    canonical_key, is_label, ordered_stems, same_concept, text_key, TextKind,
+};
 use crate::types::{
     ConceptName, ConceptType, EdgeType, LamboError, Mutation, Node, NodeId, OwnWords,
     ReferenceField, ReferenceRefusalKind, RetiredAlias,
@@ -109,7 +111,12 @@ impl Graph {
     /// so an ack and its commit agree. Lean: `Statement.accepts`,
     /// `Statement.named_match`, `Statement.refused_iff`,
     /// `Statement.sentence_own_order`, `Statement.named_answer_stable`.
-    pub fn name_accepts(&self, kind: ConceptType, order: &[String], entry: &ConceptName) -> bool {
+    pub fn name_accepts(
+        &self,
+        kind: impl Into<TextKind>,
+        order: &[String],
+        entry: &ConceptName,
+    ) -> bool {
         is_label(kind)
             || matches!(
                 self.node(entry.node_id),
@@ -119,7 +126,8 @@ impl Graph {
 
     /// The refusal of a sentence `content`, declared as `kind`, that reaches
     /// the durable name `entry` and that [`Graph::name_accepts`] does not
-    /// accept (#375, #402): [`ReferenceField::Name`] with
+    /// accept (#375, #402): [`ReferenceField::Name`], or
+    /// [`ReferenceField::ActionText`] for an action's text (#385), with
     /// [`ReferenceRefusalKind::NameOrder`], whose reference is the refused
     /// text. A typed reference refusal, so a replayed intent that meets it
     /// settles `failed`.
@@ -144,10 +152,11 @@ impl Graph {
     /// image suffix.
     pub fn name_order_refusal(
         &self,
-        kind: ConceptType,
+        kind: impl Into<TextKind>,
         content: &str,
         entry: &ConceptName,
     ) -> LamboError {
+        let kind = kind.into();
         // The key as the write path reads it, through the text's synonym.
         let raw = content.trim();
         let key = canonical_key(self.synonym(raw).unwrap_or(raw), |_| None);
@@ -159,8 +168,12 @@ impl Graph {
             .min_by_key(|id| id.0);
         let target = crate::surface::resolve::candidate(self, entry.node_id);
         let own_words = match self.node(entry.node_id) {
+            // An action's text that is a path under a repo_scope is not
+            // asked through the name, so a path is not offered to one.
             Some(Node::Concept(t))
-                if kind != ConceptType::Observation
+                if kind != TextKind::Concept(ConceptType::Observation)
+                    && !(kind == TextKind::Action
+                        && crate::graph::resource::is_path_like(&t.content))
                     && !crate::graph::image::holds_image_suffix(&t.content) =>
             {
                 let reaches = match self.name_for_text(&t.content) {
@@ -181,8 +194,14 @@ impl Graph {
             }
             _ => OwnWords::No,
         };
+        // An action's text is refused as the action's, so the message can
+        // say what a record_action can do about it.
+        let field = match kind {
+            TextKind::Action => ReferenceField::ActionText,
+            TextKind::Concept(_) => ReferenceField::Name,
+        };
         crate::surface::resolve::refusal(
-            ReferenceField::Name,
+            field,
             None,
             content,
             ReferenceRefusalKind::NameOrder {
@@ -239,7 +258,7 @@ impl Graph {
         // concept keys are deliberately excluded from the canonical-match index.
         if let Some(c) = self
             .concepts()
-            .find(|c| c.canonical_key == key && Some(c.id) != target)
+            .find(|c| c.lookup_key() == key && Some(c.id) != target)
         {
             return Err(crate::surface::resolve::refusal(
                 ReferenceField::Name,
@@ -375,8 +394,8 @@ pub fn upgrade(g: &mut Graph, pairs: &[(NodeId, NodeId)]) -> Result<NameUpgradeR
             // Some historical rows contain a canonical key and others raw
             // target text. Stemming is not idempotent: consider both forms,
             // deduplicate their identities, and never choose between two.
-            let mut targets: Vec<_> = g.concepts().filter(|c| under_row(&c.canonical_key, &key, &target_key)).map(|c| c.id).collect();
-            targets.extend(g.retired_aliases().filter(|a| under_row(&a.concept.canonical_key, &key, &target_key)).map(|a| a.target));
+            let mut targets: Vec<_> = g.concepts().filter(|c| under_row(c.lookup_key(), &key, &target_key)).map(|c| c.id).collect();
+            targets.extend(g.retired_aliases().filter(|a| under_row(a.concept.lookup_key(), &key, &target_key)).map(|a| a.target));
             targets.sort_by_key(|id| id.0);
             targets.dedup();
             let target = match targets.as_slice() {

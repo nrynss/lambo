@@ -254,7 +254,8 @@ fn candidate_text(c: &FocusCandidate) -> String {
 fn focus_candidate(c: &crate::types::Concept) -> FocusCandidate {
     FocusCandidate {
         id: c.id,
-        canonical_key: c.canonical_key.clone(),
+        // What a person reads: an action's key without its order half.
+        canonical_key: c.lookup_key().to_string(),
         content: c.content.clone(),
     }
 }

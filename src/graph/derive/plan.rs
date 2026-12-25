@@ -358,7 +358,7 @@ pub(super) fn infer_in_call(
     // created set and so never finds one.
     let is_resource = |end: &End| match *end {
         End::Node(id) => !matches!(graph.node(id), Some(Node::Concept(c))
-            if c.concept_type != ConceptType::Resource),
+            if !crate::graph::resource::is_path_hub(c)),
         End::New(at) => new[at].kind == ConceptType::Resource,
     };
     let legacy = match name_leg(content, ConceptType::Entity, graph)? {

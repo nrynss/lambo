@@ -168,14 +168,17 @@ impl SqliteStore {
         // key asc, then id (issue #2; SQLite's default BINARY collation
         // compares the same UTF-8 bytes Rust's `str` ordering does, so this
         // matches MemoryStore's Rust-side tie-break).
+        // #129, #385: the key text the leg matches inside is
+        // `stored_key::keyword_key`: nothing of a scoped key, and an action
+        // key's canonical half.
+        let keyword_key = crate::graph::stored_key::KeySql::Sqlite.keyword_key();
         let mut sql = String::from("SELECT id, ");
         for (i, _) in tokens_l.iter().enumerate() {
             if i > 0 {
                 sql.push_str(" + ");
             }
             sql.push_str(&format!(
-                "(instr(lower(content), ?) > 0 OR ({} AND instr(lower(canonical_key), ?) > 0))",
-                crate::graph::resource::KEYWORD_KEY_GUARD_SQL
+                "(instr(lower(content), ?) > 0 OR instr(lower({keyword_key}), ?) > 0)"
             ));
         }
         sql.push_str(" AS score FROM concepts WHERE session_id = ? AND (");
@@ -184,15 +187,15 @@ impl SqliteStore {
                 sql.push_str(" OR ");
             }
             sql.push_str(&format!(
-                "(instr(lower(content), ?) > 0 OR ({} AND instr(lower(canonical_key), ?) > 0))",
-                crate::graph::resource::KEYWORD_KEY_GUARD_SQL
+                "(instr(lower(content), ?) > 0 OR instr(lower({keyword_key}), ?) > 0)"
             ));
         }
-        // #129: the tie order compares `resource::tie_form`, which lowercases
-        // a scoped key's ASCII prefix so scoped keys do not all sort first.
+        // #129, #385: the tie order compares `stored_key::tie_form`, which
+        // lowercases a scoped key's ASCII prefix, so scoped keys do not all
+        // sort first, and takes an action key's canonical half.
         sql.push_str(&format!(
             ") ORDER BY score DESC, {} ASC, id ASC LIMIT ?",
-            crate::graph::resource::TIE_FORM_SQL
+            crate::graph::stored_key::KeySql::Sqlite.tie_form()
         ));
 
         let mut q = sqlx::query(sqlx::AssertSqlSafe(sql));

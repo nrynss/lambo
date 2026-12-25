@@ -700,7 +700,8 @@ pub(super) fn build_validated(
         .collect();
     let mut by_key: HashMap<&str, Vec<&Concept>> = HashMap::new();
     for c in &source.concepts {
-        by_key.entry(c.canonical_key.as_str()).or_default().push(c);
+        // #385: an action is found under the canonical key of its text.
+        by_key.entry(c.lookup_key()).or_default().push(c);
     }
     let aliases: BTreeMap<&str, &str> = source
         .synonyms

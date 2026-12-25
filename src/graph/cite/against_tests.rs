@@ -545,8 +545,10 @@ fn record_action_against_rolls_back_on_a_changed_target() {
     assert_eq!((gone.epoch(), gone.log_len()), (epoch, log));
 
     let mut aliased = g.clone();
-    // A name bound since the ack, spelled as the action text: the action
-    // (a label) is then the name's target, the concept it contradicts.
+    // A name bound since the ack, spelled as the action text. Until #385
+    // the action, a label, was then the name's target, the concept it
+    // contradicts. An action is a sentence now, and this one is not in the
+    // target's word order, so the name refuses it.
     assert!(aliased.declare_name(act.action, belief).unwrap());
     let before = aliased.snapshot();
     let err = record_action_against(
@@ -560,8 +562,35 @@ fn record_action_against_rolls_back_on_a_changed_target() {
         None,
     )
     .unwrap_err();
-    assert_eq!(refusal(&err).kind, ReferenceRefusalKind::SelfReference);
+    assert_eq!(refusal(&err).field, ReferenceField::ActionText);
+    assert!(
+        matches!(refusal(&err).kind, ReferenceRefusalKind::NameOrder { .. }),
+        "{err}"
+    );
     assert_eq!(aliased.snapshot(), before, "the action was rolled back");
+
+    // The action can still come to be the concept it contradicts: an
+    // Observation with its words, which no text matches, is named with the
+    // action's text after the ack. The action is then that Observation, in
+    // its own word order, and contradicting itself is refused.
+    let (mut g, i) = graph("against-action-self");
+    let note = concept(&mut g, i, act.action, ConceptType::Observation);
+    let pinned = validate_against(&g, &act, &[format::short_id(note)]).unwrap();
+    assert!(g.declare_name(act.action, note).unwrap());
+    let before = g.snapshot();
+    let err = record_action_against(
+        &mut g,
+        i,
+        &agent(),
+        &act,
+        &Default::default(),
+        &[],
+        &pinned,
+        None,
+    )
+    .unwrap_err();
+    assert_eq!(refusal(&err).kind, ReferenceRefusalKind::SelfReference);
+    assert_eq!(g.snapshot(), before, "the action was rolled back");
 }
 
 /// #19(b) review M2: one call cannot both cite and contradict the same

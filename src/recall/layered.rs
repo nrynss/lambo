@@ -131,11 +131,16 @@ pub(crate) const PRIMARY_WEIGHT: f64 = 1.0;
 /// the recall. `None` fields mean "unknown" and never match.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct HitIdentity {
+    /// The key the concept is looked up under
+    /// ([`crate::types::Concept::lookup_key`]): for an action (#385) the
+    /// canonical key of its text.
     pub(crate) canonical_key: Option<String>,
     pub(crate) embedding: Option<Vec<f32>>,
-    /// #375: the concept's type. Two labels (`Entity`, `Resource`) with one
-    /// key are one memory; any other pair also needs one word order.
+    /// #375: the concept's type. Two labels with one key are one memory;
+    /// any other pair also needs one word order.
     pub(crate) concept_type: Option<ConceptType>,
+    /// #385: the concept is an action, a `Resource` that is not a label.
+    pub(crate) action: bool,
     /// #375: the content's [`ordered_stems`], computed when the identity is
     /// read (it is not stored on the concept).
     pub(crate) order: Option<Vec<String>>,
@@ -145,9 +150,10 @@ impl HitIdentity {
     /// The identity of a concept as its session's graph holds it.
     pub(crate) fn of(c: &crate::types::Concept) -> Self {
         Self {
-            canonical_key: Some(c.canonical_key.clone()),
+            canonical_key: Some(c.lookup_key().to_string()),
             embedding: c.embedding.clone(),
             concept_type: Some(c.concept_type),
+            action: c.is_action(),
             order: Some(ordered_stems(&c.content)),
         }
     }
@@ -164,7 +170,7 @@ impl HitIdentity {
         if a != b {
             return false;
         }
-        let label = |i: &Self| i.concept_type.is_some_and(is_label);
+        let label = |i: &Self| !i.action && i.concept_type.is_some_and(is_label);
         (label(self) && label(other))
             || matches!((&self.order, &other.order), (Some(x), Some(y)) if x == y)
     }

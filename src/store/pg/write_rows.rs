@@ -629,9 +629,18 @@ async fn write_concept_name(
             ));
         }
     }
-    let collision: bool = sqlx::query_scalar("SELECT EXISTS(SELECT 1 FROM concepts WHERE session_id = $1 AND canonical_key = $2 AND id <> $3)")
-        .bind(name.session_id.as_str()).bind(&name.name_key).bind(name.node_id.0)
-        .fetch_one(&mut *tx).await.map_err(backend)?;
+    // #385: an action holds the canonical key of its text, which its stored
+    // key carries beside its word order.
+    let collision: bool = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT EXISTS(SELECT 1 FROM concepts WHERE session_id = $1 AND {} AND id <> $3)",
+        crate::graph::stored_key::KeySql::Postgres.lookup_key_is("$2")
+    )))
+    .bind(name.session_id.as_str())
+    .bind(&name.name_key)
+    .bind(name.node_id.0)
+    .fetch_one(&mut *tx)
+    .await
+    .map_err(backend)?;
     if collision {
         return Err(StoreError::Invariant(
             "concept name collides with an existing concept key".into(),
@@ -667,7 +676,8 @@ async fn check_named_concept_keys(
     qb.push_values(rows, |mut b, row| {
         b.push_bind(row.concept.session_id.as_str())
             .push_unseparated("::TEXT")
-            .push_bind(&row.concept.canonical_key)
+            // #385: an action holds the canonical key of its text.
+            .push_bind(row.concept.lookup_key())
             .push_unseparated("::TEXT")
             .push_bind(row.concept.id.0)
             .push_unseparated("::UUID");

@@ -35,8 +35,11 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::graph::canonical::{canonicalize, CanonicalizeResult};
-use crate::graph::resource::{canonicalize_resource, infer_identity, Inferred};
+use crate::graph::canonical::{canonicalize, ordered_stems, CanonicalizeResult};
+use crate::graph::resource::{
+    canonicalize_action, canonicalize_resource, infer_identity, Inferred,
+};
+use crate::graph::stored_key::StoredKey;
 use crate::graph::Graph;
 use crate::surface::resolve::{
     is_hyphenated_id, is_short_id_shaped, parse_full_id, short_id_matches,
@@ -400,7 +403,8 @@ pub(crate) fn validate_against(
         &crate::graph::cite::ACTION_AGAINST,
         &[(action.action, against)],
         action.repo_scope,
-        &|content, kind| canonicalize_resource(content, graph, kind, action.repo_scope),
+        // The one content is the action's text, a sentence (#385).
+        &|content, _| canonicalize_action(content, graph, action.repo_scope),
     )?;
     if !pinned.is_empty() {
         refuse_depended_and_contradicted(graph, action, &[], &pinned)?;
@@ -522,13 +526,7 @@ fn plan(graph: &Graph, action: &Action, expected: &[Option<NodeId>]) -> Result<P
     crate::graph::resource::require_repo_scope(action.repo_scope)?;
     // Step 2 — resolve + plan concepts (read-only; nothing touches the graph).
     let mut call = Call::default();
-    let action_node = resolve(
-        graph,
-        &mut call,
-        action.action,
-        ConceptType::Resource,
-        action.repo_scope,
-    )?;
+    let action_node = resolve_action(graph, &mut call, action.action, action.repo_scope)?;
 
     // Step 3 — plan edges, deduplicated by natural key.
     let mut planned_edges: Vec<(NodeId, NodeId, EdgeType)> = Vec::new();
@@ -537,6 +535,8 @@ fn plan(graph: &Graph, action: &Action, expected: &[Option<NodeId>]) -> Result<P
         let tgt = resolve(
             graph,
             &mut call,
+            ReferenceField::ConceptText,
+            action.action,
             p,
             ConceptType::Resource,
             action.repo_scope,
@@ -553,6 +553,8 @@ fn plan(graph: &Graph, action: &Action, expected: &[Option<NodeId>]) -> Result<P
         let tgt = resolve(
             graph,
             &mut call,
+            ReferenceField::ConceptText,
+            action.action,
             m,
             ConceptType::Resource,
             action.repo_scope,
@@ -664,13 +666,31 @@ struct PlannedConcept {
     concept_type: ConceptType,
 }
 
+/// The action a call creates, when it is a sentence (#385): the one planned
+/// concept that is not a label.
+struct OwnAction {
+    id: NodeId,
+    /// The canonical key of its text, which a label text of the call can
+    /// share.
+    key: String,
+    /// Its word order ([`ordered_stems`]).
+    order: Vec<String>,
+    content: String,
+    /// The first text of the call that is this action: a `produces`,
+    /// `modifies` or `depends_on` text with its key and word order.
+    cited_by: Option<(ReferenceField, String)>,
+}
+
 /// What [`plan`] has resolved so far: the concepts the call will create,
 /// and the texts it matched to a stored statement.
 #[derive(Default)]
 struct Call {
-    /// The planned concepts' ids, by canonical key. Every planned concept
-    /// is a label, and two labels are one concept on the key alone.
+    /// The planned labels' ids, by canonical key: every planned concept but
+    /// a new action that is a sentence ([`Call::own`]). Two labels are one
+    /// concept on the key alone.
     resolved: HashMap<String, NodeId>,
+    /// The action the call creates, when it is a sentence.
+    own: Option<OwnAction>,
     /// The concepts the call will create, in encounter order.
     planned: Vec<PlannedConcept>,
     /// The texts of the call that matched a stored statement, for
@@ -701,8 +721,8 @@ impl Call {
         key: &str,
         node: NodeId,
     ) {
-        let statement = matches!(graph.node(node), Some(Node::Concept(c))
-            if !crate::graph::canonical::is_label(c.concept_type));
+        // An action is a Resource and a statement all the same (#385).
+        let statement = matches!(graph.node(node), Some(Node::Concept(c)) if !c.is_label());
         if statement
             && !crate::graph::resource::is_scoped_key(key)
             && graph.name_for_text(content).is_none()
@@ -725,6 +745,26 @@ impl Call {
     /// label is refused by the lookup itself
     /// ([`crate::graph::canonical::canonicalize`]).
     fn refuse_ambiguous(&self, graph: &Graph, action: &str) -> Result<(), LamboError> {
+        // #385: a text that is the action this call creates, when the call
+        // also creates a label with the action's key. Written, the text
+        // would match both.
+        if let Some(own) = &self.own
+            && let Some((field, content)) = &own.cited_by
+            && let Some(label) = self
+                .resolved
+                .get(&own.key)
+                .and_then(|id| self.planned.iter().find(|p| p.id == *id))
+        {
+            return Err(crate::surface::resolve::refusal(
+                *field,
+                (*field == ReferenceField::ActionDependsOn).then_some(action),
+                content,
+                ReferenceRefusalKind::AmbiguousText {
+                    label: crate::types::TextMatch::new(None, label.concept_type, &label.content),
+                    statement: own.as_match(),
+                },
+            ));
+        }
         for text in &self.statements {
             let Some(label) = self
                 .resolved
@@ -747,7 +787,104 @@ impl Call {
     }
 }
 
-/// Resolve one content string to a concept id: [`canonicalize`] against the
+impl OwnAction {
+    /// This action as the statement side of an ambiguous label text. It has
+    /// no id to show: the refused call writes nothing.
+    fn as_match(&self) -> crate::types::TextMatch {
+        crate::types::TextMatch::new(None, ConceptType::Resource, &self.content).action(true)
+    }
+
+    /// Whether a label text with canonical key `key` has this action's key
+    /// and word order, so that it is this action once the call is written.
+    fn is_text(&self, content: &str, key: &str) -> bool {
+        self.key == key && self.order == ordered_stems(content)
+    }
+}
+
+/// Resolve the `action` text (#385): a sentence, so it is a stored concept
+/// only in that concept's own word order
+/// ([`canonicalize_action`]), and otherwise a new `Resource` under its
+/// action key. A text that is a path of the repository under `repo_scope`
+/// is a label under its scoped key, as `produces` text is.
+fn resolve_action(
+    graph: &Graph,
+    call: &mut Call,
+    content: &str,
+    repo_scope: Option<&str>,
+) -> Result<NodeId, LamboError> {
+    match canonicalize_action(content, graph, repo_scope)? {
+        CanonicalizeResult::Matched { key, node } => {
+            reject_empty_key(content, &key)?;
+            Ok(node)
+        }
+        CanonicalizeResult::Unmatched { key } => {
+            let id = NodeId::new();
+            match StoredKey::of(&key) {
+                StoredKey::Action { key: inner, order } => {
+                    reject_empty_key(content, inner)?;
+                    call.own = Some(OwnAction {
+                        id,
+                        key: inner.to_string(),
+                        order: order.split(' ').map(str::to_string).collect(),
+                        content: content.to_string(),
+                        cited_by: None,
+                    });
+                }
+                _ => {
+                    reject_empty_key(content, &key)?;
+                    call.resolved.insert(key.clone(), id);
+                }
+            }
+            call.planned.push(PlannedConcept {
+                id,
+                content: content.to_string(),
+                key,
+                concept_type: ConceptType::Resource,
+            });
+            Ok(id)
+        }
+    }
+}
+
+/// What a label text of the call is with respect to the action the call
+/// creates (#385), given how the graph alone answered it (`stored`, the
+/// concept it matched by its text): `Ok(Some(id))` when it is that action,
+/// `Ok(None)` when the action does not come into it, and the refusal when
+/// it would match both the action and the stored label `stored` once the
+/// call is written.
+fn own_action(
+    graph: &Graph,
+    call: &mut Call,
+    field: ReferenceField,
+    action: &str,
+    content: &str,
+    key: &str,
+    stored: Option<NodeId>,
+) -> Result<Option<NodeId>, LamboError> {
+    let Some(own) = call.own.as_mut().filter(|own| own.is_text(content, key)) else {
+        return Ok(None);
+    };
+    match stored {
+        // The action's own text matched nothing, so no stored concept has
+        // this key and word order: `stored` is a label in another order.
+        Some(label) => Err(crate::surface::resolve::refusal(
+            field,
+            (field == ReferenceField::ActionDependsOn).then_some(action),
+            content,
+            ReferenceRefusalKind::AmbiguousText {
+                label: crate::surface::resolve::text_match(graph, label, false),
+                statement: own.as_match(),
+            },
+        )),
+        None => {
+            own.cited_by
+                .get_or_insert_with(|| (field, content.to_string()));
+            Ok(Some(own.id))
+        }
+    }
+}
+
+/// Resolve one label text to a concept id: [`canonicalize`] against the
 /// graph, reusing a matched concept or a concept already planned in this call
 /// (dedup by canonical key). Unmatched strings become planned concepts; the
 /// first encounter wins on duplicate keys with conflicting requested types
@@ -760,32 +897,39 @@ impl Call {
 fn resolve(
     graph: &Graph,
     call: &mut Call,
+    field: ReferenceField,
+    action: &str,
     content: &str,
     concept_type: ConceptType,
     repo_scope: Option<&str>,
 ) -> Result<NodeId, LamboError> {
-    // Every concept an action plans is a label: `Resource` for the action,
-    // `produces` and `modifies`, `Entity` for `depends_on` text. Two labels
-    // are one concept on the key alone, which is why `resolved` can stay
-    // keyed by canonical key, and why the durable-name rule never refuses
-    // an action's text (#375). A label can still be refused as ambiguous
-    // (#403). Action text is therefore key-only: two
-    // actions whose texts differ only in direction are one Resource, a
-    // known loss (#385).
+    // Every text resolved here is a label: `Resource` for `produces` and
+    // `modifies`, `Entity` for `depends_on` text. Two labels are one
+    // concept on the key alone, which is why `resolved` can stay keyed by
+    // canonical key, and why the durable-name rule never refuses one
+    // (#375). A label can still be refused as ambiguous (#403). The
+    // action's own text is a sentence and is resolved by `resolve_action`
+    // (#385).
     debug_assert!(
         crate::graph::canonical::is_label(concept_type),
-        "record_action plans labels only"
+        "produces, modifies and depends_on texts are labels"
     );
     match canonicalize_resource(content, graph, concept_type, repo_scope)? {
         CanonicalizeResult::Matched { key, node } => {
             // GRAPH-8: a concept with an empty canonical key is junk regardless
             // of how it got in — reject at the entry point.
             reject_empty_key(content, &key)?;
+            if graph.name_for_text(content).is_none() {
+                own_action(graph, call, field, action, content, &key, Some(node))?;
+            }
             call.matched(graph, ReferenceField::ConceptText, content, &key, node);
             Ok(node)
         }
         CanonicalizeResult::Unmatched { key } => {
             reject_empty_key(content, &key)?;
+            if let Some(id) = own_action(graph, call, field, action, content, &key, None)? {
+                return Ok(id);
+            }
             if let Some(&id) = call.resolved.get(&key) {
                 return Ok(id);
             }
@@ -968,6 +1112,17 @@ fn resolve_dependency(
         && let CanonicalizeResult::Matched { node, key } =
             canonicalize_resource(entry, graph, text_kind, repo_scope).map_err(ambiguous)?
     {
+        if graph.name_for_text(entry).is_none() {
+            own_action(
+                graph,
+                call,
+                ReferenceField::ActionDependsOn,
+                action,
+                entry,
+                &key,
+                Some(node),
+            )?;
+        }
         call.matched(graph, ReferenceField::ActionDependsOn, entry, &key, node);
         pin = Some(node);
     }
@@ -979,7 +1134,16 @@ fn resolve_dependency(
     match pin {
         Some(node) => Ok((node, pin)),
         None => Ok((
-            resolve(graph, call, entry, text_kind, repo_scope).map_err(ambiguous)?,
+            resolve(
+                graph,
+                call,
+                ReferenceField::ActionDependsOn,
+                action,
+                entry,
+                text_kind,
+                repo_scope,
+            )
+            .map_err(ambiguous)?,
             None,
         )),
     }

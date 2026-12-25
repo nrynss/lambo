@@ -150,6 +150,7 @@ fn recall(tier: usize, hits: &[H], extra: &[&str]) -> TierRecall {
             canonical_key: h.key.clone(),
             embedding: h.embedding.clone(),
             concept_type: Some(h.kind),
+            action: false,
             order: Some(crate::graph::canonical::ordered_stems(&h.content)),
         });
         out_hits.push(hit);

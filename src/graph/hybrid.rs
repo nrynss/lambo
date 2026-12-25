@@ -2138,10 +2138,10 @@ pub(crate) fn merge_guard(
             Some(MergeGuard::Identifiers)
         }
         Some(Node::Concept(c))
-            if c.canonical_key == crate::graph::canonical::text_key(content, g)
+            if c.lookup_key() == crate::graph::canonical::text_key(content, g)
                 && !crate::graph::canonical::same_concept(
                     kind,
-                    &c.canonical_key,
+                    c.lookup_key(),
                     &crate::graph::canonical::ordered_stems(content),
                     c,
                 ) =>

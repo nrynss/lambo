@@ -831,10 +831,12 @@ pub(super) fn keyword_candidates_sql<D: Dialect>(n_tokens: usize) -> String {
             sql.push_str(" OR ");
         }
         let n = i + 2;
-        // #129: a scoped key's text is not matched (`keyword_matches_key`).
+        // #129, #385: a scoped key's text is not matched, and an action key
+        // is matched in its canonical half only (`keyword_key`). The rows
+        // are scored in Rust by the same rule, so the two must select alike.
         sql.push_str(&format!(
-            "strpos(lower(content), ${n}) > 0 OR ({} AND strpos(lower(canonical_key), ${n}) > 0)",
-            crate::graph::resource::KEYWORD_KEY_GUARD_SQL
+            "strpos(lower(content), ${n}) > 0 OR strpos(lower({}), ${n}) > 0",
+            crate::graph::stored_key::KeySql::Postgres.keyword_key()
         ));
     }
     sql.push(')');
