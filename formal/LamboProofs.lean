@@ -63,4 +63,5 @@ import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
 import LamboProofs.Statement.Planned
 import LamboProofs.Statement.Rekey.Planned
+import LamboProofs.Statement.Demote.Planned
 import LamboProofs.Audit

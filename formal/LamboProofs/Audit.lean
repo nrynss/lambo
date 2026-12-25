@@ -62,6 +62,7 @@ import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
 import LamboProofs.Statement.Planned
 import LamboProofs.Statement.Rekey.Planned
+import LamboProofs.Statement.Demote.Planned
 
 /-
 # Axiom audit
@@ -992,6 +993,13 @@ open Lambo
 #print axioms Lambo.Statement.blocked_never_loads
 #print axioms Lambo.Statement.rekey_action_rows
 #print axioms Lambo.Statement.rekey_reads_back
+-- The rule planned for #386, not in the Rust yet
+#print axioms Lambo.Statement.demote_refused_unchanged
+#print axioms Lambo.Statement.demote_refused_iff
+#print axioms Lambo.Statement.demote_ids
+#print axioms Lambo.Statement.demote_names_ok
+#print axioms Lambo.Statement.demote_load_ok
+#print axioms Lambo.Statement.demote_unnamed
 -- Findings about the rule the Rust follows
 #print axioms Lambo.Statement.issue375_pairs
 #print axioms Lambo.Statement.plain_order_merges_migrate

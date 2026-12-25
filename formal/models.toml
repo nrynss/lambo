@@ -977,3 +977,18 @@ rust = [
   "src/graph/graph/names.rs#name_key",
   "src/graph/stored_key.rs",
 ]
+
+# The rule planned for #386: today's loop and its caller, the key it asks the
+# registry with, the insert gate that refuses a held key, and the name rule
+# the plan will ask.
+[[model]]
+lean = "formal/LamboProofs/Statement/Demote/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:cf401f3ae19a8a98dca9d81ece09ed5bc7cf1f622fd44cf88b95112765ceadbc"
+rust = [
+  "src/graph/demote.rs#demote",
+  "src/graph/demote.rs#canonical_key_for",
+  "src/memory/writes.rs#Memory::demote",
+  "src/graph/graph.rs#Graph::insert_concept",
+  "src/graph/graph/names.rs#Graph::name_accepts",
+]

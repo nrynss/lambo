@@ -241,8 +241,8 @@
   run in CI for a release only, started by hand on `main`.
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
-- Formal models: two planned layers beside the statement identity model, for
-  a rule the Rust does not follow yet. Lean only; no behaviour changes and no
+- Formal models: three planned layers beside the statement identity model, for
+  rules the Rust does not follow yet. Lean only; no behaviour changes and no
   oracle vector moved.
   - `formal/LamboProofs/Statement/Planned.lean` (#374): identity reads a text
     without its outside marks (`outer`). The trim never drops a word and never
@@ -257,6 +257,11 @@
     concept row is merged or removed (`rekey_rows_kept`); and a session loads
     after it unless a durable name is blocked, in which case no keys make it
     load until a name is given up (`rekey_names_load`, `blocked_never_loads`).
+  - `formal/LamboProofs/Statement/Demote/Planned.lean` (#386): `demote` as one
+    plan and one transaction. A refused call writes nothing
+    (`demote_refused_unchanged`), is refused exactly for a sentence a durable
+    name holds in another word order (`demote_refused_iff`), and a chunk no
+    name touches is stored as today (`demote_unnamed`).
 - Formal models: the statement identity model follows the Rust for #403. `lookup`
   answers `ambiguous` for a text that is the same concept as two (`matchText`,
   over both legs of `Graph::match_concept`), and match-or-create writes nothing

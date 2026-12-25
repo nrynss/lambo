@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2526 theorems in 59 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2535 theorems in 60 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -65,6 +65,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Resolve/Construction.lean` | 58 | 36 | 2 | 2 | 0 | 0 |
 | `Resolve/Serve.lean` | 43 | 23 | 1 | 1 | 0 | 0 |
 | `Score.lean` | 40 | 18 | 19 | 19 | 0 | 0 |
+| `Statement/Demote/Planned.lean` | 9 | 3 | 0 | 0 | 0 | 0 |
 | `Statement/Examples.lean` | 29 | 0 | 0 | 0 | 0 | 0 |
 | `Statement/Planned.lean` | 33 | 28 | 0 | 0 | 0 | 0 |
 | `Statement/Proofs.lean` | 69 | 44 | 0 | 0 | 0 | 0 |
@@ -77,9 +78,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2526 | 1508 | 245 | 245 | 0 | 0 |
+| **Total** | 2535 | 1511 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1466, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 886.
+Other references, theorems with at least one: named 1468, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 892.
 
 ## `BatchQueue/Pure.lean`
 
