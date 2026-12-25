@@ -1,9 +1,10 @@
 //! #374 through `Memory::recall`: a word that ends a sentence, or sits
 //! beside a comma or inside brackets, is found by the bare query word and by
 //! another form of it. Before, the keyword leg gave such a concept no
-//! credit: its term was `embedder.` or `lease.`, unstemmed.
+//! credit: its term was `embedder.` or `lease.`, unstemmed. What a write
+//! matches did not change with it: the key still carries the full stop.
 
-use super::statement_order::{agent, memory_with};
+use super::statement_order::{agent, derive, memory_with};
 use super::*;
 
 const RECALL: &str = "Recall must never block on the embedder.";
@@ -66,4 +67,44 @@ async fn a_query_word_finds_the_last_word_of_a_stored_sentence() {
         assert_eq!(hits[0].content, want, "{text:?}: {hits:?}");
     }
     mem.close().await.unwrap();
+}
+
+/// The search terms decide nothing about identity: the same sentence with
+/// and without its full stop is found by the same words and is two concepts,
+/// each under its own key. The entity is the stricter half: two labels are
+/// one concept on the key alone, so a key without the full stop would fold
+/// them, where a statement's word order would still tell them apart.
+#[tokio::test]
+async fn a_sentence_with_and_without_its_full_stop_is_two_concepts() {
+    const BARE: &str = "renew the writer lease";
+    for kind in [ConceptType::Entity, ConceptType::Logic] {
+        let mem = memory_with(
+            Arc::new(MemoryStore::new()),
+            &format!("token-edges-identity-{kind:?}"),
+            MatchStrategy::Canonical,
+            Arc::new(FixtureEmbedder::new()),
+        )
+        .await;
+        let mut keys = Vec::new();
+        for text in [BARE, LEASE] {
+            let out = derive(&mem, &[(text, kind)], &[]).await.unwrap();
+            assert_eq!(out.created.len(), 1, "{kind:?} {text:?}: {out:?}");
+            let graph = mem.graph().read();
+            let Some(crate::types::Node::Concept(c)) = graph.node(out.created[0]) else {
+                panic!("{text:?} is a concept");
+            };
+            keys.push(c.canonical_key.clone());
+        }
+        assert_eq!(
+            keys,
+            ["leas renew writer", "lease. renew writer"],
+            "{kind:?}"
+        );
+        assert_eq!(
+            keyword_hits(&mem, "leases").await,
+            [BARE, LEASE],
+            "{kind:?}"
+        );
+        mem.close().await.unwrap();
+    }
 }

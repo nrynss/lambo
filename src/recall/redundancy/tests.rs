@@ -565,6 +565,9 @@ fn different_identifiers_digits_or_negation_veto_the_edge_and_cosine_signals() {
             "the config is lambo.example.toml",
         ),
         ("use the candle embedder", "do not use the candle embedder"),
+        // #374, through the write path's guard, which this check includes:
+        // the comparison before a number.
+        ("the retry limit is <5", "the retry limit is >5"),
     ]
     .into_iter()
     .enumerate()
