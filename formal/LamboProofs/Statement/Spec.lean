@@ -1,13 +1,15 @@
 /-
-# Statement identity: when a canonical-key hit is the same concept (#375, #402, #403)
+# Statement identity: when a canonical-key hit is the same concept (#375, #385, #402, #403)
 
 The rule #375's Rust implements. Before #375 every key hit was a match: `canonicalize` returned
 the key's holder without reading its content, so a Logic `the embedder depends on the store` was
 folded into `the store depends on the embedder`. The canonical key itself (`Canonical.lean`) did
-not change. Statements that an earlier build folded are not separated again: the second text was
-never stored.
+not change. Statements that an earlier build folded are not separated again: the second text is
+no concept's content (a folded action's text is still in its interaction's record).
 
-The rule. Entity and Resource are labels; Logic, Constraint and Observation are sentences. A new
+The rule. Entity and Resource are labels; Logic, Constraint and Observation are sentences, and so
+is the `action` text of a `record_action` (#385), which is stored as a Resource whose key carries
+its word order (`actionKey`). A new
 text and a stored concept are the same concept (`same`) when their keys are equal and, if either
 is a sentence, their order sequences are equal too. The order sequence (`orderF`) is the stems in
 the order written, stopwords dropped, except that a word written exactly `A` counts unless it is
@@ -18,7 +20,8 @@ name is the name's target only in the word order of the target's own content, an
 otherwise (#402).
 
 Rust: every place that decides identity by key or by a durable name.
-* `ordered_stems` (`orderF`), `is_label`, `same_concept` (`same`) and `canonicalize` with its
+* `ordered_stems` (`orderF`), `TextKind` (`Kind`), `is_label`, `same_concept` (`same`) and
+  `canonicalize` with its
   write-step form `canonicalize_in_call` and its name leg `name_leg` (`lookup`), in
   `src/graph/canonical.rs`; `Graph::match_concept` (`matchText`), its answer `ConceptMatch` and
   its two legs `match_exact` and `match_label` (`cands`), in `src/graph/graph/keys.rs`; the
@@ -42,18 +45,25 @@ Rust: every place that decides identity by key or by a durable name.
 * hybrid: the pre-pass (`validate_graph_inputs_scoped`, which runs the same dry run on every
   call, and `validate_pairs`), the plan (`plan_inputs_from`), `merge_guard` and the commit
   (`derive_planned`, `resolve_concept`), in `src/graph/hybrid.rs`;
-* `resolve`, `resolve_dependency`, `unresolved_ids` and `Call::refuse_ambiguous`
-  (`src/graph/action.rs`); the name checks of
+* `resolve_action`, which asks the action's text as a sentence through `canonicalize_action`
+  (`src/graph/resource.rs`), `resolve`, `resolve_dependency`, `unresolved_ids`, `own_action` and
+  `Call::refuse_ambiguous` (`src/graph/action.rs`); the name checks of
   a derive over the dry run's ends (`validate_planned`, `src/graph/cite.rs`);
 * `resolve_reference_scoped` (`src/surface/resolve.rs`) and the retract target
   (`resolve_concept`, `src/memory/writes.rs`);
 * the cross-layer dedupe (`HitIdentity`, `merge`, `src/recall/layered.rs`), the type guard of
   `canon alias-preview --similar` (`detect_similar`, `src/canon/similar.rs`) and `plan_rekey`
-  with `Held::same` (`same` on rows, `src/store/rekey.rs`).
+  with `Held::same` (`same` on rows, `src/store/rekey.rs`);
+* the stored key of an action (`src/graph/stored_key.rs`): `action_key` (`actionKey`),
+  `StoredKey::of` (`readKey`), `Concept::lookup_key` and `Concept::is_action` (`ofRow`),
+  `Concept::is_label`, and `action_key_error` (`ActionRowsOk`), which the insert gate and the load
+  check both ask.
 
 The stores cannot read a word order, so their unique index on the key covers labels only
 (`concepts_key_label_idx` on SQLite and CockroachDB, `concepts_key_digest_label_idx` on
-PostgreSQL). `Uniq` for sentences is kept in RAM alone, by the insert gate and the load check.
+PostgreSQL). `Uniq` for sentences is kept in RAM alone, by the insert gate and the load check. An
+action is a Resource to a store, so the index covers it: its stored key carries its word order, and
+the index then rejects a second copy of one action and accepts its reverse (`IndexOk`).
 
 Results:
 * `same_order`: a match with a sentence on either side has that sentence's word order;
@@ -94,6 +104,16 @@ Results:
   cross-layer key dedupe groups same concepts and only those.
 * `orderF_eq_tokensF`: without an `A` after the first word the order sequence is
   `normalize_tokens`.
+* An action is a sentence (`Kind.action`), so every result above about `same` and about a
+  sentence holds for it: its reverse is a new concept, and an action text that reaches a durable
+  name is the name's target only in the target's word order. `actionKey_iff`, `actionKey_apart`:
+  its stored key determines its canonical key and word order, and is no other concept's key.
+  `write_keyOk`, `ofRow_toRow`: it reads back as the same action.
+* `index_of_load`: rows that pass the load check satisfy the stores' unique index. The load check
+  has two parts for this: `LoadOk` of the rows as read, and that each action key is on a Resource
+  and carries the word order of its row's content (`ActionRowsOk`). Writes make only such rows
+  (`toRow_actionRowsOk`). `LoadOk` alone does not give the index (`uniq_alone_misses_index` in
+  `Examples.lean`).
 
 `same` is not an equivalence relation across kinds; `Examples.lean` has the counterexample, what
 follows from it, and the pairs the order rule still merges or newly splits.
@@ -109,9 +129,10 @@ whatever the types: the registry is asked with the text's synonym-free key, as
 unless it has the target's word order, as any sentence is.
 
 The name rule is the owner's decision of 2026-12-24 (#402). It applies to a text declared Logic,
-Constraint or Observation. Labels, undeclared `parent_of` ends, content
-references and the retract target stay key-only: each is asked as a label. The stored key of an
-action (#385) is in `Planned.lean`, not here.
+Constraint or Observation, and to the `action` text of a `record_action` (the owner's decision of
+the same day, #385). Labels, undeclared `parent_of` ends, content
+references and the retract target stay key-only: each is asked as a label, and so are the
+`produces`, `modifies` and `depends_on` texts of a `record_action`.
 
 Boundary: the order sequence is computed from content at compare time and is a parameter
 (`ord`) of the graph results, so a change of tokenizer (#374) changes it for every stored
@@ -128,15 +149,24 @@ under a repository scope does once its path is stored (`infer_from`), and the re
 concept, each of which can move a match; repository-scoped Resource
 keys (labels, matched on the key), the id and name legs of reference resolution and retired names
 (`Names.lean`), the exact-content leg of retract, the vector leg of the cross-layer dedupe and
-its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes, that the
-re-key's loop ends (its refused set only grows), and concurrency.
+its one copy per tier, the hybrid similarity merge and its guards, the stores' indexes other than
+the labels index (`IndexOk`), that the
+re-key's loop ends (its refused set only grows), and concurrency. Of an action: the edges it
+writes; that the load check also compares the canonical half of an action key with the key of the
+row's content; how the stores search and order action keys; a build from before #385, which reads
+an action key as a plain key and can write a plain-key duplicate; and a text that is a path under a
+repository scope. With no whitespace in it such a text is no action but the path, a label under its
+scoped key; with whitespace it is an action, except that it is still matched to a Resource an
+earlier build stored for it under the scoped key, when the two have one word order
+(`canonicalize_action`). That key drops a line reference, so before #385
+`/etc/app.conf now listens on 0.0.0.0:443` and the same text with `:80` were one concept.
 -/
 
 import LamboProofs.Canonical
 
 namespace Lambo.Statement
 
-open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty)
+open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty joinSp canonicalKeyF)
 
 /-! ## The order sequence -/
 
@@ -163,8 +193,9 @@ def orderF (stop : Token → Bool) (stem : Token → Token) (s : Text) : List To
 
 /-! ## Concepts and the match -/
 
-/-- `ConceptType`, and `action`, which is not one: no Rust makes it. It is the kind `Planned.lean`
-gives an action's own text (#385), which today is stored and looked up as a `resource`. -/
+/-- `ConceptType`, and `action`, which is not one: the kind of the `action` text of a
+`record_action` (`TextKind::Action`, #385), and of the concept stored for it, a Resource under an
+action key (`toRow`, `ofRow`). -/
 inductive Kind where
   | entity | logic | constraint | resource | observation | action
   deriving DecidableEq, Repr
@@ -396,6 +427,70 @@ def newlyRefused (ord : τ → ω) (new : ι → Option κ) (refused : List ι)
   let live := rows.filter (eligible ([] : List ι))
   rekeyRound ord ((live.filter (fun c => !moves new refused c)).map (·.toItem))
     ((live.filter (moves new refused)).map (rekeyed new refused))
+
+/-! ## The stored key of an action (#385)
+
+In memory an action is matched as a concept of kind `action` under its canonical key, so every
+rule above treats it as a sentence. A store has no such type: it holds a Resource whose key
+carries the word order. -/
+
+/-- The start of an action's stored key. -/
+def actionPrefix : Text := "Action:v1:".toList
+
+/-- `RESOURCE_KEY_PREFIX` (`src/graph/resource.rs`), the start of a repository-scoped path's key. -/
+def scopedPrefix : Text := "RepoResource:v1:".toList
+
+/-- `action_key` (`src/graph/stored_key.rs`): the prefix, the canonical key, a tab, the stems in the
+order written. -/
+def actionKey (key : Text) (order : List Token) : Text :=
+  actionPrefix ++ (key ++ '\t' :: joinSp order)
+
+/-- A text cut at its first tab, or `none` when it has none. -/
+def cutTab : Text → Option (Text × Text)
+  | [] => none
+  | c :: cs => if c = '\t' then some ([], cs) else (cutTab cs).map (fun p => (c :: p.1, p.2))
+
+/-- `StoredKey::of`, its action arm: a stored key read back as an action's, its canonical key and
+its order half. `none` for a key of any other form, the prefix with no tab after it included. -/
+def readKey (k : Text) : Option (Text × Text) :=
+  if actionPrefix.isPrefixOf k then cutTab (k.drop actionPrefix.length) else none
+
+/-- The row a store holds for a concept, and the `Concept` the Rust keeps in RAM: an action is a
+Resource under its action key, anything else is itself. -/
+def toRow (ord : τ → List Token) (c : Concept ι Text τ) : Concept ι Text τ :=
+  if c.kind = .action then
+    { c with kind := .resource, key := actionKey c.key (ord c.content) }
+  else c
+
+/-- The concept a row is read as (`Concept::lookup_key`, `Concept::is_action`): a Resource under a
+key of the action form is an action, under its canonical key. -/
+def ofRow (r : Concept ι Text τ) : Concept ι Text τ :=
+  match r.kind, readKey r.key with
+  | .resource, some (k, _) => { r with kind := .action, key := k }
+  | _, _ => r
+
+/-- The stores' unique index (`concepts_key_label_idx`): two rows of type Entity or Resource never
+share a stored key. It reads no content. -/
+def IndexOk (rows : List (Concept ι Text τ)) : Prop :=
+  ∀ r ∈ rows, ∀ s ∈ rows, r.kind.isLabel = true → s.kind.isLabel = true → r.key = s.key → r = s
+
+/-- The keys of a concept as a write makes them: an action's canonical key has no tab in it, and
+no other concept's key has the action form. -/
+def KeyOk (c : Concept ι Text τ) : Prop :=
+  if c.kind = .action then '\t' ∉ c.key else readKey c.key = none
+
+/-- What the load check and the insert gate ask of every row beside `LoadOk` (`action_key_error`,
+`src/graph/stored_key.rs`): a stored key of the action form is on a Resource, and its order half is
+the word order of the row's own content. The Rust also compares the canonical half with the
+content's key, which is not stated here. -/
+def ActionRowsOk (ord : τ → List Token) (rows : List (Concept ι Text τ)) : Prop :=
+  ∀ r ∈ rows, ∀ k o, readKey r.key = some (k, o) →
+    r.kind = .resource ∧ o = joinSp (ord r.content)
+
+/-- A stemmer that puts no separator in a stem, the stem of `a` included: `orderF` stems an `A`
+that `NoSep` does not cover, because `a` is a stopword. -/
+def NoSepA (stop : Token → Bool) (stem : Token → Token) : Prop :=
+  Lambo.Canonical.NoSep stop stem ∧ ∀ c ∈ stem ['a'], Lambo.Canonical.isSep c = false
 
 /-! ## Results -/
 
@@ -732,5 +827,62 @@ abbrev Spec.orderF_eq_tokensF : Prop :=
   ∀ (stop : Token → Bool) (stem : Token → Token) (s : Text),
     (∀ t ∈ (written s).tail, t ≠ ['A']) →
     orderF stop stem s = Lambo.Canonical.tokensF stop stem s
+
+/-- Two texts have one action key exactly when their canonical keys and their word orders are both
+equal, whatever synonyms either key was read through. So the stores' index accepts two actions that
+differ only in direction and still rejects a second copy of one. -/
+abbrev Spec.actionKey_iff : Prop :=
+  ∀ (stop : Token → Bool) (stem : Token → Token) (syn syn' : Text → Option Text) (s t : Text),
+    NoSepA stop stem →
+    (actionKey (canonicalKeyF stop stem syn s) (orderF stop stem s) =
+        actionKey (canonicalKeyF stop stem syn' t) (orderF stop stem t) ↔
+      canonicalKeyF stop stem syn s = canonicalKeyF stop stem syn' t ∧
+        orderF stop stem s = orderF stop stem t)
+
+/-- An action key is never the canonical key of any text, nor a repository-scoped path's key. So an
+action shares no stored key with a label or a scoped path, and no content, name or synonym gives a
+key that reads as an action's. -/
+abbrev Spec.actionKey_apart : Prop :=
+  ∀ (stop : Token → Bool) (stem : Token → Token) (syn : Text → Option Text) (key s rest : Text)
+    (order : List Token),
+    Lambo.Canonical.NoSep stop stem →
+    actionKey key order ≠ canonicalKeyF stop stem syn s ∧
+      actionKey key order ≠ scopedPrefix ++ rest
+
+/-- Every key a write makes is `KeyOk`: the canonical key of a text, for a concept of any kind, and
+the key of a repository-scoped path, which is never an action's. -/
+abbrev Spec.write_keyOk : Prop :=
+  ∀ {ι τ : Type} (stop : Token → Bool) (stem : Token → Token) (syn : Text → Option Text)
+    (s rest : Text) (c : Concept ι Text τ),
+    Lambo.Canonical.NoSep stop stem →
+    (c.key = canonicalKeyF stop stem syn s ∨
+      (c.kind ≠ .action ∧ c.key = scopedPrefix ++ rest)) →
+    KeyOk c
+
+/-- A concept stored and read back is itself: a restart keeps an action an action, under its own
+canonical key, and turns nothing else into one. -/
+abbrev Spec.ofRow_toRow : Prop :=
+  ∀ {ι τ : Type} (ord : τ → List Token) (c : Concept ι Text τ),
+    KeyOk c → ofRow (toRow ord c) = c
+
+/-- The rows written for a graph have consistent action keys, which is what `index_of_load` asks
+for beside `LoadOk`. -/
+abbrev Spec.toRow_actionRowsOk : Prop :=
+  ∀ {ι τ : Type} (ord : τ → List Token) (g : List (Concept ι Text τ)),
+    (∀ c ∈ g, KeyOk c) →
+    ActionRowsOk ord (g.map (toRow ord))
+
+/-- Rows that pass the load check, both parts of it (`LoadOk` of the rows as read, and
+`ActionRowsOk`), satisfy the stores' unique index. `LoadOk` alone does not give it: it reads an
+action's word order from the content and the index reads it from the key
+(`uniq_alone_misses_index` in `Examples.lean`). The first hypothesis, that no word of an order
+sequence is empty or holds a separator, is true of `orderF` when no stem holds one (`NoSepA`,
+which the proof of `actionKey_iff` uses the same way). -/
+abbrev Spec.index_of_load : Prop :=
+  ∀ {ι τ : Type} [DecidableEq ι] (ord : τ → List Token) (rows : List (Concept ι Text τ)),
+    (∀ t, ∀ w ∈ ord t, Lambo.Canonical.Good w) →
+    LoadOk ord (rows.map ofRow) →
+    ActionRowsOk ord rows →
+    IndexOk rows
 
 end Lambo.Statement

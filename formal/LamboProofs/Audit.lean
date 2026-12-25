@@ -59,7 +59,6 @@ import LamboProofs.Tiered.History
 import LamboProofs.Discovery
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
-import LamboProofs.Statement.Planned
 import LamboProofs.Statement.Examples
 
 /-
@@ -944,7 +943,7 @@ open Lambo
 #print axioms Lambo.Discovery.fixed_no_erased_listed
 #print axioms Lambo.Discovery.one_read_at_a_time
 
--- Statement identity (#375, #402, #403): the rule the Rust follows
+-- Statement identity (#375, #385, #402, #403): the rule the Rust follows
 #print axioms Lambo.Statement.same_order
 #print axioms Lambo.Statement.label_same_iff
 #print axioms Lambo.Statement.matched_iff
@@ -971,7 +970,7 @@ open Lambo
 #print axioms Lambo.Statement.dedupe_same
 #print axioms Lambo.Statement.dedupe_joins
 #print axioms Lambo.Statement.orderF_eq_tokensF
--- The stored key planned for an action (#385), not in the Rust yet
+-- The stored key of an action (#385)
 #print axioms Lambo.Statement.actionKey_iff
 #print axioms Lambo.Statement.actionKey_apart
 #print axioms Lambo.Statement.write_keyOk
@@ -1005,7 +1004,7 @@ open Lambo
 #print axioms Lambo.Statement.call_observation_moves
 #print axioms Lambo.Statement.text_twice_in_call
 #print axioms Lambo.Statement.name_beside_row_moves_label
--- Findings about the planned key
-#print axioms Lambo.Statement.issue385_planned
+-- Findings about the stored key of an action
+#print axioms Lambo.Statement.issue385
 #print axioms Lambo.Statement.old_action_rows
-#print axioms Lambo.Statement.load_check_misses_index
+#print axioms Lambo.Statement.uniq_alone_misses_index
