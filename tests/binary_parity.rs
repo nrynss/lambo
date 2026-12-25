@@ -999,7 +999,7 @@ fn a_reversed_statement_under_a_name_is_the_same_refusal_on_the_cli_and_over_mcp
         "is not written in that concept's word order",
         "to restate that concept, write it as \"the store depends on the embedder\"",
         "cite that id in the reworded concept's depends_on or against",
-        "it cannot be stored as a separate concept while the name holds its key",
+        "this text cannot be stored as a separate concept while the name holds its key",
     ] {
         assert!(refusal.contains(part), "{part:?} in:\n{refusal}");
     }

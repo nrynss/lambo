@@ -413,7 +413,8 @@ impl fmt::Display for ReferenceRefusal {
                     ),
                     None => write!(
                         f,
-                        "; it cannot be stored as a separate concept while the name holds its key"
+                        "; this text cannot be stored as a separate concept while the name holds its \
+                         key"
                     ),
                 }
             }

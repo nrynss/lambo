@@ -28,7 +28,8 @@
   - The same holds for the text of a legacy synonym row that leads to a named
     concept, imported by `names migrate` or not, and for the source text of the
     library's `Memory::declare_synonym`, which binds a name: as a statement it
-    is refused, as a label it is the named concept.
+    is refused, as a label it is the named concept. As before, a row's text is
+    a reference to that concept only once it is a durable name.
   - No name, row or concept is changed or removed, every reference by name
     resolves as before, and `names migrate` imports what it imported.
 - **Receipts.** A write queued by 0.17.0 that is ambiguous when this build

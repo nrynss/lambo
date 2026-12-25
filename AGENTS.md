@@ -223,9 +223,10 @@ stay fail-closed and stop until recall succeeds (see
   statement's own word order refuses the whole call (`ReferenceRefusalKind::NameOrder`),
   the name's own words and the text of a legacy synonym row included, and it cannot be
   stored while the name holds its key; labels and references still reach the name in any
-  order. So restate a named ruling as it is written, or cite it by id or name; a name is
-  a label, not a second way to write its statement. *Advisory, not checked:* reuse a
-  name's first spelling (a second spelling is accepted and stores nothing).
+  order. So restate a named ruling as it is written, or word the statement differently
+  and cite the ruling by id or name; a name is a label, not a second way to write its
+  statement. *Advisory, not checked:* reuse a name's first spelling (a second spelling is
+  accepted and stores nothing).
   *Known gap:* two `lambo_record_action` texts that differ only in direction are
   still one Resource (#385), so word them differently. The rule is `same_concept` and
   `Graph::name_accepts` (`src/graph/canonical.rs`, `src/graph/graph/names.rs`), modelled

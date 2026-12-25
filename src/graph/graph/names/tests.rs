@@ -568,7 +568,7 @@ fn the_name_order_refusal_names_the_name_and_its_target() {
              that concept's word order, so it is not taken as the same statement; to restate \
              that concept, write it as \"one holder at a time\"; to say something \
              else, reword this text; to rest on that concept or contradict it, cite that id in the \
-             reworded concept's depends_on or against; it cannot be stored as a separate concept \
+             reworded concept's depends_on or against; this text cannot be stored as a separate concept \
              while the name holds its key; nothing was written"
         )
     );
