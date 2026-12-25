@@ -1025,11 +1025,12 @@ open Lambo
 -- The identity rule planned for #374 and its re-key, not in the Rust yet
 #print axioms Lambo.Statement.outer_words
 #print axioms Lambo.Statement.outer_key
+#print axioms Lambo.Statement.outer_path
 #print axioms Lambo.Statement.outer_idem
 #print axioms Lambo.Statement.outer_final_mark
 #print axioms Lambo.Statement.keyO_eq_iff_perm
+#print axioms Lambo.Statement.nameKeyO_none_iff
 #print axioms Lambo.Statement.rekey_plan_load
-#print axioms Lambo.Statement.rekey_rows_kept
 #print axioms Lambo.Statement.rekey_turn
 #print axioms Lambo.Statement.rekey_names_load
 #print axioms Lambo.Statement.blocked_never_loads

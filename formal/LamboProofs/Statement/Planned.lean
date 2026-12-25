@@ -4,38 +4,37 @@
 Not in the Rust yet. Today `canonical_key` and `ordered_stems` read every character of a text, so
 `renew the lease.` and `renew the lease` are two concepts. The planned rule trims the outside of
 the whole text before either reads it (`outer`): a final `.`, `,` or `;`, and one pair of quotes,
-backticks or round brackets around everything, again and again, and never when the trim would
-lose a word. Marks inside the text stay. The key, the order sequence, the name key and both halves
-of an action key are then today's functions on the trimmed text (`keyO`, `orderO`, `nameKeyO`), so
-every result of `Statement/Spec.lean`, which takes the order sequence as a parameter, holds for the
-new one.
+backticks or round brackets around everything, again and again. Marks inside the text stay. The
+key, the order sequence, the name key and both halves of an action key are then today's functions
+on the trimmed text (`keyO`, `orderO`, `nameKeyO`). So the results of `Statement/Spec.lean` that
+take the order sequence as a parameter hold for the new one; those about `orderF` itself,
+`orderF_eq_tokensF` and `actionKey_iff`, are then about the trimmed text, not the text as typed.
+
+One round (`trimStep`) takes the candidate (`dropFinal`, else `unwrap`) and keeps it only if three
+tests pass: the order sequence keeps its length (`wordsKept`); the key does not become empty
+(`keyKept`; under the first test alone `the A.` would lose its key); and what would be left is not
+a bare path (`barePath`: no whitespace, and `is_path_like`), so `src/foo.rs.` and a path in
+backticks stay as typed and never take the key of `src/foo.rs`. The path test is a parameter: every
+result holds for any predicate.
+
+Results: no word of the order sequence is dropped (`outer_words`); a text with a key keeps one, so
+no key becomes empty (`outer_key`); no trim leaves a bare path (`outer_path`); once is enough
+(`outer_idem`); a text with and without one final mark is one text, when the mark may go
+(`outer_final_mark`); two texts share a key exactly when the stems of their trimmed texts form one
+multiset (`keyO_eq_iff_perm`); and a name loses its key only when it trims to an id
+(`nameKeyO_none_iff`). A text can still be refused that is accepted today, by a durable name whose
+key it now reaches in another word order (a case below).
 
 Rust this will change: `canonical_key`, `ordered_stems`, `name_key` (`src/graph/canonical.rs`,
 `src/graph/graph/names.rs`), `action_key` through them, and `plan_rekey` (`src/store/rekey.rs`;
-its planned form is `Statement/Rekey/Planned.lean`).
+planned in `Statement/Rekey/Planned.lean`). Its duties: `outer` runs after the invisible characters
+are erased and after NFC, or `lease.` with a zero-width joiner behind it keeps its mark; and a
+round per mark is quadratic on a text of `;` as long as the size limit allows, so the Rust trims in
+one pass or bounds the rounds.
 
-The model: `outer` on ASCII marks, by recursion on the length. One round (`trimStep`) takes the
-candidate (`dropFinal`, else `unwrap`) and keeps it only if two tests pass: the order sequence
-keeps its length (`wordsKept`), and the key does not become empty (`keyKept`). The second is
-needed: with the first alone `the A.` trims to `the A`, whose key is empty and which no write
-accepts (the case is below).
-
-Results:
-* `outer_words`: the trim never drops a word of the order sequence.
-* `outer_key`: a text with a key keeps one, so no text becomes unwritable.
-* `outer_idem`: trimming once is enough at every caller.
-* `outer_final_mark`: a text and the same text with one final mark have one trimmed text, and so
-  one key and one order, when the mark may go.
-* `keyO_eq_iff_perm`: two texts share a key exactly when the stems of their trimmed texts form
-  the same multiset.
-
-The examples are the pairs the rule must keep apart, the pairs it joins that a reader may call
-different, three statements that are not true of it, and the path cases.
-
-Boundary: ASCII marks only; the marks of other scripts and curly quotes are left out. The
-search terms (`normalize_tokens` for the keyword index), which trim every word, are not modelled:
-they only rank. Synonym lookup stays on the raw text and is an input, as in `Canonical.lean`. A
-repository-scoped path's key (`scoped_key_unchecked`) does not go through `outer`.
+Boundary: ASCII marks only; the Rust also trims the marks of other scripts and curly quotes. The
+search terms (`normalize_tokens`), which trim every word, only rank and are not modelled. Synonym
+lookup stays on the raw text, as in `Canonical.lean`. A scoped path's key skips `outer`.
 -/
 
 import LamboProofs.Statement.Examples
@@ -106,26 +105,33 @@ def wordsKept (stop : Token → Bool) (stem : Token → Token) (cand t : Text) :
 def keyKept (stop : Token → Bool) (stem : Token → Token) (cand : Text) : Bool :=
   !(tokensF stop stem cand).isEmpty
 
+/-- A path and nothing else: no whitespace inside, and `path`, which stands for `is_path_like`. -/
+def barePath (path : Text → Bool) (s : Text) : Bool :=
+  !(trim s).any isWs && path (trim s)
+
 /-- `outer`, planned: the text identity reads. -/
-def outer (stop : Token → Bool) (stem : Token → Token) : Text → Text :=
-  outerWith (fun cand t => wordsKept stop stem cand t && keyKept stop stem cand)
+def outer (path : Text → Bool) (stop : Token → Bool) (stem : Token → Token) : Text → Text :=
+  outerWith (fun cand t =>
+    wordsKept stop stem cand t && (keyKept stop stem cand && !barePath path cand))
 
 /-- `ordered_stems`, planned. -/
-def orderO (stop : Token → Bool) (stem : Token → Token) (s : Text) : List Token :=
-  orderF stop stem (outer stop stem s)
+def orderO (path : Text → Bool) (stop : Token → Bool) (stem : Token → Token) (s : Text) :
+    List Token :=
+  orderF stop stem (outer path stop stem s)
 
 /-- `canonical_key(s, |_| None)`, planned. -/
-def keyO (stop : Token → Bool) (stem : Token → Token) (s : Text) : Text :=
-  keyF stop stem (outer stop stem s)
+def keyO (path : Text → Bool) (stop : Token → Bool) (stem : Token → Token) (s : Text) : Text :=
+  keyF stop stem (outer path stop stem s)
 
-/-- `name_key`, planned: today's checks, on the planned key. The id check still reads the name as
-typed (the last case below). -/
-def nameKeyO (sizeOk isUuid : Text → Bool) (stop : Token → Bool) (stem : Token → Token)
+/-- `name_key`, planned: today's checks on the planned key, and the id check also on the trimmed
+name, so `deadbeef.` is refused as `deadbeef` is. -/
+def nameKeyO (path sizeOk isUuid : Text → Bool) (stop : Token → Bool) (stem : Token → Token)
     (s : Text) : Option Text :=
   if sizeOk s = false then none
   else
-    let k := keyO stop stem s
-    if k.isEmpty || idShaped isUuid (trim s) then none else some k
+    let k := keyO path stop stem s
+    if k.isEmpty || idShaped isUuid (trim s) || idShaped isUuid (outer path stop stem s) then none
+    else some k
 
 /-! ## Trimming whitespace -/
 
@@ -374,6 +380,20 @@ theorem outerGo_key (hok : ∀ c t, ok c t = true → tokensF stop stem c ≠ []
       exact outerGo_key hok n cand (hok cand _ (trimStep_some hc).2)
     · simpa [tokensF_trim] using h
 
+/-- The rounds change nothing but the whitespace around the text, or end in a candidate that
+passed the test. -/
+theorem outerGo_last : ∀ (n : Nat) (s : Text),
+    outerGo ok n s = trim s ∨ ∃ c t, ok c t = true ∧ outerGo ok n s = trim c
+  | 0, _ => .inl rfl
+  | n + 1, s => by
+    unfold outerGo
+    split
+    · rename_i cand hc
+      rcases outerGo_last n cand with h | h
+      · exact .inr ⟨cand, _, (trimStep_some hc).2, h⟩
+      · exact .inr h
+    · exact .inl rfl
+
 theorem outerWith_idem (s : Text) : outerWith ok (outerWith ok s) = outerWith ok s := by
   obtain ⟨h1, h2⟩ := outerGo_trimmed (ok := ok) s.length s (Nat.le_refl _)
   exact outerGo_fixed h1 h2 _
@@ -400,42 +420,61 @@ theorem outerWith_final_mark {s : Text} {c p : Char} (hc : finalMark c = true)
 /-- The trim never drops a word: the order sequence of the trimmed text is as long as that of the
 text as typed. So a text with a word order keeps one, and a text whose last word would become a
 stopword (`the flag is on.`) or an empty stem is left as it is. -/
-theorem outer_words (stop : Token → Bool) (stem : Token → Token) (s : Text) :
-    (orderO stop stem s).length = (orderF stop stem s).length :=
+theorem outer_words (path : Text → Bool) (stop : Token → Bool) (stem : Token → Token) (s : Text) :
+    (orderO path stop stem s).length = (orderF stop stem s).length :=
   outerGo_words (fun c t h => by simpa [wordsKept] using (Bool.and_eq_true_iff.mp h).1) _ s
 
-/-- No text becomes unwritable: a text whose key is not empty today has a key that is not empty
-under the trim, so `reject_empty_key` refuses nothing it accepts today. -/
-theorem outer_key (hn : NoSep stop stem) (s : Text) (h : keyF stop stem s ≠ []) :
-    keyO stop stem s ≠ [] := by
+/-- No key becomes empty: a text whose key is not empty today has a key that is not empty under
+the trim, so `reject_empty_key` refuses nothing it accepts today. -/
+theorem outer_key (path : Text → Bool) (hn : NoSep stop stem) (s : Text)
+    (h : keyF stop stem s ≠ []) : keyO path stop stem s ≠ [] := by
   have h0 : tokensF stop stem s ≠ [] := by
     intro h0
     exact h (by rw [Lambo.Canonical.keyF_eq, h0]; rfl)
-  have h1 : tokensF stop stem (outer stop stem s) ≠ [] :=
-    outerGo_key (fun c t h => by simpa [keyKept] using (Bool.and_eq_true_iff.mp h).2) _ s h0
+  have h1 : tokensF stop stem (outer path stop stem s) ≠ [] :=
+    outerGo_key (fun c t h => by
+      simpa [keyKept] using
+        (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).2).1) _ s h0
   rw [keyO, Lambo.Canonical.keyF_eq]
   refine Lambo.Canonical.joinSp_ne_nil _ (fun t ht => ?_) ?_
   · exact Lambo.Canonical.tokensF_good hn t ((Lambo.Canonical.sort_perm _).mem_iff.mp ht)
   · intro h2
-    have := (Lambo.Canonical.sort_perm (tokensF stop stem (outer stop stem s))).length_eq
+    have := (Lambo.Canonical.sort_perm (tokensF stop stem (outer path stop stem s))).length_eq
     rw [h2] at this
     exact h1 (List.length_eq_zero_iff.mp this.symm)
 
+/-- No trim leaves a bare path: when the trimmed text is one, the text as typed was that path. So
+a text with marks around a path never gets the path's key by the trim, and the Entity
+`src/foo.rs.` is not taken for the file `src/foo.rs`. -/
+theorem outer_path (path : Text → Bool) (stop : Token → Bool) (stem : Token → Token) (s : Text)
+    (h : barePath path (outer path stop stem s) = true) : outer path stop stem s = trim s := by
+  rcases outerGo_last (ok := fun cand t =>
+      wordsKept stop stem cand t && (keyKept stop stem cand && !barePath path cand)) s.length s with
+    h1 | ⟨c, t, hok, h1⟩
+  · exact h1
+  · have hc := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp hok).2).2
+    have h2 : outer path stop stem s = trim c := h1
+    rw [h2] at h
+    simp only [barePath, trim_trim] at h hc
+    rw [h] at hc
+    cases hc
+
 /-- Trimming once is enough: every caller may trim a text that was trimmed before. -/
-theorem outer_idem (stop : Token → Bool) (stem : Token → Token) (s : Text) :
-    outer stop stem (outer stop stem s) = outer stop stem s :=
+theorem outer_idem (path : Text → Bool) (stop : Token → Bool) (stem : Token → Token) (s : Text) :
+    outer path stop stem (outer path stop stem s) = outer path stop stem s :=
   outerWith_idem s
 
 /-- A text with and without one final mark is one text to identity, so one key and one order
 (the issue's `x` and `x.`): when the text before the mark, leading whitespace aside, ends in `p`,
-a `.` does not follow a `.`, `/`, `\` or whitespace, the mark's word is not lost and the text has
-a key. -/
-theorem outer_final_mark (stop : Token → Bool) (stem : Token → Token) {s : Text} {c p : Char}
+a `.` does not follow a `.`, `/`, `\` or whitespace, the mark's word is not lost, the text has a
+key and it is not a bare path. -/
+theorem outer_final_mark (path : Text → Bool) (stop : Token → Bool) (stem : Token → Token)
+    {s : Text} {c p : Char}
     (hc : finalMark c = true) (hp : (s.dropWhile isWs).getLast? = some p)
     (hd : (c == '.' && dotStays p) = false)
     (hw : (orderF stop stem s).length = (orderF stop stem (s ++ [c])).length)
-    (hk : tokensF stop stem s ≠ []) :
-    outer stop stem (s ++ [c]) = outer stop stem s := by
+    (hk : tokensF stop stem s ≠ []) (hb : barePath path s = false) :
+    outer path stop stem (s ++ [c]) = outer path stop stem s := by
   refine outerWith_final_mark hc hp hd ?_
   have h1 : orderF stop stem (s.dropWhile isWs) = orderF stop stem s := by
     simp [orderF, written_dropWhile]
@@ -444,35 +483,66 @@ theorem outer_final_mark (stop : Token → Bool) (stem : Token → Token) {s : T
     simp [orderF, written_dropWhile]
   have h3 : tokensF stop stem (s.dropWhile isWs) = tokensF stop stem s := by
     simp [tokensF, Lambo.Canonical.tokens_dropWhile]
-  simp [wordsKept, keyKept, h1, h2, h3, hw, hk]
+  have h4 : barePath path (s.dropWhile isWs) = false := by
+    simpa only [barePath, trim_dropWhile] using hb
+  simp [wordsKept, keyKept, h1, h2, h3, h4, hw, hk]
 
 /-- Two texts share a key exactly when the nonempty stems of their trimmed texts form the same
 multiset: the sentence the docs quote for `canonical_key`, after the trim. -/
-theorem keyO_eq_iff_perm (hn : NoSep stop stem) (a b : Text) :
-    keyO stop stem a = keyO stop stem b ↔
-      (tokensF stop stem (outer stop stem a)).Perm (tokensF stop stem (outer stop stem b)) :=
+theorem keyO_eq_iff_perm (path : Text → Bool) (hn : NoSep stop stem) (a b : Text) :
+    keyO path stop stem a = keyO path stop stem b ↔
+      (tokensF stop stem (outer path stop stem a)).Perm
+        (tokensF stop stem (outer path stop stem b)) :=
   Lambo.Canonical.keyF_eq_iff_perm hn _ _
+
+/-- A name that has a key today loses it exactly when its trimmed text has the shape of an id
+(`deadbeef.`, or `deadbeef` in quotes). It never gets an empty key. -/
+theorem nameKeyO_none_iff (path sizeOk isUuid : Text → Bool) (hn : NoSep stop stem) {s k : Text}
+    (h : Lambo.Canonical.nameKeyF sizeOk isUuid stop stem s = some k) :
+    nameKeyO path sizeOk isUuid stop stem s = none ↔
+      idShaped isUuid (outer path stop stem s) = true := by
+  unfold Lambo.Canonical.nameKeyF at h
+  split at h
+  · cases h
+  · rename_i hsz
+    simp only at h
+    split at h
+    · cases h
+    · rename_i hk
+      simp only [Bool.or_eq_true, List.isEmpty_iff, not_or, Bool.not_eq_true] at hk
+      have := outer_key path hn s hk.1
+      simp [nameKeyO, hsz, hk.2, this]
 
 /-! ## Cases
 
 The stopwords are the real `STOPWORDS`; the stemmer is the table of `Examples.lean`. -/
 
+/-- A stand-in for `is_path_like` on a text without whitespace: a separated name whose first
+segment has no `.` inside, or a lone file name by two of the known extensions. -/
+def path1 (t : Text) : Bool :=
+  let sep : Char → Bool := fun c => c == '/' || c == '\\'
+  if t.any sep then !((t.takeWhile (fun c => !sep c)).dropWhile (· == '.')).contains '.'
+  else [".rs", ".md"].any (fun e => e.toList.isSuffixOf t && e.length < t.length)
+
 /-- The trimmed text of a string, with the concrete tables. -/
-def outer1 (s : String) : String := String.ofList (outer stop0 stem1 s.toList)
+def outer1 (s : String) : String := String.ofList (outer path1 stop0 stem1 s.toList)
 
 /-- The rule with the word test alone. -/
 def outerD1 (s : String) : String := String.ofList (outerWith (wordsKept stop0 stem1) s.toList)
 
 /-- The planned order sequence of a string. -/
-def ordO1 (s : String) : List Token := orderO stop0 stem1 s.toList
+def ordO1 (s : String) : List Token := orderO path1 stop0 stem1 s.toList
+
+/-- The planned key of a string. -/
+def keyO1 (s : String) : Text := keyO path1 stop0 stem1 s.toList
 
 /-- A text of a given type, keyed by the planned key. -/
 def itemO (k : Kind) (s : String) : Item Text String :=
-  { kind := k, key := keyO stop0 stem1 s.toList, content := s }
+  { kind := k, key := keyO1 s, content := s }
 
 /-- Whether two strings have one key and one order sequence under the planned rule. -/
 def one (a b : String) : Bool :=
-  keyO stop0 stem1 a.toList == keyO stop0 stem1 b.toList && ordO1 a == ordO1 b
+  keyO1 a == keyO1 b && ordO1 a == ordO1 b
 
 /-- The same under today's rule. -/
 def oneToday (a b : String) : Bool :=
@@ -495,7 +565,7 @@ example : one "No, changes are allowed" "No changes are allowed" = false ∧
 
 -- With the full stops trimmed the reversed pair has one key and two orders, so the word-order
 -- guard of #375 sees it; today the keys differ and the guard is not asked.
-example : keyO stop0 stem1 "migrate A to B.".toList = keyO stop0 stem1 "migrate B to A.".toList ∧
+example : keyO1 "migrate A to B." = keyO1 "migrate B to A." ∧
     ordO1 "migrate A to B." ≠ ordO1 "migrate B to A." ∧
     keyF stop0 stem1 "migrate A to B.".toList ≠ keyF stop0 stem1 "migrate B to A.".toList := by
   decide
@@ -517,10 +587,35 @@ example : outerD1 "the A." = "the A" ∧ keyF stop0 stem1 "the A".toList = [] �
     keyF stop0 stem1 "the A.".toList ≠ [] ∧ outer1 "the A." = "the A." ∧
     outerD1 "isA." = "isA" ∧ keyF stop0 stem1 "isA".toList = [] := by decide
 
+-- Quotes and brackets stay around a text that starts with a stopword: inside them the stopword
+-- would no longer be a word of the order sequence.
+example : outer1 "\"the lease is safe\"" = "\"the lease is safe\"" ∧
+    one "\"the lease is safe\"" "the lease is safe" = false ∧
+    outer1 "(in the store)" = "(in the store)" ∧ outer1 "\"lease is safe\"" = "lease is safe" := by
+  decide
+
+-- The Rust erases invisible characters first. Read before that step, a zero-width joiner behind
+-- the full stop hides it.
+example : outer1 "renew the lease.\u200D" = "renew the lease.\u200D" ∧
+    outer1 (String.ofList ("renew the lease.\u200D".toList.filter (· != '\u200D'))) =
+      "renew the lease" := by decide
+
+-- Not true: "what can be written today can be written after". The ruling is named. Its words in
+-- another order are refused today without the full stop and stored with it; after the change both
+-- are refused.
+example : (let g := [stored 1 .logic "the single writer lease"]
+     let own := named1 "single-writer-lease"
+     let today := fun s => lookup ord1 own ⟨g, []⟩ (item .logic s).key (item .logic s)
+     let after := fun s => lookup ordO1 own ⟨g, []⟩ (itemO .logic s).key (itemO .logic s)
+     today "The lease of the single writer" = .refused 1 ∧
+       today "The lease of the single writer." = .unmatched ∧
+       after "The lease of the single writer." = .refused 1 ∧
+       after "The single writer lease." = .matched 1) := by decide
+
 -- Not true: "the key of a key is the key", even for the identity stemmer.
 -- `b (x y)` has the key `(x b y)`, which the trim unwraps.
-example : keyO stop0 id (keyO stop0 id "b (x y)".toList) ≠ keyO stop0 id "b (x y)".toList := by
-  decide
+example : keyO path1 stop0 id (keyO path1 stop0 id "b (x y)".toList) ≠
+    keyO path1 stop0 id "b (x y)".toList := by decide
 
 -- Not true: "a final full stop never changes the key".
 example : one "./.." "./..." = false ∧ one "the flag is on" "the flag is on." = false := by
@@ -536,17 +631,26 @@ example : one "x = 1," "x = 1" = true ∧ one "x = 1." "x = 1" = true ∧
     one "example.com." "example.com" = true ∧ one "\"null\"" "null" = true ∧
     one "(1,)" "1" = true := by decide
 
--- A path. `docs/.` is left alone. `src/foo.rs.` gets the key of `src/foo.rs`; under a repository
--- scope the two are still two Resources, because `scoped_key_unchecked` keeps the final dot.
-example : outer1 "docs/." = "docs/." ∧ outer1 "\"docs/.\"" = "docs/." ∧
-    one "src/foo.rs." "src/foo.rs" = true ∧ one "`src/foo.rs`" "src/foo.rs" = true := by decide
+-- Paths. What would leave a bare path stays as typed, in every round, so `src/foo.rs.` and a path
+-- in backticks are not the file's label; without the path test they take its key and its order. A
+-- sentence that ends in a path is trimmed.
+example : outer1 "docs/." = "docs/." ∧ outer1 "\"docs/.\"" = "\"docs/.\"" ∧
+    one "src/foo.rs." "src/foo.rs" = false ∧ one "`src/foo.rs`" "src/foo.rs" = false ∧
+    outer1 "`src/foo.rs.`" = "`src/foo.rs.`" ∧ outer1 "( src/foo.rs )" = "( src/foo.rs )" ∧
+    one "`README.md`" "README.md" = false ∧
+    keyO (fun _ => false) stop0 stem1 "src/foo.rs.".toList = keyO1 "src/foo.rs" ∧
+    outer1 "the lease is in src/foo.rs." = "the lease is in src/foo.rs" := by decide
 
--- The id check reads the name as typed: `deadbeef` is refused as a name, and `deadbeef.` is
--- accepted with the key `deadbeef` would have.
-example : nameKeyO (fun _ => true) (fun _ => false) stop0 stem1 "deadbeef.".toList =
-      some "deadbeef".toList ∧
-    Lambo.Canonical.nameKeyF (fun _ => true) (fun _ => false) stop0 stem1 "deadbeef".toList =
-      none := by
+-- A known limit: slash prose without whitespace is path-like, so its mark stays.
+example : one "TCP/IP." "TCP/IP" = false ∧ one "use TCP/IP." "use TCP/IP" = true := by decide
+
+-- The id check reads the trimmed name too: `deadbeef.` has a key today and none after, where the
+-- check of the name as typed alone would give it the key of the id `deadbeef`.
+example : Lambo.Canonical.nameKeyF (fun _ => true) (fun _ => false) stop0 stem1
+      "deadbeef.".toList = some "deadbeef.".toList ∧
+    nameKeyO path1 (fun _ => true) (fun _ => false) stop0 stem1 "deadbeef.".toList = none ∧
+    nameKeyO path1 (fun _ => true) (fun _ => false) stop0 stem1 "\"deadbeef\"".toList = none ∧
+    keyO1 "deadbeef." = "deadbeef".toList := by
   decide
 
 end Lambo.Statement

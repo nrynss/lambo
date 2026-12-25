@@ -374,15 +374,19 @@
     without its outside marks (`outer`). The trim never drops a word and never
     leaves a text without a key (`outer_words`, `outer_key`), once is enough
     (`outer_idem`), and a text with and without one final mark is one text
-    (`outer_final_mark`). The test that no word of the order sequence is lost
-    is not enough alone: `the A.` would trim to `the A`, whose key is empty, so
-    the rule also keeps the key from becoming empty.
+    when the mark may go (`outer_final_mark`). The test that no word of the
+    order sequence is lost is not enough alone: `the A.` would trim to `the A`,
+    whose key is empty, so the rule also keeps the key from becoming empty. And
+    it never leaves a bare path, so `src/foo.rs.` does not take the key of
+    `src/foo.rs` (`outer_path`).
   - `formal/LamboProofs/Statement/Rekey/Planned.lean` (#374): the re-key that
     change needs. The rows that keep their key are checked too, so the result
-    passes the load check with nothing assumed of them (`rekey_plan_load`); no
-    concept row is merged or removed (`rekey_rows_kept`); and a session loads
-    after it unless a durable name is blocked, in which case no keys make it
-    load until a name is given up (`rekey_names_load`, `blocked_never_loads`).
+    passes the load check with nothing assumed of them (`rekey_plan_load`), and
+    only keys change. A row that was set aside is taken up again by the next
+    run. A session does not load after it while a durable name is blocked,
+    whatever keys its names are given, or while an action row has a stale key
+    (`rekey_names_load`, `blocked_never_loads`, `rekey_action_rows`); for a
+    blocked name the operator removes one name row and provisions again.
   - `formal/LamboProofs/Statement/Demote/Planned.lean` (#386): `demote` as one
     plan and one transaction. A refused call writes nothing
     (`demote_refused_unchanged`), is refused exactly for a sentence a durable
@@ -396,7 +400,7 @@
     (`one_accepted_per_handle`); and a refusal leaves the table as it was
     (`refusal_keeps_state`).
 
-  With them the models have 2,600 theorems in 71 files.
+  With them the models have 2,604 theorems in 71 files.
 
 ## 0.17.0 (2026-12-23)
 

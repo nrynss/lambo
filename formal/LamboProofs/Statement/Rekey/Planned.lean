@@ -4,40 +4,37 @@
 Not in the Rust yet. `Statement/Planned.lean` changes the key and the order sequence of nearly
 every stored sentence, so `lambo provision` has to re-key a store before a new build attaches to
 it. Today's `plan_rekey` (`src/store/rekey.rs`, `Spec.rekey_plan_uniq`) moves plain concept rows
-and trusts that the rows which keep their key still pass the load check. That holds while only
-keys change. It fails when the order sequence changes: two statements under one key, in two
-orders before and one after, both stay and are now one concept. The planned re-key adds a check
-of the rows that stay, re-keys durable names and rewrites action keys.
+and trusts that the rows which keep their key still pass the load check. That fails when the order
+sequence changes: two statements under one key, in two orders before and one after, both stay and
+are now one concept. The planned re-key checks the rows that stay, re-keys durable names and
+rewrites action keys. It gives every row it read back, one for one; only keys change.
 
-The plan, in order:
-1. Names. Each name takes the key its spelling has now (`planNames`). A name that cannot is
-   blocked (`nameBlocked`): its new key is empty, another name with another target takes the same
-   key, or a concept other than its target holds it.
-2. Plain concepts, as today: `Spec.rekeyRound` over the rows that move, in id order, until a round
-   refuses nothing. A refused row keeps its old key.
-3. Actions. The canonical half of an action key moves as a plain key does, and the order half is
-   written again from the content (`storedAfter`). A row whose order half is neither the old nor
-   the new sequence is left and reported (`stale`).
-4. The rows that stay are checked with the load's own test. Of two that are now one concept the
-   later is set aside on its placeholder key (`setAside`, `planned`).
+1. Names take the key their spelling has now (`planNames`). A name that cannot is blocked
+   (`nameBlocked`): `name_key` refuses its spelling (a stored `deadbeef.`, now an id; its key is
+   never empty, `outer_key`), another name with another target takes the same key, or a concept
+   other than its target holds it.
+2. Plain concepts move as today, by `Spec.rekeyRound` in id order until a round refuses nothing. A
+   refused row keeps its old key. A row on its own placeholder is a candidate too (`candidate`).
+3. Actions: the canonical half moves as a plain key does, the order half is written again from the
+   content (`storedAfter`). A row whose order half is neither the old nor the new sequence is left
+   and reported (`stale`), and the session does not load while it is there.
+4. Of two rows that stay and are now one concept the later is set aside on its placeholder key
+   (`setAside`, `planned`). When another row holds a row's placeholder, which no rule derives, the
+   session is blocked and nothing of it is written (`placeholderTaken`, `planRows`).
 
-Results:
-* `rekey_plan_load`: after the plan the concept rows pass the load check, with no hypothesis on
-  the rows that stay.
-* `rekey_rows_kept`: no concept row is merged or removed; only keys change.
-* `rekey_turn`: which row keeps its old key. A row is refused, or set aside, exactly when at its
-  turn it is the same concept as a row already held, so a row that stays wins over one that
-  moves, and of two that move or two that stay the earlier wins.
-* `rekey_names_load`, `blocked_never_loads`: the names pass the load check when no name is
-  blocked, and a session with a blocked name cannot load under any keys until a name is given up.
-* `rekey_action_rows`, `rekey_reads_back`: the action rows pass the load check exactly when step 3
-  reported none, and the stores then read back the rows the plan made.
+Results: the concept rows pass the load check, with nothing asked of the rows that stay
+(`rekey_plan_load`); a row is refused, or set aside, exactly when at its turn it is the same concept
+as a row already held (`rekey_turn`); the names pass when none is blocked, and with a blocked name
+no keys of the name rows load the session (`rekey_names_load`, `blocked_never_loads`); the action
+rows pass exactly when step 3 reported none, and the stores then read back the plan's rows
+(`rekey_action_rows`, `rekey_reads_back`).
 
-Boundary: the rows are given in id order, and the ids of a list are whatever the caller gives.
-That the rounds end, and the placeholder and name checks that add to `refused`, are as in
-`Spec.lean`. A name's stored key is taken to be the new key or an old form of its spelling, as in
-any session an older build loaded. What happens to the other rows of a blocked session is not
-modelled. Not modelled either: synonym rows (step 5), the marker (step 6) and the attach gate.
+For the Rust: every row whose stored key changes is parked on its placeholder first, actions
+included, because one can take the old stored key of another that stays (a case below).
+
+Boundary: the rows are given in id order; that the rounds end, and the name check that adds to
+`refused`, are as in `Spec.lean`. A name's stored key is taken to be the new key or an old form of
+its spelling. Not modelled: synonym rows, the marker, the attach gate.
 -/
 
 import LamboProofs.Statement.Planned
@@ -66,6 +63,30 @@ An action that is set aside is still an action, with the placeholder as its cano
 def planned (ph : ι → κ) (new : ι → Option κ) (refused aside : List ι) (c : Concept ι κ τ) :
     Concept ι κ τ :=
   if c.id ∈ aside then { c with key := ph c.id } else rekeyed new refused c
+
+/-- The key a row may move to in step 2: the one its text has now, when its stored key is another
+and is an old form of its text's key (`old`) or the row's own placeholder. So a row an earlier run
+set aside is taken up again, and gets its key once no other row is the same concept. -/
+def candidate (old : τ → κ → Bool) (now : τ → κ) (ph : ι → κ) (c : Concept ι κ τ) : Option κ :=
+  if (old c.content c.key || decide (c.key = ph c.id)) && decide (c.key ≠ now c.content)
+  then some (now c.content) else none
+
+/-- The new keys of a session's rows, by id. -/
+def newOf (old : τ → κ → Bool) (now : τ → κ) (ph : ι → κ) (rows : List (Concept ι κ τ)) (i : ι) :
+    Option κ :=
+  (rows.find? (fun c => decide (c.id = i))).bind (candidate old now ph)
+
+/-- Whether a row holds the placeholder of another. A row's own does not count: an earlier run put
+it there. -/
+def placeholderTaken (ph : ι → κ) (rows : List (Concept ι κ τ)) : Bool :=
+  rows.any (fun c => rows.any (fun d => decide (d.id ≠ c.id) && decide (d.key = ph c.id)))
+
+/-- Steps 2 and 4 for one session: the rows the plan writes, or `none` for a session blocked by a
+taken placeholder, of which nothing is written. -/
+def planRows (ord : τ → ω) (ph : ι → κ) (new : ι → Option κ) (refused : List ι)
+    (rows : List (Concept ι κ τ)) : Option (List (Concept ι κ τ)) :=
+  if placeholderTaken ph rows then none
+  else some (rows.map (planned ph new refused (setAside ord new refused rows)))
 
 /-- What a round holds once it has taken the rows `cs`: what it held, and each row not refused. -/
 def heldAfter (ord : τ → ω) : List (Item κ τ) → List (Concept ι κ τ) → List (Item κ τ)
@@ -123,12 +144,7 @@ theorem rekeyRound_kept {ord : τ → ω} :
         · exact ih2 c hc' d hd' hnc hnd hs
 
 omit [DecidableEq ι] in
-/-- **Which row keeps its old key.** A round reaches a row holding what it held at its start and
-every earlier row it did not refuse, and refuses the row exactly when it is the same concept as
-one of those (`rekeyRound`'s own test, at `c :: post`). So against a row that stays the moving row
-is refused; of two moving rows that collide the later by id is refused, and it keeps its old key;
-and of two rows that stay and are now one concept the later is set aside (`setAside`). -/
-theorem rekey_turn (ord : τ → ω) :
+theorem rekeyRound_append (ord : τ → ω) :
     ∀ (pre post : List (Concept ι κ τ)) (held : List (Item κ τ)),
       rekeyRound ord held (pre ++ post) =
         rekeyRound ord held pre ++ rekeyRound ord (heldAfter ord held pre) post
@@ -136,20 +152,88 @@ theorem rekey_turn (ord : τ → ω) :
   | c :: pre, post, held => by
     simp only [List.cons_append, rekeyRound, heldAfter]
     split
-    · simp [rekey_turn ord pre post held]
-    · exact rekey_turn ord pre post (c.toItem :: held)
+    · simp [rekeyRound_append ord pre post held]
+    · exact rekeyRound_append ord pre post (c.toItem :: held)
+
+omit [DecidableEq ι] in
+theorem rekeyRound_ids (ord : τ → ω) :
+    ∀ (cs : List (Concept ι κ τ)) (held : List (Item κ τ)),
+      ∀ i ∈ rekeyRound ord held cs, ∃ c ∈ cs, c.id = i
+  | [], _, _, h => by cases h
+  | c :: cs, held, i, h => by
+    unfold rekeyRound at h
+    split at h
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact ⟨c, List.mem_cons_self .., rfl⟩
+      · obtain ⟨d, hd, e⟩ := rekeyRound_ids ord cs held i h
+        exact ⟨d, List.mem_cons_of_mem _ hd, e⟩
+    · obtain ⟨d, hd, e⟩ := rekeyRound_ids ord cs _ i h
+      exact ⟨d, List.mem_cons_of_mem _ hd, e⟩
+
+omit [DecidableEq ι] in
+/-- **Which row keeps its old key.** A round refuses the row `c` exactly when, at its turn, `c` is
+the same concept as a row it holds: one held from the start, or an earlier one it did not refuse
+(`heldAfter`). So against a row that stays the moving row is refused, and of two moving rows that
+collide the later by id; and, by the same test in `setAside`, of two rows that stay and are now one
+concept the later is set aside. -/
+theorem rekey_turn (ord : τ → ω) (held : List (Item κ τ)) (pre post : List (Concept ι κ τ))
+    (c : Concept ι κ τ) (hid : ∀ d ∈ pre ++ post, d.id ≠ c.id) :
+    c.id ∈ rekeyRound ord held (pre ++ c :: post) ↔
+      ∃ x ∈ heldAfter ord held pre, same ord c.toItem x = true := by
+  have hout : ∀ (cs : List (Concept ι κ τ)) (h : List (Item κ τ)), (∀ d ∈ cs, d ∈ pre ++ post) →
+      c.id ∉ rekeyRound ord h cs := by
+    intro cs h hcs hin
+    obtain ⟨d, hd, e⟩ := rekeyRound_ids ord cs h _ hin
+    exact hid d (hcs d hd) e
+  rw [rekeyRound_append, List.mem_append, ← List.any_eq_true]
+  have h1 := hout pre held (fun d hd => List.mem_append_left _ hd)
+  constructor
+  · rintro (h | h)
+    · exact absurd h h1
+    · unfold rekeyRound at h
+      split at h
+      · assumption
+      · exact absurd h (hout post _ (fun d hd => List.mem_append_right _ hd))
+  · intro h
+    right
+    unfold rekeyRound
+    rw [ite_eq_left h]
+    exact List.mem_cons_self ..
 
 /-- **After the plan the concept rows pass the load check, whatever the rows that stay.** The
-round's exit is `plan_rekey`'s own, and the placeholder of a row set aside must be the key of no
-other row, which the planner has to check as it does for a row it parks. Nothing is asked of the
-rows that keep their key: step 4 has set aside every one that is now the same concept as an
-earlier one. `ord` is the order sequence after the change. -/
+round's exit is `plan_rekey`'s own. Two rows have two placeholders, and no rule derives one
+(`placeholder_key`: a derived key does not contain `lambo-rekey`). Nothing is asked of the rows that
+keep their key: step 4 has set aside every one that is now the same concept as an earlier one.
+`ord` is the order sequence after the change. -/
 theorem rekey_plan_load (ord : τ → ω) (ph : ι → κ) (new : ι → Option κ) (refused : List ι)
-    (rows : List (Concept ι κ τ))
+    (rows rows' : List (Concept ι κ τ))
     (hround : newlyRefused ord new refused rows = [])
-    (hph : ∀ c ∈ rows, ∀ d ∈ rows, c.id ∈ setAside ord new refused rows →
-      (planned ph new refused (setAside ord new refused rows) d).key = ph c.id → d = c) :
-    LoadOk ord (rows.map (planned ph new refused (setAside ord new refused rows))) := by
+    (hid : ∀ c ∈ rows, ∀ d ∈ rows, c.id = d.id → c = d)
+    (hinj : ∀ i j, ph i = ph j → i = j)
+    (hnew : ∀ i k, new i = some k → ∀ j, k ≠ ph j)
+    (hplan : planRows ord ph new refused rows = some rows') : LoadOk ord rows' := by
+  unfold planRows at hplan
+  split at hplan
+  · cases hplan
+  rename_i hfree
+  cases hplan
+  have hph : ∀ c ∈ rows, ∀ d ∈ rows, c.id ∈ setAside ord new refused rows →
+      (planned ph new refused (setAside ord new refused rows) d).key = ph c.id → d = c := by
+    intro c hc d hd _ hk
+    unfold planned at hk
+    split at hk
+    · exact hid d hd c hc (hinj _ _ hk)
+    · unfold rekeyed at hk
+      split at hk
+      · rename_i hm
+        unfold moves at hm
+        cases hn : new d.id with
+        | none => simp [hn] at hm
+        | some k =>
+          simp only [hn, Option.getD_some] at hk
+          exact absurd hk (hnew _ _ hn _)
+      · refine hid d hd c hc (Decidable.byContradiction fun hne => hfree ?_)
+        exact List.any_eq_true.mpr ⟨c, hc, List.any_eq_true.mpr ⟨d, hd, by simp [hne, hk]⟩⟩
   intro x' hx' y' hy' hex hey hs
   obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hx'
   obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hy'
@@ -203,21 +287,6 @@ theorem rekey_plan_load (ord : τ → ω) (ph : ι → κ) (new : ι → Option 
     cases this
   · exact hmov _ (moved x hx (old x hex) hmx) _ (moved y hy (old y hey) hmy) hs
 
-omit [DecidableEq κ] in
-/-- **No concept row is merged or removed.** The plan gives every row it read back, in the same
-place, with its id, type and content; only keys change. -/
-theorem rekey_rows_kept (ph : ι → κ) (new : ι → Option κ) (refused aside : List ι)
-    (rows : List (Concept ι κ τ)) :
-    (rows.map (planned ph new refused aside)).map (fun c => (c.id, c.kind, c.content)) =
-      rows.map (fun c => (c.id, c.kind, c.content)) := by
-  rw [List.map_map]
-  apply List.map_congr_left
-  intro c _
-  simp only [Function.comp, planned, rekeyed]
-  split
-  · rfl
-  · split <;> rfl
-
 /-! ## Durable names: step 1 -/
 
 /-- A row of `concept_names`: the key, the concept the name is bound to, and the spelling the key
@@ -238,9 +307,10 @@ def NamesLoad (nk : σ → Option κ) (g : List (Concept ι κ τ)) (names : Lis
     (∀ r ∈ names, ∀ r' ∈ names, r.key = r'.key → r = r') ∧
     ∀ r ∈ names, ∀ c ∈ g, c.key = r.key → c.id = r.target
 
-/-- A name the re-key cannot move, the three blocked cases: `name_key` gives its spelling no key
-now; another name, bound to another concept, has the same new key; or a concept other than its
-target holds that key after steps 2 to 4. -/
+/-- A name the re-key cannot move, the three blocked cases: `name_key` refuses its spelling now,
+which happens when the spelling trims to an id (`nameKeyO_none_iff`); another name, bound to another
+concept, has the same new key; or a concept other than its target holds that key after steps 2 to
+4. -/
 def nameBlocked (nk : σ → Option κ) (g : List (Concept ι κ τ)) (names : List (NameRow ι κ σ))
     (r : NameRow ι κ σ) : Bool :=
   match nk r.spelling with
@@ -335,10 +405,12 @@ theorem rekey_names_load (nk : σ → Option κ) (g : List (Concept ι κ τ))
     exact ⟨r', hr', by rw [hk, hkk], by rw [ht0]; exact hn r0 hr0 (by rw [hk0, hkk])⟩
 
 omit [DecidableEq ω] in
-/-- **A session with a blocked name cannot load until a name is given up.** Whatever keys the name
-rows are given, while every name keeps its spelling and its target the load check refuses the
-session. So the three blocked cases are not a weakness of the plan: the operator has to remove a
-name, or the concept that holds its key. -/
+/-- **With a blocked name, no keys of the name rows load the session.** While the concepts are as
+the plan leaves them and every name keeps its spelling and its target, the load check refuses the
+session whatever keys its name rows are given. When a concept blocks the name, setting that concept
+aside would load the session (a case below); the plan does not do it, because which of the two
+gives way is the operator's choice. The way out is the documented one in every case: remove one
+name row, then provision again. -/
 theorem blocked_never_loads (nk : σ → Option κ) (g : List (Concept ι κ τ))
     (names names' : List (NameRow ι κ σ)) (r : NameRow ι κ σ) (hr : r ∈ names)
     (hb : nameBlocked nk g names r = true)
@@ -379,7 +451,8 @@ def storedAfter (ordOld ordNew : τ → List Token) (plan : Concept ι Text τ �
 omit [DecidableEq ι] in
 /-- **The action rows pass the load check exactly when step 3 reported none.** After the re-key
 every action key carries the new order sequence of its row's content, which `action_key_error`
-asks at a load; today's `plan_rekey` leaves action keys alone, and the session would not load.
+asks at a load; today's `plan_rekey` leaves action keys alone, and the session would not load. A
+session with a reported row does not load either.
 The keys the plan gives must be keys a write makes (`KeyOk`, `write_keyOk`). -/
 theorem rekey_action_rows (ordOld ordNew : τ → List Token)
     (plan : Concept ι Text τ → Concept ι Text τ) (rows : List (Concept ι Text τ))
@@ -451,6 +524,26 @@ example : setAside (fun _ : List Nat => ()) (fun _ => none) []
     (([mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]].map
       (planned ph0 (fun _ => none) [] [2])).map (·.key)) = [7, 1002] := by decide
 
+/-- The new keys of the next case: every text has key 7 now, and no stored key is an old form. -/
+def new7 (rows : List (Concept Nat Nat (List Nat))) : Nat → Option Nat :=
+  newOf (fun _ _ => false) (fun _ => 7) ph0 rows
+
+-- The next run. The row set aside is a candidate; while the other row is there it is refused and
+-- stays on its placeholder, which counts as free, and once the other is gone it gets its key back.
+-- If only old forms were candidates it would stay on the placeholder for good.
+example : let two := [mk 1 .logic 7 [1, 2], mk 2 .logic 1002 [2, 1]]
+    let one := [mk 2 .logic 1002 [2, 1]]
+    let ord : List Nat → Unit := fun _ => ()
+    newlyRefused ord (new7 two) [] two = [2] ∧ newlyRefused ord (new7 two) [2] two = [] ∧
+      planRows ord ph0 (new7 two) [2] two = some two ∧
+      newlyRefused ord (new7 one) [] one = [] ∧
+      planRows ord ph0 (new7 one) [] one = some [mk 2 .logic 7 [2, 1]] ∧
+      planRows ord ph0 (fun _ => none) [] one = some one := by decide
+
+-- A row that holds another row's placeholder blocks the session: nothing is planned for it.
+example : planRows id ph0 (fun _ => none) [] [mk 1 .logic 7 [1], mk 2 .logic 1001 [2]] = none := by
+  decide
+
 /-- Two Logic rows stored under the key of one synonym target, so neither is a candidate. -/
 def synRows : List (Concept Nat Text String) :=
   [{ kind := .logic, key := "lease".toList, content := "renew lease.", id := 1 },
@@ -487,12 +580,23 @@ example : nameBlocked (fun _ : Nat => some 3)
       ([mk 1 .logic 1 [1]].map (planned ph0 (fun _ => some 3) [] [])) [⟨3, 9, 10⟩] ⟨3, 9, 10⟩
         = true := by decide
 
--- Blocked: the name's new key is empty. Under the word test alone `the-A.` is such a name; with
--- the key test of `outer` its key stays `a.`, as today.
-example : keyF stop0 stem1 (outerWith (wordsKept stop0 stem1) "the-A.".toList) = [] ∧
-    nameKeyO (fun _ => true) (fun _ => false) stop0 stem1 "the-A.".toList = some "a.".toList ∧
-    nameBlocked (fun _ : Nat => (none : Option Nat)) ([] : List (Concept Nat Nat (List Nat)))
-      [⟨1, 5, 10⟩] ⟨1, 5, 10⟩ = true := by decide
+-- ... though the session would load if that concept were set aside: the load check does not need
+-- the name to go. The operator chooses.
+example : NamesLoad (fun _ : Nat => some 3) [{ mk 7 .logic 3 [1] with key := ph0 7 }]
+    (planNames (fun _ : Nat => some 3) [⟨1, 5, 10⟩]) :=
+  ⟨by decide, by decide, by decide⟩
+
+/-- `name_key`, planned, with the concrete tables. -/
+def nameKey1 (s : String) : Option Text :=
+  nameKeyO path1 (fun _ => true) (fun _ => false) stop0 stem1 s.toList
+
+-- Blocked: `name_key` refuses the spelling now. `deadbeef.` is a name today and trims to an id. An
+-- empty key is no such case: under the word test alone `the-A.` would get one, and with the key
+-- test of `outer` its key stays `a.`, as today.
+example : nameBlocked nameKey1 ([] : List (Concept Nat Text String))
+      [⟨"deadbeef.".toList, 5, "deadbeef."⟩] ⟨"deadbeef.".toList, 5, "deadbeef."⟩ = true ∧
+    keyF stop0 stem1 (outerWith (wordsKept stop0 stem1) "the-A.".toList) = [] ∧
+    nameKey1 "the-A." = some "a.".toList := by decide
 
 /-- An action with a final full stop, as a build with action keys stores it today. -/
 def actRow : Concept Nat Text String :=
@@ -504,9 +608,21 @@ def actRow : Concept Nat Text String :=
 example : ord1 "renew the lease." ≠ ordO1 "renew the lease." ∧
     stale ord1 ordO1 actRow = false ∧
     (storedAfter ord1 ordO1
-        (planned (fun _ => []) (fun _ => some (keyO stop0 stem1 "renew the lease.".toList)) [] [])
-        actRow).key =
-      actionKey (keyO stop0 stem1 "renew the lease.".toList) (ordO1 "renew the lease.") := by
+        (planned (fun _ => []) (fun _ => some (keyO1 "renew the lease.")) [] []) actRow).key =
+      actionKey (keyO1 "renew the lease.") (ordO1 "renew the lease.") := by
   decide
+
+/-- An action under a key a synonym row gave, which moves for no rule. -/
+def synAct (i : Nat) (s : String) : Concept Nat Text String :=
+  toRow ord1 { kind := .action, key := "release".toList, content := s, id := i }
+
+-- Two actions under one synonym's key, with and without a full stop. Neither is a candidate, the
+-- second is set aside, and the first, whose order half is written again, takes the stored key the
+-- second had. So the rows are parked first, or the first write breaks the unique index.
+example : setAside ordO1 (fun _ => none) [] ([synAct 1 "ship it.", synAct 2 "ship it"].map ofRow) =
+      [2] ∧
+    (synAct 1 "ship it.").key ≠ (synAct 2 "ship it").key ∧
+    (storedAfter ord1 ordO1 (planned (fun _ => []) (fun _ => none) [] [2])
+      (synAct 1 "ship it.")).key = (synAct 2 "ship it").key := by decide
 
 end Lambo.Statement
