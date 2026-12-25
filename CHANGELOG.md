@@ -36,7 +36,7 @@
     any other action and is no longer scoped to the repository. It used to take
     its path's scoped key, which drops a trailing `:443`, so it merged with the
     same sentence ending `:80`. One stored that way is still matched by its own
-    text. An action text that is a path with no whitespace is still the
+    text, as long as no other concept is that text. An action text that is a path with no whitespace is still the
     repository's path. Without `repo_scope` every action text is a sentence, so
     `migrate/from-store-to-graph` and `migrate/from-graph-to-store` are two
     actions.
@@ -216,11 +216,12 @@
     entity and `user schema` as a logic is refused. One spelling listed under
     two types is one concept or the call is refused; before, the second entry
     was dropped without a word.
-  - A match can still move in five cases, none of them refused, listed under
+  - A match can still move in six cases, none of them refused, listed under
     *Where a match can still move* in the MCP reference: an observation of the
     text's own call, a legacy synonym row beside a later name, inferred text
     that is an unscoped `resource` under `repo_scope` once a scoped path exists,
-    an 8-hex `depends_on` entry of an action once a concept has that text, and
+    a path-like action text stored under a scoped key once the same text is
+    stored outside that scope (#385), an 8-hex `depends_on` entry of an action once a concept has that text, and
     the removal of a concept.
   - Not changed here: the durable-name rule (#402) and action keys (#385).
 - **A refused action no longer shows an id for a path it would have created.**

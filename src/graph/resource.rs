@@ -207,9 +207,10 @@ pub fn is_scoped_key(key: &str) -> bool {
 }
 
 /// The concept `content` names under its legacy key, when that concept is
-/// not a Resource: a Logic `config.toml` or an Entity `TCP/IP` stays
-/// reachable by text under a scope, while an unscoped path Resource (a hub
-/// several repositories may have joined) does not.
+/// not an unscoped path ([`is_path_hub`]): a Logic `config.toml`, an Entity
+/// `TCP/IP` or an action that is a sentence stays reachable by text under a
+/// scope, while an unscoped path Resource (a hub several repositories may
+/// have joined) does not.
 ///
 /// Inferred text is a label, so it is asked as an `Entity` (#375): a durable
 /// name takes it in any word order, and by text it is the statement written
@@ -391,16 +392,16 @@ pub(crate) fn canonicalize_resource(
 ///
 /// * With no whitespace in it (`src/main.rs`, `README.md:12`) it is the
 ///   repository's path, a label under its scoped key
-///   ([`canonicalize_resource`]). A scoped key is the exact path, so no two
-///   word orders share one.
+///   ([`canonicalize_resource`]). A scoped key is the exact path but for a
+///   line reference, so it never joins two paths.
 /// * With whitespace (`/etc/app.conf now listens on 0.0.0.0:443`) it is a
 ///   sentence. A build before #385 stored such a text under the scoped key,
 ///   which drops a trailing line reference, so the `:443` text and the
 ///   `:80` text were one Resource. When no other concept is the text, a
 ///   Resource under that key is, if it has the text's word order: an
 ///   upgrade then duplicates nothing. The action is asked first, so a path
-///   stored for the same text later (a `produces` or `modifies` text) does
-///   not take over the action's.
+///   stored for the same text later (a `produces`, `modifies` or
+///   `depends_on` text) does not take over the action's.
 pub(crate) fn canonicalize_action(
     content: &str,
     graph: &Graph,

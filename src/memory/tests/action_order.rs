@@ -299,7 +299,8 @@ async fn produces_modifies_and_depends_on_texts_still_match_in_any_order() {
 /// is the same concept. A text that is a path under a scope and holds
 /// whitespace is an action: the `:443` text and the `:80` text, one Resource
 /// until #385, are two. One stored under the scoped key before #385 is still
-/// matched by its own text, so an upgrade duplicates nothing.
+/// matched by its own text while no other concept is that text, so an upgrade
+/// duplicates nothing.
 #[tokio::test]
 async fn a_path_action_keeps_its_key_and_a_path_sentence_is_an_action() {
     const LISTENS: &str = "/etc/app.conf now listens on 0.0.0.0:443";
@@ -457,6 +458,162 @@ async fn a_scoped_path_does_not_reach_an_unscoped_path_action() {
             .expect("the repository's path");
         assert!(edge(&mem, out, path, EdgeType::Dependency), "{r:?}");
         mem.close().await.unwrap();
+    }
+}
+
+/// The same for the two other readers of a scoped text: a citation, and an
+/// undeclared `parent_of` end, on the synchronous call and on the ack. The
+/// action that is a path is passed over; one that starts with a path and
+/// holds whitespace is a sentence, and is reached.
+#[tokio::test]
+async fn scoped_citations_and_ends_pass_over_a_path_action_and_reach_a_path_sentence() {
+    const LISTENS: &str = "/etc/app.conf now listens on 0.0.0.0:443";
+    let scoped = || ParentOf::none().with_repo_scope(SCOPE);
+    for (r, ack) in RIGS.into_iter().flat_map(|r| [(r, false), (r, true)]) {
+        let mem = rig(r, &format!("action-hub-readers-{ack}")).await;
+        let record = |text| {
+            mem.record_action_as(&agent(), &act(None, text, &[], &[], &[]))
+                .unwrap()
+                .action_node
+        };
+        let (hub, sentence) = (record("src/main.rs"), record(LISTENS));
+
+        let rests = [("the entry point is small", Logic)];
+        let err = mem
+            .derive_cited_as(
+                &agent(),
+                &rests,
+                &scoped(),
+                &[cite(rests[0].0, &["src/main.rs"])],
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(
+            refusal_kind(&err, ReferenceField::DependsOn),
+            &ReferenceRefusalKind::Missing,
+            "{r:?}"
+        );
+        let out = mem
+            .derive_cited_as(&agent(), &rests, &scoped(), &[cite(rests[0].0, &[LISTENS])])
+            .await
+            .unwrap();
+        assert!(
+            edge(&mem, out.created[0], sentence, EdgeType::Dependency),
+            "{r:?}"
+        );
+
+        const PARENT: &str = "the service settings";
+        let pairs = [(PARENT, "src/main.rs"), (PARENT, LISTENS)];
+        let ends = ParentOf::from_pairs(&pairs).with_repo_scope(SCOPE);
+        let concepts = [(PARENT, Entity)];
+        if ack {
+            let submitted = mem
+                .derive_async_as(&agent(), &concepts, &ends, None)
+                .await
+                .unwrap();
+            settle(&mem, submitted.receipt).await;
+        } else {
+            mem.derive_as(&agent(), &concepts, &ends).await.unwrap();
+        }
+        let parent = with_content(&mem, PARENT)[0];
+        let path = mem
+            .graph
+            .read()
+            .concept_by_key(&scoped_resource_key("src/main.rs", SCOPE).unwrap())
+            .expect("the repository's path");
+        let over = |child| edge(&mem, parent, child, EdgeType::Hierarchical);
+        assert_eq!(
+            (over(path), over(sentence), over(hub)),
+            (true, true, false),
+            "{r:?}"
+        );
+        mem.close().await.unwrap();
+    }
+}
+
+/// Under a scope, an entry that is another path than the action's text is
+/// another concept, however close the spelling: an action may produce,
+/// modify or depend on it.
+#[tokio::test]
+async fn an_entry_that_is_another_path_than_the_action_is_not_the_action() {
+    for r in RIGS {
+        for (action, other) in [
+            ("src/Foo.rs", "src/foo.rs"),
+            ("src/foo-bar.rs", "src/foo_bar.rs"),
+            ("./scripts/build release", "./scripts/build-release"),
+        ] {
+            let entry = [other];
+            for (n, call) in [
+                act(SCOPE, action, &entry, &[], &[]),
+                act(SCOPE, action, &[], &entry, &[]),
+                act(SCOPE, action, &[], &[], &entry),
+            ]
+            .iter()
+            .enumerate()
+            {
+                let mem = rig(r, &format!("action-near-path-{n}")).await;
+                let out = mem.record_action_as(&agent(), call).unwrap();
+                let path = mem
+                    .graph
+                    .read()
+                    .concept_by_key(&scoped_resource_key(other, SCOPE).unwrap())
+                    .expect("the other path");
+                assert_ne!(path, out.action_node, "{r:?}: {action:?}");
+                let kind = [EdgeType::Causal, EdgeType::Causal, EdgeType::Dependency][n];
+                assert!(edge(&mem, out.action_node, path, kind), "{r:?}: {action:?}");
+                mem.close().await.unwrap();
+            }
+        }
+    }
+}
+
+/// The scoped Resource a build before #385 stored for an action that starts
+/// with a path. The text is that Resource until a concept outside the scope
+/// is the text, and that concept from then on; both hold the same words in
+/// the same order. A durable name on those words does not take the text from
+/// it: the name's refusal is given only when there is no such Resource.
+#[tokio::test]
+async fn a_scoped_row_is_the_action_until_another_concept_is_the_text() {
+    const LISTENS: &str = "/etc/app.conf now listens on 0.0.0.0:443";
+    let other_scope = Some("github.com/x/z");
+    for r in RIGS {
+        for named in [false, true] {
+            let mem = rig(r, &format!("action-scoped-row-{named}")).await;
+            let old = mem
+                .derive_as(
+                    &agent(),
+                    &[(LISTENS, Resource)],
+                    &ParentOf::none().with_repo_scope(SCOPE),
+                )
+                .await
+                .unwrap()
+                .created[0];
+            if named {
+                let ruling = stored(&mem, "one port serves both", Logic).await;
+                assert!(mem.declare_name(LISTENS, ruling).unwrap());
+            }
+            let record =
+                |scope| mem.record_action_as(&agent(), &act(scope, LISTENS, &[], &[], &[]));
+            assert_eq!(record(SCOPE).unwrap().action_node, old, "{r:?}");
+            if named {
+                let err = record(other_scope).unwrap_err();
+                assert!(
+                    matches!(
+                        refusal_kind(&err, ReferenceField::ActionText),
+                        ReferenceRefusalKind::NameOrder { .. }
+                    ),
+                    "{r:?}: {err}"
+                );
+                assert_eq!(record(SCOPE).unwrap().action_node, old, "{r:?}");
+            } else {
+                let other = record(other_scope).unwrap().action_node;
+                assert_ne!(other, old, "{r:?}");
+                let now = record(SCOPE).unwrap();
+                assert_eq!((now.action_node, now.created.len()), (other, 0), "{r:?}");
+            }
+            mem.graph.read().assert_invariants().unwrap();
+            mem.close().await.unwrap();
+        }
     }
 }
 

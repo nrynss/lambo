@@ -35,9 +35,9 @@
 
 use std::collections::{HashMap, HashSet, VecDeque};
 
-use crate::graph::canonical::{canonicalize, ordered_stems, text_key, CanonicalizeResult};
+use crate::graph::canonical::{canonicalize, ordered_stems, CanonicalizeResult};
 use crate::graph::resource::{
-    canonicalize_action, canonicalize_resource, infer_identity, Inferred,
+    canonicalize_action, canonicalize_resource, infer_identity, scoped_resource_key, Inferred,
 };
 use crate::graph::stored_key::StoredKey;
 use crate::graph::Graph;
@@ -919,10 +919,10 @@ fn resolve(
     );
     // Under a scope an action text that starts with a path is a sentence,
     // and the same text here would be the path: it is the action itself.
-    if repo_scope.is_some()
-        && crate::graph::resource::is_path_like(content)
-        && let Some(node) = call.action_node
-        && text_key(content, graph) == text_key(action, graph)
+    // Paths are compared as paths, exactly: `src/Foo.rs` is not `src/foo.rs`.
+    if let Some(node) = call.action_node
+        && let Some(path) = scoped_resource_key(content, repo_scope)
+        && scoped_resource_key(action, repo_scope) == Some(path)
         && ordered_stems(content) == ordered_stems(action)
     {
         return Ok(node);

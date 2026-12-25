@@ -158,7 +158,7 @@ an action key as a plain key and can write a plain-key duplicate; and an action 
 path (`is_path_like`) under a repository scope. With no whitespace in it such a text is no action
 but the path, a label under its scoped key. With whitespace it is an action, except that when no
 concept is the text it is still matched to a Resource stored for it under the scoped key, by an
-earlier build or as a `produces` or `modifies` text, if the two have one word order
+earlier build or as a `produces`, `modifies` or `depends_on` text, if the two have one word order
 (`canonicalize_action`). That key drops a line reference, so before #385
 `/etc/app.conf now listens on 0.0.0.0:443` and the same text with `:80` were one concept. An
 action stored before #385 has a plain key and is a `resource` here, a label (`old_action_rows` in
