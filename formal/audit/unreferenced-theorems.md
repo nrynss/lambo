@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2596 theorems in 66 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
+2598 theorems in 66 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -26,8 +26,8 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Cite.lean` | 35 | 25 | 1 | 1 | 0 | 0 |
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
-| `Conflict/Detect.lean` | 82 | 42 | 23 | 23 | 0 | 0 |
-| `Conflict/Planned.lean` | 14 | 8 | 0 | 0 | 0 | 0 |
+| `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
+| `Conflict/Planned.lean` | 16 | 9 | 0 | 0 | 0 | 0 |
 | `Contract/Planned.lean` | 4 | 2 | 0 | 0 | 0 | 0 |
 | `Contract/Reembed.lean` | 102 | 40 | 33 | 33 | 0 | 0 |
 | `Contract/Repin/Planned.lean` | 5 | 3 | 0 | 0 | 0 | 0 |
@@ -84,9 +84,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
-| **Total** | 2596 | 1557 | 244 | 244 | 0 | 0 |
+| **Total** | 2598 | 1557 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1514, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 920.
+Other references, theorems with at least one: named 1514, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 921.
 
 ## `BatchQueue/Pure.lean`
 
@@ -150,6 +150,7 @@ Other references, theorems with at least one: named 1514, simp 37, example 6, an
 - (a) `writer_mem_agents` (line 631): reviewed against the rule: the doc states what `ConflictHit::writer` does, no more broadly than the statement.
 - (a) `window_lower_inclusive` (line 658): reviewed against the rule: mirrors the Rust test `window_boundaries_are_inclusive`; the doc states the case the statement checks.
 - (a) `window_upper_inclusive` (line 666): reviewed against the rule: mirrors the Rust test `window_boundaries_are_inclusive`; the doc states the case the statement checks.
+- (a) `future_excluded` (line 683): reviewed against the rule: mirrors the Rust test `future_dated_edges_are_outside_the_window`; the doc states the case the statement checks.
 - (a) `unbounded_window_qualifies_iff` (line 692): reviewed against the rule: `conflict_at` with an unrepresentable window (`Duration::MAX`) covers all of time up to now.
 - (a) `secondsAgo_le_window` (line 739): reviewed against the rule: the doc states what `ConflictHit::seconds_ago` does, no more broadly than the statement.
 - (a) `conflictAt_perm_isSome` (line 763): reviewed against the rule: mirrors the Rust test `detect_is_deterministic_and_sorted`; the doc states the case the statement checks.

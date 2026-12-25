@@ -432,6 +432,7 @@ open Lambo
 #print axioms Lambo.Conflict.qualifiesBy_iff
 #print axioms Lambo.Conflict.future_excludedBy
 #print axioms Lambo.Conflict.conflictAtBy_isSome_iff
+#print axioms Lambo.Conflict.conflictAtBy_writer
 #print axioms Lambo.Conflict.conflictAtBy_of_fixed
 #print axioms Lambo.Conflict.conflictAtBy_eq_of_honest
 #print axioms Lambo.Conflict.admissibleB_iff

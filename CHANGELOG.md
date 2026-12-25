@@ -325,10 +325,12 @@
   Lean only: no behaviour changes, no oracle vector moved, and no docs anchor
   may cite them.
   - `formal/LamboProofs/Conflict/Planned.lean` (#305): a write stamped ahead of
-    the clock. In the conflict window the write that counts is the edge's
-    latest one that has happened by `now`, so a re-send from a fast clock no
-    longer hides a write inside the window (`qualifiesBy_iff`), and no conflict
-    that fires today is lost (`conflictAtBy_of_fixed`). A concept whose origin
+    the clock. In the conflict window the write that counts is the larger of
+    the edge's two stamps that are not after `now`, so a stamp from a fast
+    clock, on the first write or on a re-send, no longer hides the other write
+    (`qualifiesBy_iff`). The writers at both stamps are agents, the named
+    writer among them (`conflictAtBy_writer`), and no conflict that fires today
+    is lost (`conflictAtBy_of_fixed`). A concept whose origin
     is stamped after a contradiction's own write can be contradicted, unless
     the contradiction is backdated (`admissibleB_iff`, `fires_of_old`,
     `new_only_if_ahead`).
@@ -385,7 +387,7 @@
     accepted feedback per handle (`one_accepted_per_handle`); and a refusal
     leaves the table as it was (`refusal_keeps_state`).
 
-  With them the models have 2,596 theorems in 71 files.
+  With them the models have 2,598 theorems in 71 files.
 
 ## 0.17.0 (2026-12-23)
 
