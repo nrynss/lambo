@@ -241,21 +241,6 @@
   run in CI for a release only, started by hand on `main`.
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
-- Formal models: two planned layers, for rules the Rust does not follow yet.
-  Lean only; no behaviour changes and no oracle vector moved.
-  - `formal/LamboProofs/Registry/Planned.lean` (#395): the releases of a
-    detach, a failed erase and a failed load can land after their caller has
-    gone on, and today each takes the next attach's lease. With every release
-    counted as pending from the step that gives the slot up, none does
-    (`counted_release_no_handle`, `counted_release_spares_handles`). A session
-    whose release is never answered is then never attached, and no other
-    session waits (`unanswered_stays_unattachable`, `gate_refuses_iff`).
-  - `formal/LamboProofs/Contract/Repin/Planned.lean` (#396): the pin is swapped
-    after the flush and before the release, and a refresh that answers the
-    re-embed's own token shows that no other writer held the lease in between
-    (`pinned_before_admitted`, on the new `Lease.refresh_same_token_unbroken`;
-    `stale_flush_no_pin`). A crash between the flush and the swap still leaves
-    the old pin over the new vectors.
 - Formal models: the statement identity model follows the Rust for #403. `lookup`
   answers `ambiguous` for a text that is the same concept as two (`matchText`,
   over both legs of `Graph::match_concept`), and match-or-create writes nothing
@@ -336,45 +321,71 @@
 
   The models now have 2,483 theorems in 62 files.
 
-- Formal models: the rule #305 is to bring is stated before the Rust, in the
-  planned layer `formal/LamboProofs/Conflict/Planned.lean`, which no docs
-  anchor may cite. A write stamped ahead of the clock: in the conflict window
-  the write that counts is the edge's latest one that has happened by `now`,
-  so a re-send from a fast clock no longer hides a write inside the window
-  (`qualifiesBy_iff`), and no conflict that fires today is lost
-  (`conflictAtBy_of_fixed`); a concept whose origin is stamped after a
-  contradiction's own write can be contradicted, unless the contradiction is
-  backdated (`admissibleB_iff`, `fires_of_old`, `new_only_if_ahead`). The
-  models now have 2,497 theorems in 63 files.
+- Formal models: nine planned layers, for rules the Rust does not follow yet.
+  Lean only: no behaviour changes, no oracle vector moved, and no docs anchor
+  may cite them.
+  - `formal/LamboProofs/Conflict/Planned.lean` (#305): a write stamped ahead of
+    the clock. In the conflict window the write that counts is the edge's
+    latest one that has happened by `now`, so a re-send from a fast clock no
+    longer hides a write inside the window (`qualifiesBy_iff`), and no conflict
+    that fires today is lost (`conflictAtBy_of_fixed`). A concept whose origin
+    is stamped after a contradiction's own write can be contradicted, unless
+    the contradiction is backdated (`admissibleB_iff`, `fires_of_old`,
+    `new_only_if_ahead`).
+  - `formal/LamboProofs/TopK/Planned.lean` (#280): the hits recall chooses stay
+    as they are; a load-bearing hit that no query leg found is shown after the
+    hits a leg did find. The step is a permutation (`presentOrder_perm`), each
+    kind of hit keeps its order (`presentOrder_kept_order`), no hit it may move
+    is shown ahead of a found one (`shownOrder_found_first`), and a pillar that
+    a found hit directly depends on never moves down
+    (`depended_pillar_never_down`).
+  - `formal/LamboProofs/Contract/Planned.lean` (#307): before
+    `--allow-embedding-mismatch` relabels stored vectors, the live embedder
+    must reproduce the canary pin of the stored contract, and that of the live
+    contract if there is one (`attachGuarded_ok_iff`). The guard only refuses
+    (`attachGuarded_only_refuses`), a session without vectors needs no pin
+    (`attachGuarded_no_vectors`), and a guarded relabel leaves every vector in
+    the live embedder's space when the stored vectors are in the space the old
+    pin was taken from (`guarded_relabel_one_space`).
+  - `formal/LamboProofs/Contract/Repin/Planned.lean` (#396): the pin is swapped
+    after the flush and before the release, and a refresh that answers the
+    re-embed's own token shows that no other writer held the lease in between
+    (`pinned_before_admitted`, on the new `Lease.refresh_same_token_unbroken`;
+    `stale_flush_no_pin`). A crash between the flush and the swap still leaves
+    the old pin over the new vectors.
+  - `formal/LamboProofs/Registry/Planned.lean` (#395): the releases of a
+    detach, a failed erase and a failed load can land after their caller has
+    gone on, and today each takes the next attach's lease. With every release
+    counted as pending from the step that gives the slot up, none does
+    (`counted_release_no_handle`, `counted_release_spares_handles`). A session
+    whose release is never answered is then never attached, and no other
+    session waits (`unanswered_stays_unattachable`, `gate_refuses_iff`).
+  - `formal/LamboProofs/Statement/Planned.lean` (#374): identity reads a text
+    without its outside marks (`outer`). The trim never drops a word and never
+    leaves a text without a key (`outer_words`, `outer_key`), once is enough
+    (`outer_idem`), and a text with and without one final mark is one text
+    (`outer_final_mark`). The test that no word of the order sequence is lost
+    is not enough alone: `the A.` would trim to `the A`, whose key is empty, so
+    the rule also keeps the key from becoming empty.
+  - `formal/LamboProofs/Statement/Rekey/Planned.lean` (#374): the re-key that
+    change needs. The rows that keep their key are checked too, so the result
+    passes the load check with nothing assumed of them (`rekey_plan_load`); no
+    concept row is merged or removed (`rekey_rows_kept`); and a session loads
+    after it unless a durable name is blocked, in which case no keys make it
+    load until a name is given up (`rekey_names_load`, `blocked_never_loads`).
+  - `formal/LamboProofs/Statement/Demote/Planned.lean` (#386): `demote` as one
+    plan and one transaction. A refused call writes nothing
+    (`demote_refused_unchanged`), is refused exactly for a sentence a durable
+    name holds in another word order (`demote_refused_iff`), and a chunk no
+    name touches is stored as today (`demote_unnamed`).
+  - `formal/LamboProofs/Feedback/Planned.lean` (#380): the handle table of
+    recall feedback. Feedback is accepted only for the caller's own live
+    handle, inside its lifetime, and for a hit that recall showed
+    (`accepted_was_shown`); when no handle is drawn twice there is at most one
+    accepted feedback per handle (`one_accepted_per_handle`); and a refusal
+    leaves the table as it was (`refusal_keeps_state`).
 
-- Formal models: the rule #307 is to bring is stated before the Rust, in the
-  planned layer `formal/LamboProofs/Contract/Planned.lean`. Before
-  `--allow-embedding-mismatch` relabels stored vectors, the live embedder must
-  reproduce the canary pin of the stored contract, and that of the live
-  contract if there is one (`attachGuarded_ok_iff`); the guard only refuses
-  (`attachGuarded_only_refuses`), a session without vectors needs no pin
-  (`attachGuarded_no_vectors`), and a guarded relabel leaves every vector in
-  the live embedder's space when the stored vectors are in the space the old
-  pin was taken from (`guarded_relabel_one_space`). The models now have 2,501
-  theorems in 64 files.
-
-- Formal models: the rule #280 is to bring is stated before the Rust, in the
-  planned layer `formal/LamboProofs/TopK/Planned.lean`. The hits recall
-  chooses stay as they are; a load-bearing hit that no query leg found is
-  shown after the hits a leg did find. The step is a permutation
-  (`presentOrder_perm`), each kind of hit keeps its order
-  (`presentOrder_kept_order`), no hit it may move is shown ahead of a found
-  one (`shownOrder_found_first`), and a pillar that a found hit directly
-  depends on never moves down (`depended_pillar_never_down`). The models now
-  have 2,514 theorems in 65 files.
-
-- Formal models: the handle table of recall feedback (#380) is stated before
-  the Rust, in the planned model `formal/LamboProofs/Feedback/Planned.lean`.
-  Feedback is accepted only for the caller's own live handle, inside its
-  lifetime, and for a hit that recall showed (`accepted_was_shown`); when no
-  handle is drawn twice there is at most one accepted feedback per handle
-  (`one_accepted_per_handle`); and a refusal leaves the table as it was
-  (`refusal_keeps_state`). The models now have 2,526 theorems in 66 files.
+  With them the models have 2,596 theorems in 71 files.
 
 ## 0.17.0 (2026-12-23)
 

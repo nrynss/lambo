@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2544 theorems in 63 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
+2596 theorems in 66 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -22,7 +22,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `BatchQueue/Runs.lean` | 14 | 0 | 1 | 1 | 0 | 0 |
 | `BatchQueue/Worker.lean` | 52 | 44 | 0 | 0 | 0 | 0 |
 | `Canon.lean` | 23 | 4 | 2 | 2 | 0 | 0 |
-| `Canonical.lean` | 110 | 78 | 9 | 9 | 0 | 0 |
+| `Canonical.lean` | 110 | 79 | 9 | 9 | 0 | 0 |
 | `Cite.lean` | 35 | 25 | 1 | 1 | 0 | 0 |
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
@@ -70,8 +70,11 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Resolve/Construction.lean` | 58 | 36 | 2 | 2 | 0 | 0 |
 | `Resolve/Serve.lean` | 43 | 23 | 1 | 1 | 0 | 0 |
 | `Score.lean` | 40 | 18 | 19 | 19 | 0 | 0 |
+| `Statement/Demote/Planned.lean` | 9 | 3 | 0 | 0 | 0 | 0 |
 | `Statement/Examples.lean` | 29 | 0 | 0 | 0 | 0 | 0 |
-| `Statement/Proofs.lean` | 69 | 42 | 0 | 0 | 0 | 0 |
+| `Statement/Planned.lean` | 33 | 28 | 0 | 0 | 0 | 0 |
+| `Statement/Proofs.lean` | 69 | 44 | 0 | 0 | 0 | 0 |
+| `Statement/Rekey/Planned.lean` | 10 | 3 | 0 | 0 | 0 | 0 |
 | `Supersession/Pass.lean` | 41 | 24 | 5 | 5 | 0 | 0 |
 | `Supersession/Recall.lean` | 13 | 5 | 1 | 1 | 0 | 0 |
 | `Supersession/Suspected.lean` | 58 | 37 | 9 | 9 | 0 | 0 |
@@ -81,9 +84,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
-| **Total** | 2544 | 1520 | 244 | 244 | 0 | 0 |
+| **Total** | 2596 | 1557 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1478, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 902.
+Other references, theorems with at least one: named 1514, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 920.
 
 ## `BatchQueue/Pure.lean`
 
