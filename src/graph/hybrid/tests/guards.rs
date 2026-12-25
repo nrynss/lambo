@@ -658,3 +658,45 @@ async fn a_text_in_another_word_order_never_merges_into_an_action() {
     assert_eq!(out.merge_guarded.word_order, 1);
     graph.read().assert_invariants().unwrap();
 }
+
+/// #374: a reversed pair written with final full stops has one canonical key
+/// and two word orders, so the word-order guard refuses the merge by vector.
+/// Before, the last words were `embedder.` and `store.`, the keys differed
+/// and the guard was never asked: only the cosine threshold kept the two
+/// apart.
+#[tokio::test]
+async fn a_reversed_pair_with_full_stops_is_guarded_by_word_order() {
+    for (there, back) in [
+        (
+            "the store depends on the embedder.",
+            "the embedder depends on the store.",
+        ),
+        ("migrate A to B.", "migrate B to A."),
+        ("migrate A to B.", "migrate B to A"),
+    ] {
+        let (graph, _, ids) = seeded(&[there]).await;
+        let g = graph.read();
+        assert_eq!(
+            merge_guard(
+                &g,
+                back,
+                ConceptType::Logic,
+                &PinnedCitations::default(),
+                ids[0]
+            ),
+            Some(MergeGuard::WordOrder),
+            "{there:?} / {back:?}"
+        );
+        assert_eq!(
+            merge_guard(
+                &g,
+                there.trim_end_matches('.'),
+                ConceptType::Logic,
+                &PinnedCitations::default(),
+                ids[0]
+            ),
+            None,
+            "{there:?} without its full stop is the same statement"
+        );
+    }
+}

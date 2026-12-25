@@ -29,12 +29,20 @@ pub(crate) fn invalid_name(name: &str, reason: impl Into<String>) -> LamboError 
 }
 
 /// Validate and normalize one name using the same algorithm as concept keys.
+///
+/// A name is refused when it is id-shaped (a UUID, or exactly 8 hex digits)
+/// as typed or once its outside marks are trimmed
+/// ([`outer`](crate::graph::canonical::outer), #374): `deadbeef.` has the
+/// key of `deadbeef`, so it is refused as `deadbeef` is. Lean:
+/// `Statement.nameKeyO`.
 pub fn name_key(name: &str) -> Result<String, LamboError> {
     crate::surface::validate::check_size("name", name).map_err(|why| invalid_name(name, why))?;
     let key = canonical_key(name, |_| None);
-    if key.is_empty()
-        || uuid::Uuid::parse_str(name.trim()).is_ok()
-        || (name.trim().len() == 8 && name.trim().bytes().all(|b| b.is_ascii_hexdigit()))
+    let id_shaped = |s: &str| {
+        uuid::Uuid::parse_str(s).is_ok()
+            || (s.len() == 8 && s.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    if key.is_empty() || id_shaped(name.trim()) || id_shaped(&crate::graph::canonical::outer(name))
     {
         return Err(invalid_name(
             name,

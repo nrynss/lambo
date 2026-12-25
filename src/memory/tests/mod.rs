@@ -43,6 +43,7 @@ mod layered;
 mod leases;
 #[cfg(all(feature = "embed-eg2", feature = "store-sqlite"))]
 mod live_eg2_cold;
+mod outer_marks;
 mod query_cache;
 mod reads;
 mod recall_by;
