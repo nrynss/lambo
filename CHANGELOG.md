@@ -122,6 +122,30 @@
 
 ### Fixed
 
+- **A query word now finds a stored word that ends a sentence or sits beside
+  punctuation (#374).** Recall's keyword leg kept the punctuation at the edges
+  of a word, so `Recall must never block on the embedder.` was indexed under
+  `embedder.`, unstemmed, and the query `embedder` gave it no keyword credit;
+  `leases` did not find `renew the writer lease.` either. The keyword index
+  and the query now drop the punctuation at the edges of each word (a final
+  `.` `,` `;` `:` `!` `?`, a leading `,` or `;`, and quotes, backticks,
+  brackets and dashes on either side) before the word is tested as a stopword
+  and stemmed.
+  - What a name carries stays: `C#`, `#198`, `<5`, `50%`, `.env`, `./x`,
+    `::1`, `v0.5.0`, `src/main.rs` and `2001:db8::/32` are still one term each
+    and match only themselves.
+  - Nothing stored changes and there is no migration step: the index is built
+    in memory from the stored text when a session loads. Canonical keys, order
+    sequences, action keys and name keys are derived as before (the library's
+    new `graph::canonical::key_tokens`; `normalize_tokens` is now the search
+    rule), so `renew the writer lease` and `renew the writer lease.` are still
+    two concepts. That part of #374 is not in this change.
+  - Keyword scores move. More stored words match, so BM25 values, `top_legs`
+    and the provisional `confidence` of a recall differ from 0.17.0 for the
+    same store and query, and under the default `max` fusion more hits are
+    ranked by their keyword score. The measurements are in
+    `evidence/issue-374-tokens/`.
+
 - **Two actions that differ only in direction are no longer one concept
   (#385).** `lambo record-action --action "moved lease from store to graph"`
   and then `--action "moved lease from graph to store"` reported success twice

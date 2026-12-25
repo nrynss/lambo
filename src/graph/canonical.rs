@@ -232,9 +232,12 @@ fn split_camel_case(s: &str) -> String {
 /// same word typed by two agents on two platforms produced two concepts that
 /// canonicalization could never merge. macOS filesystems hand back NFD while
 /// most editors and HTTP clients emit NFC, so both reach the same session.
-/// Normalizing at the head of the tokenizer fixes **both** `canonical_key`
-/// paths, [`canonicalize`] included, and recall's keyword index with them —
-/// they all tokenize through here, so key and index agree by construction.
+/// Normalizing at the head of the tokenizer ([`written`]) fixes **both**
+/// `canonical_key` paths, [`canonicalize`] included, and recall's keyword
+/// index with them: [`normalize_tokens`] starts from the same head, so a
+/// composed and a decomposed spelling are one key and one search term. Key
+/// and search term are not the same words otherwise (#374): the index trims
+/// punctuation at the edges of each word and the key does not.
 ///
 /// NFC, not NFKC: NFKC folds compatibility characters (`ﬁ` → `fi`, `²` → `2`,
 /// full-width forms to ASCII), which changes what the content *says*. Canonical
@@ -294,12 +297,65 @@ pub fn key_tokens(content: &str) -> Vec<String> {
     out
 }
 
+/// Characters dropped from the start of a word by [`normalize_tokens`]:
+/// quotes, opening brackets, dashes, and the marks that end the clause
+/// before the word. A leading `.`, `:`, `!` and `?` stay (`.env`, `./x`,
+/// `::1`, `!enabled`), and so do `# + $ % @ ~ < > * / =`.
+const SEARCH_LEAD: &[char] = &[
+    '"', '\'', '`', '“', '”', '„', '‘', '’', '‚', '«', '»', '‹', '›', '(', '[', '{', '¿', '¡', '…',
+    '—', '–', '―', ',', ';',
+];
+
+/// Characters dropped from the end of a word by [`normalize_tokens`]:
+/// sentence and clause marks, quotes, closing brackets and dashes.
+/// `# + $ % @ ~ < > * / =` stay (`C#`, `50%`).
+const SEARCH_TRAIL: &[char] = &[
+    '.', ',', ';', ':', '!', '?', '"', '\'', '`', '“', '”', '„', '‘', '’', '‚', '«', '»', '‹', '›',
+    ')', ']', '}', '…', '—', '–', '―', '。', '，', '、', '；', '：', '！', '？',
+];
+
 /// The terms recall's keyword index reads from a text, for stored content
 /// and for a query alike (`src/graph/index.rs`). Never an input to a
 /// canonical key, an order sequence, an action key or a name key: those read
 /// [`key_tokens`] and [`ordered_stems`] (#374).
+///
+/// The same words as [`key_tokens`] (invisible codepoints stripped, NFC,
+/// camelCase split, split on `-`, `_` and whitespace), and then each word
+/// loses the punctuation at its edges ([`SEARCH_LEAD`], [`SEARCH_TRAIL`])
+/// before it is lowercased, tested as a stopword, tested as an identifier
+/// and stemmed. So `lease.`, `(lease)` and `"leases",` are all the term
+/// `leas`, which the query `lease` or `leases` matches; without the trim a
+/// final full stop made the last word of a sentence an identifier
+/// ([`is_identifier_token`]), stored unstemmed with the stop attached, and
+/// no query word matched it.
+///
+/// Only edges are trimmed, so `v0.5.0`, `src/main.rs` and `2001:db8::/32`
+/// stay whole, and `main.rs.` is `main.rs`. A word that is only marks
+/// (`—`, `...`) gives no term. An opening bracket at the end of a word and a
+/// closing one at its start stay: `foo()` is the term `foo(` on both sides.
+///
+/// This rule only ranks. It may be loose where the key may not: two texts
+/// with the same terms are still two concepts unless their keys and word
+/// orders are equal.
 pub fn normalize_tokens(content: &str) -> Vec<String> {
-    key_tokens(content)
+    written(content)
+        .split(is_separator)
+        .map(|w| {
+            w.trim_start_matches(SEARCH_LEAD)
+                .trim_end_matches(SEARCH_TRAIL)
+        })
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .filter(|t| !STOPWORDS.contains(&t.as_str()))
+        .map(|t| {
+            if is_identifier_token(&t) {
+                t
+            } else {
+                STEMMER.stem(&t).into_owned()
+            }
+        })
+        .filter(|t| !t.is_empty())
+        .collect()
 }
 
 /// Whether `token` is identifier-like and therefore not stemmed (#148).
