@@ -234,8 +234,10 @@
     it private, like the ledger. The ledger does hold such text, so one file
     for `--ledger` and `--feedback` refuses the start (exit 2), also when it
     does not exist yet, or when one path is relative or goes through a link.
-    Dropped lines are counted in `lambo_stats` as `feedback_dropped_lines`,
-    and with `--ledger` a recall's `call` line carries `recall_id`.
+    Two paths that differ only in letter case or Unicode form are refused too
+    while neither file exists, since they could be one file. Dropped lines are
+    counted in `lambo_stats` as `feedback_dropped_lines`, and with `--ledger` a
+    recall's `call` line carries `recall_id`.
   - A serve that proxies to the holder of the session ignores the flag with
     one warning. The rule is under "Recall feedback (experimental)" in
     `docs/reference/mcp.mdx`.

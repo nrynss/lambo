@@ -113,7 +113,8 @@ enum Commands {
         /// anything. The file holds ids, agent ids and the values of a
         /// query's work tag, never query or memory text; keep it private,
         /// like the ledger. The ledger does hold such text, so one file for
-        /// both flags is refused. A serve that proxies to another holder
+        /// both flags is refused, and so are two new files whose paths differ
+        /// only in letter case. A serve that proxies to another holder
         /// ignores the flag.
         #[arg(long, value_name = "PATH")]
         feedback: Option<std::path::PathBuf>,

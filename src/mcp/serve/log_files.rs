@@ -1,7 +1,10 @@
 //! One file for the call ledger and the recall feedback events is refused
 //! (#380), before anything is opened.
 
+use std::ffi::OsStr;
 use std::path::{Component, Path, PathBuf};
+
+use unicode_normalization::UnicodeNormalization;
 
 use crate::types::LamboError;
 
@@ -17,52 +20,113 @@ const MAX_LINKS: usize = 40;
 ///
 /// The two paths are compared by where a write to each would land, so another
 /// spelling of one file is found: a relative path, `.` and `..`, a symbolic
-/// link in any place, a hard link. The file need not exist yet. Not found are
-/// two names for a file that does not exist yet that only the file system
-/// takes for one: they differ in case, or in Unicode form.
+/// link in any place, a hard link.
+///
+/// The files need not exist yet. Then nothing tells whether the file system
+/// takes `calls.jsonl` and `CALLS.jsonl` for one name, as macOS does by
+/// default, so two paths that differ only in letter case or in Unicode form
+/// are refused on every file system. Two files that both exist are compared by
+/// what they are, and may have such names where the file system keeps them
+/// apart.
 pub fn check_log_files(ledger: Option<&Path>, feedback: Option<&Path>) -> Result<(), LamboError> {
     let (Some(ledger), Some(feedback)) = (ledger, feedback) else {
         return Ok(());
     };
-    if !same_file(ledger, feedback) {
-        return Ok(());
-    }
+    let clash = match overlap(ledger, feedback) {
+        Overlap::None => return Ok(()),
+        Overlap::OneFile => "name one file",
+        Overlap::OneByCase => {
+            "could be one file on this file system: neither exists yet, and the paths differ only \
+             in letter case or Unicode form"
+        }
+    };
     Err(LamboError::Config(format!(
-        "--ledger {} and --feedback {} name one file. The call ledger holds query and memory \
-         text, and the recall feedback file must hold none, so each needs a file of its own. \
-         Give one of them another path.",
+        "--ledger {} and --feedback {} {clash}. The call ledger holds query and memory text, and \
+         the recall feedback file must hold none, so each needs a file of its own. Give one of \
+         them another path.",
         ledger.display(),
         feedback.display()
     )))
 }
 
-/// Whether a write to `a` and a write to `b` land in one file.
-fn same_file(a: &Path, b: &Path) -> bool {
+/// Whether a write to one path and a write to another land in one file.
+enum Overlap {
+    None,
+    OneFile,
+    /// They do where the file system ignores letter case and Unicode form.
+    OneByCase,
+}
+
+fn overlap(a: &Path, b: &Path) -> Overlap {
     let (a, b) = (landing(a), landing(b));
     if a == b {
-        return true;
+        return Overlap::OneFile;
     }
-    // A hard link, or a directory under two names (a mount, another case).
     match (identity(&a), identity(&b)) {
-        (Some(a), Some(b)) => a == b,
+        // A hard link, or one file under two names in any other way.
+        (Some(a), Some(b)) if a == b => Overlap::OneFile,
         (None, None) => {
-            let dir = |p: &Path| p.parent().and_then(identity);
-            a.file_name() == b.file_name() && dir(&a).is_some() && dir(&a) == dir(&b)
+            let ((above_a, new_a), (above_b, new_b)) = (to_create(&a), to_create(&b));
+            if above_a != above_b {
+                Overlap::None
+            } else if new_a == new_b {
+                // One directory under two names: a mount, another case.
+                Overlap::OneFile
+            } else if new_a
+                .iter()
+                .map(|n| folded(n))
+                .eq(new_b.iter().map(|n| folded(n)))
+            {
+                Overlap::OneByCase
+            } else {
+                Overlap::None
+            }
         }
-        _ => false,
+        _ => Overlap::None,
     }
 }
 
+/// The part of `path` that is not there yet, and what the last directory above
+/// it is.
+fn to_create(path: &Path) -> (Option<Identity>, &Path) {
+    let above = path.ancestors().find_map(|dir| Some((dir, identity(dir)?)));
+    match above {
+        Some((dir, id)) => (Some(id), path.strip_prefix(dir).unwrap_or(path)),
+        None => (None, path),
+    }
+}
+
+/// `name` without the differences that a file system which ignores letter case
+/// and Unicode form does not see. Down, up and down again, because a letter can
+/// have two small forms or two capital ones (`ß`, `ẞ` and `SS`, or `σ` and
+/// `ς`). A name that is not Unicode is itself.
+fn folded(name: &OsStr) -> Result<String, &OsStr> {
+    let name = name.to_str().ok_or(name)?;
+    Ok(name
+        .nfd()
+        .flat_map(char::to_lowercase)
+        .flat_map(char::to_uppercase)
+        .flat_map(char::to_lowercase)
+        .nfd()
+        .collect())
+}
+
+/// What tells one existing file from another.
+#[cfg(unix)]
+type Identity = (u64, u64);
+#[cfg(not(unix))]
+type Identity = PathBuf;
+
 /// `(device, inode)` of what exists at `path`.
 #[cfg(unix)]
-fn identity(path: &Path) -> Option<(u64, u64)> {
+fn identity(path: &Path) -> Option<Identity> {
     use std::os::unix::fs::MetadataExt;
     std::fs::metadata(path).ok().map(|m| (m.dev(), m.ino()))
 }
 
 /// The one spelling the platform gives what exists at `path`.
 #[cfg(not(unix))]
-fn identity(path: &Path) -> Option<PathBuf> {
+fn identity(path: &Path) -> Option<Identity> {
     std::fs::canonicalize(path).ok()
 }
 
@@ -156,6 +220,80 @@ mod tests {
         assert!(!refused(&file, &dir.join("feedback.jsonl")));
         assert!(!refused(&file, &dir.join("sub/calls.jsonl")));
         assert!(!file.exists(), "the check creates nothing");
+    }
+
+    /// Two names that a file system can take for one, for files that do not
+    /// exist yet: letter case, a composed and a decomposed letter, and a
+    /// directory that is not there either. The refusal does not claim more than
+    /// that they could be one file.
+    #[test]
+    fn names_that_differ_only_in_case_or_unicode_form_are_refused() {
+        let dir = scratch("case");
+        for (ledger, feedback) in [
+            ("calls.jsonl", "CALLS.jsonl"),
+            ("calls.jsonl", "Calls.JSONL"),
+            ("caf\u{e9}.jsonl", "cafe\u{301}.jsonl"),
+            ("caf\u{e9}.jsonl", "CAFE\u{301}.jsonl"),
+            ("stra\u{df}e", "STRASSE"),
+            ("stra\u{1e9e}e", "stra\u{df}e"),
+            ("\u{3c3}\u{3c2}", "\u{3a3}\u{3a3}"),
+            ("later/calls.jsonl", "LATER/calls.jsonl"),
+            ("later/calls.jsonl", "later/CALLS.jsonl"),
+        ] {
+            let (ledger, feedback) = (dir.join(ledger), dir.join(feedback));
+            let err = check_log_files(Some(&ledger), Some(&feedback))
+                .expect_err(&format!("{} {}", ledger.display(), feedback.display()))
+                .to_string();
+            assert!(
+                err.contains("could be one file on this file system"),
+                "{err}"
+            );
+            assert!(!err.contains("name one file"), "{err}");
+        }
+        for (ledger, feedback) in [
+            ("calls.jsonl", "call.jsonl"),
+            ("cafe.jsonl", "caf\u{e9}.jsonl"),
+            ("a/calls.jsonl", "b/CALLS.jsonl"),
+            ("calls.jsonl", "later/CALLS.jsonl"),
+        ] {
+            assert!(
+                !refused(&dir.join(ledger), &dir.join(feedback)),
+                "{ledger} {feedback}"
+            );
+        }
+    }
+
+    /// Once there is a file, what it is decides. On a file system that keeps
+    /// the two names apart, two files that exist are allowed, and so is a new
+    /// one beside one that exists. On one that does not, both names are that
+    /// file.
+    #[test]
+    fn a_file_that_exists_is_compared_by_what_it_is() {
+        let dir = scratch("case-exists");
+        let (lower, upper) = (dir.join("calls.jsonl"), dir.join("CALLS.jsonl"));
+        std::fs::write(&lower, b"").unwrap();
+        let one = upper.exists();
+        assert_eq!(refused(&lower, &upper), one);
+        assert_eq!(refused(&upper, &lower), one);
+        std::fs::write(&upper, b"").unwrap();
+        assert_eq!(refused(&lower, &upper), one);
+        if one {
+            let err = check_log_files(Some(&lower), Some(&upper)).expect_err("one file");
+            assert!(err.to_string().contains("name one file"), "{err}");
+        }
+    }
+
+    /// Names that are not Unicode have no other case: only the same bytes are
+    /// one name.
+    #[cfg(unix)]
+    #[test]
+    fn a_name_that_is_not_unicode_is_compared_as_it_is() {
+        use std::os::unix::ffi::OsStrExt;
+        let dir = scratch("bytes");
+        let name = |bytes: &[u8]| dir.join(OsStr::from_bytes(bytes));
+        assert!(refused(&name(b"\xff"), &name(b"\xff")));
+        assert!(!refused(&name(b"\xff"), &name(b"\xfe")));
+        assert!(!refused(&name(b"\xff"), &name("\u{fffd}".as_bytes())));
     }
 
     /// A symbolic link to the file, there or not, a chain of them, one in the

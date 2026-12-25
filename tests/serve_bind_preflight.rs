@@ -163,7 +163,8 @@ fn ledger_heartbeat_misuse_is_refused_before_any_backend() {
 
 /// #380: the call ledger holds query and memory text and the recall feedback
 /// file must hold none, so one file for both is refused, under another
-/// spelling and before the file exists too.
+/// spelling and before the file exists too. A name that differs only in case
+/// could be that file, and the refusal says no more than that.
 #[test]
 fn one_file_for_ledger_and_feedback_is_refused_before_any_backend() {
     let dir = ScratchDir::new("lambo-380-one-file");
@@ -194,6 +195,8 @@ fn one_file_for_ledger_and_feedback_is_refused_before_any_backend() {
         refused_before_build(&out, "name one file");
         refused_before_build(&out, "query and memory text");
     }
+    let other_case = with(&dir.join("CALLS.jsonl"));
+    refused_before_build(&other_case, "could be one file on this file system");
     assert!(!ledger.exists(), "the refusal creates nothing");
     // The control: two files get to the backends.
     reached_the_backends(&with(&dir.join("feedback.jsonl")));
