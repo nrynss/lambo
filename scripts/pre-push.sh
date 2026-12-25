@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The checks to run on this machine before every push. A pull request runs only
-# formatting, clippy, and the docs and Lean checks; the tests and the other
-# feature builds run in CI for a release only, so a test that fails is caught
-# here or not until then. See scripts/ci/README.md.
+# formatting, clippy, and the script, docs and Lean checks; the Rust tests and
+# the other feature builds run in CI for a release only, so a test that fails is
+# caught here or not until then. See scripts/ci/README.md.
 #
 #   scripts/pre-push.sh          run what the change since origin/main needs
 #   scripts/pre-push.sh --all    run everything, whatever changed
@@ -132,6 +132,8 @@ PY
 }
 
 run_light ci-scripts python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+run_light eval-scripts python3 -m unittest discover -s scripts/eval -p 'test_*.py'
+run_light eval-blind python3 -I scripts/eval/check_blind.py
 run_light docs-mirror bash scripts/docs/check-mirror-drift.sh
 run_light docs-anchors python3 -I scripts/docs/check-doc-anchors.py
 run_light docs-examples python3 -I scripts/docs/check-doc-examples.py

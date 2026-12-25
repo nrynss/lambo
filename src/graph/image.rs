@@ -17,7 +17,7 @@
 //!
 //! An id is 1 to 64 bytes of `[a-z0-9]`. The design proposed
 //! `[a-z0-9_-]`, and named the risk that canonicalization might not keep the
-//! suffix whole. It does not: [`crate::graph::canonical::normalize_tokens`]
+//! suffix whole. It does not: [`crate::graph::canonical::key_tokens`]
 //! splits on `-` and `_`, then drops stopwords and stems each piece, so
 //! `r17-a_b` and `r17_a-b` would share a key, as would `red-shoes` and
 //! `red-shoe`, and two different images would collapse into one concept.
@@ -134,7 +134,7 @@ pub fn is_image_suffix_token(token: &str) -> bool {
 /// Whether `text` canonicalizes to a token that is an image suffix
 /// ([`is_image_suffix_token`]).
 ///
-/// Checked on [`normalize_tokens`](crate::graph::canonical::normalize_tokens)
+/// Checked on [`key_tokens`](crate::graph::canonical::key_tokens)
 /// output, the pipeline the canonical key uses (invisible characters
 /// erased, NFC, case folded, split, stemmed), never on the raw text.
 /// Identity is the canonical key, so a raw check is bypassable both ways:
@@ -143,7 +143,7 @@ pub fn is_image_suffix_token(token: &str) -> bool {
 /// Porter2) `s` rule strips the trailing `s` (`[image:r17]s` is not: since #148 a token with a digit is not
 /// stemmed, so it keeps its `s` and is no suffix).
 pub fn holds_image_suffix(text: &str) -> bool {
-    crate::graph::canonical::normalize_tokens(text)
+    crate::graph::canonical::key_tokens(text)
         .iter()
         .any(|t| is_image_suffix_token(t))
 }

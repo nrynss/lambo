@@ -174,7 +174,7 @@ pub fn demote(
 /// `canonicalize` to do its own raw lookup). The raw lookup is therefore done
 /// here and `canonical_key` is applied to the effective string with a
 /// never-matching fn — semantically identical: direct lookup only (no chains),
-/// and any whitespace difference is irrelevant because `normalize_tokens` splits
+/// and any whitespace difference is irrelevant because `key_tokens` splits
 /// on all whitespace.
 fn canonical_key_for(graph: &Graph, sentence: &str) -> String {
     let raw = sentence.trim();

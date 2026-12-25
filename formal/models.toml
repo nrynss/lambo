@@ -368,8 +368,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Canonical.lean"
-read_against = "50fc193a"
-read_digest = "v2:sha256:7a202b81a562efdc4adb66f68b733732aa70f0409626b3919422ffe0b8807b56"
+read_against = "4f1b41d8"
+read_digest = "v2:sha256:82bf494c6d97884b045eb4c0f6bae11a3611a7bf237768e38eb27b0f8319701e"
 rust = [
   "src/graph/canonical.rs",
   "src/graph/graph/names.rs#name_key",
@@ -941,8 +941,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "b07f18ef"
-read_digest = "v2:sha256:4377fb2c218d4fb61008241a5e8485ebd34c5b6b759eb138c352a4b00f1b0b9b"
+read_against = "dfc2dce5"
+read_digest = "v2:sha256:1cfbbffde96aea09ca46ae28f026898073d404606a7698993c7fbbc3816ea8fd"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
@@ -954,7 +954,7 @@ rust = [
   "src/graph/canonical.rs#is_separator",
   "src/graph/canonical.rs#is_label",
   "src/graph/canonical.rs#same_concept",
-  "src/graph/canonical.rs#normalize_tokens",
+  "src/graph/canonical.rs#key_tokens",
   "src/graph/canonical.rs#tokens",
   "src/graph/canonical.rs#STOPWORDS",
   "src/graph/graph/keys.rs",

@@ -1,0 +1,40 @@
+{
+  "issue": 374,
+  "framing": "self",
+  "threshold": 0.85,
+  "by_label": {
+    "paraphrase": {
+      "pairs": 118,
+      "same_before": 51,
+      "same_after": 50,
+      "merge_before": 47,
+      "merge_after": 46
+    },
+    "related_distinct": {
+      "pairs": 309,
+      "same_before": 19,
+      "same_after": 19,
+      "merge_before": 9,
+      "merge_after": 9
+    },
+    "unrelated": {
+      "pairs": 120,
+      "same_before": 0,
+      "same_after": 0,
+      "merge_before": 0,
+      "merge_after": 0
+    }
+  },
+  "changed": [
+    {
+      "id": "p-emb-04-para",
+      "label": "paraphrase",
+      "family": "rewording",
+      "split": "held_out",
+      "cosine": 0.9294,
+      "same_before": true,
+      "same_after": false
+    }
+  ],
+  "newly_allowed": []
+}

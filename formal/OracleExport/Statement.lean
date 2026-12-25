@@ -12,7 +12,7 @@ vocabulary and `a` (the Rust test first checks the real stemmer against
 `stem0` on each). The inputs are that oracle's ASCII vocabulary and
 separators, with `a` and `A` drawn often, first and later, because a word
 written exactly `A` after the first word is the one place the order
-sequence differs from `normalize_tokens`.
+sequence differs from `key_tokens`.
 
 * `orderF` against `ordered_stems`;
 * `same` against `same_concept`, each text keyed by `Canonical.keyF` (no

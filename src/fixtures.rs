@@ -13,7 +13,7 @@
 //! * Canonical keys: split camelCase on the original case -> split `[-_ ]` +
 //!   whitespace -> lowercase -> drop stopwords -> Snowball English (Porter2)
 //!   stem, identifier tokens unstemmed (#148), empty stems dropped (#301) ->
-//!   sort -> join `" "` (`graph::canonical::normalize_tokens`; the script
+//!   sort -> join `" "` (`graph::canonical::key_tokens`; the script
 //!   lowercases before the camelCase split, a drift the checked-in cases do
 //!   not follow). Synonym lookup on the raw trimmed input BEFORE normalizing
 //!   ("register_user" -> "create_user" -> "creat user").

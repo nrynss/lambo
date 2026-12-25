@@ -117,7 +117,7 @@ theorem issue375_pairs :
       same1 (item .logic "migrate A to B") (item .logic "migrate B to A") = false) := by
   decide
 
-/-- The issue's own proposal, the stems `normalize_tokens` gives in order, does not separate
+/-- The issue's own proposal, the stems `key_tokens` gives in order, does not separate
 `migrate A to B` from `migrate B to A`: `a` is a stopword, so both are `migrat b`. Counting a
 later `A` as a word does. -/
 theorem plain_order_merges_migrate :

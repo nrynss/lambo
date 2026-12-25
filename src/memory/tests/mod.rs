@@ -54,6 +54,7 @@ mod stale_dependency;
 mod statement_order;
 mod supersession;
 mod suspected;
+mod token_edges;
 mod top_legs;
 mod writes;
 

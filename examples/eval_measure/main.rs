@@ -31,6 +31,11 @@
 //!   cargo run --release --example eval_measure
 //! ```
 //!
+//! Settings the environment cannot carry (candle's `repo`, `revision`,
+//! `weights_file`, `offline`) come from the `[embedder]` table of a
+//! `lambo.toml` named in `EVAL_EMBEDDER_CONFIG`; the environment is laid
+//! over it.
+//!
 //! The fixture embedder (`LAMBO_EMBEDDER=fixture`) gives meaningless
 //! numbers, so it is refused unless `--allow-fixture` is passed (a smoke run
 //! of the harness itself).
@@ -418,7 +423,18 @@ async fn run() -> Result<(), String> {
         return Err("corpus.json holds no concepts: there is nothing to retrieve over".into());
     }
 
-    let cfg = EmbedderConfig::from_env().map_err(|e| e.to_string())?;
+    // The `[embedder]` table of the `lambo.toml` that `EVAL_EMBEDDER_CONFIG`
+    // names, if set, under the environment (as `eval_fusion` reads it).
+    let base = match std::env::var("EVAL_EMBEDDER_CONFIG") {
+        Ok(path) if !path.is_empty() => {
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+            lambo::LamboFile::from_toml_str(&text)
+                .map_err(|e| format!("{path}: {e}"))?
+                .embedder
+        }
+        _ => EmbedderConfig::default(),
+    };
+    let cfg = base.overlay_env().map_err(|e| e.to_string())?;
     // Only fields that name the model: no URL, credential or local path, so
     // a run file can be committed as it is. The Elastic contract (model
     // string plus effective switch) joins after the embedder build, from the
