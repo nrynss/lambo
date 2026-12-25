@@ -942,3 +942,141 @@ fn an_ambiguous_label_is_the_same_refusal_on_the_cli_and_over_mcp() {
     assert!(ok.contains("\"isError\":false"), "{ok}");
     mcp.shutdown();
 }
+
+/// #402, with the issue's own two commands: a statement named in the reverse
+/// of its word order, then the reversed statement. The second exits non-zero
+/// with the name's refusal and leaves the store as it was, and the same call
+/// over MCP stdio is refused with the same sentence. Before #402 both
+/// reported a match. The ways out the refusal gives are then followed on
+/// both surfaces.
+#[test]
+fn a_reversed_statement_under_a_name_is_the_same_refusal_on_the_cli_and_over_mcp() {
+    let s = scratch("name-order");
+    const SESSION: &str = "issue-402";
+    let prov = provision(&s);
+    assert!(prov.status.success(), "provision; stderr=\n{}", prov.stderr);
+    let cli = |verb: &str, args: &[&str]| {
+        let mut cmd = lambo();
+        cmd.args(["--config", s.config.to_str().unwrap(), verb]);
+        cmd.args(["--session", SESSION]);
+        cmd.args(args);
+        run(&mut cmd)
+    };
+    let derive = |args: &[&str]| cli("derive", &[&["--agent", "repro"][..], args].concat());
+    let first = derive(&[
+        "--kind",
+        "logic",
+        "--content",
+        "the store depends on the embedder",
+        "--name",
+        "embedder-depends-store",
+    ]);
+    assert!(first.status.success(), "{}", first.stderr);
+    assert!(first.stdout.contains("1 created"), "{}", first.stdout);
+    let before = cli("stats", &[]);
+    assert!(before.status.success(), "{}", before.stderr);
+
+    let reversed = [
+        "--kind",
+        "logic",
+        "--content",
+        "the embedder depends on the store",
+    ];
+    let second = derive(&reversed);
+    assert!(
+        !second.status.success(),
+        "the second command must be refused; stdout=\n{}",
+        second.stdout
+    );
+    assert!(
+        second.stderr.contains("reference refused"),
+        "{}",
+        second.stderr
+    );
+    let refusal = ambiguity_refusal(&second.stderr);
+    for part in [
+        "\"the embedder depends on the store\" reaches the durable name \"embedder-depends-store\"",
+        "is not written in that concept's word order",
+        "to restate that concept, write it as \"the store depends on the embedder\"",
+        "cite it by that id in depends_on or against",
+        "it cannot be stored as a separate concept while the name holds its key",
+    ] {
+        assert!(refusal.contains(part), "{part:?} in:\n{refusal}");
+    }
+    let after = cli("stats", &[]);
+    assert_eq!(
+        after.stdout, before.stdout,
+        "no node, edge or epoch moved for the refused write"
+    );
+
+    // The same call over MCP stdio, then the ways out.
+    let mut mcp = spawn_serve_stdio(&s, SESSION, "repro");
+    initialize(&mut mcp);
+    let call = |concept: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":ID,"method":"tools/call","params":{{"name":"lambo_derive","arguments":{{"agent_id":"repro","concepts":[{concept}]}}}}}}"#
+        )
+    };
+    mcp.send(
+        &call(r#"{"content":"the embedder depends on the store","concept_type":"logic"}"#)
+            .replace("ID", "2"),
+    );
+    let frame: serde_json::Value =
+        serde_json::from_str(&mcp.read_response(2)).expect("a JSON-RPC frame");
+    assert_eq!(frame["result"]["isError"], true, "{frame}");
+    let text = frame["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text");
+    assert!(text.contains("reference refused"), "{text}");
+    assert_eq!(ambiguity_refusal(text), refusal);
+    // The id the refusal shows, for `against`.
+    let id = refusal
+        .split("which belongs to concept ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .expect("the named concept's id");
+    for (n, concept) in [
+        r#"{"content":"the store depends on the embedder","concept_type":"logic"}"#.to_string(),
+        format!(
+            r#"{{"content":"the embedder comes first, not the store","concept_type":"logic","against":["{id}"]}}"#
+        ),
+        r#"{"content":"width checks follow from the dependency ruling","concept_type":"logic","depends_on":["embedder-depends-store"]}"#.to_string(),
+        r#"{"content":"the embedder depends on the store","concept_type":"entity"}"#.to_string(),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let id = 3 + n as u64;
+        mcp.send(&call(concept).replace("ID", &id.to_string()));
+        let ok = mcp.read_response(id);
+        assert!(ok.contains("\"isError\":false"), "{concept}: {ok}");
+    }
+    mcp.shutdown();
+
+    // On the CLI, after the store was written and loaded again.
+    let again = derive(&reversed);
+    assert!(!again.status.success(), "{}", again.stdout);
+    assert_eq!(ambiguity_refusal(&again.stderr), refusal);
+    let restated = derive(&[
+        "--kind",
+        "logic",
+        "--content",
+        "the store depends on the embedder",
+    ]);
+    assert!(restated.status.success(), "{}", restated.stderr);
+    assert!(
+        restated.stdout.contains("0 created, 1 matched"),
+        "{}",
+        restated.stdout
+    );
+    let cited = derive(&[
+        "--kind",
+        "logic",
+        "--content",
+        "the store is not the first of the two",
+        "--against",
+        id,
+    ]);
+    assert!(cited.status.success(), "{}", cited.stderr);
+    assert!(cited.stdout.contains("1 contradiction"), "{}", cited.stdout);
+}

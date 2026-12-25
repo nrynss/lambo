@@ -126,7 +126,7 @@ impl CallPlan<'_> {
 /// Plan a call against `graph`: see the module docs. Read-only.
 ///
 /// Errors are the ones the commit's lookups would return: a sentence that
-/// reaches a durable name in another word order
+/// reaches a durable name and is not in its target's word order
 /// ([`ReferenceRefusalKind::NameOrder`]), a name whose target is gone, an
 /// ambiguous inferred `parent_of` end, a label text that matches two
 /// concepts ([`ReferenceRefusalKind::AmbiguousText`]) and one text listed

@@ -1701,3 +1701,161 @@ async fn two_actions_that_differ_only_in_direction_are_one_resource_known_loss()
         mem.close().await.unwrap();
     }
 }
+
+/// #402, with the issue's two writes: a statement named in the reverse of
+/// its own word order, then the reversed statement. The second is refused
+/// at the synchronous call and at the ack, in every rig, and adds no
+/// concept, edge, reinforcement, interaction or queued job. An unrelated
+/// name changes nothing: with no name on its key, the same reversed text is
+/// a new concept.
+#[tokio::test]
+async fn a_name_in_reverse_order_no_longer_folds_the_reversed_statement() {
+    const NAME: &str = "embedder-depends-store";
+    for r in RIGS {
+        let mem = rig(r, "order-issue-402").await;
+        let out = mem
+            .derive_cited_as(
+                &agent(),
+                &[(STORE, Logic)],
+                &ParentOf::none(),
+                &[naming(STORE, NAME)],
+            )
+            .await
+            .unwrap();
+        let ruling = out.created[0];
+        assert_eq!(mem.graph.read().name_target(NAME), Some(ruling), "{r:?}");
+        let before = mem.graph.read().snapshot();
+        let accepted = mem.pipeline().counters().accepted();
+        for kind in [Logic, Constraint, Observation] {
+            let sync = derive(&mem, &[(REVERSED, kind)], &[]).await.unwrap_err();
+            let ack = mem
+                .derive_async_as(&agent(), &[(REVERSED, kind)], &ParentOf::none(), None)
+                .await
+                .unwrap_err();
+            for err in [&sync, &ack] {
+                let (shown, to, stored_as) = name_order(err);
+                assert_eq!((to, stored_as), (ruling, None), "{r:?} {kind:?}");
+                assert!(shown.contains(NAME), "{shown}");
+            }
+            assert_eq!(sync.to_string(), ack.to_string(), "{r:?} {kind:?}");
+        }
+        assert_eq!(
+            mem.graph.read().snapshot(),
+            before,
+            "{r:?}: no concept, edge, reinforcement or interaction"
+        );
+        assert_eq!(mem.pipeline().counters().accepted(), accepted, "{r:?}");
+        mem.close().await.unwrap();
+
+        // The control: the same store with a name on other words.
+        let mem = rig(r, "order-issue-402-control").await;
+        let ruling = named(&mem, STORE, Logic, "retry-policy").await;
+        let out = derive(&mem, &[(REVERSED, Logic)], &[]).await.unwrap();
+        assert_eq!(out.created.len(), 1, "{r:?}");
+        assert_eq!(
+            sorted(with_key_of(&mem, STORE)),
+            sorted(vec![ruling, out.created[0]]),
+            "{r:?}"
+        );
+        mem.close().await.unwrap();
+    }
+}
+
+/// Every way out the name refusal gives works, in every rig, for a Logic
+/// and a Constraint: the named concept's text as the refusal quotes it is
+/// that concept; a reworded concept cites it in `depends_on` and in
+/// `against` by the id the refusal shows, by its full id and by the name in
+/// any word order; and a reworded text is a new concept. A text declared
+/// `Observation` is not offered the named concept's text.
+#[tokio::test]
+async fn every_way_out_of_the_name_refusal_works() {
+    const NAME: &str = "embedder-depends-store";
+    for r in RIGS {
+        for kind in [Logic, Constraint] {
+            let what = format!("{r:?} {kind:?}");
+            let mem = rig(r, &format!("order-ways-out-{kind:?}")).await;
+            let ruling = named(&mem, STORE, Logic, NAME).await;
+            let err = derive(&mem, &[(REVERSED, kind)], &[]).await.unwrap_err();
+            let LamboError::Reference(refusal) = &err else {
+                panic!("{what}: {err}")
+            };
+            let ReferenceRefusalKind::NameOrder {
+                target, own_words, ..
+            } = &refusal.kind
+            else {
+                panic!("{what}: {err}")
+            };
+            assert_eq!(*own_words, crate::types::OwnWords::Shown, "{what}");
+            let message = err.to_string();
+            let short = format::short_id(ruling);
+            assert!(message.contains(&short), "{message}");
+
+            // To restate: the text between the quotes the refusal shows.
+            let offered = target.content.trim_matches('"');
+            assert!(
+                message.contains(&format!("write it as \"{offered}\"")),
+                "{message}"
+            );
+            let out = derive(&mem, &[(offered, kind)], &[]).await.unwrap();
+            assert_eq!(
+                (out.created.len(), out.matched),
+                (0, vec![ruling]),
+                "{what}"
+            );
+
+            // To rest on it or contradict it: cite it from a reworded concept.
+            let full = ruling.0.to_string();
+            for (n, reference) in [
+                short.as_str(),
+                full.as_str(),
+                NAME,
+                "store depends embedder",
+            ]
+            .into_iter()
+            .enumerate()
+            {
+                let resting = format!("width checks follow from the ruling, case {n}");
+                let out = mem
+                    .derive_cited_as(
+                        &agent(),
+                        &[(resting.as_str(), kind)],
+                        &ParentOf::none(),
+                        &[cite(&resting, &[reference])],
+                    )
+                    .await
+                    .unwrap();
+                assert!(
+                    edge(&mem, out.created[0], ruling, EdgeType::Dependency),
+                    "{what} {reference}"
+                );
+                let opposing = format!("the embedder comes first, not the store, case {n}");
+                let out = mem
+                    .derive_cited_as(
+                        &agent(),
+                        &[(opposing.as_str(), kind)],
+                        &ParentOf::none(),
+                        &[ConceptCitations {
+                            name: None,
+                            content: opposing.clone(),
+                            depends_on: Vec::new(),
+                            against: vec![reference.to_string()],
+                        }],
+                    )
+                    .await
+                    .unwrap();
+                assert!(
+                    edge(&mem, out.created[0], ruling, EdgeType::Contradicts),
+                    "{what} {reference}"
+                );
+            }
+            assert_eq!(with_key_of(&mem, STORE), vec![ruling], "{what}");
+
+            // An Observation is not offered the text.
+            let err = derive(&mem, &[(REVERSED, Observation)], &[])
+                .await
+                .unwrap_err();
+            assert!(!err.to_string().contains("to restate"), "{err}");
+            mem.close().await.unwrap();
+        }
+    }
+}

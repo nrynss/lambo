@@ -834,15 +834,15 @@ rust = [
   "src/cli/serve_web/discovery.rs#Discovery::sessions",
 ]
 
-# The identity rule of #375 and #403, read against the Rust that implements
+# The identity rule of #375, #402 and #403, read against the Rust that implements
 # it: the functions that decide whether a text is a stored concept by key, word
 # order or durable name, or is refused between two, the dry run the pre-pass
 # checks share, and every caller the model's header lists. Where a listed function only wraps another
 # (`validate`, `plan_inputs`), the one that holds the logic is listed too: a
-# ref covers an item's own text and not what it calls. `upgrade` is here for
-# the lookup the third acceptance rule of a durable name shares with the legacy
-# synonym import (`under_row`, `rowCands`), and `declare_name` because a second
-# spelling of a name stores nothing. The stores' labels-only unique index is
+# ref covers an item's own text and not what it calls. Since #402 the model
+# reads neither a name's spelling nor a synonym row for the name rule, so
+# `declare_name` and the legacy import (`upgrade`, `under_row`) are not listed.
+# The stores' labels-only unique index is
 # SQL (migrations/sqlite/001_init.sql, migrations/cockroach/001_init.sql,
 # migrations/postgres/001_init.sql and canonical_index_preflight.sql), which a
 # ref cannot name; the SQLite preflight items that pin its name, columns and
@@ -874,10 +874,6 @@ rust = [
   "src/graph/graph/names.rs#Graph::name_for_text",
   "src/graph/graph/names.rs#Graph::name_accepts",
   "src/graph/graph/names.rs#Graph::name_order_refusal",
-  "src/graph/graph/names.rs#row_leads_to",
-  "src/graph/graph/names.rs#under_row",
-  "src/graph/graph/names.rs#Graph::declare_name",
-  "src/graph/graph/names.rs#upgrade",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
@@ -929,8 +925,8 @@ rust = [
   "src/store/sqlite/schema.rs#key_index_is_labels_only",
 ]
 
-# The rule planned for #385 and #402, which the Rust does not follow yet.
-# It reads two things of its own: the prefix of a repository-scoped path's key,
+# The stored key planned for an action (#385), which the Rust does not have
+# yet. It reads two things of its own: the prefix of a repository-scoped path's key,
 # which an action's key must differ from, and the stores' labels-only unique
 # index, which it states as `IndexOk`. For the index the SQLite preflight items
 # stand, as in Statement/Spec.lean's entry above. The rest it reads through

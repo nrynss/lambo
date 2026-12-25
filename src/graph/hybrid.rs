@@ -858,9 +858,8 @@ pub fn validate_graph_inputs(graph: &Graph, parent_of: &ParentOf<'_>) -> Result<
 /// early without vector search and the citation pre-pass canonicalized only
 /// a named concept, so a declared concept could reach the ack unlooked at.
 /// What the dry run refuses is therefore refused here, before a receipt
-/// exists: a sentence that reaches a durable name in a word order that is
-/// neither the name's nor its target's
-/// ([`crate::types::ReferenceRefusalKind::NameOrder`]), a text that reaches
+/// exists: a sentence that reaches a durable name and is not in its target's
+/// word order ([`crate::types::ReferenceRefusalKind::NameOrder`], #402), a text that reaches
 /// a name whose target is gone, a label text that matches two concepts
 /// ([`crate::types::ReferenceRefusalKind::AmbiguousText`], #403), one text
 /// under two types that are not one concept, and a declared concept with an

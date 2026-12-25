@@ -11,16 +11,76 @@
   It is now refused, on `lambo_derive` and on `lambo_record_action`, which was
   never refused for a text's word order before. The refusal lists both concepts
   and says what to send instead.
+- **A statement written in a durable name's words is now refused (#402).** A
+  `logic`, `constraint` or `observation` whose text reaches a durable name is
+  the named concept only when it is written in the word order of that
+  concept's own text. 0.17.0 also took it in the word order of the name's
+  first spelling, and in any order when its text had a legacy synonym row that
+  led to the named concept. Those writes are refused now, with the refusal
+  0.17.0 already gave other statements that reach a name, reworded. What this
+  changes in practice:
+  - With `writer-lease` naming a ruling worded otherwise, the logic `writer
+    lease` matched that ruling and is now refused. Write the ruling as it is
+    written, or cite it by id or name in `depends_on` or `against`. As an
+    `entity` or `resource`, as a `lambo_record_action` text and as a reference,
+    `writer lease` still reaches the ruling.
+  - The same holds for the text of a legacy synonym row that leads to a named
+    concept, imported by `names migrate` or not, and for the source text of the
+    library's `Memory::declare_synonym`, which binds a name: as a statement it
+    is refused, as a label it is the named concept.
+  - No name, row or concept is changed or removed, every reference by name
+    resolves as before, and `names migrate` imports what it imported.
 - **Receipts.** A write queued by 0.17.0 that is ambiguous when this build
-  applies it settles `failed` with that refusal. The writes behind it apply.
+  applies it, or is a statement that only 0.17.0's name rule took, settles
+  `failed` with the refusal. The writes behind it apply.
 - **Breaking (library API):** `Graph::match_concept` returns a `ConceptMatch` (`None`, `One`,
   `Ambiguous`) where it returned an `Option<NodeId>`. `ReferenceRefusalKind`
   has two new variants, `AmbiguousText` and `TypedTwice`, and `ReferenceField`
   one, `ConceptText`; both enums are `#[non_exhaustive]`. `TextMatch` is new.
+- **Breaking (library API):** `ReferenceRefusalKind::NameOrder` has a new
+  field, `own_words`, of the new type `OwnWords` (`No`, `Shown`, `Inspect`): whether
+  sending the named concept's own text would be taken as that concept, and
+  whether the content the refusal shows is that text. `Graph::name_accepts`
+  takes the text's order sequence and the name, and no longer the text.
+  A derive of the source text of `Memory::declare_synonym` as a `Logic`,
+  `Constraint` or `Observation` returns that refusal where it matched.
 - No schema change, no migration, and nothing stored changes.
 
 ### Fixed
 
+- **A durable name no longer folds a reversed statement into its own (#402).**
+  With the logic `the store depends on the embedder` named
+  `embedder-depends-store`, deriving the logic `the embedder depends on the
+  store` reported a match and stored nothing, so the opposite claim was lost
+  without an error: the text was in the name's word order, and 0.17.0 accepted
+  that. A legacy synonym row that led to the named concept had the same
+  effect, whatever the row spelled. Now a statement that reaches a name is
+  the named concept only in the word order of that concept's own text. Any
+  other is refused with nothing written: `reference refused: concept text ...
+  reaches the durable name ..., which belongs to concept ..., and is not
+  written in that concept's word order, so it is not taken as the same
+  statement`.
+  - The refusal gives the ways out, and each one works in the field it names.
+    To restate the named concept, it quotes that concept's text when sending
+    it would be taken as the concept; it does not for a text declared
+    `observation`, or when the text shown was shortened. To rest on the concept
+    or contradict it, it gives the id for `depends_on` or `against`. Otherwise
+    reword. The text still cannot be stored as a concept of its own while the
+    name holds its key.
+  - The rule reads order, not meaning. It also refuses a name's own words
+    typed as a statement when the named concept is worded otherwise, a
+    harmless reordering of them, and a restatement that differs in an article
+    written `A` after the first word, which 0.17.0 took when the name was the
+    statement's words in order.
+  - Unchanged: an `entity` or `resource` text, an undeclared `parent_of` end,
+    the texts of `lambo_record_action`, and every reference (`depends_on`,
+    `against`, `retract`, `inspect`) reach a name in any word order. A name
+    whose target is gone still refuses as retired, and a name still holds its
+    key alone.
+  - The check runs when the call is accepted and again when it is applied, in
+    both match strategies, and reads only the named concept, so the two agree.
+    A write queued under 0.17.0's rule settles `failed` and does not hold up
+    the queue.
 - **A label write no longer changes its target when a second match appears
   (#403).** A label text (`entity`, `resource`, or text whose type is inferred:
   an undeclared `parent_of` end, and the action, `produces`, `modifies` and
@@ -93,18 +153,30 @@
     same concept as that one and as no other. These two, `matched_iff`,
     `label_match_by_key` and `label_ambiguous_iff` ask for distinct concept ids.
     `refused_writes_nothing` covers both refusals.
-- Formal models: the rule planned for #385 and #402 is stated before the Rust,
-  in a file of its own (`formal/LamboProofs/Statement/Planned.lean`), which docs
-  anchors cannot cite. The rule it completes: a citation may look a concept up
-  loosely, a write may not. A write is one concept or it is refused and writes
-  nothing.
-  - #402: a statement that reaches a durable name is the name's target only in
-    the target's own word order. The name's words and synonym rows no longer
-    vouch for it (`sentence_own_order`, `nameOrder_iff`), so a name's own words
-    typed as a statement are refused (`strict_name_costs`). Otherwise the
-    planned rule (`judge`) is `lookup`, and `judge_match_stays` is `match_stays`
-    for it.
-  - #385: an action's text is a sentence, and its stored key carries its word
+- Formal models: the statement identity model follows the Rust for #402. The
+  rule was first stated beside the model, in
+  `formal/LamboProofs/Statement/Planned.lean`, and is now the model's own:
+  `accepts` reads the order sequence of the name's target and nothing else, a
+  name has no spelling in the model, and `rowLeads` and `rowCands` are gone.
+  - A sentence is matched to a stored concept only when that concept has its
+    word order, through a name or not (`sentence_own_order`, which replaces
+    `sentence_fold`). `named_match`, `refused_iff`, `refused_writes_nothing`,
+    `named_answer_stable` and `match_stays` are restated for the rule.
+  - Gone with the earlier rule: `rowLeads_mono`, and from the examples
+    `name_in_reverse_order_folds`, `second_row_spelling` and
+    `second_spelling_without_row`, whose cases are now refusals in `issue402`
+    (was `issue402_planned`) and `strict_name_costs`, which takes in
+    `named_refusal_costs`. Gone from `Planned.lean`, as the same results now
+    stand in the model: `ownOrder_iff`, `judge_noName`, `judge_match_stays`,
+    `nameOrder_iff`, `refusal_writes_nothing` and `planned_only_refuses`.
+  - The `accepts` oracle vectors are regenerated
+    (`formal/oracle/Statement.json`): the Rust replay binds the text itself as
+    the name and, in half the cases, adds a synonym row from the text to the
+    target, and neither may change the answer.
+- Formal models: the stored key planned for an action (#385) is stated before
+  the Rust, in a file of its own (`formal/LamboProofs/Statement/Planned.lean`),
+  which docs anchors cannot cite.
+  - An action's text is a sentence, and its stored key carries its word
     order. Two action keys are equal exactly when the canonical keys and the
     word orders are (`actionKey_iff`), and none is another concept's key
     (`actionKey_apart`). Actions stored before the change keep their key and are
@@ -113,11 +185,11 @@
     keys carry the word order (`load_check_misses_index`). It does when each
     action key carries the order of its own content, which every key a write
     makes does (`index_of_load`, `toRow_actionRowsOk`).
-  - Found: the planned rule still merges statements that differ only in
+  - Found: the order rule still merges statements that differ only in
     stopwords and word endings, such as `402 blocks 385` and `402 is blocked on
     385`, and a number and its negative (`order_rule_merges`).
 
-  The models now have 2,495 theorems in 63 files.
+  The models now have 2,483 theorems in 63 files.
 
 ## 0.17.0 (2026-12-23)
 
