@@ -154,10 +154,11 @@ the labels index (`IndexOk`), that the
 re-key's loop ends (its refused set only grows), and concurrency. Of an action: the edges it
 writes; that the load check also compares the canonical half of an action key with the key of the
 row's content; how the stores search and order action keys; a build from before #385, which reads
-an action key as a plain key and can write a plain-key duplicate; and a text that is a path under a
-repository scope. With no whitespace in it such a text is no action but the path, a label under its
-scoped key; with whitespace it is an action, except that it is still matched to a Resource an
-earlier build stored for it under the scoped key, when the two have one word order
+an action key as a plain key and can write a plain-key duplicate; and an action text that is a
+path (`is_path_like`). With no whitespace in it such a text is no action but the path, a label:
+under its scoped key under a repository scope, under its canonical key without one. With
+whitespace it is an action, except that under a repository scope it is still matched to a Resource
+an earlier build stored for it under the scoped key, when the two have one word order
 (`canonicalize_action`). That key drops a line reference, so before #385
 `/etc/app.conf now listens on 0.0.0.0:443` and the same text with `:80` were one concept.
 -/
