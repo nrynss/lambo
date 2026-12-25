@@ -54,7 +54,14 @@ planning (an input, `MainIn.webPlan`; its bind check is modelled, with
 "has a credential" an input, `MainIn.webCredential`), tracing setup,
 `[serve]`'s unenforced-key notice and `session verify`'s
 `ServeConfig::validate` are not. Path matching, `~` and
-symlinks in stdio session selection are not modelled. Tokens are byte lists
+symlinks in stdio session selection are not modelled. Nor is the refusal of
+one file for `--ledger` and `--feedback` (`check_log_files`, #380): it depends
+on the file system. `serve_preflight` makes it right after `ledgerStep`, with
+the same exit code 2 and before the file is read, so a command line it refuses
+builds nothing, and every other command line is refused or planned as `preflight`
+says. `serve` makes it again after `authorize_ledger`, over the file system as
+it is by then; it is not in `serveStartRefused`, so `preflight_ok_start_allowed`
+does not cover it. Tokens are byte lists
 with a UTF-8 flag and ASCII whitespace; Rust's `str::trim` also trims non-ASCII
 whitespace, which can change the reason given for a refused token but never
 the verdict. What the token printing paths reveal is `Auth.lean`.

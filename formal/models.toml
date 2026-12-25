@@ -97,8 +97,8 @@ rust = [
 # Rust flags this file, which then gets an entry for `present_order` itself.
 [[model]]
 lean = "formal/LamboProofs/TopK/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:09a2df2eb275cb00f9960907dde51a46059bdab9ecfcdac86bf2d1876a1b80ad"
+read_against = "17da7dc6"
+read_digest = "v2:sha256:3498ddc277e184d288cf07bbafb9479dc2370865ce5f4917948b59047b434072"
 rust = [
   "src/recall/assemble.rs#assemble_with_graph_relevance",
   "src/recall/assemble.rs#with_ordinary_companions",
@@ -828,8 +828,8 @@ rust = [
 # Serve preflight and main's routing.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Serve.lean"
-read_against = "5e73f478"
-read_digest = "v2:sha256:86fdc3a21cc037858b859e53f7930ce3a8f6ae3db7060d59e40dd05e252fb151"
+read_against = "17da7dc6"
+read_digest = "v2:sha256:1556a009ac6b88ffe0cd6e581cb1350b71a28f8d03094dc8391f4d850bbad038"
 rust = [
   "src/main.rs",
   "src/mcp/serve/pinned.rs#pin_sessions",
@@ -849,8 +849,8 @@ rust = [
 # The --auth-token parsers and what their refusals print (#315).
 [[model]]
 lean = "formal/LamboProofs/Resolve/Auth.lean"
-read_against = "5e73f478"
-read_digest = "v2:sha256:301c49944e1548f820d76728dd2b9e661b2ee8b7dabe6c99a2aa400db1e05db6"
+read_against = "17da7dc6"
+read_digest = "v2:sha256:b40adc15af17928eb87ed699799f1f2a87c15d4f32a3304db3c3c7e9dca64938"
 rust = [
   "src/main.rs",
   "src/mcp/serve/http_guards.rs#SecretToken",
@@ -860,8 +860,8 @@ rust = [
 # The per-command clap rules.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Args.lean"
-read_against = "5e73f478"
-read_digest = "v2:sha256:aaedb0a35759429a731fa105c3d0229cc4226e5f015280c029675b3ee4e99ac2"
+read_against = "17da7dc6"
+read_digest = "v2:sha256:b7a1bbe211f2a15fef1c5700fb506e2e3fbfec844152c5a7cbd10a3a49c54157"
 rust = [
   "src/main.rs",
 ]
@@ -949,8 +949,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "43a813de"
-read_digest = "v2:sha256:569942bf92f1c99ad33c7052ae1d4c16a0670a740867b94f90224668dc296124"
+read_against = "17da7dc6"
+read_digest = "v2:sha256:82957b60d5a5125a0db9b26d07616d61ce75ddfddb7589734efb817765272806"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
