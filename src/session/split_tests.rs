@@ -910,9 +910,8 @@ fn non_finite_vectors_are_refused_at_build_time() {
     assert!(build_split(&plan, &bad).is_err());
 }
 
-/// #374: the re-key may point a synonym row at the text of the concept it
-/// leads to, where older rows hold the concept's key. Such a row is placed
-/// with the concept its text is keyed to.
+/// A synonym row holds a key or a text; either way it is placed with the
+/// label under the canonical key.
 #[test]
 fn a_synonym_row_that_holds_its_targets_text_is_placed() {
     let mut source = source();
@@ -926,7 +925,17 @@ fn a_synonym_row_that_holds_its_targets_text_is_placed() {
 fn unplaceable_or_unrepresentable_sources_are_refused() {
     let mut source = source();
     source.synonyms[1].canonical_key = "nothing-has-this-key".into();
-    assert!(refusal(&source).contains("resolves to no concept"));
+    let plan = plan_for(&source);
+    let SplitError::Withheld { message, counts } = build_split(&plan, &source).unwrap_err() else {
+        panic!("not the refusal of the synonym rows");
+    };
+    for text in [&message, &counts] {
+        assert!(text.contains("resolves to no concept"), "{text}");
+        assert!(text.contains("DELETE FROM synonyms"), "{text}");
+        assert!(text.contains("lambo provision"), "{text}");
+    }
+    assert!(message.contains(r#": "read-me", "readme"."#), "{message}");
+    assert!(!counts.contains("readme"), "{counts}");
 
     let mut source = self::source();
     source.synonyms[1].canonical_key = "read-me".into();
@@ -1762,31 +1771,42 @@ fn a_supersession_source_is_remapped_with_its_concept() {
     assert!(seen > 0);
 }
 
-/// A legacy row names the concept it was written for. Rows are older than
-/// action keys (#385), so an action with that concept's words in another
-/// order does not make the row ambiguous; alone under the key it is the
-/// target, as any concept there was.
+/// #374: a synonym row is placed with the label its text reaches. An action
+/// (#385) and statements under the same key, which the text does not reach,
+/// neither make the row ambiguous nor place it alone.
 #[test]
-fn an_action_beside_a_synonyms_target_does_not_block_the_split() {
+fn a_synonym_row_is_placed_with_its_label_and_nothing_else() {
     use crate::graph::canonical::ordered_stems;
     use crate::graph::stored_key::action_key;
-    let mut source = source();
-    let concept = |s: &GraphSnapshot, n| s.concepts.iter().position(|c| c.id == id(n)).unwrap();
-    // The two rows lead to README.md, which is in alpha and in beta. The
-    // action is in beta.
-    let (file, action) = (concept(&source, 13), concept(&source, 12));
-    let key = source.concepts[file].canonical_key.clone();
-    assert_eq!(source.synonyms[1].canonical_key, key);
-    let c = &mut source.concepts[action];
-    c.concept_type = ConceptType::Resource;
-    c.canonical_key = action_key(&key, &ordered_stems(&c.content));
-    let rows = |s: &GraphSnapshot| {
-        let out = build_split(&plan_for(s), s).unwrap();
-        ["alpha", "beta"].map(|name| target(&out, name).synonyms.len())
+    // The two rows lead to README.md (13), which is in alpha and in beta.
+    let source = source();
+    let key = &source.synonyms[1].canonical_key;
+    let change = |s: &mut GraphSnapshot, n, kind, key: String| {
+        let c = s.concepts.iter_mut().find(|c| c.id == id(n)).unwrap();
+        c.concept_type = kind;
+        c.canonical_key = key;
     };
-    assert_eq!(rows(&source), [2, 2]);
-    source.concepts[file].canonical_key = "another key".into();
-    assert_eq!(rows(&source), [0, 2]);
+    let mut action = source.clone();
+    let text = &action
+        .concepts
+        .iter()
+        .find(|c| c.id == id(12))
+        .unwrap()
+        .content;
+    let action_row = action_key(key, &ordered_stems(text));
+    change(&mut action, 12, ConceptType::Resource, action_row);
+    let mut statements = source.clone();
+    for n in [11, 12] {
+        change(&mut statements, n, ConceptType::Logic, key.clone());
+    }
+    for mut source in [action, statements] {
+        let out = build_split(&plan_for(&source), &source).unwrap();
+        for name in ["alpha", "beta"] {
+            assert_eq!(target(&out, name).synonyms.len(), 2, "{name}");
+        }
+        change(&mut source, 13, ConceptType::Resource, "another key".into());
+        assert!(refusal(&source).contains("resolves to no concept"));
+    }
 }
 
 /// #385: a split copies an action with its key unchanged, and the target

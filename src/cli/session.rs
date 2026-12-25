@@ -701,8 +701,8 @@ async fn load_split_targets(
 }
 
 /// A split refusal as verify may print it: counts by session instead of
-/// the ids `session split` lists, and any other id replaced, so a refusal
-/// never names a row of an aggregate-only session.
+/// the ids and texts `session split` lists, and any other id replaced, so a
+/// refusal never names a row of an aggregate-only session.
 fn id_free(e: &crate::session::SplitError) -> String {
     let text = match e {
         crate::session::SplitError::Withheld { counts, .. } => format!("split refused: {counts}"),
@@ -1389,7 +1389,12 @@ mod tests {
                         c.canonical_key = untrimmed_canonical_key(LATER, |_| None);
                     }
                 }
-                s.synonyms.clear();
+                // `read-me` leads to `readme`, which is the key of no
+                // concept. A row that leads nowhere does not cost an
+                // upgraded store its marker.
+                if old_keys {
+                    s.synonyms.clear();
+                }
                 std::fs::write(&i.snapshot, serde_json::to_vec(&s).unwrap()).unwrap();
                 std::fs::write(&i.args.plan, serde_json::to_vec(&plan_for(&s)).unwrap()).unwrap();
                 let output = i.dir.join("split.db");
@@ -1419,6 +1424,8 @@ mod tests {
                 assert_eq!(marker.as_deref(), (!old_keys).then_some(REKEY_MARKER_VALUE));
                 let attach = store.preflight_schema().await;
                 assert_eq!(attach.is_err(), old_keys, "{attach:?}");
+                let alpha = store.load_session(&"alpha".into()).await;
+                assert_eq!(alpha.unwrap().synonyms.len(), s.synonyms.len());
                 if old_keys {
                     let refused = attach.unwrap_err().to_string();
                     assert!(refused.contains("lambo provision"), "{refused}");
@@ -1839,7 +1846,7 @@ mod tests {
             }
 
             /// A split refusal re-raised by verify's rebuild names counts by
-            /// session, never the ids `session split` itself lists.
+            /// session, never the ids and texts `session split` itself lists.
             #[tokio::test(flavor = "multi_thread")]
             async fn split_refusals_in_verify_carry_counts_not_ids() {
                 use crate::types::AgentId;
@@ -1856,6 +1863,9 @@ mod tests {
                     .find(|e| e.id == id(210))
                     .unwrap()
                     .source = id(7);
+                let mut dead_row = source();
+                dead_row.synonyms[0].source_key = "private words".into();
+                dead_row.synonyms[0].canonical_key = "no such key".into();
                 for (n, (variant, counts, ids)) in [
                     (
                         pending,
@@ -1863,6 +1873,11 @@ mod tests {
                         vec!["r-alpha".to_string()],
                     ),
                     (hard, "(beta -> alpha 1)", vec![id(7).0.to_string()]),
+                    (
+                        dead_row,
+                        "the text of 1 row(s) of session mixed",
+                        vec!["private words".to_string()],
+                    ),
                 ]
                 .into_iter()
                 .enumerate()
