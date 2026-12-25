@@ -78,7 +78,9 @@ use crate::surface::resolve::{
 use crate::time::Timestamp;
 use crate::types::NodeId;
 
-/// How long a handle takes feedback after its recall.
+/// How long a handle takes feedback after its recall, on the monotonic clock.
+/// On macOS and Linux that clock stands still while the machine sleeps, so
+/// there a handle can live longer than this by the wall clock.
 pub const LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// The most handles a [`Table`] keeps. One more recall drops the oldest.
