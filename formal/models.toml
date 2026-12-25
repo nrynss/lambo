@@ -82,8 +82,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/TopK.lean"
-read_against = "6618ed0c"
-read_digest = "v2:sha256:a2f16c1cfa058c893459312c96ec1bf090ebe64a3a3849edb0815045d6ca9646"
+read_against = "5e73f478"
+read_digest = "v2:sha256:422946e3bfe57c406939574e6ea75caf9f09b363f74af73cca61bbecd36f12af"
 rust = [
   "src/recall/assemble.rs#emitted",
   "src/recall/assemble.rs#assemble_with_graph_relevance",
@@ -737,8 +737,8 @@ rust = [
 # wake-up. Flush/Loop.lean handles the write-behind consequences.
 [[model]]
 lean = "formal/LamboProofs/Registry/Step.lean"
-read_against = "eaf52d87"
-read_digest = "v2:sha256:2b6beae1d460225fe5a14d57a33857021ddf8f10d85d3d91224a922c008fc86b"
+read_against = "5e73f478"
+read_digest = "v2:sha256:39efa00ebb69810a2369f92c703a555a0652faeeb25c4b83329aa7c6e80d9e22"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -768,8 +768,8 @@ rust = [
 # Concrete runs of the step relation.
 [[model]]
 lean = "formal/LamboProofs/Registry/Runs.lean"
-read_against = "eaf52d87"
-read_digest = "v2:sha256:8327b1aa67e3f50d35d3ce777d6aa9d6d65371b3882615ebd6e558c36967d80d"
+read_against = "5e73f478"
+read_digest = "v2:sha256:500b52d13170c17cb32a32f99678bc12b0008ecfd4b3518c1811dfeb00a2ea25"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -828,8 +828,8 @@ rust = [
 # Serve preflight and main's routing.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Serve.lean"
-read_against = "667046dc"
-read_digest = "v2:sha256:cb8c5011b09459401dc561d287d71097a86dc184c541d28315914ad6403ac131"
+read_against = "5e73f478"
+read_digest = "v2:sha256:86fdc3a21cc037858b859e53f7930ce3a8f6ae3db7060d59e40dd05e252fb151"
 rust = [
   "src/main.rs",
   "src/mcp/serve/pinned.rs#pin_sessions",
@@ -849,8 +849,8 @@ rust = [
 # The --auth-token parsers and what their refusals print (#315).
 [[model]]
 lean = "formal/LamboProofs/Resolve/Auth.lean"
-read_against = "667046dc"
-read_digest = "v2:sha256:2d1253406616bf79feb849b6a97f49285b5062f2268c6a5a80dbc355d24907b8"
+read_against = "5e73f478"
+read_digest = "v2:sha256:301c49944e1548f820d76728dd2b9e661b2ee8b7dabe6c99a2aa400db1e05db6"
 rust = [
   "src/main.rs",
   "src/mcp/serve/http_guards.rs#SecretToken",
@@ -860,8 +860,8 @@ rust = [
 # The per-command clap rules.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Args.lean"
-read_against = "667046dc"
-read_digest = "v2:sha256:48d60bd064338cc6cfc3f6c0db83be65ab49a2581a9f8fe95845d03c63f4bb64"
+read_against = "5e73f478"
+read_digest = "v2:sha256:aaedb0a35759429a731fa105c3d0229cc4226e5f015280c029675b3ee4e99ac2"
 rust = [
   "src/main.rs",
 ]
@@ -1054,7 +1054,8 @@ rust = [
 
 # The handle table of recall feedback (#380): the whole module, which is the
 # table, the judgement and the parsing in front of it. Its tests
-# (src/feedback/tests.rs) are left out. Nothing calls the module yet.
+# (src/feedback/tests.rs) are left out. Its caller, the wire of
+# `lambo serve --feedback` (src/mcp/server/feedback.rs), is not modelled.
 # Feedback/Proofs.lean proves this file's propositions and
 # Feedback/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
