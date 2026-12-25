@@ -63,7 +63,7 @@ No question was put in `no_answer` by one labeller and `answerable` by the other
 
 **A known flaw in the corpus.** `bc-105` leaves out a version. Its source describes rmcp 3.1.2, and the concept states the same behaviour with no version. `bc-076` describes rmcp 3.17.0, where a `tools/call` with `null` or non-object `arguments` is a JSON-RPC error, so the two read as if they disagree. The corpus is frozen, so the flaw is recorded here and the text stays as it is.
 
-`python3 scripts/eval/check_blind.py` checks the files against the protocol, and computes the agreement report and the manifest's counts again. It searches for private text by its form, so it cannot detect the name of a person, an employer or a machine. `scripts/pre-push.sh` runs it and the tests in `scripts/eval/`. `tests/eval_set.rs` does not load the slice yet; its hygiene guard walks `blind/` with the rest of this directory.
+`python3 scripts/eval/check_blind.py` checks the files against the protocol, and computes the agreement report and the manifest's counts again. It searches for private text by its form, so it cannot detect the name of a person, an employer or a machine. `scripts/pre-push.sh` runs it and the tests in `scripts/eval/`. `tests/eval_set.rs` loads the slice through `examples/eval_measure/blind.rs` and checks what a Rust reader relies on: the files parse, every id a label names exists, sides agree with the groups, kinds follow from the two labels, and the counts are the manifest's. Its hygiene guard walks `blind/` with the rest of this directory. No example measures the slice yet.
 
 ## Files
 
