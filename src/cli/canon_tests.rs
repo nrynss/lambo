@@ -195,6 +195,83 @@ async fn bad_inputs_are_usage_errors_and_leave_no_copy() {
     assert_eq!(parse_at("yesterday").unwrap_err().exit_code(), 2);
 }
 
+/// #374: a store that `lambo provision` has not re-keyed holds keys this
+/// build does not find, so a report on it would describe another graph than
+/// the one a writer serves. All three commands refuse it as an attach does.
+#[tokio::test]
+async fn a_store_that_was_not_rekeyed_is_refused_like_an_attach() {
+    use crate::store::rekey::{REKEY_MARKER_KEY, REKEY_MARKER_OPEN};
+    let input_dir = ScratchDir::new("lambo-canon-input");
+    let scratch = ScratchDir::new("lambo-canon-scratch");
+    let (path, _) = fixture_db(&input_dir).await;
+    let mark = |value: Option<&'static str>| {
+        let path = path.clone();
+        async move {
+            let options = sqlx::sqlite::SqliteConnectOptions::new().filename(&path);
+            let pool = sqlx::SqlitePool::connect_with(options.clone())
+                .await
+                .unwrap();
+            sqlx::query("DELETE FROM store_meta WHERE key = ?")
+                .bind(REKEY_MARKER_KEY)
+                .execute(&pool)
+                .await
+                .unwrap();
+            if let Some(value) = value {
+                sqlx::query("INSERT INTO store_meta (key, value) VALUES (?, ?)")
+                    .bind(REKEY_MARKER_KEY)
+                    .bind(value)
+                    .execute(&pool)
+                    .await
+                    .unwrap();
+            }
+            pool.close().await;
+            SqliteStore::new(options.read_only(true))
+                .preflight_schema()
+                .await
+        }
+    };
+    let run = || async {
+        [
+            dry_run(DryRunArgs {
+                common: common(path.clone(), &scratch, true),
+                baseline: None,
+            })
+            .await,
+            alias_preview(AliasPreviewArgs {
+                common: common(path.clone(), &scratch, false),
+                map: None,
+                similar: None,
+                verbose: false,
+            })
+            .await,
+            suspected(SuspectedArgs {
+                store: path.clone(),
+                session: fair::NAME.into(),
+                cosine: None,
+                apply: false,
+                json: true,
+                scratch: Some(scratch.to_path_buf()),
+            })
+            .await,
+        ]
+    };
+    for value in [None, Some("301-empty-stems-dropped")] {
+        let attach = mark(value).await.unwrap_err().to_string();
+        assert!(attach.contains("lambo provision"), "{attach}");
+        for out in run().await {
+            let err = out.map(|o| o.output).unwrap_err();
+            assert_eq!(err.exit_code(), 1, "{err}");
+            assert!(err.to_string().contains(&attach), "{err}");
+        }
+        assert!(listing(&scratch).is_empty(), "{:?}", listing(&scratch));
+    }
+    // What provision left open is no reason to refuse, as at attach.
+    mark(Some(REKEY_MARKER_OPEN)).await.unwrap();
+    for out in run().await {
+        out.map(|o| o.output).unwrap();
+    }
+}
+
 /// A backup taken as a WAL-mode file plus its `-wal` sidecar, with the
 /// fixture still uncheckpointed in the sidecar: the copy takes both, so the
 /// session is read in full, and neither input file changes.

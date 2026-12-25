@@ -402,6 +402,12 @@ mod imp {
         // `filename`, not a URL: a path holding `?` or `%` is a path (L5).
         let options = SqliteConnectOptions::new().filename(&copy).read_only(true);
         let store = SqliteStore::new(options);
+        // What an attach checks (#374): a store that was not provisioned
+        // for this build holds keys it does not read.
+        store
+            .preflight_schema()
+            .await
+            .map_err(|e| CliError::Runtime(redact_store(&e)))?;
         let session = SessionId::new(&c.session);
         let snapshot = match store.load_session(&session).await {
             Ok(s) => s,
