@@ -5,8 +5,14 @@
 //! it parses, keeps the table, and builds the event values. It does no I/O,
 //! reads no clock and draws no random number; the caller passes those in. The
 //! serve path that issues handles and carries feedback comes next, behind
-//! `lambo serve --feedback <PATH>`, and is off by default. The types here may
-//! change without notice until then.
+//! `lambo serve --feedback <PATH>`, and is off by default.
+//!
+//! The module is public for two users: the `lambo` binary, which is another
+//! crate than this library and names the event file, and the replay example
+//! planned under `examples/feedback_replay/`, which reads the event file and
+//! takes the kinds and the enumerated words from here. It is not a stable
+//! surface: it belongs to an experiment and may change in any release without
+//! a note under "Upgrading".
 //!
 //! # The rule
 //!
@@ -658,7 +664,10 @@ impl Table {
         line.insert("session".into(), json!(safe(&exposure.session)));
         line.insert("agent_id".into(), json!(safe(&exposure.agent)));
         line.insert("intent".into(), json!(exposure.intent.map(Intent::as_str)));
-        line.insert("work".into(), json!(exposure.work.as_ref().map(Work::event)));
+        line.insert(
+            "work".into(),
+            json!(exposure.work.as_ref().map(Work::event)),
+        );
         line.insert("scope".into(), json!(facts.scope.as_deref().map(safe)));
         line.insert(
             "policy".into(),

@@ -374,7 +374,10 @@ fn a_refusal_does_not_use_the_handle() {
     let (mut table, handle, base) = one_recall();
     let me = caller("claude", "lambo");
     let refusals = [
-        (json!({ "recall_id": handle.to_string() }), Refusal::Malformed),
+        (
+            json!({ "recall_id": handle.to_string() }),
+            Refusal::Malformed,
+        ),
         (
             fb(handle, Some(&short(UNSEEN)), "changed_plan"),
             Refusal::NotShown,
@@ -748,16 +751,35 @@ fn events_hold_only_allowed_fields() {
     let owner = caller(PROSE, PROSE);
     let feedbacks = [
         (json!(PROSE), owner),
-        (json!({ "recall_id": PROSE, "effect": PROSE, "pick": PROSE }), owner),
-        (json!({ "recall_id": id, "effect": "none", "consequence": PROSE }), owner),
+        (
+            json!({ "recall_id": PROSE, "effect": PROSE, "pick": PROSE }),
+            owner,
+        ),
+        (
+            json!({ "recall_id": id, "effect": "none", "consequence": PROSE }),
+            owner,
+        ),
         (json!({ PROSE: PROSE }), owner),
-        (json!({ "recall_id": id, "effect": "changed_plan", "pick": PROSE }), owner),
-        (json!({ "recall_id": id, "effect": "changed_plan", "pick": { "id": PROSE } }), owner),
+        (
+            json!({ "recall_id": id, "effect": "changed_plan", "pick": PROSE }),
+            owner,
+        ),
+        (
+            json!({ "recall_id": id, "effect": "changed_plan", "pick": { "id": PROSE } }),
+            owner,
+        ),
         (fb(Handle::from_bits(77), None, "none"), owner),
-        (fb(issued.handle, None, "none"), caller("someone else", PROSE)),
         (
             fb(issued.handle, None, "none"),
-            Caller { agent: None, session: PROSE, tool: Carrier::Recall },
+            caller("someone else", PROSE),
+        ),
+        (
+            fb(issued.handle, None, "none"),
+            Caller {
+                agent: None,
+                session: PROSE,
+                tool: Carrier::Recall,
+            },
         ),
         (fb(issued.handle, Some(&short(UNSEEN)), "misleading"), owner),
         (fb(issued.handle, Some(&short(TWIN_A)), "misleading"), owner),
