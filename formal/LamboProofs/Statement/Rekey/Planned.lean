@@ -588,7 +588,7 @@ example : NamesLoad (fun _ : Nat => some 3) [{ mk 7 .logic 3 [1] with key := ph0
 
 /-- `name_key`, planned, with the concrete tables. -/
 def nameKey1 (s : String) : Option Text :=
-  nameKeyO path1 (fun _ => true) (fun _ => false) stop0 stem1 s.toList
+  nameKeyO tests1 (fun _ => true) (fun _ => false) stop0 stem1 s.toList
 
 -- Blocked: `name_key` refuses the spelling now. `deadbeef.` is a name today and trims to an id. An
 -- empty key is no such case: under the word test alone `the-A.` would get one, and with the key

@@ -377,8 +377,10 @@
     when the mark may go (`outer_final_mark`). The test that no word of the
     order sequence is lost is not enough alone: `the A.` would trim to `the A`,
     whose key is empty, so the rule also keeps the key from becoming empty. And
-    it never leaves a bare path, so `src/foo.rs.` does not take the key of
-    `src/foo.rs` (`outer_path`).
+    it leaves no path: a pair never comes off one, spaces in it or not, and a
+    final mark never comes off one without whitespace, so neither
+    `src/foo.rs.` nor a path in quotes takes the path's key (`outer_path`,
+    `outer_bare_path`). `./my notes.md.` still does, a known limit.
   - `formal/LamboProofs/Statement/Rekey/Planned.lean` (#374): the re-key that
     change needs. The rows that keep their key are checked too, so the result
     passes the load check with nothing assumed of them (`rekey_plan_load`), and
@@ -402,7 +404,7 @@
     (`one_accepted_per_handle`); and a refusal leaves the table as it was
     (`refusal_keeps_state`).
 
-  With them the models have 2,604 theorems in 71 files.
+  With them the models have 2,605 theorems in 71 files.
 
 ## 0.17.0 (2026-12-23)
 

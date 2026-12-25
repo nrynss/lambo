@@ -1026,6 +1026,7 @@ open Lambo
 #print axioms Lambo.Statement.outer_words
 #print axioms Lambo.Statement.outer_key
 #print axioms Lambo.Statement.outer_path
+#print axioms Lambo.Statement.outer_bare_path
 #print axioms Lambo.Statement.outer_idem
 #print axioms Lambo.Statement.outer_final_mark
 #print axioms Lambo.Statement.keyO_eq_iff_perm
