@@ -7,12 +7,11 @@
 //! serve path that issues handles and carries feedback comes next, behind
 //! `lambo serve --feedback <PATH>`, and is off by default.
 //!
-//! The module is public for two users: the `lambo` binary, which is another
-//! crate than this library and names the event file, and the replay example
-//! planned under `examples/feedback_replay/`, which reads the event file and
-//! takes the kinds and the enumerated words from here. It is not a stable
-//! surface: it belongs to an experiment and may change in any release without
-//! a note under "Upgrading".
+//! The module is public for one user, the replay example planned under
+//! `examples/feedback_replay/`: an example is another crate than this library,
+//! and it reads the event file with the kinds and the enumerated words from
+//! here. It is not a stable surface: it belongs to an experiment and may
+//! change in any release without a note under "Upgrading".
 //!
 //! # The rule
 //!
@@ -32,6 +31,10 @@
 //! corrected feedback for the same handle is still accepted. The first
 //! accepted feedback wins.
 //!
+//! The table is shared by every agent and session of the process and holds
+//! [`MAX_LIVE`] handles. So a handle can end before its lifetime: after 4,096
+//! later recalls, whoever made them, it is unknown.
+//!
 //! # What an agent id is worth
 //!
 //! An agent id is what the caller says it is. Nothing checks it, and several
@@ -47,23 +50,33 @@
 //! event file: `exposure`, `feedback` or `feedback_refused`. The caller holds
 //! the table's mutex over the call and the append, so the file is in arrival
 //! order. A line holds ids, positions, enumerated words, counts and the
-//! [`Policy`]; it never holds query text, memory text, durable names, warning
-//! text, scores or any input that did not parse. Every string that comes from
-//! outside (agent id, session, scope and the values of the work tag) is written
-//! as it is only when it is 1 to 128 characters of `A-Z a-z 0-9 _ . : / # @ -`,
-//! and as a SHA-256 prefix otherwise. A caller can still put a single
-//! such word there, and ticket and repository names are written, so the file
-//! is private, as the call ledger is.
+//! [`Policy`]; it never holds memory text, durable names, warning text, scores,
+//! any input that did not parse, or anything of the query but the values of
+//! its work tag.
+//!
+//! Every string that comes from outside (agent id, session, scope and the
+//! values of the work tag) goes through [`safe`]. It is written as it is only
+//! when it is one word of 1 to 128 characters of `A-Z a-z 0-9 _ . : / # -`,
+//! and as a SHA-256 prefix otherwise. A text that contains `@` or `://`, or
+//! starts with `/` or `~`, is always hashed, so a pasted remote with a token
+//! in it, an e-mail address and an absolute path do not reach the file.
+//!
+//! **The file is private all the same, as the call ledger is.** One word
+//! without spaces of up to 128 characters still passes in each field, and a
+//! work tag has four fields: a ticket or repository name, a relative path,
+//! prose joined with hyphens, a bare token. And a hash hides a text only from
+//! a reader who cannot guess it.
 //!
 //! # The model
 //!
 //! `formal/LamboProofs/Feedback/Spec.lean` models the table: `issue`, `judge`,
 //! the eviction at the cap and a restart, one step each. It proves that every
-//! accepted feedback was issued to the same agent id and session and names a
-//! shown hit (`accepted_was_shown`), and that a handle has at most one accepted
-//! feedback as long as no handle is drawn again once it has left the table
-//! (`one_accepted_per_handle`). It does not model parsing, the event lines or
-//! the size of the cap.
+//! accepted feedback was for a handle issued to the same agent id and session,
+//! and that its hit is the only shown one its pick names, or none when it has
+//! no pick (`accepted_names_one_shown`); and that a handle has at most one
+//! accepted feedback as long as no handle is drawn again once it has left the
+//! table (`one_accepted_per_handle`). It does not model parsing, the event
+//! lines or the size of the cap.
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
@@ -83,7 +96,8 @@ use crate::types::NodeId;
 /// there a handle can live longer than this by the wall clock.
 pub const LIFETIME: Duration = Duration::from_secs(24 * 60 * 60);
 
-/// The most handles a [`Table`] keeps. One more recall drops the oldest.
+/// The most handles a [`Table`] keeps, over all agents and sessions. One more
+/// recall, by anyone, drops the oldest.
 pub const MAX_LIVE: usize = 4096;
 
 /// The most bytes the keys and values of a `feedback` object may add up to.
@@ -107,15 +121,22 @@ pub const KIND_REFUSED: &str = "feedback_refused";
 /// The longest text [`safe`] writes as it is.
 const SAFE_CHARS: usize = 128;
 
-/// Text from outside, as an event line may hold it: itself when it is 1 to
-/// 128 characters of `A-Z a-z 0-9 _ . : / # @ -`, and otherwise `sha256:` and
-/// the first 16 hex characters of its SHA-256, since a caller could put prose
-/// there.
+/// Text from outside, as an event line may hold it: itself when it is one
+/// plain word, and otherwise `sha256:` and the first 16 hex characters of its
+/// SHA-256.
+///
+/// A plain word is 1 to 128 characters of `A-Z a-z 0-9 _ . : / # -`, does not
+/// start with `/` and does not contain `://`. Prose with spaces, a URL, an
+/// absolute path, a path from `~` and an e-mail address are therefore hashed
+/// (`~` and `@` are not in the alphabet). A bare token, a relative path and
+/// prose joined with hyphens are plain words and pass.
 pub fn safe(text: &str) -> String {
     let plain = (1..=SAFE_CHARS).contains(&text.len())
         && text
             .bytes()
-            .all(|b| b.is_ascii_alphanumeric() || b"_.:/#@-".contains(&b));
+            .all(|b| b.is_ascii_alphanumeric() || b"_.:/#-".contains(&b))
+        && !text.starts_with('/')
+        && !text.contains("://");
     if plain {
         text.to_owned()
     } else {
@@ -235,13 +256,16 @@ impl IntentField {
 
 /// The work a recall belongs to: the leading `[work project=… repo=…
 /// ticket=… objective=…]` tag of its query. A key that is not in the tag, or
-/// whose value is `none`, is `None`.
+/// whose value is `none` in any case, is `None`.
+///
+/// Each value is kept as [`safe`] gives it, so a tag in the [`Table`] is
+/// bounded whatever the query held.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Work {
-    pub project: Option<String>,
-    pub repo: Option<String>,
-    pub ticket: Option<String>,
-    pub objective: Option<String>,
+    project: Option<String>,
+    repo: Option<String>,
+    ticket: Option<String>,
+    objective: Option<String>,
 }
 
 impl Work {
@@ -268,8 +292,8 @@ impl Work {
             if slots[slot].is_some() {
                 return None;
             }
-            let value = (!value.is_empty() && value != "none").then(|| value.to_owned());
-            slots[slot] = Some(value);
+            let given = !value.is_empty() && !value.eq_ignore_ascii_case("none");
+            slots[slot] = Some(given.then(|| safe(value)));
         }
         let [project, repo, ticket, objective] = slots.map(Option::flatten);
         let work = Work {
@@ -282,12 +306,11 @@ impl Work {
     }
 
     fn event(&self) -> Value {
-        let field = |value: &Option<String>| value.as_deref().map(safe);
         json!({
-            "project": field(&self.project),
-            "repo": field(&self.repo),
-            "ticket": field(&self.ticket),
-            "objective": field(&self.objective),
+            "project": self.project,
+            "repo": self.repo,
+            "ticket": self.ticket,
+            "objective": self.objective,
         })
     }
 }
@@ -310,10 +333,12 @@ impl Handle {
         Handle(bits & ((1 << 40) - 1))
     }
 
-    /// The handle `text` spells: `r` and 8 characters of the alphabet, in
+    /// The handle `text` spells: `r` and 8 characters of the alphabet, all in
     /// either case.
     pub fn parse(text: &str) -> Option<Handle> {
-        let digits = text.as_bytes().strip_prefix(b"r")?;
+        let (b'r' | b'R', digits) = text.as_bytes().split_first()? else {
+            return None;
+        };
         if digits.len() != 8 {
             return None;
         }
@@ -347,9 +372,10 @@ pub enum Pick {
 }
 
 impl Pick {
+    /// The pick `text` spells, without spaces around it.
     fn parse(text: &str) -> Option<Pick> {
         if is_short_id_shaped(text) {
-            Some(Pick::Short(text.trim().to_ascii_lowercase()))
+            Some(Pick::Short(text.to_ascii_lowercase()))
         } else if is_hyphenated_id(text) {
             parse_full_id(text).map(Pick::Full)
         } else {

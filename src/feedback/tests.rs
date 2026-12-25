@@ -141,6 +141,89 @@ fn feedback_without_a_pick_is_accepted_for_none_and_unsure() {
     }
 }
 
+/// The verdict on `raw` as the first feedback for the handle of a fresh
+/// [`one_recall`], sent by its owner. `raw` is given the handle's text.
+fn first_verdict(raw: impl Fn(String) -> Value) -> Verdict {
+    let (mut table, handle, base) = one_recall();
+    let raw = raw(handle.to_string());
+    table
+        .judge(&raw, caller("claude", "lambo"), at(base, 5))
+        .verdict
+}
+
+#[test]
+fn unsure_takes_a_pick() {
+    let (mut table, handle, base) = one_recall();
+    let judged = table.judge(
+        &fb(handle, Some(&short(LONE)), "unsure"),
+        caller("claude", "lambo"),
+        at(base, 5),
+    );
+    assert_eq!(judged.verdict, Verdict::Accepted);
+    assert_eq!(judged.event.expect("written")["pick"]["pos"], 2);
+}
+
+#[test]
+fn every_effect_but_none_and_unsure_needs_a_pick() {
+    for effect in [
+        "changed_plan",
+        "confirmed_plan",
+        "avoided_error",
+        "misleading",
+    ] {
+        let without = first_verdict(|id| json!({ "recall_id": id, "effect": effect }));
+        assert_eq!(without, refused(Refusal::Malformed), "{effect}");
+        let with =
+            first_verdict(|id| json!({ "recall_id": id, "effect": effect, "pick": full(LONE) }));
+        assert_eq!(with, Verdict::Accepted, "{effect}");
+    }
+}
+
+#[test]
+fn a_pick_of_null_is_no_pick() {
+    for effect in ["none", "unsure"] {
+        let verdict =
+            first_verdict(|id| json!({ "recall_id": id, "effect": effect, "pick": null }));
+        assert_eq!(verdict, Verdict::Accepted, "{effect}");
+    }
+}
+
+#[test]
+fn spaces_around_a_value_are_not_part_of_it() {
+    let lone = short(LONE);
+    let handle = first_verdict(
+        |id| json!({ "recall_id": format!(" {id}\n"), "effect": "changed_plan", "pick": lone }),
+    );
+    assert_eq!(handle, Verdict::Accepted, "recall_id");
+    let effect =
+        first_verdict(|id| json!({ "recall_id": id, "effect": "\tchanged_plan ", "pick": lone }));
+    assert_eq!(effect, Verdict::Accepted, "effect");
+    let pick = first_verdict(
+        |id| json!({ "recall_id": id, "effect": "changed_plan", "pick": format!(" {lone} ") }),
+    );
+    assert_eq!(pick, Verdict::Accepted, "pick");
+    assert_eq!(
+        IntentField::read(Some(&json!(" resume_work\n"))),
+        IntentField::Known(Intent::ResumeWork)
+    );
+}
+
+/// The keys count too: `recall_id`, `effect`, `pick` and their values, with
+/// spaces after the pick to reach the size.
+#[test]
+fn a_feedback_of_1024_bytes_is_read_and_one_of_1025_is_not() {
+    let sized = |bytes: usize| {
+        first_verdict(|id| {
+            let lone = full(LONE);
+            let text = ["recall_id", &id, "effect", "unsure", "pick", &lone].concat();
+            let pick = format!("{lone}{}", " ".repeat(bytes - text.len()));
+            json!({ "recall_id": id, "effect": "unsure", "pick": pick })
+        })
+    };
+    assert_eq!(sized(1024), Verdict::Accepted);
+    assert_eq!(sized(1025), refused(Refusal::Malformed));
+}
+
 #[test]
 fn a_shape_that_is_not_a_feedback_is_malformed() {
     let (mut table, handle, base) = one_recall();
@@ -195,6 +278,47 @@ fn a_malformed_feedback_keeps_only_the_handle_and_the_effect_that_parsed() {
         .event
         .expect("written");
     assert!(event.get("recall_id").is_none() && event.get("effect").is_none());
+}
+
+/// The bug this guards against: a refusal that the operator cannot trace, or
+/// one that names the handle's owner where the caller belongs.
+#[test]
+fn a_refused_line_names_the_caller_and_its_tool() {
+    let (mut table, handle, base) = one_recall();
+    let line = |reason: &str, agent: Value, tool: &str| {
+        json!({
+            "v": EVENT_VERSION,
+            "ts": Timestamp::UNIX_EPOCH.to_offset_text(),
+            "kind": "feedback_refused",
+            "reason": reason,
+            "session": "general",
+            "agent_id": agent,
+            "carried_by": tool,
+            "recall_id": handle.to_string(),
+            "effect": "none",
+        })
+    };
+    let codex = Caller {
+        agent: Some("codex"),
+        session: "general",
+        tool: Carrier::RecordAction,
+    };
+    let foreign = table.judge(&fb(handle, None, "none"), codex, at(base, 5));
+    assert_eq!(
+        foreign.event,
+        Some(line("foreign", json!("codex"), "lambo_record_action"))
+    );
+    let nobody = Caller {
+        agent: None,
+        session: "general",
+        tool: Carrier::Recall,
+    };
+    let malformed = fb(handle, Some("the first one"), "none");
+    let malformed = table.judge(&malformed, nobody, at(base, 5));
+    assert_eq!(
+        malformed.event,
+        Some(line("malformed", Value::Null, "lambo_recall"))
+    );
 }
 
 #[test]
@@ -256,6 +380,30 @@ fn foreign_and_unknown_look_the_same() {
     assert_eq!(judged.verdict, Verdict::Accepted);
 }
 
+/// The bug this guards against: an answer that tells another caller that a
+/// handle was answered, or how, or that it has expired.
+#[test]
+fn the_owner_is_checked_before_the_answer_and_before_the_age() {
+    let (mut table, handle, base) = one_recall();
+    let answer = fb(handle, Some(&short(LONE)), "changed_plan");
+    let other = fb(handle, None, "none");
+    let late = at(base, 2 * LIFETIME.as_secs());
+    let strangers = [caller("codex", "lambo"), caller("claude", "general")];
+    for stranger in strangers {
+        let judged = table.judge(&answer, stranger, late);
+        assert_eq!(judged.verdict, refused(Refusal::UnknownRecall), "expired");
+    }
+    let mine = table.judge(&answer, caller("claude", "lambo"), at(base, 5));
+    assert_eq!(mine.verdict, Verdict::Accepted);
+    for stranger in strangers {
+        for raw in [&answer, &other] {
+            let judged = table.judge(raw, stranger, at(base, 6));
+            assert_eq!(judged.verdict, refused(Refusal::UnknownRecall), "answered");
+            assert_eq!(judged.event.expect("written")["reason"], "foreign");
+        }
+    }
+}
+
 #[test]
 fn the_same_answer_again_is_a_duplicate_and_another_is_refused() {
     let (mut table, handle, base) = one_recall();
@@ -289,6 +437,20 @@ fn the_same_answer_again_is_a_duplicate_and_another_is_refused() {
         table.judge(&first, me, at(base, 8)).verdict,
         Verdict::Duplicate
     );
+}
+
+/// An answer is the id that was sent, in either case, and not the hit it names.
+#[test]
+fn the_same_hit_under_another_id_is_another_answer() {
+    let (mut table, handle, base) = one_recall();
+    let me = caller("claude", "lambo");
+    let by = |pick: String| fb(handle, Some(&pick), "changed_plan");
+    let first = table.judge(&by(short(LONE)), me, at(base, 5));
+    assert_eq!(first.verdict, Verdict::Accepted);
+    let same = table.judge(&by(short(LONE).to_uppercase()), me, at(base, 6));
+    assert_eq!(same.verdict, Verdict::Duplicate);
+    let full = table.judge(&by(full(LONE)), me, at(base, 6));
+    assert_eq!(full.verdict, refused(Refusal::AlreadyAnswered));
 }
 
 #[test]
@@ -423,11 +585,8 @@ fn a_handle_is_r_and_eight_characters_and_reads_back() {
         let text = handle.to_string();
         assert_eq!(text.len(), 9);
         assert_eq!(Handle::parse(&text), Some(handle));
-        assert_eq!(Handle::parse(&text[1..].to_uppercase()), None);
-        assert_eq!(
-            Handle::parse(&format!("r{}", text[1..].to_uppercase())),
-            Some(handle)
-        );
+        assert_eq!(Handle::parse(&text.to_uppercase()), Some(handle));
+        assert_eq!(Handle::parse(&text[1..]), None);
         // Never the shape of a short node id.
         assert!(!is_short_id_shaped(&text));
     }
@@ -441,6 +600,66 @@ fn a_handle_is_r_and_eight_characters_and_reads_back() {
         "r1234567é",
     ] {
         assert_eq!(Handle::parse(bad), None, "{bad}");
+    }
+}
+
+/// The bug this guards against: a table keyed by more bits than the text of a
+/// handle has, so that the handle the agent sends back is unknown.
+#[test]
+fn a_handle_of_a_64_bit_draw_is_found_by_its_text() {
+    let base = Instant::now();
+    let mut table = Table::new();
+    let handle = table
+        .issue(
+            exposure("claude", "lambo", &[LONE]),
+            &facts(),
+            at(base, 0),
+            &mut || 0xfedc_ba98_7654_3210,
+        )
+        .expect("issued")
+        .handle;
+    let judged = table.judge(
+        &fb(handle, None, "none"),
+        caller("claude", "lambo"),
+        at(base, 1),
+    );
+    assert_eq!(judged.verdict, Verdict::Accepted);
+}
+
+/// The numbers the documentation gives.
+#[test]
+fn a_handle_lives_24_hours_and_the_table_holds_4096() {
+    assert_eq!(LIFETIME, Duration::from_secs(86_400));
+    assert_eq!(MAX_LIVE, 4_096);
+    let table = Table::new();
+    assert_eq!((table.cap, table.lifetime), (MAX_LIVE, LIFETIME));
+}
+
+/// The table is shared: another agent's recalls in another session push a
+/// handle out as the owner's own do.
+#[test]
+fn later_recalls_by_anyone_end_a_handle() {
+    for (later, want) in [
+        (4_095, Verdict::Accepted),
+        (4_096, refused(Refusal::UnknownRecall)),
+    ] {
+        let (mut table, handle, base) = one_recall();
+        for bits in 0..later {
+            table
+                .issue(
+                    exposure("codex", "general", &[]),
+                    &facts(),
+                    at(base, 1),
+                    &mut || bits,
+                )
+                .expect("issued");
+        }
+        let judged = table.judge(
+            &fb(handle, None, "none"),
+            caller("claude", "lambo"),
+            at(base, 2),
+        );
+        assert_eq!(judged.verdict, want, "after {later} later recalls");
     }
 }
 
@@ -520,7 +739,6 @@ fn at_the_cap_the_oldest_handle_leaves_first() {
             Verdict::Accepted
         );
     }
-    assert_eq!(Table::new().cap, MAX_LIVE);
     assert!(Table::default().is_empty());
 }
 
@@ -557,7 +775,8 @@ fn the_work_tag_is_read_from_the_start_of_the_query_and_never_guessed() {
     assert_eq!(work.ticket.as_deref(), Some("nrynss/lambo#380"));
     assert_eq!(work.objective.as_deref(), Some("recall-feedback"));
 
-    let work = Work::from_query("  [work project=lambo repo=none ticket=none] q").expect("a tag");
+    let work = Work::from_query("  [work project=lambo repo=none ticket=None objective=NONE] q")
+        .expect("a tag");
     assert_eq!(
         work,
         Work {
@@ -582,9 +801,63 @@ fn the_work_tag_is_read_from_the_start_of_the_query_and_never_guessed() {
     }
 }
 
+/// The table keeps a tag as long as its handle lives, so a query must not be
+/// able to fill it.
+#[test]
+fn a_work_tag_is_kept_as_the_event_file_may_hold_it() {
+    let remote = "https://user:token@example.com/nrynss/lambo";
+    let long = "a".repeat(16_000);
+    let work = Work::from_query(&format!("[work repo={remote} objective={long}] q"));
+    let work = work.expect("a tag");
+    for (kept, sent) in [(work.repo, remote), (work.objective, long.as_str())] {
+        let kept = kept.expect("a value");
+        assert_eq!(kept, safe(sent));
+        assert_eq!(kept.len(), "sha256:".len() + 16);
+    }
+}
+
 // ---------------------------------------------------------------------------
 // The event values
 // ---------------------------------------------------------------------------
+
+/// The characters text from outside may have in the event file.
+const PLAIN: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_.:/#-";
+
+#[test]
+fn text_with_any_other_character_is_a_hash() {
+    let ascii = (0..128u8).map(char::from);
+    for c in ascii.chain(['é', 'К', '\u{200b}', '😀']) {
+        let text = format!("a{c}b");
+        assert_eq!(safe(&text) == text, PLAIN.contains(c), "{text:?}");
+    }
+}
+
+#[test]
+fn a_remote_an_address_and_an_absolute_path_are_hashes() {
+    for private in [
+        "https://user:token@example.com/nrynss/lambo",
+        "https://github.com/nrynss/lambo",
+        "git@github.com:nrynss/lambo.git",
+        "jane.doe@example.com",
+        "/Users/jane/private/notes",
+        "~/private/notes",
+        "/",
+    ] {
+        assert!(safe(private).starts_with("sha256:"), "{private}");
+    }
+}
+
+/// What the documentation says still passes, so that the file is private.
+#[test]
+fn a_word_without_spaces_is_kept_whatever_it_says() {
+    for word in [
+        "the-writer-lease-must-be-renewed-before-every-write",
+        "0123456789abcdefABCDEF0123456789",
+        "private/notes",
+    ] {
+        assert_eq!(safe(word), word);
+    }
+}
 
 #[test]
 fn safe_text_is_kept_and_anything_else_is_a_hash() {
@@ -705,8 +978,8 @@ const EVENT_KEYS: &[&str] = &[
     "reason",
 ];
 
-/// Every key is a known one, and every string is one that [`safe`] would
-/// write as it is: no whitespace, no quote, at most 128 characters.
+/// Every key is a known one, and every string is 1 to 128 characters of
+/// [`PLAIN`], which has no whitespace and no quote.
 fn assert_only_allowed(value: &Value, path: &str) {
     match value {
         Value::Object(map) => {
@@ -719,7 +992,10 @@ fn assert_only_allowed(value: &Value, path: &str) {
         Value::String(text) if path.ends_with(".ts") => {
             Timestamp::parse_strict(text).expect("ts is a timestamp");
         }
-        Value::String(text) => assert_eq!(&safe(text), text, "text at {path}"),
+        Value::String(text) => assert!(
+            (1..=128).contains(&text.len()) && text.chars().all(|c| PLAIN.contains(c)),
+            "{text:?} at {path}"
+        ),
         Value::Null | Value::Bool(_) | Value::Number(_) => {}
     }
 }
@@ -968,10 +1244,9 @@ proptest! {
 
     /// Over random runs of recalls, feedback and waiting, by two agents in
     /// two sessions with six handles and a cap of three: every answer, the
-    /// number of live handles and the accepted feedback, in order, are the
-    /// reference's. So are the model's two results, checked on the run: an
-    /// accepted hit was shown to that agent in that session, and with no
-    /// handle drawn again after it left, no handle is accepted twice.
+    /// number of live handles and the accepted feedback with its hit, in
+    /// order, are the reference's. And as the model proves, no handle is
+    /// accepted twice in a run that draws none again after it left.
     #[test]
     fn random_runs_match_the_reference(ops in proptest::collection::vec(op(), 0..60)) {
         let base = Instant::now();
