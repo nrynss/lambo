@@ -1,0 +1,5420 @@
+[
+ {
+  "id": "bq-0001",
+  "group": "issue-279",
+  "side": "evaluation",
+  "issue": 279,
+  "batch": 4,
+  "query": "How is uptime measured and at what granularity, so that equal values between heartbeats are understood?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0002",
+  "group": "issue-320",
+  "side": "calibration",
+  "issue": 320,
+  "batch": 5,
+  "query": "Is there a tombstone or erase marker that a late mirror or repair pass could check?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0003",
+  "group": "issue-338",
+  "side": "calibration",
+  "issue": 338,
+  "batch": 1,
+  "query": "What characters is an agent_id allowed to contain, and where is that validated?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0004",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 247,
+  "batch": 6,
+  "query": "What options exist for running the in-process candle model on CPU instead of the GPU?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0005",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 248,
+  "batch": 2,
+  "query": "How does the single-writer lease work, and where is the holder recorded?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0006",
+  "group": "issue-298",
+  "side": "evaluation",
+  "issue": 298,
+  "batch": 7,
+  "query": "Do any other callers insert into the hot list and rely on the bound being enforced immediately?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0007",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 316,
+  "batch": 3,
+  "query": "At what point do serve and serve-web each reject a disallowed bind today?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0008",
+  "group": "issue-296",
+  "side": "calibration",
+  "issue": 296,
+  "batch": 4,
+  "query": "How can an operator recover today when the model behind an unchanged contract name starts producing different vectors?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0009",
+  "group": "issue-296",
+  "side": "calibration",
+  "issue": 296,
+  "batch": 1,
+  "query": "What is the embedding canary, what does it store, and when is it checked?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0010",
+  "group": "issue-258",
+  "side": "calibration",
+  "issue": 258,
+  "batch": 7,
+  "query": "Are embeddings normalised, and does that vary between embedder kinds?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0011",
+  "group": "issue-233",
+  "side": "evaluation",
+  "issue": 233,
+  "batch": 5,
+  "query": "How do existing remote embedders take API credentials without leaking them into logs or config?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0012",
+  "group": "issue-233",
+  "side": "evaluation",
+  "issue": 233,
+  "batch": 7,
+  "query": "Is there any distinction between embedding a query and embedding a stored document that an embedder can express?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0013",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 403,
+  "batch": 3,
+  "query": "Why can concept matching be non-transitive across concept kinds, and was that intended?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0014",
+  "group": "issue-295",
+  "side": "calibration",
+  "issue": 295,
+  "batch": 2,
+  "query": "In what order does replay load unconsumed intents, and which timestamp or sequence does it sort by?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0015",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 403,
+  "batch": 4,
+  "query": "Should a concept that already exists under the same kind take precedence over a match of another kind?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0016",
+  "group": "issue-263",
+  "side": "evaluation",
+  "issue": 263,
+  "batch": 2,
+  "query": "Under what conditions does a planned dependency dispatch decline to run?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0017",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 403,
+  "batch": 5,
+  "query": "How are dependency edges resolved when a reference is ambiguous between two concepts?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0018",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 277,
+  "batch": 7,
+  "query": "What rules apply to secrets and to the optional general layer in a starter configuration?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0019",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 311,
+  "batch": 2,
+  "query": "What do the current docs promise about starvation in the embedder batch queue?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0020",
+  "group": "issue-254",
+  "side": "calibration",
+  "issue": 254,
+  "batch": 6,
+  "query": "What evaluation data and metrics are accepted as evidence for changing a recall threshold?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0021",
+  "group": "issue-377",
+  "side": "evaluation",
+  "issue": 377,
+  "batch": 2,
+  "query": "What retrieval evaluation harness and query set already exist, and which metrics do they report?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0022",
+  "group": "issue-377",
+  "side": "evaluation",
+  "issue": 377,
+  "batch": 7,
+  "query": "Which recall constants are considered settled and must not be changed by an experiment?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0023",
+  "group": "issue-251",
+  "side": "evaluation",
+  "issue": 251,
+  "batch": 7,
+  "query": "Which clients or scripts parse inspect's structured output today?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0024",
+  "group": "issue-295",
+  "side": "calibration",
+  "issue": 295,
+  "batch": 1,
+  "query": "What ordering does the write queue promise for writes sent by the same agent?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0025",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 248,
+  "batch": 5,
+  "query": "Which store backends must implement a new read method on the store interface?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0026",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 309,
+  "batch": 5,
+  "query": "What can cause the worker to die, such as a panic in inference or a device fault?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0027",
+  "group": "issue-289",
+  "side": "calibration",
+  "issue": 289,
+  "batch": 4,
+  "query": "Have mismatches between documented behaviour and code in these subsystems been catalogued before, for instance by formal modelling?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0028",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 291,
+  "batch": 4,
+  "query": "Which checks on the formal directory run in CI and which only locally?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0029",
+  "group": "issue-307",
+  "side": "evaluation",
+  "issue": 307,
+  "batch": 7,
+  "query": "What was decided about the timing of this hardening relative to releases?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0030",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 290,
+  "batch": 6,
+  "query": "Has there been a decision to prefer advisory guidance over server refusal for agent behaviour?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0031",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 316,
+  "batch": 2,
+  "query": "What rule governs binding the server to a non-loopback address?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0032",
+  "group": "issue-324",
+  "side": "calibration",
+  "issue": 324,
+  "batch": 1,
+  "query": "What is a write intent, and at what point is it supposed to be marked consumed?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0033",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 288,
+  "batch": 1,
+  "query": "How is the keyword leg score computed and normalised in the first phase of recall?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0034",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 248,
+  "batch": 3,
+  "query": "Is there any existing command or trait method that summarises every session in a store?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0035",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 250,
+  "batch": 7,
+  "query": "Do the CLI and MCP surfaces share the parsing code for concept types and similar enums?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0036",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 385,
+  "batch": 7,
+  "query": "Is there a Lean model of the planned write matching rule, and what does it require of record_action?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0037",
+  "group": "issue-280",
+  "side": "evaluation",
+  "issue": 280,
+  "batch": 6,
+  "query": "What has been decided about using score thresholds that depend on the embedding model?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0038",
+  "group": "issue-352",
+  "side": "evaluation",
+  "issue": 352,
+  "batch": 3,
+  "query": "What code, configuration, docs and formal models refer to the Bedrock embedder and would be affected by removing it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0039",
+  "group": "issue-251",
+  "side": "evaluation",
+  "issue": 251,
+  "batch": 3,
+  "query": "How is a durable name resolved to a concept when inspecting?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0040",
+  "group": "issue-379",
+  "side": "evaluation",
+  "issue": 379,
+  "batch": 4,
+  "query": "What does replay refer to here, and how does it differ from replaying write intents?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0041",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 291,
+  "batch": 1,
+  "query": "What do the Lean models cover, and which Rust modules do they correspond to?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0042",
+  "group": "issue-332",
+  "side": "evaluation",
+  "issue": 332,
+  "batch": 5,
+  "query": "Why was the Bedrock embedding adapter left out of the dependency upgrade work?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0043",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 247,
+  "batch": 2,
+  "query": "How is the embedder built for each process, and can a process run without one?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0044",
+  "group": "issue-318",
+  "side": "calibration",
+  "issue": 318,
+  "batch": 6,
+  "query": "What error type or variant is used for other flush failures reported by close?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0045",
+  "group": "issue-380",
+  "side": "calibration",
+  "issue": 380,
+  "batch": 1,
+  "query": "What information does a recall call record today about the query, the agent and the results returned?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0046",
+  "group": "issue-362",
+  "side": "calibration",
+  "issue": 362,
+  "batch": 5,
+  "query": "What timestamp precision do the stores preserve, and does any ordering or equality check depend on it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0047",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 221,
+  "batch": 4,
+  "query": "What was decided about using recall thresholds or floors on embedders nobody has measured, and why?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0048",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 290,
+  "batch": 7,
+  "query": "Which other documents or skills repeat the same writing rules and would need to stay consistent?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0049",
+  "group": "issue-321",
+  "side": "calibration",
+  "issue": 321,
+  "batch": 6,
+  "query": "Which smaller consistency gaps did the tiered store model and its review identify?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0050",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 308,
+  "batch": 1,
+  "query": "What does the load-bearing marker on a recall line mean, and how is a concept found to deserve it?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0051",
+  "group": "issue-293",
+  "side": "calibration",
+  "issue": 293,
+  "batch": 3,
+  "query": "How does the flush loop get the fencing token it uses, and can that token ever change after attach?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0052",
+  "group": "issue-315",
+  "side": "evaluation",
+  "issue": 315,
+  "batch": 3,
+  "query": "Does the plain serve command handle a malformed auth token differently from serve-web?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0053",
+  "group": "issue-302",
+  "side": "evaluation",
+  "issue": 302,
+  "batch": 1,
+  "query": "Which documents are authoritative for behaviour when the code, the reference docs and a spec disagree?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0054",
+  "group": "issue-294",
+  "side": "evaluation",
+  "issue": 294,
+  "batch": 5,
+  "query": "How are transient errors told apart from permanent ones when an intent is replayed?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0055",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 288,
+  "batch": 3,
+  "query": "How does the final ranking weigh the keyword score against vector and recency scores?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0056",
+  "group": "issue-273",
+  "side": "evaluation",
+  "issue": 273,
+  "batch": 3,
+  "query": "What conventions apply to moving inline test suites into separate files?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0057",
+  "group": "issue-256",
+  "side": "evaluation",
+  "issue": 256,
+  "batch": 3,
+  "query": "Why was it decided to report signals without applying a threshold or abstaining?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0058",
+  "group": "issue-375",
+  "side": "evaluation",
+  "issue": 375,
+  "batch": 7,
+  "query": "How would sessions that already contain merged statements be affected by a new matching rule?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0059",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 222,
+  "batch": 2,
+  "query": "What schema steps run when serve opens a SQLite path that does not yet exist?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0060",
+  "group": "issue-301",
+  "side": "evaluation",
+  "issue": 301,
+  "batch": 1,
+  "query": "How is a concept's canonical key built from its content, and can stemming produce an empty token?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0061",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 396,
+  "batch": 7,
+  "query": "Is the interaction between re-embed and writer admission modelled in Lean?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0062",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 238,
+  "batch": 2,
+  "query": "Is there an established convention for including the source chain of a network error in messages?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0063",
+  "group": "issue-376",
+  "side": "evaluation",
+  "issue": 376,
+  "batch": 4,
+  "query": "What evaluation data or labelled pairs exist for testing paraphrase detection?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0064",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 403,
+  "batch": 7,
+  "query": "Are refusing ambiguous writes and reporting the chosen target options that were considered before?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0065",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 395,
+  "batch": 5,
+  "query": "Does the store's release operation check which holder or generation it is releasing?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0066",
+  "group": "issue-386",
+  "side": "evaluation",
+  "issue": 386,
+  "batch": 1,
+  "query": "How does demote split a chunk into sentences and create concepts from them?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0067",
+  "group": "issue-318",
+  "side": "calibration",
+  "issue": 318,
+  "batch": 3,
+  "query": "How did the recent flush loop fix change the handling of panicking or hanging store calls?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0068",
+  "group": "issue-350",
+  "side": "calibration",
+  "issue": 350,
+  "batch": 4,
+  "query": "What standard decides whether a theorem is worth keeping?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0069",
+  "group": "issue-333",
+  "side": "calibration",
+  "issue": 333,
+  "batch": 2,
+  "query": "Which features use jsonwebtoken, and what token validation behaviour must be preserved?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0070",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 238,
+  "batch": 7,
+  "query": "What connect and request timeouts does the Elastic recall tier use?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0071",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 237,
+  "batch": 7,
+  "query": "Can an operator supply or override calibration values in configuration?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0072",
+  "group": "issue-324",
+  "side": "calibration",
+  "issue": 324,
+  "batch": 4,
+  "query": "Which store error classes lead to a batch being dead-lettered and which are retried, and why?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0073",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 277,
+  "batch": 3,
+  "query": "How does the stdio-to-HTTP proxy forwarding work so that extra agents do not load another model?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0074",
+  "group": "issue-321",
+  "side": "calibration",
+  "issue": 321,
+  "batch": 7,
+  "query": "How does recall cope with stale or missing hits from the recall tier?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0075",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 306,
+  "batch": 5,
+  "query": "Does lowercasing or other normalization change the byte length of any characters in a way that matters here?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0076",
+  "group": "issue-273",
+  "side": "evaluation",
+  "issue": 273,
+  "batch": 4,
+  "query": "How is it verified that a structural refactor changes no behaviour, such as by test counts or public API checks?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0077",
+  "group": "issue-315",
+  "side": "evaluation",
+  "issue": 315,
+  "batch": 7,
+  "query": "Is there a project rule about never printing secret values, and how is it tested?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0078",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 346,
+  "batch": 4,
+  "query": "Can writes and lookups overlap, so that the order of their completion differs from the order they started?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0079",
+  "group": "issue-292",
+  "side": "evaluation",
+  "issue": 292,
+  "batch": 2,
+  "query": "How were the Lean models produced and verified, and how much human review did they get?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0080",
+  "group": "issue-293",
+  "side": "calibration",
+  "issue": 293,
+  "batch": 5,
+  "query": "Is it ever intended that a process takes back a lease that expired while someone else held it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0081",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 291,
+  "batch": 2,
+  "query": "What mechanisms exist or were proposed to detect drift between a model and the Rust it describes?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0082",
+  "group": "issue-302",
+  "side": "evaluation",
+  "issue": 302,
+  "batch": 4,
+  "query": "What are the documented guarantees of the flush loop regarding durability and timing?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0083",
+  "group": "issue-294",
+  "side": "evaluation",
+  "issue": 294,
+  "batch": 3,
+  "query": "Why is a cycle refusal the one invariant error that settles an intent as failed during replay?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0084",
+  "group": "issue-323",
+  "side": "calibration",
+  "issue": 323,
+  "batch": 5,
+  "query": "Do the SQLite and Cockroach stores have any comparable limit on long indexed keys?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0085",
+  "group": "issue-233",
+  "side": "evaluation",
+  "issue": 233,
+  "batch": 4,
+  "query": "How is the expected vector width determined and checked when a remote service produces the embeddings?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0086",
+  "group": "issue-299",
+  "side": "evaluation",
+  "issue": 299,
+  "batch": 7,
+  "query": "Which tests or evaluation queries pin the current classification results?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0087",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 310,
+  "batch": 4,
+  "query": "Can the embedder distinguish an error caused by the input from one caused by the device?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0088",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 346,
+  "batch": 5,
+  "query": "Why was the streak introduced, and what failure was it meant to protect against?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0089",
+  "group": "issue-297",
+  "side": "evaluation",
+  "issue": 297,
+  "batch": 6,
+  "query": "Which edge types are subject to natural-key deduplication on upsert?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0090",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 345,
+  "batch": 7,
+  "query": "Is there a race between the background flusher and close, and which locks or ordering protect it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0091",
+  "group": "issue-350",
+  "side": "calibration",
+  "issue": 350,
+  "batch": 3,
+  "query": "What order of work has the owner decided on for splitting models versus writing new ones?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0092",
+  "group": "issue-374",
+  "side": "calibration",
+  "issue": 374,
+  "batch": 7,
+  "query": "What does the Lean model of canonical keys assume about punctuation and token boundaries?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0093",
+  "group": "issue-297",
+  "side": "evaluation",
+  "issue": 297,
+  "batch": 2,
+  "query": "What does the last-reinforced time on an edge mean, and which features depend on it being updated on a duplicate write?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0094",
+  "group": "issue-307",
+  "side": "evaluation",
+  "issue": 307,
+  "batch": 6,
+  "query": "What does the formal contract model currently show about same-kind relabelling?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0095",
+  "group": "issue-334",
+  "side": "evaluation",
+  "issue": 334,
+  "batch": 5,
+  "query": "Where is chrono used in stored data or public output formats?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0096",
+  "group": "issue-279",
+  "side": "evaluation",
+  "issue": 279,
+  "batch": 1,
+  "query": "What do stats heartbeat lines in the ledger contain, including anything identifying the process or session?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0097",
+  "group": "issue-380",
+  "side": "calibration",
+  "issue": 380,
+  "batch": 2,
+  "query": "Is there any existing way for an agent to say which recalled memory it relied on or found unhelpful?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0098",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 316,
+  "batch": 6,
+  "query": "Is there a similar late check, such as heartbeat without a ledger, that should also move to preflight?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0099",
+  "group": "issue-374",
+  "side": "calibration",
+  "issue": 374,
+  "batch": 2,
+  "query": "Why are tokens containing a digit, slash or dot treated as identifiers and left unstemmed?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0100",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 222,
+  "batch": 5,
+  "query": "Which command or step is a user expected to run to provision a store before serving it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0101",
+  "group": "issue-254",
+  "side": "calibration",
+  "issue": 254,
+  "batch": 3,
+  "query": "What has been decided about recall abstaining when nothing relevant exists?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0102",
+  "group": "issue-296",
+  "side": "calibration",
+  "issue": 296,
+  "batch": 2,
+  "query": "What does the re-embed command actually do to the canary pin, both with and without the missing-only option?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0103",
+  "group": "issue-324",
+  "side": "calibration",
+  "issue": 324,
+  "batch": 5,
+  "query": "What guarantees does the project make that a write gets exactly one final outcome, including across restarts?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0104",
+  "group": "issue-318",
+  "side": "calibration",
+  "issue": 318,
+  "batch": 1,
+  "query": "What does close currently return when the background flush task has panicked?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0105",
+  "group": "issue-249",
+  "side": "calibration",
+  "issue": 249,
+  "batch": 1,
+  "query": "How can a concept end up stored without a vector while the writer reports no degradation?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0106",
+  "group": "issue-315",
+  "side": "evaluation",
+  "issue": 315,
+  "batch": 5,
+  "query": "Are there other secret-bearing options, such as a database connection string, that the argument parser could echo?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0107",
+  "group": "issue-251",
+  "side": "evaluation",
+  "issue": 251,
+  "batch": 2,
+  "query": "What does the resolution field mean, and in which cases is it left null?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0108",
+  "group": "issue-254",
+  "side": "calibration",
+  "issue": 254,
+  "batch": 2,
+  "query": "How was the current floor value measured, and on what layer size and embedding model?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0109",
+  "group": "issue-297",
+  "side": "evaluation",
+  "issue": 297,
+  "batch": 1,
+  "query": "How does conflict detection decide which agent wrote an edge?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0110",
+  "group": "issue-315",
+  "side": "evaluation",
+  "issue": 315,
+  "batch": 2,
+  "query": "Which secrets are already redacted from command-line parse errors and logs, and by what mechanism?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0111",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 328,
+  "batch": 4,
+  "query": "Which comparison function is used to sort scores, and how does it treat negative zero versus positive zero?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0112",
+  "group": "issue-325",
+  "side": "calibration",
+  "issue": 325,
+  "batch": 7,
+  "query": "Is there a formal model of the graph's acyclicity invariant, and what does it assert?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0113",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 250,
+  "batch": 6,
+  "query": "Do the published tool schemas already declare the accepted enum values to clients?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0114",
+  "group": "issue-273",
+  "side": "evaluation",
+  "issue": 273,
+  "batch": 6,
+  "query": "What visibility and re-export rules apply when a types module is split?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0115",
+  "group": "issue-386",
+  "side": "evaluation",
+  "issue": 386,
+  "batch": 2,
+  "query": "Which check refuses an insert whose canonical key is already held by a durable name?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0116",
+  "group": "issue-299",
+  "side": "evaluation",
+  "issue": 299,
+  "batch": 4,
+  "query": "Is there other code that locates the same markers in a query and must stay consistent with the classifier?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0117",
+  "group": "issue-276",
+  "side": "calibration",
+  "issue": 276,
+  "batch": 3,
+  "query": "How does the existing credential session prefix matching discover sessions, and when does it run?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0118",
+  "group": "issue-324",
+  "side": "calibration",
+  "issue": 324,
+  "batch": 6,
+  "query": "What do the Lean models say about dead-lettered batches and the consumption of intents?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0119",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 314,
+  "batch": 5,
+  "query": "What should a client do after receiving a conflict from erase, and will retrying succeed?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0120",
+  "group": "issue-338",
+  "side": "calibration",
+  "issue": 338,
+  "batch": 7,
+  "query": "Has there been an earlier change to how control or invisible characters are refused?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0121",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 396,
+  "batch": 5,
+  "query": "What did the earlier change to re-embed and canary handling fix, and what did it leave open?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0122",
+  "group": "issue-379",
+  "side": "evaluation",
+  "issue": 379,
+  "batch": 1,
+  "query": "What does memory consolidation mean in this project, and what is its intended scope?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0123",
+  "group": "issue-256",
+  "side": "evaluation",
+  "issue": 256,
+  "batch": 2,
+  "query": "What does recall's response already report about scores or confidence?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0124",
+  "group": "issue-241",
+  "side": "evaluation",
+  "issue": 241,
+  "batch": 2,
+  "query": "Why do requests for a session outside the list return an identical not-found response?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0125",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 222,
+  "batch": 3,
+  "query": "What rules govern schema versioning and migrations between releases for the SQLite store?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0126",
+  "group": "issue-300",
+  "side": "evaluation",
+  "issue": 300,
+  "batch": 6,
+  "query": "How do reinforcement or duplicate writes of the same edge affect the turns counted for canonization?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0127",
+  "group": "issue-263",
+  "side": "evaluation",
+  "issue": 263,
+  "batch": 4,
+  "query": "How does a recall response indicate that it was answered by keywords only?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0128",
+  "group": "issue-257",
+  "side": "evaluation",
+  "issue": 257,
+  "batch": 7,
+  "query": "Is the ledger format versioned or documented, and what are the rules for extending it?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0129",
+  "group": "issue-233",
+  "side": "evaluation",
+  "issue": 233,
+  "batch": 2,
+  "query": "What does the existing Elasticsearch recall tier do, and what configuration and HTTP client does it use?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0130",
+  "group": "issue-254",
+  "side": "calibration",
+  "issue": 254,
+  "batch": 5,
+  "query": "Which alternatives to a fixed per-pair threshold have been considered or rejected, such as size-adjusted or relative scores?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0131",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 304,
+  "batch": 5,
+  "query": "Do the store adapters already offer any compare-and-set operation that could be reused for the pin?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0132",
+  "group": "issue-249",
+  "side": "calibration",
+  "issue": 249,
+  "batch": 2,
+  "query": "What does the degraded flag currently mean, and what conditions set it?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0133",
+  "group": "issue-318",
+  "side": "calibration",
+  "issue": 318,
+  "batch": 5,
+  "query": "Is the writer's lease released when close fails, and should it be?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0134",
+  "group": "issue-260",
+  "side": "evaluation",
+  "issue": 260,
+  "batch": 7,
+  "query": "Can a user set the layer floor explicitly, and how does that interact with calibration?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0135",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 309,
+  "batch": 2,
+  "query": "What happens to held or queued requests when the embedder worker dies?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0136",
+  "group": "issue-323",
+  "side": "calibration",
+  "issue": 323,
+  "batch": 2,
+  "query": "What size limits are enforced on concept content before it reaches the store?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0137",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 236,
+  "batch": 5,
+  "query": "What happens to a queued write when the embedder is unavailable, and is anything partially stored?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0138",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 247,
+  "batch": 5,
+  "query": "Can the writer expose embeddings to other local processes, for instance over its HTTP interface?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0139",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 248,
+  "batch": 4,
+  "query": "What access rules decide whether a caller may learn about sessions other than the one addressed?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0140",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 395,
+  "batch": 6,
+  "query": "What does the Lean model of lease handling cover regarding delayed releases and later attaches?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0141",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 248,
+  "batch": 6,
+  "query": "What are the hygiene rules against querying a live store file directly, and why were they adopted?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0142",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 310,
+  "batch": 3,
+  "query": "Which device faults from the inference backend are known to be passing ones?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0143",
+  "group": "issue-257",
+  "side": "evaluation",
+  "issue": 257,
+  "batch": 1,
+  "query": "What is the ledger, and what does each recall line currently record?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0144",
+  "group": "issue-294",
+  "side": "evaluation",
+  "issue": 294,
+  "batch": 7,
+  "query": "How does the live write path handle the same refusals when a write is first applied rather than replayed?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0145",
+  "group": "issue-338",
+  "side": "calibration",
+  "issue": 338,
+  "batch": 4,
+  "query": "How is the agent_id used in storage, attribution and soft locks, where an odd character could cause trouble?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0146",
+  "group": "issue-325",
+  "side": "calibration",
+  "issue": 325,
+  "batch": 1,
+  "query": "Which edge types are considered by the cycle check performed when a write is applied?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0147",
+  "group": "issue-342",
+  "side": "evaluation",
+  "issue": 342,
+  "batch": 2,
+  "query": "Which guarantees have actually been proved in Lean, and which are only modelled or assumed?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0148",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 313,
+  "batch": 4,
+  "query": "When an abandoned attach releases the lease, what can happen to a newer attach of the same session?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0149",
+  "group": "issue-257",
+  "side": "evaluation",
+  "issue": 257,
+  "batch": 6,
+  "query": "What analysis of recall quality is the ledger meant to support, and what has it been unable to answer?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0150",
+  "group": "issue-377",
+  "side": "evaluation",
+  "issue": 377,
+  "batch": 1,
+  "query": "Which signals does recall currently combine, and how are they ranked and fused?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0151",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 395,
+  "batch": 7,
+  "query": "What consequences follow if a serving writer unknowingly loses its lease?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0152",
+  "group": "issue-386",
+  "side": "evaluation",
+  "issue": 386,
+  "batch": 5,
+  "query": "Should a sentence matching a durable name resolve to the named concept, be skipped or fail the call?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0153",
+  "group": "issue-379",
+  "side": "evaluation",
+  "issue": 379,
+  "batch": 5,
+  "query": "Which changes to serving behaviour are off limits while these experiments run?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0154",
+  "group": "issue-312",
+  "side": "evaluation",
+  "issue": 312,
+  "batch": 5,
+  "query": "What cleanup must happen on detach, and what goes wrong if it runs against a newer attach?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0155",
+  "group": "issue-338",
+  "side": "calibration",
+  "issue": 338,
+  "batch": 2,
+  "query": "Which validation function produces the refusal message for invalid identifiers, and which other fields share it?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0156",
+  "group": "issue-241",
+  "side": "evaluation",
+  "issue": 241,
+  "batch": 1,
+  "query": "Why does the web portal serve only an explicit list of sessions, and what threat was that meant to address?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0157",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 308,
+  "batch": 6,
+  "query": "What did the recent documentation correction say about which members recall may omit?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0158",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 311,
+  "batch": 1,
+  "query": "How does the embedder batch queue prioritise recall queries against write embeddings?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0159",
+  "group": "issue-362",
+  "side": "calibration",
+  "issue": 362,
+  "batch": 7,
+  "query": "Why was the move from chrono to jiff split out from the shipped dependency cleanup?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0160",
+  "group": "issue-302",
+  "side": "evaluation",
+  "issue": 302,
+  "batch": 3,
+  "query": "What is recall supposed to return and skip when assembling its token-budgeted answer?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0161",
+  "group": "issue-352",
+  "side": "evaluation",
+  "issue": 352,
+  "batch": 7,
+  "query": "Which dependency upgrades were previously found to be risky or blocked, and why?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0162",
+  "group": "issue-332",
+  "side": "evaluation",
+  "issue": 332,
+  "batch": 3,
+  "query": "Is there a policy on the minimum Rust toolchain version that a dependency refresh must respect?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0163",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 313,
+  "batch": 3,
+  "query": "Could two attach attempts from the same serve process be seen by the store as the same lease holder?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0164",
+  "group": "issue-258",
+  "side": "calibration",
+  "issue": 258,
+  "batch": 1,
+  "query": "Which CLI commands are read-only, and how do they open the store and build the embedder without taking the writer lease?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0165",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 396,
+  "batch": 4,
+  "query": "Is the embedding contract rechecked after attach, for example on each write or flush?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0166",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 304,
+  "batch": 3,
+  "query": "Can another process change the canary pin while a re-embed is running, given the single-writer lease?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0167",
+  "group": "issue-299",
+  "side": "evaluation",
+  "issue": 299,
+  "batch": 3,
+  "query": "What rule was set for queries that contain a marker word but are not asking about dependencies?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0168",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 328,
+  "batch": 1,
+  "query": "How does reciprocal rank fusion compute a candidate's combined score in recall?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0169",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 290,
+  "batch": 3,
+  "query": "Why should durable names be given only to certain concept types, and is that validated?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0170",
+  "group": "issue-273",
+  "side": "evaluation",
+  "issue": 273,
+  "batch": 1,
+  "query": "What earlier refactoring series established the current module boundaries, and what rules did they follow?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0171",
+  "group": "issue-280",
+  "side": "evaluation",
+  "issue": 280,
+  "batch": 7,
+  "query": "How are agents currently instructed to triage a load-bearing or warning banner?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0172",
+  "group": "issue-324",
+  "side": "calibration",
+  "issue": 324,
+  "batch": 3,
+  "query": "How are unconsumed write intents replayed when the server starts serving a session?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0173",
+  "group": "issue-251",
+  "side": "evaluation",
+  "issue": 251,
+  "batch": 6,
+  "query": "Why is an inspect focus reported by label and id, and was omitting type a deliberate decision?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0174",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 346,
+  "batch": 2,
+  "query": "What events are supposed to reset the streak of lookup timeouts?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0175",
+  "group": "issue-302",
+  "side": "evaluation",
+  "issue": 302,
+  "batch": 5,
+  "query": "What lifecycle do write receipts have, and how long can a receipt be looked up?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0176",
+  "group": "issue-251",
+  "side": "evaluation",
+  "issue": 251,
+  "batch": 4,
+  "query": "Where is a concept's type stored, and how is it spelled in other tool outputs?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0177",
+  "group": "issue-333",
+  "side": "calibration",
+  "issue": 333,
+  "batch": 3,
+  "query": "Where are SHA-256 and base64 outputs persisted, such that a library change must keep them byte-identical?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0178",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 311,
+  "batch": 5,
+  "query": "How large can a batch be, and can an in-progress inference be preempted?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0179",
+  "group": "issue-305",
+  "side": "calibration",
+  "issue": 305,
+  "batch": 1,
+  "query": "How can an edge come to carry a timestamp in the future relative to the daemon's clock?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0180",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 308,
+  "batch": 3,
+  "query": "Why was member skipping added to recall in the first place?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0181",
+  "group": "issue-375",
+  "side": "evaluation",
+  "issue": 375,
+  "batch": 4,
+  "query": "When a match is found, what happens to the new text and to the edges declared with it?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0182",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 226,
+  "batch": 3,
+  "query": "Are warnings generated in one shared place for both inspect and recall, or separately in each?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0183",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 237,
+  "batch": 6,
+  "query": "What was decided about borrowing one model's calibration constants for another?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0184",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 291,
+  "batch": 5,
+  "query": "What rule decides whether a theorem is worth keeping in the models?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0185",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 277,
+  "batch": 5,
+  "query": "Are there existing agent skills or setup guides for using Lambo as shared memory?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0186",
+  "group": "issue-241",
+  "side": "evaluation",
+  "issue": 241,
+  "batch": 4,
+  "query": "When is the set of permitted sessions computed, and is anything reloaded while the server runs?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0187",
+  "group": "issue-315",
+  "side": "evaluation",
+  "issue": 315,
+  "batch": 1,
+  "query": "How is the auth token for the web server supplied and validated on the command line?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0188",
+  "group": "issue-289",
+  "side": "calibration",
+  "issue": 289,
+  "batch": 1,
+  "query": "How does garbage collection currently decide what to evict or keep?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0189",
+  "group": "issue-312",
+  "side": "evaluation",
+  "issue": 312,
+  "batch": 6,
+  "query": "What does the registry's formal model show about an old detach taking down a healthy attach?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0190",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 308,
+  "batch": 5,
+  "query": "Do contradiction, supersession or reservation lines already have protection from being skipped?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0191",
+  "group": "issue-325",
+  "side": "calibration",
+  "issue": 325,
+  "batch": 4,
+  "query": "What does the server do when a stored session fails validation at load, and is there any way to repair it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0192",
+  "group": "issue-323",
+  "side": "calibration",
+  "issue": 323,
+  "batch": 4,
+  "query": "How are database errors with SQLSTATE 54000 currently classified when a write batch is flushed?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0193",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 288,
+  "batch": 2,
+  "query": "Why does an exact durable name match receive a special score?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0194",
+  "group": "issue-296",
+  "side": "calibration",
+  "issue": 296,
+  "batch": 6,
+  "query": "What was decided about allowing a re-embed under an unchanged contract name?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0195",
+  "group": "issue-378",
+  "side": "calibration",
+  "issue": 378,
+  "batch": 6,
+  "query": "How does garbage collection decide what to remove, and what stays reserved after removal?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0196",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 221,
+  "batch": 2,
+  "query": "What does it mean for an embedding contract to be uncalibrated, and what behaviour changes when it is?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0197",
+  "group": "issue-342",
+  "side": "evaluation",
+  "issue": 342,
+  "batch": 5,
+  "query": "What rules does the project follow for keeping reference docs and the website copy in agreement?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0198",
+  "group": "issue-324",
+  "side": "calibration",
+  "issue": 324,
+  "batch": 2,
+  "query": "What happens to a flush batch when it is dead-lettered, and which of its contents are discarded?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0199",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 314,
+  "batch": 6,
+  "query": "What privacy or durability guarantees must erase keep when the lease is held elsewhere?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0200",
+  "group": "issue-321",
+  "side": "calibration",
+  "issue": 321,
+  "batch": 2,
+  "query": "Are documents in the recall tier written with a version check that prevents older data replacing newer?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0201",
+  "group": "issue-380",
+  "side": "calibration",
+  "issue": 380,
+  "batch": 7,
+  "query": "How are work episodes or objectives identified so that outcomes can be tied to earlier recalls?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0202",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 346,
+  "batch": 1,
+  "query": "What is the lookup-timeout streak, and what behaviour does it trigger when it grows?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0203",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 303,
+  "batch": 2,
+  "query": "How does the serve process currently notice that its writer has been fenced, and how long can that take?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0204",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 303,
+  "batch": 3,
+  "query": "What does serve do once it learns a session's lease is lost, such as detaching, exiting or refusing writes?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0205",
+  "group": "issue-325",
+  "side": "calibration",
+  "issue": 325,
+  "batch": 3,
+  "query": "Why are hierarchical and dependency edges treated separately or together when judging acyclicity?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0206",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 226,
+  "batch": 7,
+  "query": "Do the CLI and web views of a concept reuse the same inspect payload as the MCP tool?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0207",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 306,
+  "batch": 7,
+  "query": "Why were classification and span finding implemented as separate functions?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0208",
+  "group": "issue-300",
+  "side": "evaluation",
+  "issue": 300,
+  "batch": 4,
+  "query": "Do edges record the interaction or turn that created them, or would that need to be added?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0209",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 403,
+  "batch": 1,
+  "query": "How does matching work between an Entity label and a stored Logic or Constraint with the same words?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0210",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 236,
+  "batch": 7,
+  "query": "Does the Elasticsearch recall tier have its own connect timeout setting that could serve as a precedent?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0211",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 402,
+  "batch": 7,
+  "query": "What known gaps remain around opposite statements being merged, and which fixes addressed them?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0212",
+  "group": "issue-375",
+  "side": "evaluation",
+  "issue": 375,
+  "batch": 1,
+  "query": "How does derive decide that an incoming concept is the same as one already stored?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0213",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 237,
+  "batch": 1,
+  "query": "What exactly does a calibration row contain, and which behaviours consume it?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0214",
+  "group": "issue-263",
+  "side": "evaluation",
+  "issue": 263,
+  "batch": 3,
+  "query": "Why is the vector search skipped when such a dispatch is planned?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0215",
+  "group": "issue-322",
+  "side": "calibration",
+  "issue": 322,
+  "batch": 3,
+  "query": "Which steps does a re-embed go through, in order, to write vectors and record the embedding contract?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0216",
+  "group": "issue-249",
+  "side": "calibration",
+  "issue": 249,
+  "batch": 4,
+  "query": "Where are embedded and total concept counts computed, and are some concept types meant to have no vector?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0217",
+  "group": "issue-249",
+  "side": "calibration",
+  "issue": 249,
+  "batch": 3,
+  "query": "What does re-embedding only the missing concepts do, and what are its preconditions such as the writer lease?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0218",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 314,
+  "batch": 1,
+  "query": "How does the serve erase endpoint decide to answer with a conflict status?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0219",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 237,
+  "batch": 5,
+  "query": "Has an Elasticsearch-served model already been measured in any evaluation, and with what result?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0220",
+  "group": "issue-296",
+  "side": "calibration",
+  "issue": 296,
+  "batch": 5,
+  "query": "Can a store hold several sessions that share one canary, and how does re-embedding one of them affect the others?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0221",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 288,
+  "batch": 5,
+  "query": "What other places assign a leg score directly where taking a maximum might be expected?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0222",
+  "group": "issue-334",
+  "side": "evaluation",
+  "issue": 334,
+  "batch": 4,
+  "query": "Why was this group of upgrades deferred behind a design gate?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0223",
+  "group": "issue-273",
+  "side": "evaluation",
+  "issue": 273,
+  "batch": 5,
+  "query": "Which formal models or checks refer to Rust items by location, so that moving code would break them?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0224",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 226,
+  "batch": 5,
+  "query": "What is the difference between a concept that is contradicted and one that rests on a contradicted concept?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0225",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 306,
+  "batch": 6,
+  "query": "What did the earlier fix for markers matching inside words change about word boundaries?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0226",
+  "group": "issue-297",
+  "side": "evaluation",
+  "issue": 297,
+  "batch": 7,
+  "query": "Would adding a field to an edge require changes to the store schema, snapshots or formal models?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0227",
+  "group": "issue-298",
+  "side": "evaluation",
+  "issue": 298,
+  "batch": 3,
+  "query": "How are entries ranked when the hot list has to choose which one to evict?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0228",
+  "group": "issue-305",
+  "side": "calibration",
+  "issue": 305,
+  "batch": 3,
+  "query": "Which write paths accept a caller-supplied event time, and how is it different from the server creation stamp?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0229",
+  "group": "issue-256",
+  "side": "evaluation",
+  "issue": 256,
+  "batch": 4,
+  "query": "How are per-leg scores combined into the final ranking, and are they still available afterwards?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0230",
+  "group": "issue-334",
+  "side": "evaluation",
+  "issue": 334,
+  "batch": 7,
+  "query": "Is this wave of upgrades still planned, or has another piece of work taken it over?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0231",
+  "group": "issue-297",
+  "side": "evaluation",
+  "issue": 297,
+  "batch": 5,
+  "query": "Why was edge attribution based on the later of creation and reinforcement time?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0232",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 328,
+  "batch": 7,
+  "query": "What determinism guarantees does recall promise about the order of results?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0233",
+  "group": "issue-350",
+  "side": "calibration",
+  "issue": 350,
+  "batch": 2,
+  "query": "Which parts of Lambo's behaviour already have Lean models and which are still missing?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0234",
+  "group": "issue-320",
+  "side": "calibration",
+  "issue": 320,
+  "batch": 1,
+  "query": "What guarantees does session erase give about data removal across the primary store and the Elastic tier?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0235",
+  "group": "issue-320",
+  "side": "calibration",
+  "issue": 320,
+  "batch": 2,
+  "query": "How are mirror operations to the recall tier scheduled, retried and timed out?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0236",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 248,
+  "batch": 7,
+  "query": "How can a read-only process safely open a store while a writer is serving it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0237",
+  "group": "issue-289",
+  "side": "calibration",
+  "issue": 289,
+  "batch": 6,
+  "query": "Do the reference docs or site mirror repeat any of the descriptions of GC or canonization that could also be stale?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0238",
+  "group": "issue-279",
+  "side": "evaluation",
+  "issue": 279,
+  "batch": 6,
+  "query": "How are the observability scripts tested, and are there fixture ledgers?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0239",
+  "group": "issue-276",
+  "side": "calibration",
+  "issue": 276,
+  "batch": 5,
+  "query": "What was decided before about exposing the names of sessions to unauthorised web callers?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0240",
+  "group": "issue-374",
+  "side": "calibration",
+  "issue": 374,
+  "batch": 6,
+  "query": "Could stripping punctuation make two previously distinct concepts or names collide, and how are collisions handled?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0241",
+  "group": "issue-241",
+  "side": "evaluation",
+  "issue": 241,
+  "batch": 6,
+  "query": "What was previously decided about letting clients name arbitrary sessions on read surfaces?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0242",
+  "group": "issue-378",
+  "side": "calibration",
+  "issue": 378,
+  "batch": 4,
+  "query": "Which derived data can currently be rebuilt from durable records, and how is that done?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0243",
+  "group": "issue-263",
+  "side": "evaluation",
+  "issue": 263,
+  "batch": 1,
+  "query": "What is a dependency question in recall, and how is it detected and dispatched?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0244",
+  "group": "issue-352",
+  "side": "evaluation",
+  "issue": 352,
+  "batch": 5,
+  "query": "Is there an accepted list of advisories that may be ignored, and what justification is required for each?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0245",
+  "group": "issue-378",
+  "side": "calibration",
+  "issue": 378,
+  "batch": 1,
+  "query": "Which kinds of derived state exist, such as vectors, keys, indexes and association weights?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0246",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 402,
+  "batch": 6,
+  "query": "What refusal is returned when a statement reaches a name in the wrong word order?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0247",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 277,
+  "batch": 4,
+  "query": "What has been learned about running a Metal build with in-process BGE-M3 on Apple Silicon?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0248",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 317,
+  "batch": 6,
+  "query": "Which documents and code comments claim the store is authoritative on width at resolve?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0249",
+  "group": "issue-298",
+  "side": "evaluation",
+  "issue": 298,
+  "batch": 2,
+  "query": "What rules does the hot list's enforce step apply when it bounds entries and budgets contradictions?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0250",
+  "group": "issue-315",
+  "side": "evaluation",
+  "issue": 315,
+  "batch": 4,
+  "query": "What makes a token value count as malformed?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0251",
+  "group": "issue-260",
+  "side": "evaluation",
+  "issue": 260,
+  "batch": 5,
+  "query": "What is the consequence for recall of using a floor higher than the model's calibrated one?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0252",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 313,
+  "batch": 6,
+  "query": "Which store adapters would need changes if release became conditional on a token?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0253",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 396,
+  "batch": 3,
+  "query": "Does re-embed take the session lease, and can it run while a writer is attached?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0254",
+  "group": "issue-332",
+  "side": "evaluation",
+  "issue": 332,
+  "batch": 7,
+  "query": "Which checks must pass before a dependency change can be pushed?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0255",
+  "group": "issue-379",
+  "side": "evaluation",
+  "issue": 379,
+  "batch": 7,
+  "query": "How have the priorities between this exploratory work and bug fixing been set?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0256",
+  "group": "issue-251",
+  "side": "evaluation",
+  "issue": 251,
+  "batch": 5,
+  "query": "What rules apply to adding fields to an MCP structured response without breaking consumers?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0257",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 403,
+  "batch": 2,
+  "query": "When several stored concepts could match an incoming one, how is the target chosen?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0258",
+  "group": "issue-276",
+  "side": "calibration",
+  "issue": 276,
+  "batch": 6,
+  "query": "Should discovery ever include shared layers or quarantined sessions in what a portal serves?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0259",
+  "group": "issue-374",
+  "side": "calibration",
+  "issue": 374,
+  "batch": 5,
+  "query": "Has it been decided whether migration cost should influence a change to how keys are computed?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0260",
+  "group": "issue-319",
+  "side": "calibration",
+  "issue": 319,
+  "batch": 7,
+  "query": "What does the tiered store's formal model say about mirroring during a contract change?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0261",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 385,
+  "batch": 4,
+  "query": "How are action edges attached when the action text matches an existing concept?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0262",
+  "group": "issue-241",
+  "side": "evaluation",
+  "issue": 241,
+  "batch": 3,
+  "query": "How do web credentials and their scopes determine which sessions a request may read?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0263",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 314,
+  "batch": 2,
+  "query": "What does the erase conflict message and its documentation say about who holds the lease?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0264",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 304,
+  "batch": 6,
+  "query": "What should happen to a re-embed run when the pin turns out to have changed since it was read?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0265",
+  "group": "issue-257",
+  "side": "evaluation",
+  "issue": 257,
+  "batch": 4,
+  "query": "How is the size of a session or store obtained cheaply at the time of a recall?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0266",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 250,
+  "batch": 4,
+  "query": "Are there proof-backed or documented guarantees about how invalid tool calls are refused?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0267",
+  "group": "issue-307",
+  "side": "evaluation",
+  "issue": 307,
+  "batch": 5,
+  "query": "How does the canary check interact with the embedding override?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0268",
+  "group": "issue-378",
+  "side": "calibration",
+  "issue": 378,
+  "batch": 5,
+  "query": "Is there any way today to permanently erase a concept or a session, and what traces remain afterwards?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0269",
+  "group": "issue-273",
+  "side": "evaluation",
+  "issue": 273,
+  "batch": 2,
+  "query": "Which decomposition of large files or state machines was previously considered and deliberately left alone?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0270",
+  "group": "issue-386",
+  "side": "evaluation",
+  "issue": 386,
+  "batch": 4,
+  "query": "What atomicity does the system promise for a single write call that produces several concepts?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0271",
+  "group": "issue-325",
+  "side": "calibration",
+  "issue": 325,
+  "batch": 5,
+  "query": "Through which write operations can a caller declare a parent-child relation and a citation of one concept by another?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0272",
+  "group": "issue-301",
+  "side": "evaluation",
+  "issue": 301,
+  "batch": 6,
+  "query": "How are transient and permanent store errors distinguished today?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0273",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 403,
+  "batch": 6,
+  "query": "What does the formal statement-matching model require about which concept a write lands on?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0274",
+  "group": "issue-260",
+  "side": "evaluation",
+  "issue": 260,
+  "batch": 2,
+  "query": "What does turning calibration off change in recall behaviour?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0275",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 288,
+  "batch": 4,
+  "query": "Is there a stated invariant that adding evidence for a concept must never lower its score?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0276",
+  "group": "issue-380",
+  "side": "calibration",
+  "issue": 380,
+  "batch": 5,
+  "query": "What privacy rules limit what may be logged from dogfood sessions?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0277",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 290,
+  "batch": 4,
+  "query": "How does the server treat references to concepts from a different session in write calls?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0278",
+  "group": "issue-280",
+  "side": "evaluation",
+  "issue": 280,
+  "batch": 5,
+  "query": "What did earlier audits find about false positives in suspected supersession warnings?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0279",
+  "group": "issue-263",
+  "side": "evaluation",
+  "issue": 263,
+  "batch": 6,
+  "query": "What latency or cost concern motivates avoiding unnecessary query embeddings?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0280",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 238,
+  "batch": 6,
+  "query": "What happens to a recall when the tier fails to connect: does it degrade or fail?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0281",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 221,
+  "batch": 7,
+  "query": "What regressions or evaluation gates must a change to recall ranking pass before it can land?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0282",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 345,
+  "batch": 4,
+  "query": "How does the receipt store track whether a particular intent actually reached the durable store?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0283",
+  "group": "issue-301",
+  "side": "evaluation",
+  "issue": 301,
+  "batch": 2,
+  "query": "What would break for already stored concepts if canonical key computation changed?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0284",
+  "group": "issue-305",
+  "side": "calibration",
+  "issue": 305,
+  "batch": 7,
+  "query": "Do other features, such as canonization or recency ranking, clamp or ignore future timestamps?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0285",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 316,
+  "batch": 4,
+  "query": "What exit codes are defined for configuration errors versus runtime failures?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0286",
+  "group": "issue-254",
+  "side": "calibration",
+  "issue": 254,
+  "batch": 4,
+  "query": "How does the floor differ for each embedding contract, and what happens when a contract is uncalibrated?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0287",
+  "group": "issue-257",
+  "side": "evaluation",
+  "issue": 257,
+  "batch": 2,
+  "query": "What privacy rules limit which content or values may be written to the ledger?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0288",
+  "group": "issue-258",
+  "side": "calibration",
+  "issue": 258,
+  "batch": 5,
+  "query": "What output conventions do CLI verbs follow for machine-readable results?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0289",
+  "group": "issue-258",
+  "side": "calibration",
+  "issue": 258,
+  "batch": 6,
+  "query": "Should an embedding command check the session's embedding contract, and what has been decided about contract mismatches?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0290",
+  "group": "issue-333",
+  "side": "calibration",
+  "issue": 333,
+  "batch": 6,
+  "query": "Has the owner decided anything about when the Rust toolchain should be bumped?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0291",
+  "group": "issue-249",
+  "side": "calibration",
+  "issue": 249,
+  "batch": 6,
+  "query": "Was automatic backfill of missing vectors considered, and what was decided?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0292",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 396,
+  "batch": 6,
+  "query": "What would go wrong if an attached writer kept writing vectors after the session's model changed?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0293",
+  "group": "issue-260",
+  "side": "evaluation",
+  "issue": 260,
+  "batch": 4,
+  "query": "Why was 0.50 chosen as the default floor when no calibrated value is used?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0294",
+  "group": "issue-279",
+  "side": "evaluation",
+  "issue": 279,
+  "batch": 2,
+  "query": "Can several daemons or sessions write into the same ledger file, and how are their lines interleaved?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0295",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 222,
+  "batch": 4,
+  "query": "Why does serve refuse to start against an older schema instead of upgrading it in place?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0296",
+  "group": "issue-300",
+  "side": "evaluation",
+  "issue": 300,
+  "batch": 7,
+  "query": "Would changing how dependency edges are dated demote or newly promote concepts in existing sessions?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0297",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 328,
+  "batch": 3,
+  "query": "What is the intended tie-break order for recall candidates with equal scores?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0298",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 328,
+  "batch": 2,
+  "query": "Under what circumstances can a candidate end up with a fused score of exactly zero?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0299",
+  "group": "issue-297",
+  "side": "evaluation",
+  "issue": 297,
+  "batch": 3,
+  "query": "What is the definition of a conflict between agents, and over what time window is it evaluated?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0300",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 277,
+  "batch": 2,
+  "query": "How does configuring per-project sessions in the server work?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0301",
+  "group": "issue-323",
+  "side": "calibration",
+  "issue": 323,
+  "batch": 6,
+  "query": "What did the independent review of the store error classification fix conclude about over-long values?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0302",
+  "group": "issue-294",
+  "side": "evaluation",
+  "issue": 294,
+  "batch": 1,
+  "query": "What is a write intent in this system, and what states can it move through from acceptance to settlement?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0303",
+  "group": "issue-320",
+  "side": "calibration",
+  "issue": 320,
+  "batch": 4,
+  "query": "How does the writer lease or fencing token protect the Elastic tier from a stale process?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0304",
+  "group": "issue-386",
+  "side": "evaluation",
+  "issue": 386,
+  "batch": 7,
+  "query": "Who calls demote, and what do callers expect when it returns an error?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0305",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 288,
+  "batch": 6,
+  "query": "How is a query determined to be a registered durable name, including normalisation?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0306",
+  "group": "issue-302",
+  "side": "evaluation",
+  "issue": 302,
+  "batch": 2,
+  "query": "Which reference pages have mirrored site copies, and what check enforces that they match?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0307",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 317,
+  "batch": 7,
+  "query": "Why does the factory for embedders not own the vector width?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0308",
+  "group": "issue-292",
+  "side": "evaluation",
+  "issue": 292,
+  "batch": 3,
+  "query": "What mistakes did the models themselves contain, such as theorems that proved nothing useful?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0309",
+  "group": "issue-377",
+  "side": "evaluation",
+  "issue": 377,
+  "batch": 4,
+  "query": "What does graph-derived retrieval mean in this project, and has any version of it been built?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0310",
+  "group": "issue-312",
+  "side": "evaluation",
+  "issue": 312,
+  "batch": 3,
+  "query": "Is there a generation number or token that distinguishes one attach of a session from a later attach of the same id?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0311",
+  "group": "issue-260",
+  "side": "evaluation",
+  "issue": 260,
+  "batch": 6,
+  "query": "Is there a rule that configuration warnings must appear for both too-strict and too-loose settings?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0312",
+  "group": "issue-362",
+  "side": "calibration",
+  "issue": 362,
+  "batch": 4,
+  "query": "Which dependencies still require chrono, and has rmcp released a version that makes it optional?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0313",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 290,
+  "batch": 1,
+  "query": "Which write rules for agents does the server actually enforce, and where is that enforcement?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0314",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 250,
+  "batch": 2,
+  "query": "Which tool parameters are restricted to a fixed set of values?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0315",
+  "group": "issue-318",
+  "side": "calibration",
+  "issue": 318,
+  "batch": 7,
+  "query": "Why was a panicked flush task not reported as an error originally?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0316",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 304,
+  "batch": 4,
+  "query": "Is the canary pin scoped to a session or shared by the whole store?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0317",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 311,
+  "batch": 7,
+  "query": "Where is the embedder's scheduling behaviour described, both in reference docs and code comments?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0318",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 313,
+  "batch": 2,
+  "query": "Does the store's lease release operation take a fencing token, or does it release by owner identity?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0319",
+  "group": "issue-362",
+  "side": "calibration",
+  "issue": 362,
+  "batch": 3,
+  "query": "How do the SQL database drivers map timestamp columns, and do they support jiff types?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0320",
+  "group": "issue-293",
+  "side": "calibration",
+  "issue": 293,
+  "batch": 6,
+  "query": "Do all store adapters behave the same way when acquire is called on an expired lease held by a different owner?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0321",
+  "group": "issue-334",
+  "side": "evaluation",
+  "issue": 334,
+  "batch": 3,
+  "query": "Which other dependencies constrain the reqwest version that can be used?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0322",
+  "group": "issue-376",
+  "side": "evaluation",
+  "issue": 376,
+  "batch": 1,
+  "query": "What has been decided about automatically merging concepts judged to be paraphrases?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0323",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 396,
+  "batch": 1,
+  "query": "What is the canary pin, and what does it protect against?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0324",
+  "group": "issue-276",
+  "side": "calibration",
+  "issue": 276,
+  "batch": 2,
+  "query": "What can the store-wide health command list, and what information does it expose per session?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0325",
+  "group": "issue-320",
+  "side": "calibration",
+  "issue": 320,
+  "batch": 6,
+  "query": "What was decided earlier about privacy requirements for erasing a session?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0326",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 309,
+  "batch": 1,
+  "query": "How does the local embedder's batch queue hand requests to its worker thread and return results?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0327",
+  "group": "issue-374",
+  "side": "calibration",
+  "issue": 374,
+  "batch": 1,
+  "query": "How does the canonical tokenizer split text, and which characters count as separators?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0328",
+  "group": "issue-307",
+  "side": "evaluation",
+  "issue": 307,
+  "batch": 2,
+  "query": "What counts as a same-kind relabel of an embedding contract?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0329",
+  "group": "issue-322",
+  "side": "calibration",
+  "issue": 322,
+  "batch": 5,
+  "query": "What does the Lean model of tiered state say about whether reordering operations changes what is durably stored?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0330",
+  "group": "issue-322",
+  "side": "calibration",
+  "issue": 322,
+  "batch": 7,
+  "query": "What was changed or decided in earlier fixes to contract stamping that a re-embed change must not undo?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0331",
+  "group": "issue-258",
+  "side": "calibration",
+  "issue": 258,
+  "batch": 3,
+  "query": "What would someone use raw embeddings for in calibration or evaluation work, and how is that done today?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0332",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 290,
+  "batch": 2,
+  "query": "What was the intent behind the rule restricting which concepts may be cited in the against field?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0333",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 308,
+  "batch": 2,
+  "query": "Under what circumstances does recall skip or collapse a member of a group in its output?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0334",
+  "group": "issue-333",
+  "side": "calibration",
+  "issue": 333,
+  "batch": 4,
+  "query": "Does a tokenizers upgrade risk changing the token output or vectors of the local embedder?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0335",
+  "group": "issue-298",
+  "side": "evaluation",
+  "issue": 298,
+  "batch": 1,
+  "query": "What is the daemon's hot list, and how do warnings in it reach an agent?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0336",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 306,
+  "batch": 1,
+  "query": "How does the classify function normalize query text before looking for structural markers?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0337",
+  "group": "issue-319",
+  "side": "calibration",
+  "issue": 319,
+  "batch": 1,
+  "query": "How does the tiered store mirror writes from the primary store into the Elastic recall tier?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0338",
+  "group": "issue-301",
+  "side": "evaluation",
+  "issue": 301,
+  "batch": 7,
+  "query": "Which formal models cover canonical keys or the flush loop, and what gaps did they record?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0339",
+  "group": "issue-380",
+  "side": "calibration",
+  "issue": 380,
+  "batch": 3,
+  "query": "What can and cannot be inferred from an agent citing a memory in a later write?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0340",
+  "group": "issue-299",
+  "side": "evaluation",
+  "issue": 299,
+  "batch": 5,
+  "query": "How should marker matching treat punctuation, hyphens, underscores and identifiers inside a query?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0341",
+  "group": "issue-307",
+  "side": "evaluation",
+  "issue": 307,
+  "batch": 3,
+  "query": "Which embedder kinds are considered generic, meaning the model name does not identify the vector space?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0342",
+  "group": "issue-362",
+  "side": "calibration",
+  "issue": 362,
+  "batch": 2,
+  "query": "What exact timestamp text format do the stores write and read, and must it stay byte-compatible?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0343",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 385,
+  "batch": 1,
+  "query": "How does record_action turn its action text into a concept and decide that it already exists?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0344",
+  "group": "issue-379",
+  "side": "evaluation",
+  "issue": 379,
+  "batch": 2,
+  "query": "What evidence was gathered on association dynamics, and what did it show?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0345",
+  "group": "issue-376",
+  "side": "evaluation",
+  "issue": 376,
+  "batch": 5,
+  "query": "What false merges have been observed, especially between statements with opposite meanings?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0346",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 250,
+  "batch": 3,
+  "query": "Is matching of values such as concept type case-sensitive, and was that a deliberate choice?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0347",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 313,
+  "batch": 5,
+  "query": "What did the review conclude about how likely the trigger for this mechanism is?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0348",
+  "group": "issue-263",
+  "side": "evaluation",
+  "issue": 263,
+  "batch": 5,
+  "query": "What fallback behaviour was intended when the dispatch declines, and was it ever decided?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0349",
+  "group": "issue-338",
+  "side": "calibration",
+  "issue": 338,
+  "batch": 6,
+  "query": "What do the reference docs say about the limits on agent_id?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0350",
+  "group": "issue-292",
+  "side": "evaluation",
+  "issue": 292,
+  "batch": 4,
+  "query": "What records exist of the cost and effort of the modelling, in time or agent usage?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0351",
+  "group": "issue-299",
+  "side": "evaluation",
+  "issue": 299,
+  "batch": 1,
+  "query": "What does the recall dispatcher do differently for a query classified as a dependency question rather than a general one?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0352",
+  "group": "issue-298",
+  "side": "evaluation",
+  "issue": 298,
+  "batch": 4,
+  "query": "Why does a detection cycle drop entries that are no longer detected, and what does it mean for a condition to be held?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0353",
+  "group": "issue-323",
+  "side": "calibration",
+  "issue": 323,
+  "batch": 3,
+  "query": "Which indexes in the Postgres schema include the canonical key, and are any of them unique?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0354",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 396,
+  "batch": 2,
+  "query": "How is a writer admitted and attached to a session, and which embedding checks happen at that moment?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0355",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 311,
+  "batch": 4,
+  "query": "What sharper worst case did review find beyond what the batch queue model showed?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0356",
+  "group": "issue-376",
+  "side": "evaluation",
+  "issue": 376,
+  "batch": 7,
+  "query": "Which embedding model and cosine thresholds are in use elsewhere, and how were they chosen?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0357",
+  "group": "issue-332",
+  "side": "evaluation",
+  "issue": 332,
+  "batch": 1,
+  "query": "Which version of rmcp is used now, and what parts of the server depend on its behaviour?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0358",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 221,
+  "batch": 3,
+  "query": "Which embedding models have measured calibration constants, and how were those measurements produced?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0359",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 291,
+  "batch": 7,
+  "query": "What has a change to Rust behaviour been required to do with respect to the matching model?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0360",
+  "group": "issue-298",
+  "side": "evaluation",
+  "issue": 298,
+  "batch": 5,
+  "query": "Are there entries in the hot list that come from somewhere other than the current detection cycle and must survive the retain step?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0361",
+  "group": "issue-352",
+  "side": "evaluation",
+  "issue": 352,
+  "batch": 1,
+  "query": "Which security advisories currently affect the shipped builds, and through which dependencies do they arrive?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0362",
+  "group": "issue-380",
+  "side": "calibration",
+  "issue": 380,
+  "batch": 4,
+  "query": "What does running a ranker in shadow mode require so that served results are unaffected?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0363",
+  "group": "issue-378",
+  "side": "calibration",
+  "issue": 378,
+  "batch": 3,
+  "query": "What happens to dependent concepts when a source concept is contradicted or superseded?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0364",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 309,
+  "batch": 7,
+  "query": "What does the batch queue's formal model assume and prove about worker death?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0365",
+  "group": "issue-256",
+  "side": "evaluation",
+  "issue": 256,
+  "batch": 7,
+  "query": "How do scores behave when a leg is skipped or degraded, and how is that signalled?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0366",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 236,
+  "batch": 6,
+  "query": "How long may an embed call take overall, and are there deadlines elsewhere that a longer connect timeout would collide with?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0367",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 236,
+  "batch": 1,
+  "query": "Which network timeouts are currently configurable for embedders, and which are fixed in code?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0368",
+  "group": "issue-334",
+  "side": "evaluation",
+  "issue": 334,
+  "batch": 2,
+  "query": "What does the project use hf-hub for, and which embedder features pull it in?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0369",
+  "group": "issue-322",
+  "side": "calibration",
+  "issue": 322,
+  "batch": 1,
+  "query": "How does a session that has no recorded embedding contract get one when a re-embed is run on it?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0370",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 346,
+  "batch": 6,
+  "query": "Is the timeout streak modelled in Lean, and what property does the model state about it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0371",
+  "group": "issue-301",
+  "side": "evaluation",
+  "issue": 301,
+  "batch": 3,
+  "query": "Which store calls does the flush loop make, and what retry or timeout protection are they meant to have?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0372",
+  "group": "issue-294",
+  "side": "evaluation",
+  "issue": 294,
+  "batch": 6,
+  "query": "What ordering guarantee between intents must replay preserve if one of them is marked failed and the loop continues?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0373",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 314,
+  "batch": 7,
+  "query": "What is the zombie scenario found in the serve registry model?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0374",
+  "group": "issue-280",
+  "side": "evaluation",
+  "issue": 280,
+  "batch": 2,
+  "query": "Which warning banners can recall emit, and what triggers each?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0375",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 277,
+  "batch": 6,
+  "query": "What is the recommended way to run the server as a supervised background service, and what pitfalls have appeared?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0376",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 303,
+  "batch": 7,
+  "query": "Can the fence latch ever be cleared, or is it permanent for the life of the attached session?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0377",
+  "group": "issue-322",
+  "side": "calibration",
+  "issue": 322,
+  "batch": 2,
+  "query": "What does quarantining on a session's first contract stamp do to data already stored, and why was that rule introduced?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0378",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 317,
+  "batch": 4,
+  "query": "At which later points are width mismatches actually caught for SQLite and Postgres?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0379",
+  "group": "issue-293",
+  "side": "calibration",
+  "issue": 293,
+  "batch": 2,
+  "query": "What guarantees is the fencing token meant to give when the single writer flushes to the store?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0380",
+  "group": "issue-377",
+  "side": "evaluation",
+  "issue": 377,
+  "batch": 5,
+  "query": "What constraints apply to running an embedding model on CPU, such as latency, memory or model size?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0381",
+  "group": "issue-296",
+  "side": "calibration",
+  "issue": 296,
+  "batch": 3,
+  "query": "Why was the canary introduced alongside the embedding contract of kind, model and width?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0382",
+  "group": "issue-338",
+  "side": "calibration",
+  "issue": 338,
+  "batch": 3,
+  "query": "Why are tab and newline accepted in concept content, and is the same meant to apply to agent ids?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0383",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 290,
+  "batch": 5,
+  "query": "What shape must a durable name have according to the code that validates names?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0384",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 221,
+  "batch": 5,
+  "query": "Are there earlier findings about the openai-compatible embedder kind with models other than BGE-M3 ranking poorly?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0385",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 317,
+  "batch": 2,
+  "query": "How is the vector width determined for SQLite and Postgres when the backends are resolved?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0386",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 236,
+  "batch": 2,
+  "query": "Do the other embedder kinds share the same HTTP client settings as the elastic one?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0387",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 306,
+  "batch": 2,
+  "query": "What is marker_spans used for, and how does its text normalization differ from the classifier's?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0388",
+  "group": "issue-295",
+  "side": "calibration",
+  "issue": 295,
+  "batch": 3,
+  "query": "What is the embedder sick threshold, and why does replay skip to the next intent below it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0389",
+  "group": "issue-301",
+  "side": "evaluation",
+  "issue": 301,
+  "batch": 5,
+  "query": "What is the ErrorClass type for, and what was it expected to drive?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0390",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 311,
+  "batch": 3,
+  "query": "What recall latency bound is documented for embedding while writes are being batched?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0391",
+  "group": "issue-297",
+  "side": "evaluation",
+  "issue": 297,
+  "batch": 4,
+  "query": "Do edges keep any record of who originally created them or of every agent that reinforced them?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0392",
+  "group": "issue-321",
+  "side": "calibration",
+  "issue": 321,
+  "batch": 4,
+  "query": "How does the tiered store record that a mirror failed and needs repair?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0393",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 402,
+  "batch": 5,
+  "query": "Which reference and label lookups must keep working in any word order?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0394",
+  "group": "issue-295",
+  "side": "calibration",
+  "issue": 295,
+  "batch": 5,
+  "query": "What was decided about how replay should behave while the embedding backend is unavailable?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0395",
+  "group": "issue-289",
+  "side": "calibration",
+  "issue": 289,
+  "batch": 2,
+  "query": "What are the current rules for promoting a concept to Canonical and demoting it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0396",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 402,
+  "batch": 4,
+  "query": "How does the ordered-statement check compare word order, and where is it applied?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0397",
+  "group": "issue-292",
+  "side": "evaluation",
+  "issue": 292,
+  "batch": 6,
+  "query": "What limits are there on claiming that proofs about the models say something about the running code?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0398",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 236,
+  "batch": 3,
+  "query": "What was the reasoning behind a short connect timeout for the embedder client?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0399",
+  "group": "issue-319",
+  "side": "calibration",
+  "issue": 319,
+  "batch": 5,
+  "query": "How does recall behave if the index holds vectors from a different model than the query vector?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0400",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 309,
+  "batch": 4,
+  "query": "Is the embedder worker ever restarted after it dies, or does the process stay without one?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0401",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 250,
+  "batch": 1,
+  "query": "Where are MCP tool arguments validated and their error messages produced?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0402",
+  "group": "issue-334",
+  "side": "evaluation",
+  "issue": 334,
+  "batch": 6,
+  "query": "Are there duplicate versions of HTTP or TLS crates in the shipped dependency graph that matter for advisories?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0403",
+  "group": "issue-386",
+  "side": "evaluation",
+  "issue": 386,
+  "batch": 6,
+  "query": "What are the current rules for when a statement may reach a durable name given its word order?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0404",
+  "group": "issue-256",
+  "side": "evaluation",
+  "issue": 256,
+  "batch": 5,
+  "query": "What output compatibility or size constraints apply to adding fields to every recall response?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0405",
+  "group": "issue-307",
+  "side": "evaluation",
+  "issue": 307,
+  "batch": 1,
+  "query": "What is the embedding override, and when may an operator use it to get past a contract mismatch?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0406",
+  "group": "issue-342",
+  "side": "evaluation",
+  "issue": 342,
+  "batch": 7,
+  "query": "What has been planned for the separate research paper on the models, so the article does not overlap with it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0407",
+  "group": "issue-378",
+  "side": "calibration",
+  "issue": 378,
+  "batch": 2,
+  "query": "How is the origin of a concept recorded, including which agent wrote it and when?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0408",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 247,
+  "batch": 7,
+  "query": "Which embedding contract rules apply if the portal embeds queries through a different backend from the writer?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0409",
+  "group": "issue-376",
+  "side": "evaluation",
+  "issue": 376,
+  "batch": 3,
+  "query": "What does the term differing spans mean in the context of comparing two statements?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0410",
+  "group": "issue-318",
+  "side": "calibration",
+  "issue": 318,
+  "batch": 4,
+  "query": "Who calls close, and how would a new error from it affect exit codes and shutdown?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0411",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 395,
+  "batch": 4,
+  "query": "How was the earlier case of a late release fixed, and does that approach apply to other release sites?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0412",
+  "group": "issue-320",
+  "side": "calibration",
+  "issue": 320,
+  "batch": 3,
+  "query": "Does erase wait for or cancel mirrors that are already in flight in the same process?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0413",
+  "group": "issue-289",
+  "side": "calibration",
+  "issue": 289,
+  "batch": 3,
+  "query": "What recent behaviour changes in recall phases might have left comments behind?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0414",
+  "group": "issue-312",
+  "side": "evaluation",
+  "issue": 312,
+  "batch": 2,
+  "query": "What is watch_lease responsible for, and when does it detach a session?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0415",
+  "group": "issue-233",
+  "side": "evaluation",
+  "issue": 233,
+  "batch": 3,
+  "query": "How is an embedding contract recorded for a session, and what identifies the model for a remotely hosted one?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0416",
+  "group": "issue-377",
+  "side": "evaluation",
+  "issue": 377,
+  "batch": 6,
+  "query": "What rules must an evaluation follow to stay blind and unbiased?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0417",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 328,
+  "batch": 6,
+  "query": "Are there test vectors or an oracle shared between the Lean model and the Rust ranking code that would need updating?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0418",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 317,
+  "batch": 3,
+  "query": "How does that differ from the way CockroachDB's column width is checked at resolve?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0419",
+  "group": "issue-324",
+  "side": "calibration",
+  "issue": 324,
+  "batch": 7,
+  "query": "Is replaying an already-failed intent idempotent, or can it create duplicate concepts or edges?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0420",
+  "group": "issue-362",
+  "side": "calibration",
+  "issue": 362,
+  "batch": 6,
+  "query": "How are RFC3339 event times supplied by callers parsed and validated?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0421",
+  "group": "issue-378",
+  "side": "calibration",
+  "issue": 378,
+  "batch": 7,
+  "query": "Which operational runbooks or reference pages already describe re-embedding, repair or data removal?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0422",
+  "group": "issue-254",
+  "side": "calibration",
+  "issue": 254,
+  "batch": 1,
+  "query": "What is the layer floor in recall, and which hits does it filter?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0423",
+  "group": "issue-302",
+  "side": "evaluation",
+  "issue": 302,
+  "batch": 6,
+  "query": "Is the old specification still maintained, or should mismatches in it be left as history?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0424",
+  "group": "issue-299",
+  "side": "evaluation",
+  "issue": 299,
+  "batch": 2,
+  "query": "Which structural markers does the query classifier look for, and how were they chosen?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0425",
+  "group": "issue-260",
+  "side": "evaluation",
+  "issue": 260,
+  "batch": 1,
+  "query": "When is the warning about the layer floor emitted, and what exact condition triggers it?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0426",
+  "group": "issue-375",
+  "side": "evaluation",
+  "issue": 375,
+  "batch": 2,
+  "query": "Why is word order deliberately ignored in the canonical key, and which uses depend on that?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0427",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 310,
+  "batch": 6,
+  "query": "Should recall queries and writes react differently to the same embedding failure?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0428",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 236,
+  "batch": 4,
+  "query": "How does the config loader treat new keys in the embedder section, including unknown ones?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0429",
+  "group": "issue-280",
+  "side": "evaluation",
+  "issue": 280,
+  "batch": 3,
+  "query": "What must remain guaranteed about showing contradiction and supersession warnings?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0430",
+  "group": "issue-350",
+  "side": "calibration",
+  "issue": 350,
+  "batch": 6,
+  "query": "Which checks must pass for a change under the formal directory, both locally and in CI?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0431",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 306,
+  "batch": 4,
+  "query": "Do the spans returned by the marker finder need to be byte offsets into the original query?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0432",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 247,
+  "batch": 3,
+  "query": "What does the portal's recall do when vector search is unavailable, and how is that disclosed to the user?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0433",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 247,
+  "batch": 1,
+  "query": "Why does the read-only web portal need an embedder at all?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0434",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 250,
+  "batch": 5,
+  "query": "What conventions do refusal messages follow, such as structured reason kinds alongside text?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0435",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 345,
+  "batch": 6,
+  "query": "What earlier fixes changed the close or shutdown path, and what invariant did each establish?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0436",
+  "group": "issue-280",
+  "side": "evaluation",
+  "issue": 280,
+  "batch": 1,
+  "query": "How does Canonical-first ordering promote concepts in recall, and why was it introduced?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0437",
+  "group": "issue-279",
+  "side": "evaluation",
+  "issue": 279,
+  "batch": 7,
+  "query": "What other observability calculations group or fail to group ledger lines by session?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0438",
+  "group": "issue-305",
+  "side": "calibration",
+  "issue": 305,
+  "batch": 5,
+  "query": "How did the recent attribution fix change the way an edge's writer and write time are determined?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0439",
+  "group": "issue-375",
+  "side": "evaluation",
+  "issue": 375,
+  "batch": 3,
+  "query": "Does derive treat concept types differently when matching, for example statements versus short labels?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0440",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 328,
+  "batch": 5,
+  "query": "Is the fusion rule modelled in Lean, and how does that model represent scores and ties?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0441",
+  "group": "issue-300",
+  "side": "evaluation",
+  "issue": 300,
+  "batch": 2,
+  "query": "Which terms of the solo policy measure spread over time, and why is that spread required?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0442",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 303,
+  "batch": 4,
+  "query": "What makes a flush stale, and how does the store report that to the writer?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0443",
+  "group": "issue-293",
+  "side": "calibration",
+  "issue": 293,
+  "batch": 7,
+  "query": "What in-memory or unflushed state is at risk if a writer is fenced, and what was decided about how to treat it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0444",
+  "group": "issue-377",
+  "side": "evaluation",
+  "issue": 377,
+  "batch": 3,
+  "query": "What previous experiments compared retrieval with and without embeddings, and what did they find?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0445",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 291,
+  "batch": 3,
+  "query": "What are test oracle vectors in this context, and how are they generated and checked?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0446",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 313,
+  "batch": 1,
+  "query": "What happens to a session attach that serve abandons partway, and who releases its lease?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0447",
+  "group": "issue-374",
+  "side": "calibration",
+  "issue": 374,
+  "batch": 3,
+  "query": "Which features reuse the canonical tokenizer, such as keyword search, durable names and concept matching?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0448",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 304,
+  "batch": 1,
+  "query": "What is the canary pin and how is it read and written by the store?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0449",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 345,
+  "batch": 1,
+  "query": "What exactly does the close operation mean when it answers that a write's intent is durable?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0450",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 314,
+  "batch": 4,
+  "query": "Can erase tell whether the current lease holder is its own process or a different one?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0451",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 310,
+  "batch": 5,
+  "query": "What are the consequences for a write that receives a permanent embedding error?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0452",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 316,
+  "batch": 1,
+  "query": "What checks does the serve preflight run before building the store and embedder?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0453",
+  "group": "issue-301",
+  "side": "evaluation",
+  "issue": 301,
+  "batch": 4,
+  "query": "What happens to pending graph changes if a store call in the flush loop hangs or panics?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0454",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 395,
+  "batch": 2,
+  "query": "Which lease releases are bounded by a timeout, and what happens when the timeout expires?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0455",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 237,
+  "batch": 3,
+  "query": "How is calibration keyed: by embedder kind, model name, vector width or a combination?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0456",
+  "group": "issue-386",
+  "side": "evaluation",
+  "issue": 386,
+  "batch": 3,
+  "query": "Do other multi-item write operations validate everything before changing the graph, and how?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0457",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 310,
+  "batch": 2,
+  "query": "Why is a text that fails on its own treated as permanently bad?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0458",
+  "group": "issue-379",
+  "side": "evaluation",
+  "issue": 379,
+  "batch": 3,
+  "query": "Which proposals for richer writes have been made or rejected?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0459",
+  "group": "issue-379",
+  "side": "evaluation",
+  "issue": 379,
+  "batch": 6,
+  "query": "What retrieval evaluation is required before a consolidation mechanism can be adopted?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0460",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 316,
+  "batch": 5,
+  "query": "Why was the bind check placed after backend construction, and does anything depend on that order?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0461",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 308,
+  "batch": 4,
+  "query": "How does recall's token budget treat warning lines and load-bearing lines when space runs out?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0462",
+  "group": "issue-233",
+  "side": "evaluation",
+  "issue": 233,
+  "batch": 1,
+  "query": "How are embedder backends added to Lambo, and what steps does a new kind require?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0463",
+  "group": "issue-375",
+  "side": "evaluation",
+  "issue": 375,
+  "batch": 6,
+  "query": "What do the Lean canonical key proofs guarantee that a change to matching must keep true?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0464",
+  "group": "issue-315",
+  "side": "evaluation",
+  "issue": 315,
+  "batch": 6,
+  "query": "Can the token also come from an environment variable or config file, and do those paths leak it too?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0465",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 304,
+  "batch": 7,
+  "query": "What was changed in the earlier canary drift fix regarding re-embed and missing-only mode?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0466",
+  "group": "issue-280",
+  "side": "evaluation",
+  "issue": 280,
+  "batch": 4,
+  "query": "What relevance signal is available at recall time that could decide whether a concept is on topic?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0467",
+  "group": "issue-263",
+  "side": "evaluation",
+  "issue": 263,
+  "batch": 7,
+  "query": "Do the CLI, MCP and web recall paths all go through the same dispatch logic?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0468",
+  "group": "issue-260",
+  "side": "evaluation",
+  "issue": 260,
+  "batch": 3,
+  "query": "Which embedding contracts have a calibrated floor below 0.50, and how were those values measured?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0469",
+  "group": "issue-342",
+  "side": "evaluation",
+  "issue": 342,
+  "batch": 4,
+  "query": "Are there concrete cases where documentation claimed something that a model or test showed to be false?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0470",
+  "group": "issue-241",
+  "side": "evaluation",
+  "issue": 241,
+  "batch": 7,
+  "query": "How does the server determine whether a session actually exists in the store?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0471",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 304,
+  "batch": 2,
+  "query": "Why does re-embed replace the canary pin, and at what point in the run does it do so?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0472",
+  "group": "issue-276",
+  "side": "calibration",
+  "issue": 276,
+  "batch": 7,
+  "query": "How does the portal check that the embedding contract of each served session matches its embedder?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0473",
+  "group": "issue-276",
+  "side": "calibration",
+  "issue": 276,
+  "batch": 1,
+  "query": "Why was the web portal designed to require an explicit session allowlist?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0474",
+  "group": "issue-276",
+  "side": "calibration",
+  "issue": 276,
+  "batch": 4,
+  "query": "What authentication modes does the web portal support, including running locally without credentials?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0475",
+  "group": "issue-273",
+  "side": "evaluation",
+  "issue": 273,
+  "batch": 7,
+  "query": "Which areas are under active change and should not be restructured concurrently?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0476",
+  "group": "issue-322",
+  "side": "calibration",
+  "issue": 322,
+  "batch": 6,
+  "query": "Under what conditions is a stored vector excluded from reads or discarded after being quarantined?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0477",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 395,
+  "batch": 1,
+  "query": "How is the single-writer lease acquired and released during the lifetime of a server?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0478",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 346,
+  "batch": 3,
+  "query": "How long is the lookup timeout, and which lookups does it apply to?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0479",
+  "group": "issue-380",
+  "side": "calibration",
+  "issue": 380,
+  "batch": 6,
+  "query": "How is the dogfood rig deployed, and what is needed to enable an experiment there without disturbing it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0480",
+  "group": "issue-292",
+  "side": "evaluation",
+  "issue": 292,
+  "batch": 1,
+  "query": "What concrete bugs or design flaws were found through the Lean modelling work?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0481",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 303,
+  "batch": 5,
+  "query": "Is there already a notification or channel mechanism that serve waits on for lease events?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0482",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 313,
+  "batch": 7,
+  "query": "What do the lease rules in the reference docs promise about release and takeover?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0483",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 311,
+  "batch": 6,
+  "query": "Why was the current batching and priority design chosen over alternatives?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0484",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 247,
+  "batch": 4,
+  "query": "Was sharing one embedding model between the writer and the portal considered or rejected before?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0485",
+  "group": "issue-292",
+  "side": "evaluation",
+  "issue": 292,
+  "batch": 7,
+  "query": "Which findings were also or could have been caught by ordinary tests or code review?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0486",
+  "group": "issue-342",
+  "side": "evaluation",
+  "issue": 342,
+  "batch": 6,
+  "query": "What writing style rules has the owner set for documentation prose?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0487",
+  "group": "issue-300",
+  "side": "evaluation",
+  "issue": 300,
+  "batch": 3,
+  "query": "What is a concept's origin interaction, and how does it differ from the turn in which a dependency edge is written?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0488",
+  "group": "issue-247",
+  "side": "calibration",
+  "issue": 316,
+  "batch": 7,
+  "query": "Which formal model of command resolution must be updated if the order of checks changes?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0489",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 238,
+  "batch": 4,
+  "query": "Do embedder errors preserve the underlying timeout or connection cause today?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0490",
+  "group": "issue-258",
+  "side": "calibration",
+  "issue": 258,
+  "batch": 4,
+  "query": "Are query texts and stored texts embedded identically, or is any preprocessing applied first?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0491",
+  "group": "issue-233",
+  "side": "evaluation",
+  "issue": 233,
+  "batch": 6,
+  "query": "What retry, batching and timeout behaviour is expected of an embedder that calls over HTTP?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0492",
+  "group": "issue-374",
+  "side": "calibration",
+  "issue": 374,
+  "batch": 4,
+  "query": "What happens to canonical keys already stored in sessions if the tokenization rule changes?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0493",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 238,
+  "batch": 5,
+  "query": "Does any code classify recall tier errors by their text or variant, so that changing the message would break it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0494",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 221,
+  "batch": 6,
+  "query": "Do any query or document instruction prefixes get applied before text is sent to an embedding model?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0495",
+  "group": "issue-177",
+  "side": "calibration",
+  "issue": 248,
+  "batch": 1,
+  "query": "What does the stats tool report about a session, including embedding coverage and lease holder?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0496",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 226,
+  "batch": 6,
+  "query": "Which compatibility rules apply to changing the structured output of the MCP inspect tool?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0497",
+  "group": "issue-319",
+  "side": "calibration",
+  "issue": 319,
+  "batch": 3,
+  "query": "What does a re-embed migration write, and does it go through the tiered store or the primary only?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0498",
+  "group": "issue-292",
+  "side": "evaluation",
+  "issue": 292,
+  "batch": 5,
+  "query": "Did the modelling ever shape a design before the Rust was written, and with what outcome?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0499",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 303,
+  "batch": 1,
+  "query": "What is the lease fence latch, and which events set it?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0500",
+  "group": "issue-294",
+  "side": "evaluation",
+  "issue": 294,
+  "batch": 4,
+  "query": "Which refusals from the store or graph depend on the current graph contents and would therefore recur on every replay?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0501",
+  "group": "issue-352",
+  "side": "evaluation",
+  "issue": 352,
+  "batch": 6,
+  "query": "What constraints apply to adding a new CI job or check to pull requests?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0502",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 277,
+  "batch": 1,
+  "query": "What does the Solo promotion policy do, and why would it suit a single developer's memory?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0503",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 385,
+  "batch": 2,
+  "query": "Which concept type do action, produces, modifies and depends_on texts receive when none is declared?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0504",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 385,
+  "batch": 3,
+  "query": "What was decided about word order when matching statements versus labels, and why?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0505",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 395,
+  "batch": 3,
+  "query": "Can a release that was abandoned by its caller still take effect in the store later?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0506",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 222,
+  "batch": 6,
+  "query": "Has there been an earlier bug where a fresh store was misclassified during schema preflight?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0507",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 303,
+  "batch": 6,
+  "query": "What was changed in the earlier fix for a heartbeat that could silently re-take a lost lease?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0508",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 346,
+  "batch": 7,
+  "query": "How do tests currently simulate a slow or timing-out lookup?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0509",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 237,
+  "batch": 4,
+  "query": "What happens to merging and supersession detection when no calibration row exists?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0510",
+  "group": "issue-296",
+  "side": "calibration",
+  "issue": 296,
+  "batch": 7,
+  "query": "Which commands or attach paths write embeddings without first comparing against the canary?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0511",
+  "group": "issue-320",
+  "side": "calibration",
+  "issue": 320,
+  "batch": 7,
+  "query": "Is there an existing sweep that removes orphaned documents from the recall tier?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0512",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 226,
+  "batch": 2,
+  "query": "What information does the inspect tool return about a concept's health or status?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0513",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 402,
+  "batch": 2,
+  "query": "Under what conditions may a statement resolve to a concept through its durable name?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0514",
+  "group": "issue-332",
+  "side": "evaluation",
+  "issue": 332,
+  "batch": 4,
+  "query": "Which advisory scanning tool, if any, has the project chosen, and what CI constraints apply to adding a check?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0515",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 309,
+  "batch": 6,
+  "query": "What is the effect on a durable write intent when its embedding fails permanently?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0516",
+  "group": "issue-299",
+  "side": "evaluation",
+  "issue": 299,
+  "batch": 6,
+  "query": "Must marker matching work for non-ASCII text, and how is lowercasing done today?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0517",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 226,
+  "batch": 4,
+  "query": "What was decided about which warnings inspect should show versus which belong only to recall?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0518",
+  "group": "issue-305",
+  "side": "calibration",
+  "issue": 305,
+  "batch": 6,
+  "query": "What time window makes two agents' writes count as a conflict?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0519",
+  "group": "issue-279",
+  "side": "evaluation",
+  "issue": 279,
+  "batch": 5,
+  "query": "Why was restart detection based on uptime decreasing rather than on a process identifier?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0520",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 238,
+  "batch": 3,
+  "query": "Which parts of an error message are deliberately redacted, such as URLs or credentials?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0521",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 310,
+  "batch": 7,
+  "query": "What did the formal model show about the difference between a lone text and a paired one?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0522",
+  "group": "issue-334",
+  "side": "evaluation",
+  "issue": 334,
+  "batch": 1,
+  "query": "Where is reqwest used directly, and which TLS backend and features is it configured with?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0523",
+  "group": "issue-254",
+  "side": "calibration",
+  "issue": 254,
+  "batch": 7,
+  "query": "Which formal proofs or invariants describe the layer floor and would be affected by changing it?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0524",
+  "group": "issue-289",
+  "side": "calibration",
+  "issue": 289,
+  "batch": 7,
+  "query": "Do any formal models or checks quote or depend on doc comment text in the Rust source?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0525",
+  "group": "issue-333",
+  "side": "calibration",
+  "issue": 333,
+  "batch": 7,
+  "query": "Which test suites exercise the HTTP mocking library, and are any of them feature-gated?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0526",
+  "group": "issue-305",
+  "side": "calibration",
+  "issue": 305,
+  "batch": 4,
+  "query": "What was decided about clock skew between processes that share one store?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0527",
+  "group": "issue-256",
+  "side": "evaluation",
+  "issue": 256,
+  "batch": 1,
+  "query": "What are the individual retrieval legs in recall, and what score range does each produce?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0528",
+  "group": "issue-304",
+  "side": "evaluation",
+  "issue": 308,
+  "batch": 7,
+  "query": "Which tests or formal models pin the rules for what recall must include?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0529",
+  "group": "issue-257",
+  "side": "evaluation",
+  "issue": 257,
+  "batch": 5,
+  "query": "Are per-leg scores available at the point where the recall line is written?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0530",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 306,
+  "batch": 3,
+  "query": "Which user-visible behaviour can go wrong when the two functions disagree about where a marker is?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0531",
+  "group": "issue-325",
+  "side": "calibration",
+  "issue": 325,
+  "batch": 6,
+  "query": "How are refused references or edges reported to the caller today, and is the whole call rejected or only the offending edge?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0532",
+  "group": "issue-295",
+  "side": "calibration",
+  "issue": 295,
+  "batch": 6,
+  "query": "How does the live write worker treat an embedder failure so that a later write does not overtake an earlier one?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0533",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 402,
+  "batch": 3,
+  "query": "What are legacy synonyms, and how do they take part in matching a new concept?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0534",
+  "group": "issue-294",
+  "side": "evaluation",
+  "issue": 294,
+  "batch": 2,
+  "query": "Why does intent replay at serve startup stop on a non-transient error instead of skipping the failed intent?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0535",
+  "group": "issue-312",
+  "side": "evaluation",
+  "issue": 312,
+  "batch": 7,
+  "query": "Were similar stale-identifier races fixed elsewhere in the serve code, and how?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0536",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 317,
+  "batch": 5,
+  "query": "What role does the configured vector dimension pin play in the resolve-time check?",
+  "kind": "answerable"
+ },
+ {
+  "id": "bq-0537",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 222,
+  "batch": 1,
+  "query": "How does the SQLite store decide whether a database is new or was provisioned by an earlier Lambo release?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0538",
+  "group": "issue-362",
+  "side": "calibration",
+  "issue": 362,
+  "batch": 1,
+  "query": "Where does Lambo use chrono types today, especially in public interfaces and serialized data?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0539",
+  "group": "issue-312",
+  "side": "evaluation",
+  "issue": 312,
+  "batch": 4,
+  "query": "Which other paths can detach or re-attach a session concurrently with the lease watcher?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0540",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 402,
+  "batch": 1,
+  "query": "How is a durable name's key computed, and why does it ignore word order?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0541",
+  "group": "issue-325",
+  "side": "calibration",
+  "issue": 325,
+  "batch": 2,
+  "query": "Which edge types are considered by the cycle check performed when a session is loaded from the store?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0542",
+  "group": "issue-293",
+  "side": "calibration",
+  "issue": 293,
+  "batch": 1,
+  "query": "How does the writer's lease heartbeat refresh its lease today, and why was refresh built as a call to the same acquire operation?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0543",
+  "group": "issue-319",
+  "side": "calibration",
+  "issue": 319,
+  "batch": 4,
+  "query": "What is the intended procedure for changing embedding models when the Elastic tier is enabled?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0544",
+  "group": "issue-300",
+  "side": "evaluation",
+  "issue": 300,
+  "batch": 1,
+  "query": "What is the solo canonization policy, and what must a concept satisfy to be promoted under it?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0545",
+  "group": "issue-338",
+  "side": "calibration",
+  "issue": 338,
+  "batch": 5,
+  "query": "Are refusal message texts part of a documented contract that tests or docs assert on?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0546",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 309,
+  "batch": 3,
+  "query": "How are embedder errors classified as permanent or transient, and what does each cause the write queue to do?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0547",
+  "group": "issue-321",
+  "side": "calibration",
+  "issue": 321,
+  "batch": 3,
+  "query": "What is the tiered store's consistency promise between the primary and the recall tier?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0548",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 222,
+  "batch": 7,
+  "query": "What checks happen at writer attach, and in what order relative to store initialisation?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0549",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 345,
+  "batch": 5,
+  "query": "What does the Lean specification say about a close never vouching for a dropped intent?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0550",
+  "group": "issue-241",
+  "side": "evaluation",
+  "issue": 241,
+  "batch": 5,
+  "query": "What does it mean for a session to be pinned, and which surfaces rely on that check?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0551",
+  "group": "issue-249",
+  "side": "calibration",
+  "issue": 249,
+  "batch": 7,
+  "query": "Which response fields or log lines do monitoring scripts depend on for coverage information?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0552",
+  "group": "issue-257",
+  "side": "evaluation",
+  "issue": 257,
+  "batch": 3,
+  "query": "Which scripts consume ledger lines, and how do they cope with new or missing fields?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0553",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 291,
+  "batch": 6,
+  "query": "Which models are known to simplify or omit behaviour of the real engine?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0554",
+  "group": "issue-318",
+  "side": "calibration",
+  "issue": 318,
+  "batch": 2,
+  "query": "What does close promise about pending writes being durable when it succeeds?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0555",
+  "group": "issue-319",
+  "side": "calibration",
+  "issue": 319,
+  "batch": 2,
+  "query": "How is the embedding contract associated with an Elastic index, and when is it checked?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0556",
+  "group": "issue-352",
+  "side": "evaluation",
+  "issue": 352,
+  "batch": 4,
+  "query": "What happens to sessions whose stored embedding contract names a Bedrock model once that kind is gone?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0557",
+  "group": "issue-279",
+  "side": "evaluation",
+  "issue": 279,
+  "batch": 3,
+  "query": "Which reports or alerts depend on the detected restart times?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0558",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 345,
+  "batch": 3,
+  "query": "How does the background flush report back that a batch containing a write intent was dead-lettered?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0559",
+  "group": "issue-295",
+  "side": "calibration",
+  "issue": 295,
+  "batch": 4,
+  "query": "Is there a monotonic sequence number on persisted intents that does not depend on the wall clock?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0560",
+  "group": "issue-345",
+  "side": "calibration",
+  "issue": 345,
+  "batch": 2,
+  "query": "What are all the possible outcomes a close can report for an outstanding write?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0561",
+  "group": "issue-321",
+  "side": "calibration",
+  "issue": 321,
+  "batch": 5,
+  "query": "Can repair run concurrently with the normal flush, and what keeps them from interfering?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0562",
+  "group": "issue-258",
+  "side": "calibration",
+  "issue": 258,
+  "batch": 2,
+  "query": "How does a command obtain the configured embedder, and what is the rule about resolving backends once?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0563",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 238,
+  "batch": 1,
+  "query": "How are errors from the recall tier turned into the message an operator sees?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0564",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 221,
+  "batch": 1,
+  "query": "How does recall currently combine its different signals to order concepts, and what role does vector similarity play?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0565",
+  "group": "issue-332",
+  "side": "evaluation",
+  "issue": 332,
+  "batch": 6,
+  "query": "How should the website's npm lockfile be regenerated so it does not pick up private registry addresses?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0566",
+  "group": "issue-288",
+  "side": "calibration",
+  "issue": 288,
+  "batch": 7,
+  "query": "What do the formal models say about score merging for named concepts?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0567",
+  "group": "issue-350",
+  "side": "calibration",
+  "issue": 350,
+  "batch": 5,
+  "query": "How are Lean definitions checked against the Rust behaviour, for example through generated test vectors?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0568",
+  "group": "issue-323",
+  "side": "calibration",
+  "issue": 323,
+  "batch": 7,
+  "query": "Has anything been decided about live Postgres testing that affects how a Postgres-only failure can be verified?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0569",
+  "group": "issue-350",
+  "side": "calibration",
+  "issue": 350,
+  "batch": 1,
+  "query": "How are the Lean files currently organised into specification and proof layers?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0570",
+  "group": "issue-249",
+  "side": "calibration",
+  "issue": 249,
+  "batch": 5,
+  "query": "What warnings does serve already emit at startup about the state of a session?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0571",
+  "group": "issue-309",
+  "side": "evaluation",
+  "issue": 310,
+  "batch": 1,
+  "query": "When a batch fails in the local embedder, how does it retry the texts and decide which one is at fault?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0572",
+  "group": "issue-221",
+  "side": "calibration",
+  "issue": 226,
+  "batch": 1,
+  "query": "How does recall decide to attach a contradicted warning to a concept?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0573",
+  "group": "issue-289",
+  "side": "calibration",
+  "issue": 289,
+  "batch": 5,
+  "query": "Which source of truth wins when a code comment, reference document and implementation disagree?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0574",
+  "group": "issue-236",
+  "side": "evaluation",
+  "issue": 237,
+  "batch": 2,
+  "query": "What procedure and corpus are used to measure calibration constants for a new embedding model?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0575",
+  "group": "issue-323",
+  "side": "calibration",
+  "issue": 323,
+  "batch": 1,
+  "query": "How is a concept's canonical key derived, and is there any upper bound on its length?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0576",
+  "group": "issue-342",
+  "side": "evaluation",
+  "issue": 342,
+  "batch": 3,
+  "query": "How are the Lean models tied to the Rust code so that the two do not silently diverge?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0577",
+  "group": "issue-332",
+  "side": "evaluation",
+  "issue": 332,
+  "batch": 2,
+  "query": "What problems or breaking changes have come up in past rmcp upgrades?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0578",
+  "group": "issue-333",
+  "side": "calibration",
+  "issue": 333,
+  "batch": 5,
+  "query": "What is the rule for pinning GitHub Actions versions in the workflows?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0579",
+  "group": "issue-295",
+  "side": "calibration",
+  "issue": 295,
+  "batch": 7,
+  "query": "What breaks downstream if two writes from one agent are applied out of order, for example supersession or edge dating?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0580",
+  "group": "issue-303",
+  "side": "evaluation",
+  "issue": 314,
+  "batch": 3,
+  "query": "In what situation can this serve process itself still hold the lease after a session looks detached?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0581",
+  "group": "issue-319",
+  "side": "calibration",
+  "issue": 319,
+  "batch": 6,
+  "query": "Can the Elastic index be rebuilt from the primary store, and how is that triggered?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0582",
+  "group": "issue-376",
+  "side": "evaluation",
+  "issue": 376,
+  "batch": 2,
+  "query": "What similarity measures does the system currently compute between a new concept and existing ones?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0583",
+  "group": "issue-342",
+  "side": "evaluation",
+  "issue": 342,
+  "batch": 1,
+  "query": "What is the purpose and current state of the Lean models in this repository?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0584",
+  "group": "issue-312",
+  "side": "evaluation",
+  "issue": 312,
+  "batch": 1,
+  "query": "What does the serve session registry track for each attached session?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0585",
+  "group": "issue-298",
+  "side": "evaluation",
+  "issue": 298,
+  "batch": 6,
+  "query": "What behaviour of the hot list is proved in the formal models or asserted by tests?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0586",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 385,
+  "batch": 6,
+  "query": "Do stored canonical keys or uniqueness constraints prevent two concepts with the same stems from coexisting?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0587",
+  "group": "issue-305",
+  "side": "calibration",
+  "issue": 305,
+  "batch": 2,
+  "query": "How does conflict detection currently attribute and date an edge whose timestamp is later than now?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0588",
+  "group": "issue-277",
+  "side": "calibration",
+  "issue": 317,
+  "batch": 1,
+  "query": "What does it mean for the store to be authoritative over vector width?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0589",
+  "group": "issue-385",
+  "side": "evaluation",
+  "issue": 385,
+  "batch": 5,
+  "query": "What should a call report when a text is close to, but not the same as, a stored concept?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0590",
+  "group": "issue-293",
+  "side": "calibration",
+  "issue": 293,
+  "batch": 4,
+  "query": "What is supposed to happen to a writer that discovers it has lost its lease to another process?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0591",
+  "group": "issue-375",
+  "side": "evaluation",
+  "issue": 375,
+  "batch": 5,
+  "query": "How do durable names and graph synonyms feed into matching during derive?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0592",
+  "group": "issue-321",
+  "side": "calibration",
+  "issue": 321,
+  "batch": 1,
+  "query": "How does the tiered store's repair pass decide what to copy from the primary to the recall tier?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0593",
+  "group": "issue-352",
+  "side": "evaluation",
+  "issue": 352,
+  "batch": 2,
+  "query": "Which cargo feature sets count as shipped builds?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0594",
+  "group": "issue-300",
+  "side": "evaluation",
+  "issue": 300,
+  "batch": 5,
+  "query": "Why was a dependency edge credited to the source concept's origin turn in the first place?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0595",
+  "group": "issue-322",
+  "side": "calibration",
+  "issue": 322,
+  "batch": 4,
+  "query": "Can a session legitimately hold concepts while having no embedding contract, and how does it end up in that state?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0596",
+  "group": "issue-302",
+  "side": "evaluation",
+  "issue": 302,
+  "batch": 7,
+  "query": "Which mismatches between docs and code have models already surfaced, and were any judged to be code bugs?",
+  "kind": "disputed"
+ },
+ {
+  "id": "bq-0597",
+  "group": "issue-350",
+  "side": "calibration",
+  "issue": 350,
+  "batch": 7,
+  "query": "What resource limits apply when running Lean builds in parallel on the development machine?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0598",
+  "group": "issue-333",
+  "side": "calibration",
+  "issue": 333,
+  "batch": 1,
+  "query": "Where does the project rely on sqlx behaviour that a major upgrade could change, such as migrations or error codes?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0599",
+  "group": "issue-251",
+  "side": "evaluation",
+  "issue": 251,
+  "batch": 1,
+  "query": "What fields does the structured output of the inspect tool contain, and how are they defined?",
+  "kind": "partial"
+ },
+ {
+  "id": "bq-0600",
+  "group": "issue-376",
+  "side": "evaluation",
+  "issue": 376,
+  "batch": 6,
+  "query": "How are possible replacement or supersession candidates currently surfaced to a writing agent?",
+  "kind": "no_answer"
+ },
+ {
+  "id": "bq-0601",
+  "group": "issue-256",
+  "side": "evaluation",
+  "issue": 256,
+  "batch": 6,
+  "query": "Is there an accepted definition of recall confidence, or a warning against presenting raw similarity as confidence?",
+  "kind": "cross_side"
+ },
+ {
+  "id": "bq-0602",
+  "group": "issue-307",
+  "side": "evaluation",
+  "issue": 307,
+  "batch": 4,
+  "query": "What guard exists today against relabelling vectors from one model as another of the same kind?",
+  "kind": "cross_side"
+ }
+]

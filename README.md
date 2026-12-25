@@ -295,7 +295,7 @@ Lambo's recall constants (`recent_score`, unset layer `min_similarity`, `merge_t
 
 - **Exact contract matching.** Built-in calibration matches exact `(kind, model, dim)` triples. Another quantization, dimension, prompt profile, or `send_input_type = false` (`;input_type=off`) is uncalibrated: startup logs a warning and falls back to the BGE-M3 constants (`0.35` / `0.50` / `0.85`) unless you derive a merge threshold with `[embedder] related_pairs`.
 - **Contract-scoped RRF default.** When `[fusion]` is omitted and `calibration = "builtin"`, both Qwen3 Embedding 4B rows default to reciprocal rank fusion (`k = 3`, weights `1.0 / 1.0 / 0.3`) so unbounded BM25 does not drown Qwen's narrower cosine range; an explicit `[fusion]` table or `calibration = "off"` always wins.
-- **Suspected-supersession warnings (`#198`).** Under `suspected_supersession_line = "validated"` (default), only BGE-M3 (`1024` dims) renders the prose warning line (`0.96` held-out precision); other contracts emit the structured `possibly_superseded_by` field only.
+- **Suspected-supersession warnings (`#198`).** Under `suspected_supersession_line = "validated"` (default), only BGE-M3 (`1024` dims) renders the prose warning line (`0.96` held-out precision, [not independent evidence](https://nrynss.github.io/lambo/evidence/#evaluation-set-190-and-per-contract-calibration-87)); other contracts emit the structured `possibly_superseded_by` field only.
 
 ### Optional recall tier (`[recall]`)
 

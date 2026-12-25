@@ -19,8 +19,9 @@ name: ci
 # evicting main's entries. PRs restore main's caches.
 
 # What runs when (scripts/ci/README.md):
-#   * Pull requests and pushes run the classifier, then `lint` (formatting and
-#     clippy) for Rust inputs and `docs-mirror` for the docs' inputs. No tests:
+#   * Pull requests and pushes run the classifier and the Python tests of
+#     scripts/ci/ and scripts/eval/, then `lint` (formatting and clippy) for Rust
+#     inputs and `docs-mirror` for the docs' inputs. No Rust tests:
 #     scripts/pre-push.sh runs them on the author's machine before every push.
 #   * A manual run (workflow_dispatch) is the full validation a release needs:
 #     every job but `lint`, whose checks `check` and the `ship` row repeat.
@@ -60,6 +61,10 @@ jobs:
           fetch-depth: 0
       - name: CI classifier and release gate tests
         run: python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+      - name: Evaluation set tools and blind slice check
+        run: |
+          python3 -m unittest discover -s scripts/eval -p 'test_*.py'
+          python3 -I scripts/eval/check_blind.py
       - name: Classify changed inputs
         id: classify
         run: python3 scripts/ci/classify_changes.py

@@ -1,0 +1,4015 @@
+{
+ "labeller": "claude-fable-5-2",
+ "labels": [
+  {
+   "query": "bq-0001",
+   "answers": [],
+   "helps": [
+    "bc-050",
+    "bc-142"
+   ]
+  },
+  {
+   "query": "bq-0002",
+   "answers": [],
+   "helps": [
+    "bc-095",
+    "bc-149"
+   ]
+  },
+  {
+   "query": "bq-0003",
+   "answers": [],
+   "helps": [
+    "bc-029",
+    "bc-128"
+   ]
+  },
+  {
+   "query": "bq-0004",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0005",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0006",
+   "answers": [],
+   "helps": [
+    "bc-017",
+    "bc-081"
+   ]
+  },
+  {
+   "query": "bq-0007",
+   "answers": [
+    "bc-152"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0008",
+   "answers": [],
+   "helps": [
+    "bc-080",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0009",
+   "answers": [],
+   "helps": [
+    "bc-080",
+    "bc-083",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0010",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0011",
+   "answers": [
+    "bc-104"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0012",
+   "answers": [
+    "bc-039"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0013",
+   "answers": [],
+   "helps": [
+    "bc-106"
+   ]
+  },
+  {
+   "query": "bq-0014",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0015",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0016",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0017",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0018",
+   "answers": [],
+   "helps": [
+    "bc-155"
+   ]
+  },
+  {
+   "query": "bq-0019",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0020",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0021",
+   "answers": [],
+   "helps": [
+    "bc-004",
+    "bc-060"
+   ]
+  },
+  {
+   "query": "bq-0022",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0023",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0024",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0025",
+   "answers": [],
+   "helps": [
+    "bc-079"
+   ]
+  },
+  {
+   "query": "bq-0026",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0027",
+   "answers": [],
+   "helps": [
+    "bc-114",
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0028",
+   "answers": [],
+   "helps": [
+    "bc-055"
+   ]
+  },
+  {
+   "query": "bq-0029",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0030",
+   "answers": [],
+   "helps": [
+    "bc-006"
+   ]
+  },
+  {
+   "query": "bq-0031",
+   "answers": [
+    "bc-152"
+   ],
+   "helps": [
+    "bc-063"
+   ]
+  },
+  {
+   "query": "bq-0032",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-054"
+   ]
+  },
+  {
+   "query": "bq-0033",
+   "answers": [],
+   "helps": [
+    "bc-103",
+    "bc-137"
+   ]
+  },
+  {
+   "query": "bq-0034",
+   "answers": [],
+   "helps": [
+    "bc-063"
+   ]
+  },
+  {
+   "query": "bq-0035",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0036",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0037",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-052",
+    "bc-074",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0038",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0039",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0040",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-053",
+    "bc-082"
+   ]
+  },
+  {
+   "query": "bq-0041",
+   "answers": [],
+   "helps": [
+    "bc-123",
+    "bc-144"
+   ]
+  },
+  {
+   "query": "bq-0042",
+   "answers": [],
+   "helps": [
+    "bc-121"
+   ]
+  },
+  {
+   "query": "bq-0043",
+   "answers": [],
+   "helps": [
+    "bc-049",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0044",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0045",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0046",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0047",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-087"
+   ]
+  },
+  {
+   "query": "bq-0048",
+   "answers": [],
+   "helps": [
+    "bc-006",
+    "bc-043",
+    "bc-100"
+   ]
+  },
+  {
+   "query": "bq-0049",
+   "answers": [],
+   "helps": [
+    "bc-095"
+   ]
+  },
+  {
+   "query": "bq-0050",
+   "answers": [],
+   "helps": [
+    "bc-040"
+   ]
+  },
+  {
+   "query": "bq-0051",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0052",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0053",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0054",
+   "answers": [],
+   "helps": [
+    "bc-069"
+   ]
+  },
+  {
+   "query": "bq-0055",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0056",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0057",
+   "answers": [],
+   "helps": [
+    "bc-087",
+    "bc-115"
+   ]
+  },
+  {
+   "query": "bq-0058",
+   "answers": [
+    "bc-028"
+   ],
+   "helps": [
+    "bc-030"
+   ]
+  },
+  {
+   "query": "bq-0059",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0060",
+   "answers": [],
+   "helps": [
+    "bc-071",
+    "bc-145"
+   ]
+  },
+  {
+   "query": "bq-0061",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0062",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0063",
+   "answers": [],
+   "helps": [
+    "bc-113"
+   ]
+  },
+  {
+   "query": "bq-0064",
+   "answers": [],
+   "helps": [
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0065",
+   "answers": [
+    "bc-150"
+   ],
+   "helps": [
+    "bc-130"
+   ]
+  },
+  {
+   "query": "bq-0066",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0067",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0068",
+   "answers": [
+    "bc-126"
+   ],
+   "helps": [
+    "bc-055"
+   ]
+  },
+  {
+   "query": "bq-0069",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0070",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0071",
+   "answers": [],
+   "helps": [
+    "bc-052",
+    "bc-074",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0072",
+   "answers": [],
+   "helps": [
+    "bc-069"
+   ]
+  },
+  {
+   "query": "bq-0073",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0074",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0075",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0076",
+   "answers": [],
+   "helps": [
+    "bc-070"
+   ]
+  },
+  {
+   "query": "bq-0077",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0078",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0079",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0080",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0081",
+   "answers": [],
+   "helps": [
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0082",
+   "answers": [],
+   "helps": [
+    "bc-054",
+    "bc-061"
+   ]
+  },
+  {
+   "query": "bq-0083",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0084",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0085",
+   "answers": [],
+   "helps": [
+    "bc-031",
+    "bc-148"
+   ]
+  },
+  {
+   "query": "bq-0086",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0087",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0088",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0089",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0090",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0091",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0092",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0093",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0094",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0095",
+   "answers": [],
+   "helps": [
+    "bc-012"
+   ]
+  },
+  {
+   "query": "bq-0096",
+   "answers": [],
+   "helps": [
+    "bc-050",
+    "bc-142"
+   ]
+  },
+  {
+   "query": "bq-0097",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0098",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0099",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0100",
+   "answers": [],
+   "helps": [
+    "bc-003",
+    "bc-030"
+   ]
+  },
+  {
+   "query": "bq-0101",
+   "answers": [],
+   "helps": [
+    "bc-004",
+    "bc-087"
+   ]
+  },
+  {
+   "query": "bq-0102",
+   "answers": [],
+   "helps": [
+    "bc-083",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0103",
+   "answers": [
+    "bc-054"
+   ],
+   "helps": [
+    "bc-022",
+    "bc-112"
+   ]
+  },
+  {
+   "query": "bq-0104",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0105",
+   "answers": [],
+   "helps": [
+    "bc-057"
+   ]
+  },
+  {
+   "query": "bq-0106",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0107",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0108",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0109",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0110",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0111",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0112",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0113",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0114",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0115",
+   "answers": [],
+   "helps": [
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0116",
+   "answers": [
+    "bc-116"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0117",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0118",
+   "answers": [],
+   "helps": [
+    "bc-054"
+   ]
+  },
+  {
+   "query": "bq-0119",
+   "answers": [],
+   "helps": [
+    "bc-146"
+   ]
+  },
+  {
+   "query": "bq-0120",
+   "answers": [
+    "bc-128"
+   ],
+   "helps": [
+    "bc-029"
+   ]
+  },
+  {
+   "query": "bq-0121",
+   "answers": [],
+   "helps": [
+    "bc-021",
+    "bc-083"
+   ]
+  },
+  {
+   "query": "bq-0122",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0123",
+   "answers": [
+    "bc-115",
+    "bc-137"
+   ],
+   "helps": [
+    "bc-062",
+    "bc-087",
+    "bc-090",
+    "bc-103",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0124",
+   "answers": [],
+   "helps": [
+    "bc-149"
+   ]
+  },
+  {
+   "query": "bq-0125",
+   "answers": [],
+   "helps": [
+    "bc-030"
+   ]
+  },
+  {
+   "query": "bq-0126",
+   "answers": [],
+   "helps": [
+    "bc-047",
+    "bc-051",
+    "bc-101"
+   ]
+  },
+  {
+   "query": "bq-0127",
+   "answers": [
+    "bc-140"
+   ],
+   "helps": [
+    "bc-020",
+    "bc-137"
+   ]
+  },
+  {
+   "query": "bq-0128",
+   "answers": [],
+   "helps": [
+    "bc-075"
+   ]
+  },
+  {
+   "query": "bq-0129",
+   "answers": [],
+   "helps": [
+    "bc-061"
+   ]
+  },
+  {
+   "query": "bq-0130",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0131",
+   "answers": [
+    "bc-083"
+   ],
+   "helps": [
+    "bc-021"
+   ]
+  },
+  {
+   "query": "bq-0132",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0133",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0134",
+   "answers": [
+    "bc-120"
+   ],
+   "helps": [
+    "bc-074"
+   ]
+  },
+  {
+   "query": "bq-0135",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0136",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0137",
+   "answers": [
+    "bc-022"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0138",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0139",
+   "answers": [],
+   "helps": [
+    "bc-026",
+    "bc-063",
+    "bc-111",
+    "bc-149"
+   ]
+  },
+  {
+   "query": "bq-0140",
+   "answers": [],
+   "helps": [
+    "bc-130",
+    "bc-147",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0141",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0142",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0143",
+   "answers": [],
+   "helps": [
+    "bc-002",
+    "bc-045"
+   ]
+  },
+  {
+   "query": "bq-0144",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0145",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0146",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0147",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0148",
+   "answers": [
+    "bc-150"
+   ],
+   "helps": [
+    "bc-130",
+    "bc-135",
+    "bc-147"
+   ]
+  },
+  {
+   "query": "bq-0149",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0150",
+   "answers": [],
+   "helps": [
+    "bc-137",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0151",
+   "answers": [],
+   "helps": [
+    "bc-019",
+    "bc-054",
+    "bc-097",
+    "bc-124",
+    "bc-131"
+   ]
+  },
+  {
+   "query": "bq-0152",
+   "answers": [],
+   "helps": [
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0153",
+   "answers": [],
+   "helps": [
+    "bc-007"
+   ]
+  },
+  {
+   "query": "bq-0154",
+   "answers": [],
+   "helps": [
+    "bc-019",
+    "bc-037",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0155",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0156",
+   "answers": [],
+   "helps": [
+    "bc-026"
+   ]
+  },
+  {
+   "query": "bq-0157",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0158",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0159",
+   "answers": [],
+   "helps": [
+    "bc-012",
+    "bc-121"
+   ]
+  },
+  {
+   "query": "bq-0160",
+   "answers": [],
+   "helps": [
+    "bc-040",
+    "bc-046"
+   ]
+  },
+  {
+   "query": "bq-0161",
+   "answers": [
+    "bc-084",
+    "bc-092",
+    "bc-125"
+   ],
+   "helps": [
+    "bc-013",
+    "bc-078"
+   ]
+  },
+  {
+   "query": "bq-0162",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0163",
+   "answers": [
+    "bc-150"
+   ],
+   "helps": [
+    "bc-130"
+   ]
+  },
+  {
+   "query": "bq-0164",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0165",
+   "answers": [
+    "bc-031"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0166",
+   "answers": [
+    "bc-021",
+    "bc-157"
+   ],
+   "helps": [
+    "bc-083"
+   ]
+  },
+  {
+   "query": "bq-0167",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0168",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0169",
+   "answers": [],
+   "helps": [
+    "bc-006"
+   ]
+  },
+  {
+   "query": "bq-0170",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0171",
+   "answers": [
+    "bc-143"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0172",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-054"
+   ]
+  },
+  {
+   "query": "bq-0173",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0174",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0175",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-054",
+    "bc-112"
+   ]
+  },
+  {
+   "query": "bq-0176",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0177",
+   "answers": [],
+   "helps": [
+    "bc-088"
+   ]
+  },
+  {
+   "query": "bq-0178",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0179",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0180",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0181",
+   "answers": [],
+   "helps": [
+    "bc-028",
+    "bc-051"
+   ]
+  },
+  {
+   "query": "bq-0182",
+   "answers": [],
+   "helps": [
+    "bc-040"
+   ]
+  },
+  {
+   "query": "bq-0183",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0184",
+   "answers": [
+    "bc-126"
+   ],
+   "helps": [
+    "bc-055"
+   ]
+  },
+  {
+   "query": "bq-0185",
+   "answers": [
+    "bc-043"
+   ],
+   "helps": [
+    "bc-042",
+    "bc-155"
+   ]
+  },
+  {
+   "query": "bq-0186",
+   "answers": [],
+   "helps": [
+    "bc-111",
+    "bc-149"
+   ]
+  },
+  {
+   "query": "bq-0187",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0188",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0189",
+   "answers": [],
+   "helps": [
+    "bc-019",
+    "bc-037"
+   ]
+  },
+  {
+   "query": "bq-0190",
+   "answers": [],
+   "helps": [
+    "bc-040"
+   ]
+  },
+  {
+   "query": "bq-0191",
+   "answers": [],
+   "helps": [
+    "bc-028"
+   ]
+  },
+  {
+   "query": "bq-0192",
+   "answers": [],
+   "helps": [
+    "bc-066",
+    "bc-088"
+   ]
+  },
+  {
+   "query": "bq-0193",
+   "answers": [],
+   "helps": [
+    "bc-103"
+   ]
+  },
+  {
+   "query": "bq-0194",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0195",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0196",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-090"
+   ]
+  },
+  {
+   "query": "bq-0197",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0198",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0199",
+   "answers": [],
+   "helps": [
+    "bc-095",
+    "bc-146"
+   ]
+  },
+  {
+   "query": "bq-0200",
+   "answers": [],
+   "helps": [
+    "bc-124"
+   ]
+  },
+  {
+   "query": "bq-0201",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0202",
+   "answers": [],
+   "helps": [
+    "bc-069"
+   ]
+  },
+  {
+   "query": "bq-0203",
+   "answers": [],
+   "helps": [
+    "bc-019",
+    "bc-131"
+   ]
+  },
+  {
+   "query": "bq-0204",
+   "answers": [
+    "bc-019"
+   ],
+   "helps": [
+    "bc-097",
+    "bc-131",
+    "bc-138"
+   ]
+  },
+  {
+   "query": "bq-0205",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0206",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0207",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0208",
+   "answers": [
+    "bc-047"
+   ],
+   "helps": [
+    "bc-051",
+    "bc-101"
+   ]
+  },
+  {
+   "query": "bq-0209",
+   "answers": [],
+   "helps": [
+    "bc-106",
+    "bc-153",
+    "bc-161"
+   ]
+  },
+  {
+   "query": "bq-0210",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0211",
+   "answers": [],
+   "helps": [
+    "bc-028",
+    "bc-077",
+    "bc-106",
+    "bc-145",
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0212",
+   "answers": [
+    "bc-106"
+   ],
+   "helps": [
+    "bc-077",
+    "bc-145",
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0213",
+   "answers": [],
+   "helps": [
+    "bc-052",
+    "bc-090",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0214",
+   "answers": [],
+   "helps": [
+    "bc-016"
+   ]
+  },
+  {
+   "query": "bq-0215",
+   "answers": [],
+   "helps": [
+    "bc-083",
+    "bc-094"
+   ]
+  },
+  {
+   "query": "bq-0216",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0217",
+   "answers": [],
+   "helps": [
+    "bc-073"
+   ]
+  },
+  {
+   "query": "bq-0218",
+   "answers": [],
+   "helps": [
+    "bc-146"
+   ]
+  },
+  {
+   "query": "bq-0219",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-080"
+   ]
+  },
+  {
+   "query": "bq-0220",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0221",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0222",
+   "answers": [],
+   "helps": [
+    "bc-121"
+   ]
+  },
+  {
+   "query": "bq-0223",
+   "answers": [],
+   "helps": [
+    "bc-091"
+   ]
+  },
+  {
+   "query": "bq-0224",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0225",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0226",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0227",
+   "answers": [],
+   "helps": [
+    "bc-017",
+    "bc-129"
+   ]
+  },
+  {
+   "query": "bq-0228",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0229",
+   "answers": [],
+   "helps": [
+    "bc-036",
+    "bc-103",
+    "bc-137"
+   ]
+  },
+  {
+   "query": "bq-0230",
+   "answers": [
+    "bc-121"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0231",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0232",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0233",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0234",
+   "answers": [],
+   "helps": [
+    "bc-095"
+   ]
+  },
+  {
+   "query": "bq-0235",
+   "answers": [],
+   "helps": [
+    "bc-061",
+    "bc-117"
+   ]
+  },
+  {
+   "query": "bq-0236",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0237",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0238",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0239",
+   "answers": [],
+   "helps": [
+    "bc-026",
+    "bc-063",
+    "bc-149"
+   ]
+  },
+  {
+   "query": "bq-0240",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0241",
+   "answers": [],
+   "helps": [
+    "bc-026",
+    "bc-111",
+    "bc-149"
+   ]
+  },
+  {
+   "query": "bq-0242",
+   "answers": [],
+   "helps": [
+    "bc-133"
+   ]
+  },
+  {
+   "query": "bq-0243",
+   "answers": [],
+   "helps": [
+    "bc-016",
+    "bc-089",
+    "bc-116",
+    "bc-132"
+   ]
+  },
+  {
+   "query": "bq-0244",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0245",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0246",
+   "answers": [],
+   "helps": [
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0247",
+   "answers": [],
+   "helps": [
+    "bc-053",
+    "bc-065",
+    "bc-155"
+   ]
+  },
+  {
+   "query": "bq-0248",
+   "answers": [],
+   "helps": [
+    "bc-148"
+   ]
+  },
+  {
+   "query": "bq-0249",
+   "answers": [],
+   "helps": [
+    "bc-017",
+    "bc-081",
+    "bc-129"
+   ]
+  },
+  {
+   "query": "bq-0250",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0251",
+   "answers": [
+    "bc-005"
+   ],
+   "helps": [
+    "bc-074"
+   ]
+  },
+  {
+   "query": "bq-0252",
+   "answers": [],
+   "helps": [
+    "bc-130"
+   ]
+  },
+  {
+   "query": "bq-0253",
+   "answers": [],
+   "helps": [
+    "bc-021"
+   ]
+  },
+  {
+   "query": "bq-0254",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0255",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0256",
+   "answers": [],
+   "helps": [
+    "bc-008",
+    "bc-096",
+    "bc-158"
+   ]
+  },
+  {
+   "query": "bq-0257",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0258",
+   "answers": [],
+   "helps": [
+    "bc-111"
+   ]
+  },
+  {
+   "query": "bq-0259",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0260",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0261",
+   "answers": [],
+   "helps": [
+    "bc-051"
+   ]
+  },
+  {
+   "query": "bq-0262",
+   "answers": [],
+   "helps": [
+    "bc-111"
+   ]
+  },
+  {
+   "query": "bq-0263",
+   "answers": [
+    "bc-146"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0264",
+   "answers": [
+    "bc-157"
+   ],
+   "helps": [
+    "bc-083"
+   ]
+  },
+  {
+   "query": "bq-0265",
+   "answers": [],
+   "helps": [
+    "bc-002"
+   ]
+  },
+  {
+   "query": "bq-0266",
+   "answers": [],
+   "helps": [
+    "bc-076",
+    "bc-105",
+    "bc-114"
+   ]
+  },
+  {
+   "query": "bq-0267",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0268",
+   "answers": [],
+   "helps": [
+    "bc-038",
+    "bc-095",
+    "bc-146"
+   ]
+  },
+  {
+   "query": "bq-0269",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0270",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0271",
+   "answers": [],
+   "helps": [
+    "bc-051"
+   ]
+  },
+  {
+   "query": "bq-0272",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0273",
+   "answers": [],
+   "helps": [
+    "bc-106"
+   ]
+  },
+  {
+   "query": "bq-0274",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-052",
+    "bc-074",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0275",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0276",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0277",
+   "answers": [],
+   "helps": [
+    "bc-006"
+   ]
+  },
+  {
+   "query": "bq-0278",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0279",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0280",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0281",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0282",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-054"
+   ]
+  },
+  {
+   "query": "bq-0283",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0284",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0285",
+   "answers": [],
+   "helps": [
+    "bc-152",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0286",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-074",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0287",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0288",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0289",
+   "answers": [],
+   "helps": [
+    "bc-031",
+    "bc-073",
+    "bc-094"
+   ]
+  },
+  {
+   "query": "bq-0290",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0291",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0292",
+   "answers": [],
+   "helps": [
+    "bc-031"
+   ]
+  },
+  {
+   "query": "bq-0293",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0294",
+   "answers": [],
+   "helps": [
+    "bc-050",
+    "bc-142"
+   ]
+  },
+  {
+   "query": "bq-0295",
+   "answers": [],
+   "helps": [
+    "bc-003",
+    "bc-030"
+   ]
+  },
+  {
+   "query": "bq-0296",
+   "answers": [],
+   "helps": [
+    "bc-035",
+    "bc-051",
+    "bc-101"
+   ]
+  },
+  {
+   "query": "bq-0297",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0298",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0299",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0300",
+   "answers": [],
+   "helps": [
+    "bc-155"
+   ]
+  },
+  {
+   "query": "bq-0301",
+   "answers": [],
+   "helps": [
+    "bc-066"
+   ]
+  },
+  {
+   "query": "bq-0302",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-054",
+    "bc-112"
+   ]
+  },
+  {
+   "query": "bq-0303",
+   "answers": [
+    "bc-061",
+    "bc-124"
+   ],
+   "helps": [
+    "bc-095",
+    "bc-097",
+    "bc-117"
+   ]
+  },
+  {
+   "query": "bq-0304",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0305",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0306",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0307",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0308",
+   "answers": [
+    "bc-123"
+   ],
+   "helps": [
+    "bc-018",
+    "bc-102"
+   ]
+  },
+  {
+   "query": "bq-0309",
+   "answers": [],
+   "helps": [
+    "bc-004",
+    "bc-007"
+   ]
+  },
+  {
+   "query": "bq-0310",
+   "answers": [],
+   "helps": [
+    "bc-019",
+    "bc-130"
+   ]
+  },
+  {
+   "query": "bq-0311",
+   "answers": [],
+   "helps": [
+    "bc-074",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0312",
+   "answers": [
+    "bc-012"
+   ],
+   "helps": [
+    "bc-121"
+   ]
+  },
+  {
+   "query": "bq-0313",
+   "answers": [],
+   "helps": [
+    "bc-006",
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0314",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0315",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0316",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0317",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0318",
+   "answers": [
+    "bc-150"
+   ],
+   "helps": [
+    "bc-130"
+   ]
+  },
+  {
+   "query": "bq-0319",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0320",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0321",
+   "answers": [
+    "bc-108"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0322",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0323",
+   "answers": [],
+   "helps": [
+    "bc-021",
+    "bc-080",
+    "bc-083",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0324",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0325",
+   "answers": [],
+   "helps": [
+    "bc-038",
+    "bc-095",
+    "bc-134"
+   ]
+  },
+  {
+   "query": "bq-0326",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0327",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0328",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0329",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0330",
+   "answers": [
+    "bc-094"
+   ],
+   "helps": [
+    "bc-057",
+    "bc-073"
+   ]
+  },
+  {
+   "query": "bq-0331",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0332",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0333",
+   "answers": [
+    "bc-046"
+   ],
+   "helps": [
+    "bc-011",
+    "bc-040",
+    "bc-071",
+    "bc-113"
+   ]
+  },
+  {
+   "query": "bq-0334",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0335",
+   "answers": [],
+   "helps": [
+    "bc-081",
+    "bc-129"
+   ]
+  },
+  {
+   "query": "bq-0336",
+   "answers": [],
+   "helps": [
+    "bc-116"
+   ]
+  },
+  {
+   "query": "bq-0337",
+   "answers": [
+    "bc-061"
+   ],
+   "helps": [
+    "bc-097",
+    "bc-117",
+    "bc-124"
+   ]
+  },
+  {
+   "query": "bq-0338",
+   "answers": [],
+   "helps": [
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0339",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0340",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0341",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0342",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0343",
+   "answers": [],
+   "helps": [
+    "bc-051",
+    "bc-106"
+   ]
+  },
+  {
+   "query": "bq-0344",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0345",
+   "answers": [
+    "bc-145"
+   ],
+   "helps": [
+    "bc-113"
+   ]
+  },
+  {
+   "query": "bq-0346",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0347",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0348",
+   "answers": [
+    "bc-089"
+   ],
+   "helps": [
+    "bc-016",
+    "bc-107"
+   ]
+  },
+  {
+   "query": "bq-0349",
+   "answers": [],
+   "helps": [
+    "bc-029",
+    "bc-128"
+   ]
+  },
+  {
+   "query": "bq-0350",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0351",
+   "answers": [],
+   "helps": [
+    "bc-016",
+    "bc-089",
+    "bc-132"
+   ]
+  },
+  {
+   "query": "bq-0352",
+   "answers": [],
+   "helps": [
+    "bc-017",
+    "bc-081",
+    "bc-129"
+   ]
+  },
+  {
+   "query": "bq-0353",
+   "answers": [],
+   "helps": [
+    "bc-044",
+    "bc-088"
+   ]
+  },
+  {
+   "query": "bq-0354",
+   "answers": [],
+   "helps": [
+    "bc-031"
+   ]
+  },
+  {
+   "query": "bq-0355",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0356",
+   "answers": [],
+   "helps": [
+    "bc-005"
+   ]
+  },
+  {
+   "query": "bq-0357",
+   "answers": [],
+   "helps": [
+    "bc-010",
+    "bc-012",
+    "bc-048",
+    "bc-076",
+    "bc-105",
+    "bc-114"
+   ]
+  },
+  {
+   "query": "bq-0358",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-052",
+    "bc-080"
+   ]
+  },
+  {
+   "query": "bq-0359",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0360",
+   "answers": [],
+   "helps": [
+    "bc-017",
+    "bc-081"
+   ]
+  },
+  {
+   "query": "bq-0361",
+   "answers": [],
+   "helps": [
+    "bc-056",
+    "bc-072",
+    "bc-092"
+   ]
+  },
+  {
+   "query": "bq-0362",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0363",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0364",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0365",
+   "answers": [
+    "bc-137"
+   ],
+   "helps": [
+    "bc-020",
+    "bc-045",
+    "bc-090",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0366",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0367",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0368",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0369",
+   "answers": [
+    "bc-094"
+   ],
+   "helps": [
+    "bc-057",
+    "bc-073"
+   ]
+  },
+  {
+   "query": "bq-0370",
+   "answers": [],
+   "helps": [
+    "bc-069"
+   ]
+  },
+  {
+   "query": "bq-0371",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0372",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0373",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0374",
+   "answers": [],
+   "helps": [
+    "bc-040",
+    "bc-143"
+   ]
+  },
+  {
+   "query": "bq-0375",
+   "answers": [],
+   "helps": [
+    "bc-033",
+    "bc-042",
+    "bc-058",
+    "bc-065"
+   ]
+  },
+  {
+   "query": "bq-0376",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0377",
+   "answers": [],
+   "helps": [
+    "bc-057"
+   ]
+  },
+  {
+   "query": "bq-0378",
+   "answers": [
+    "bc-031"
+   ],
+   "helps": [
+    "bc-148"
+   ]
+  },
+  {
+   "query": "bq-0379",
+   "answers": [],
+   "helps": [
+    "bc-124"
+   ]
+  },
+  {
+   "query": "bq-0380",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0381",
+   "answers": [],
+   "helps": [
+    "bc-080"
+   ]
+  },
+  {
+   "query": "bq-0382",
+   "answers": [],
+   "helps": [
+    "bc-029",
+    "bc-128"
+   ]
+  },
+  {
+   "query": "bq-0383",
+   "answers": [],
+   "helps": [
+    "bc-006"
+   ]
+  },
+  {
+   "query": "bq-0384",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0385",
+   "answers": [],
+   "helps": [
+    "bc-148"
+   ]
+  },
+  {
+   "query": "bq-0386",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0387",
+   "answers": [],
+   "helps": [
+    "bc-116"
+   ]
+  },
+  {
+   "query": "bq-0388",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0389",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0390",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0391",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0392",
+   "answers": [],
+   "helps": [
+    "bc-061",
+    "bc-117",
+    "bc-133"
+   ]
+  },
+  {
+   "query": "bq-0393",
+   "answers": [],
+   "helps": [
+    "bc-106",
+    "bc-161"
+   ]
+  },
+  {
+   "query": "bq-0394",
+   "answers": [],
+   "helps": [
+    "bc-022"
+   ]
+  },
+  {
+   "query": "bq-0395",
+   "answers": [],
+   "helps": [
+    "bc-064",
+    "bc-154"
+   ]
+  },
+  {
+   "query": "bq-0396",
+   "answers": [],
+   "helps": [
+    "bc-077",
+    "bc-106",
+    "bc-153",
+    "bc-161"
+   ]
+  },
+  {
+   "query": "bq-0397",
+   "answers": [],
+   "helps": [
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0398",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0399",
+   "answers": [],
+   "helps": [
+    "bc-031"
+   ]
+  },
+  {
+   "query": "bq-0400",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0401",
+   "answers": [],
+   "helps": [
+    "bc-076",
+    "bc-105",
+    "bc-128"
+   ]
+  },
+  {
+   "query": "bq-0402",
+   "answers": [],
+   "helps": [
+    "bc-013",
+    "bc-108"
+   ]
+  },
+  {
+   "query": "bq-0403",
+   "answers": [
+    "bc-153"
+   ],
+   "helps": [
+    "bc-161"
+   ]
+  },
+  {
+   "query": "bq-0404",
+   "answers": [],
+   "helps": [
+    "bc-008",
+    "bc-158"
+   ]
+  },
+  {
+   "query": "bq-0405",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0406",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0407",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0408",
+   "answers": [],
+   "helps": [
+    "bc-031"
+   ]
+  },
+  {
+   "query": "bq-0409",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0410",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0411",
+   "answers": [],
+   "helps": [
+    "bc-130",
+    "bc-135",
+    "bc-147",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0412",
+   "answers": [],
+   "helps": [
+    "bc-095"
+   ]
+  },
+  {
+   "query": "bq-0413",
+   "answers": [],
+   "helps": [
+    "bc-087",
+    "bc-089",
+    "bc-107",
+    "bc-132"
+   ]
+  },
+  {
+   "query": "bq-0414",
+   "answers": [
+    "bc-019"
+   ],
+   "helps": [
+    "bc-131",
+    "bc-138"
+   ]
+  },
+  {
+   "query": "bq-0415",
+   "answers": [],
+   "helps": [
+    "bc-039",
+    "bc-080",
+    "bc-094"
+   ]
+  },
+  {
+   "query": "bq-0416",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0417",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0418",
+   "answers": [],
+   "helps": [
+    "bc-031",
+    "bc-148"
+   ]
+  },
+  {
+   "query": "bq-0419",
+   "answers": [],
+   "helps": [
+    "bc-022"
+   ]
+  },
+  {
+   "query": "bq-0420",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0421",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0422",
+   "answers": [],
+   "helps": [
+    "bc-005",
+    "bc-074",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0423",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0424",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0425",
+   "answers": [
+    "bc-074"
+   ],
+   "helps": [
+    "bc-005",
+    "bc-120"
+   ]
+  },
+  {
+   "query": "bq-0426",
+   "answers": [],
+   "helps": [
+    "bc-106",
+    "bc-145"
+   ]
+  },
+  {
+   "query": "bq-0427",
+   "answers": [],
+   "helps": [
+    "bc-020",
+    "bc-022"
+   ]
+  },
+  {
+   "query": "bq-0428",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0429",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0430",
+   "answers": [],
+   "helps": [
+    "bc-055",
+    "bc-070"
+   ]
+  },
+  {
+   "query": "bq-0431",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0432",
+   "answers": [
+    "bc-020",
+    "bc-140"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0433",
+   "answers": [
+    "bc-049",
+    "bc-140"
+   ],
+   "helps": [
+    "bc-015",
+    "bc-020"
+   ]
+  },
+  {
+   "query": "bq-0434",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0435",
+   "answers": [],
+   "helps": [
+    "bc-054",
+    "bc-066",
+    "bc-112",
+    "bc-135"
+   ]
+  },
+  {
+   "query": "bq-0436",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0437",
+   "answers": [],
+   "helps": [
+    "bc-050",
+    "bc-142"
+   ]
+  },
+  {
+   "query": "bq-0438",
+   "answers": [
+    "bc-047"
+   ],
+   "helps": [
+    "bc-051",
+    "bc-101"
+   ]
+  },
+  {
+   "query": "bq-0439",
+   "answers": [
+    "bc-106"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0440",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0441",
+   "answers": [],
+   "helps": [
+    "bc-047",
+    "bc-101",
+    "bc-154"
+   ]
+  },
+  {
+   "query": "bq-0442",
+   "answers": [],
+   "helps": [
+    "bc-131"
+   ]
+  },
+  {
+   "query": "bq-0443",
+   "answers": [],
+   "helps": [
+    "bc-054"
+   ]
+  },
+  {
+   "query": "bq-0444",
+   "answers": [
+    "bc-060"
+   ],
+   "helps": [
+    "bc-007"
+   ]
+  },
+  {
+   "query": "bq-0445",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0446",
+   "answers": [
+    "bc-135"
+   ],
+   "helps": [
+    "bc-130",
+    "bc-147",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0447",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0448",
+   "answers": [],
+   "helps": [
+    "bc-021",
+    "bc-083",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0449",
+   "answers": [],
+   "helps": [
+    "bc-054"
+   ]
+  },
+  {
+   "query": "bq-0450",
+   "answers": [],
+   "helps": [
+    "bc-146"
+   ]
+  },
+  {
+   "query": "bq-0451",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0452",
+   "answers": [],
+   "helps": [
+    "bc-152"
+   ]
+  },
+  {
+   "query": "bq-0453",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0454",
+   "answers": [
+    "bc-135"
+   ],
+   "helps": [
+    "bc-147",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0455",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0456",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0457",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0458",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0459",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0460",
+   "answers": [],
+   "helps": [
+    "bc-152"
+   ]
+  },
+  {
+   "query": "bq-0461",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0462",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0463",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0464",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0465",
+   "answers": [],
+   "helps": [
+    "bc-073",
+    "bc-083",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0466",
+   "answers": [],
+   "helps": [
+    "bc-087",
+    "bc-090",
+    "bc-115",
+    "bc-137"
+   ]
+  },
+  {
+   "query": "bq-0467",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0468",
+   "answers": [],
+   "helps": [
+    "bc-005"
+   ]
+  },
+  {
+   "query": "bq-0469",
+   "answers": [],
+   "helps": [
+    "bc-114",
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0470",
+   "answers": [],
+   "helps": [
+    "bc-149"
+   ]
+  },
+  {
+   "query": "bq-0471",
+   "answers": [],
+   "helps": [
+    "bc-083",
+    "bc-157"
+   ]
+  },
+  {
+   "query": "bq-0472",
+   "answers": [],
+   "helps": [
+    "bc-031"
+   ]
+  },
+  {
+   "query": "bq-0473",
+   "answers": [],
+   "helps": [
+    "bc-026"
+   ]
+  },
+  {
+   "query": "bq-0474",
+   "answers": [],
+   "helps": [
+    "bc-111",
+    "bc-152"
+   ]
+  },
+  {
+   "query": "bq-0475",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0476",
+   "answers": [],
+   "helps": [
+    "bc-031",
+    "bc-057"
+   ]
+  },
+  {
+   "query": "bq-0477",
+   "answers": [],
+   "helps": [
+    "bc-130",
+    "bc-135",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0478",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0479",
+   "answers": [],
+   "helps": [
+    "bc-065",
+    "bc-109",
+    "bc-151"
+   ]
+  },
+  {
+   "query": "bq-0480",
+   "answers": [],
+   "helps": [
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0481",
+   "answers": [],
+   "helps": [
+    "bc-019",
+    "bc-131"
+   ]
+  },
+  {
+   "query": "bq-0482",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0483",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0484",
+   "answers": [],
+   "helps": [
+    "bc-015",
+    "bc-049",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0485",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0486",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0487",
+   "answers": [],
+   "helps": [
+    "bc-047",
+    "bc-051",
+    "bc-101"
+   ]
+  },
+  {
+   "query": "bq-0488",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0489",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0490",
+   "answers": [],
+   "helps": [
+    "bc-039"
+   ]
+  },
+  {
+   "query": "bq-0491",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0492",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0493",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0494",
+   "answers": [],
+   "helps": [
+    "bc-039"
+   ]
+  },
+  {
+   "query": "bq-0495",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0496",
+   "answers": [],
+   "helps": [
+    "bc-096"
+   ]
+  },
+  {
+   "query": "bq-0497",
+   "answers": [],
+   "helps": [
+    "bc-083",
+    "bc-094"
+   ]
+  },
+  {
+   "query": "bq-0498",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0499",
+   "answers": [],
+   "helps": [
+    "bc-131"
+   ]
+  },
+  {
+   "query": "bq-0500",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0501",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0502",
+   "answers": [],
+   "helps": [
+    "bc-047",
+    "bc-101",
+    "bc-154"
+   ]
+  },
+  {
+   "query": "bq-0503",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0504",
+   "answers": [],
+   "helps": [
+    "bc-106",
+    "bc-145"
+   ]
+  },
+  {
+   "query": "bq-0505",
+   "answers": [
+    "bc-135",
+    "bc-150"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0506",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0507",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0508",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0509",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0510",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0511",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0512",
+   "answers": [],
+   "helps": [
+    "bc-036"
+   ]
+  },
+  {
+   "query": "bq-0513",
+   "answers": [
+    "bc-153"
+   ],
+   "helps": [
+    "bc-161"
+   ]
+  },
+  {
+   "query": "bq-0514",
+   "answers": [],
+   "helps": [
+    "bc-084"
+   ]
+  },
+  {
+   "query": "bq-0515",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-054"
+   ]
+  },
+  {
+   "query": "bq-0516",
+   "answers": [],
+   "helps": [
+    "bc-116"
+   ]
+  },
+  {
+   "query": "bq-0517",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0518",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0519",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0520",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0521",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0522",
+   "answers": [],
+   "helps": [
+    "bc-078"
+   ]
+  },
+  {
+   "query": "bq-0523",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0524",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0525",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0526",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0527",
+   "answers": [],
+   "helps": [
+    "bc-103",
+    "bc-137",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0528",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0529",
+   "answers": [],
+   "helps": [
+    "bc-045"
+   ]
+  },
+  {
+   "query": "bq-0530",
+   "answers": [],
+   "helps": [
+    "bc-116"
+   ]
+  },
+  {
+   "query": "bq-0531",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0532",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-112"
+   ]
+  },
+  {
+   "query": "bq-0533",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0534",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0535",
+   "answers": [
+    "bc-019"
+   ],
+   "helps": [
+    "bc-037",
+    "bc-135",
+    "bc-147",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0536",
+   "answers": [
+    "bc-148"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0537",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0538",
+   "answers": [],
+   "helps": [
+    "bc-012"
+   ]
+  },
+  {
+   "query": "bq-0539",
+   "answers": [],
+   "helps": [
+    "bc-019",
+    "bc-037",
+    "bc-131",
+    "bc-150"
+   ]
+  },
+  {
+   "query": "bq-0540",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0541",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0542",
+   "answers": [],
+   "helps": [
+    "bc-130"
+   ]
+  },
+  {
+   "query": "bq-0543",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0544",
+   "answers": [],
+   "helps": [
+    "bc-047",
+    "bc-101",
+    "bc-154"
+   ]
+  },
+  {
+   "query": "bq-0545",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0546",
+   "answers": [],
+   "helps": [
+    "bc-022",
+    "bc-039"
+   ]
+  },
+  {
+   "query": "bq-0547",
+   "answers": [],
+   "helps": [
+    "bc-061",
+    "bc-117",
+    "bc-133"
+   ]
+  },
+  {
+   "query": "bq-0548",
+   "answers": [],
+   "helps": [
+    "bc-003",
+    "bc-031",
+    "bc-148"
+   ]
+  },
+  {
+   "query": "bq-0549",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0550",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0551",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0552",
+   "answers": [],
+   "helps": [
+    "bc-050",
+    "bc-075",
+    "bc-142"
+   ]
+  },
+  {
+   "query": "bq-0553",
+   "answers": [],
+   "helps": [
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0554",
+   "answers": [],
+   "helps": [
+    "bc-054",
+    "bc-112"
+   ]
+  },
+  {
+   "query": "bq-0555",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0556",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0557",
+   "answers": [],
+   "helps": [
+    "bc-050"
+   ]
+  },
+  {
+   "query": "bq-0558",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0559",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0560",
+   "answers": [
+    "bc-054"
+   ],
+   "helps": [
+    "bc-112"
+   ]
+  },
+  {
+   "query": "bq-0561",
+   "answers": [],
+   "helps": [
+    "bc-117"
+   ]
+  },
+  {
+   "query": "bq-0562",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0563",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0564",
+   "answers": [],
+   "helps": [
+    "bc-137",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0565",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0566",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0567",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0568",
+   "answers": [
+    "bc-109"
+   ],
+   "helps": []
+  },
+  {
+   "query": "bq-0569",
+   "answers": [
+    "bc-098"
+   ],
+   "helps": [
+    "bc-018",
+    "bc-025",
+    "bc-144"
+   ]
+  },
+  {
+   "query": "bq-0570",
+   "answers": [],
+   "helps": [
+    "bc-074"
+   ]
+  },
+  {
+   "query": "bq-0571",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0572",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0573",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0574",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0575",
+   "answers": [],
+   "helps": [
+    "bc-066",
+    "bc-071",
+    "bc-088",
+    "bc-145"
+   ]
+  },
+  {
+   "query": "bq-0576",
+   "answers": [],
+   "helps": [
+    "bc-025",
+    "bc-126"
+   ]
+  },
+  {
+   "query": "bq-0577",
+   "answers": [
+    "bc-010",
+    "bc-012",
+    "bc-076"
+   ],
+   "helps": [
+    "bc-048",
+    "bc-114",
+    "bc-121"
+   ]
+  },
+  {
+   "query": "bq-0578",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0579",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0580",
+   "answers": [],
+   "helps": [
+    "bc-146",
+    "bc-147"
+   ]
+  },
+  {
+   "query": "bq-0581",
+   "answers": [],
+   "helps": [
+    "bc-133"
+   ]
+  },
+  {
+   "query": "bq-0582",
+   "answers": [],
+   "helps": [
+    "bc-106"
+   ]
+  },
+  {
+   "query": "bq-0583",
+   "answers": [],
+   "helps": [
+    "bc-025",
+    "bc-098",
+    "bc-126",
+    "bc-144"
+   ]
+  },
+  {
+   "query": "bq-0584",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0585",
+   "answers": [],
+   "helps": [
+    "bc-081",
+    "bc-129"
+   ]
+  },
+  {
+   "query": "bq-0586",
+   "answers": [],
+   "helps": [
+    "bc-028",
+    "bc-044",
+    "bc-106"
+   ]
+  },
+  {
+   "query": "bq-0587",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0588",
+   "answers": [],
+   "helps": [
+    "bc-031",
+    "bc-148"
+   ]
+  },
+  {
+   "query": "bq-0589",
+   "answers": [],
+   "helps": [
+    "bc-153"
+   ]
+  },
+  {
+   "query": "bq-0590",
+   "answers": [
+    "bc-019"
+   ],
+   "helps": [
+    "bc-097",
+    "bc-124",
+    "bc-131"
+   ]
+  },
+  {
+   "query": "bq-0591",
+   "answers": [],
+   "helps": [
+    "bc-153",
+    "bc-161"
+   ]
+  },
+  {
+   "query": "bq-0592",
+   "answers": [],
+   "helps": [
+    "bc-117",
+    "bc-133"
+   ]
+  },
+  {
+   "query": "bq-0593",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0594",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0595",
+   "answers": [],
+   "helps": [
+    "bc-057",
+    "bc-094"
+   ]
+  },
+  {
+   "query": "bq-0596",
+   "answers": [],
+   "helps": [
+    "bc-123"
+   ]
+  },
+  {
+   "query": "bq-0597",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0598",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0599",
+   "answers": [],
+   "helps": [
+    "bc-096"
+   ]
+  },
+  {
+   "query": "bq-0600",
+   "answers": [],
+   "helps": []
+  },
+  {
+   "query": "bq-0601",
+   "answers": [
+    "bc-090"
+   ],
+   "helps": [
+    "bc-115",
+    "bc-140"
+   ]
+  },
+  {
+   "query": "bq-0602",
+   "answers": [],
+   "helps": [
+    "bc-031",
+    "bc-080"
+   ]
+  }
+ ]
+}

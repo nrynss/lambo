@@ -29,11 +29,12 @@ import random
 import sys
 
 import _store
+from ledger_misses import same_file
 
 BINS = [0.55, 0.65, 0.75, 0.80, 0.85, 1.0001]
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--store", required=True)
     ap.add_argument("--session")
@@ -42,7 +43,9 @@ def main() -> int:
     ap.add_argument("--max-concepts", type=int, default=4000, help="O(n^2) scan cap")
     ap.add_argument("--out", required=True)
     ap.add_argument("--key", required=True)
-    a = ap.parse_args()
+    a = ap.parse_args(argv)
+    if same_file(a.out, a.key):
+        ap.error("--out and --key must be two files")
 
     rows = [(i, c, v) for i, c, v in _store.concepts(a.store, a.session) if v is not None]
     if len(rows) > a.max_concepts:

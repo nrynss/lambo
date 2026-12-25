@@ -1,0 +1,1786 @@
+[
+ {
+  "id": "bc-001",
+  "group": "pull-245",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "Installation docs keep the published version pins until the new release's assets are live, so the main docs deployment never advertises missing installer assets.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/245"
+  },
+  "source_date": "2026-11-16"
+ },
+ {
+  "id": "bc-002",
+  "group": "issue-257",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "Recall ledger lines now record `concept_count` for the graph used to answer and `layer_concept_counts` for the layers considered in a merge.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/271"
+  },
+  "source_date": "2026-11-19"
+ },
+ {
+  "id": "bc-003",
+  "group": "issue-323",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "Attach returns a provisioning error while a PostgreSQL database still uses the legacy full-key index. To upgrade an existing PostgreSQL schema, stop the writer and run `lambo provision`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/360"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-004",
+  "group": "issue-377",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "The graph-derived recall study omits no-answer queries because it does not evaluate abstention.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/377"
+  },
+  "source_date": "2026-12-20"
+ },
+ {
+  "id": "bc-005",
+  "group": "issue-260",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "For Elastic Jina v3, the 0.50 fallback layer floor can reject hits its 0.39 calibrated floor would admit.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/269"
+  },
+  "source_date": "2026-11-19"
+ },
+ {
+  "id": "bc-006",
+  "group": "issue-277",
+  "side": "calibration",
+  "kind": "action",
+  "text": "AGENTS.md \"Writing back\" marks each write rule as enforced or advisory: the same-session rule and the cite-and-contradict refusal are enforced, never contradicting a `newer` candidate is advisory, and the durable-name shape is advisory while the name key is enforced.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/327"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-007",
+  "group": "issue-377",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "Keep a model-free graph ranking arm for replication. Leave production unchanged. Retain the graph ranking separately for diagnostics because score fusion can hide useful neighbors.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/377"
+  },
+  "source_date": "2026-12-20"
+ },
+ {
+  "id": "bc-008",
+  "group": "issue-279",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "Layered recall renders `names [...]` in merged context blocks and exposes `structuredContent.hits[].names` on named hits only; unnamed hits keep the existing key set byte-identical.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/285"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-009",
+  "group": "pull-330",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "Before the `ship` CI row, nothing ran the tests with every adapter compiled in; `ship-fixtures` was lint-only.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/330"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-010",
+  "group": "pull-388",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "With rmcp 3.17.0, an HTTP session no longer closes after five idle minutes while its client keeps a stream open. It holds its place under `--max-sessions` until the client disconnects or deletes it.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/388"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-011",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "With `[selection] skip_redundant = true`, a Canonical hit could be skipped as a copy of another Canonical hit ranked above it, and a pillar with 10 dependents was reported through the kept copy's \"3 nodes depend on this\".",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/399"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-012",
+  "group": "pull-388",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "rmcp drops chrono and brings in jiff. Lambo now names the `chrono04` feature of schemars itself, which keeps the `event_time` schema; Lambo's own dates stay on chrono for now.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/388"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-013",
+  "group": "issue-333",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "The sqlx 0.9 upgrade keeps `tls-rustls` on `ring`, so no `aws-lc-sys` is added to `ship`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/333"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-014",
+  "group": "pull-253",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "Evidence write-ups give single-run latency figures as observed gaps with a single-run caveat. Verdicts such as \"same\", drawn from one run each, were replaced.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/253"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-015",
+  "group": "issue-247",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "On a shared GPU the read-only portal kept a second copy of BGE-M3 (about 1.3 GB) next to the writer's, because `lambo serve-web` loaded the embedder at startup.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/326"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-016",
+  "group": "issue-263",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "A recall skips its vector search when a pre-check, made outside the graph lock, says a dependency question will be answered by a structural dispatch. If the dispatch then declined under the lock, the recall fell through to a keyword-only blend on a store with a working vector leg.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/264"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-017",
+  "group": "issue-298",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "`detect_into_hot_list` used to enforce the bound and the contradiction budget on every insert and drop undetected entries only afterwards, so on a full list an old entry of a higher tier could push off a fresh high-risk, drift or stale hit and then be dropped itself.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-018",
+  "group": "issue-350",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "After the move to `Spec` and `Proofs` form, the Drain `Spec` is 1,392 lines with 42 propositions, against about 3,200 lines of proofs. 32 theorems are deleted, each with a row and a reason in `formal/audit/deleted-theorems.tsv`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/372"
+  },
+  "source_date": "2026-11-28"
+ },
+ {
+  "id": "bc-019",
+  "group": "issue-312",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "When a session loses its lease, the watcher queues a detach for the particular handle it watched. The detach compares that handle's identity with the live slot under the same lock that claims it.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/357"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-020",
+  "group": "issue-247",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "A failed embedder load in serve-web is answered to the recalls that waited on it and is not kept. Those recalls degrade with the usual \"vector leg skipped\" line, and the next recall retries.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/326"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-021",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "A compare-and-swap in the re-embed alone leaves a hole: a writer attach's bookkeeping write could put back a canary pin the re-embed had just replaced.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/398"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-022",
+  "group": "issue-233",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "There is no fallback for an Elastic embedder outage: under `hybrid` the write answers `failed` but keeps its durable intent, and the next serve re-attempts it (`pending_replay`, then `applied_after_restart`), so agents should recall before re-deriving.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-09"
+ },
+ {
+  "id": "bc-023",
+  "group": "pull-219",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "0.8.0's write path is slower than 0.7.0's (merge guards, supersession checks), but still faster than 0.6.0's: apply p50 with 16 agents was 157 ms, 70 ms and 113 ms.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/219"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-024",
+  "group": "pull-330",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "The `no-default` CI row covers the builds a full build cannot give, where code breaks with a feature off: `cargo test --no-default-features --features store-sqlite`, `cargo check --no-default-features`, and clippy on the Postgres adapter without default features.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/330"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-025",
+  "group": "issue-350",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "A `Spec` proposition exists only for a guarantee about the current Rust, or for a result a citation needs. A pre-fix finding or a rule not taken goes to `Examples.lean`, and a result over a superseded layer goes to `History.lean` with the lemmas only it uses.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/372"
+  },
+  "source_date": "2026-11-28"
+ },
+ {
+  "id": "bc-026",
+  "group": "issue-276",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "Store-wide session discovery in `lambo serve-web` is opt-in: `[web] discover_sessions = true` (default `false`) or `--discover-sessions`, which turns it on and never turns a configured `true` off.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/287"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-027",
+  "group": "issue-378",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "The fixed-coefficient restriction for derived state is withdrawn. Determinism, attribution, deletion and formal reasoning do not require every derived state to be a per-item row or fixed-coefficient sum.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/378"
+  },
+  "source_date": "2026-12-20"
+ },
+ {
+  "id": "bc-028",
+  "group": "issue-375",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "Once a store holds two statements under one key, 0.16.0 refuses to open it, so rolling back means restoring the backup. Statements merged by earlier versions are not separated, because the second text was never stored.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/392"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-029",
+  "group": "issue-338",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "For an MCP agent ID, the shared byte cap still takes priority for oversized inputs. Other content keeps the shared control-character rules.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/358"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-030",
+  "group": "issue-375",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "To upgrade to word-order statement identity: back up, stop every writer, then run `lambo provision` with the new binary. SQLite and PostgreSQL refuse to attach until that has run; CockroachDB does not, so do not skip it there.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/392"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-031",
+  "group": "issue-277",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "Postgres probes its live vector column at init and attach. Every store checks the durable embedding contract at attach and on vector reads. SQLite's write gate refuses a wrong-width vector.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/327"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-032",
+  "group": "issue-233",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "A new `elastic` embedder kind, behind the `embed-elastic` feature (part of `ship`), calls the Elasticsearch Inference API: `POST /_inference/text_embedding/{inference_id}`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/234"
+  },
+  "source_date": "2026-11-09"
+ },
+ {
+  "id": "bc-033",
+  "group": "issue-277",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "launchd's `ThrottleInterval` limits how often the job is spawned, so a crashed writer restarts at once and its sessions answer 503 until the old lease lapses.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/327"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-034",
+  "group": "pull-245",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "A demo determinism regression: GC warm-up declared a scheduler-dependent prefix of aliases, now rendered as durable names. The demo now declares the same complete list every run and retains exact outcome equality.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/245"
+  },
+  "source_date": "2026-11-16"
+ },
+ {
+  "id": "bc-035",
+  "group": "pull-335",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "In the 0.15.0 gate's canonization dry run, Swarm (the rig's policy) reports identical, and under Solo 146 concepts reach Candidate where 149 did.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/335"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-036",
+  "group": "pull-228",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "Release 0.9.1 carries the Qwen fusion default (RRF) and the inspect contradiction warning. No schema change; no re-provision needed.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/228"
+  },
+  "source_date": "2026-11-04"
+ },
+ {
+  "id": "bc-037",
+  "group": "issue-312",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "Before the fix, a delayed lease-loss detach took a replacement session out of service: when the first handle's detach was delayed until a replacement had a call in flight, the replacement stopped serving.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/357"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-038",
+  "group": "issue-378",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "Whole-session erasure, per-concept deletion and deletion of influence from learned parameters are distinct promises. A component states the supported scope.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/378"
+  },
+  "source_date": "2026-12-20"
+ },
+ {
+  "id": "bc-039",
+  "group": "issue-233",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "The elastic embedder sends `input_type` `INGEST` for documents and `SEARCH` for queries. If an endpoint refuses `input_type`, that is a permanent config error with a hint. `send_input_type = false` turns it off, and the contract model then records `;input_type=off`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/234"
+  },
+  "source_date": "2026-11-09"
+ },
+ {
+  "id": "bc-040",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A hit that would carry a load-bearing line is never skipped as redundant. The exemption and the renderers read that from one predicate, `format::load_bearing` (every Canonical hit), so they cannot drift apart.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/399"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-041",
+  "group": "pull-335",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "Session load (`stats --session lambo`) went from 149.3 ms on 0.14.0 to 145.2 ms on 0.15.0.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/335"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-042",
+  "group": "issue-277",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "The onboarding kit's LaunchAgent keeps one HTTP writer on port 7720 and serve-web on 7721, so it never collides with a writer on the default 7700.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/327"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-043",
+  "group": "issue-277",
+  "side": "calibration",
+  "kind": "action",
+  "text": "`skills/lambo-dev/SKILL.md` is the dogfood memory protocol, generalised for everyday development, including what each receipt state asks of the agent.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/327"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-044",
+  "group": "issue-323",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "PostgreSQL provisioning checks the replacement canonical-key index before removing the legacy full-key index. Only non-Observations are subject to the uniqueness constraint.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/360"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-045",
+  "group": "issue-257",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "On a recall ledger line, an unavailable graph has a null count, and an empty graph has a zero count. A refused call without a graph result reports null count and null leg scores.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/271"
+  },
+  "source_date": "2026-11-19"
+ },
+ {
+  "id": "bc-046",
+  "group": "issue-181",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "`[selection] skip_redundant` is off by default. With it on, recall walks the first `min(20, 4 × top_k)` hits in score order and skips a hit that repeats one already taken. The next distinct hit gets the slot, and the kept hit names the skipped copy (`also <id>`).",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/216"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-047",
+  "group": "issue-300",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "The Solo recurrence term reads the edge's own about-time (`Edge::about_time`, stamped from the writing turn). The dependents term credits the interaction flushed at the edge's `created_at`, falling back to the dependent's origin when no single interaction was.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-048",
+  "group": "pull-388",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "rmcp and rmcp-macros moved from 3.11.0 to 3.17.0. The published tool schemas are unchanged.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/388"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-049",
+  "group": "issue-247",
+  "side": "calibration",
+  "kind": "action",
+  "text": "`lambo serve-web` no longer loads the embedder at startup. A portal-local `EmbedderGate` runs `prepare` once, single-flight, on the first recall that embeds a query. Browsing, inspect, the graph and `/api/session` never load it.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/326"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-050",
+  "group": "issue-279",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "`Ledger.restart_times()` scanned all `kind: \"stats\"` heartbeats globally in timestamp order and recorded a restart whenever `uptime_secs <= previous`. On a shared multi-session call ledger, cross-session heartbeat interleaving manufactured thousands of false restart boundaries and split unrelated agents' work sessions in `recall_first.py`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/281"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-051",
+  "group": "issue-300",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "The Solo recurrence term dated a `Dependency` edge by its source concept's origin interaction, so a dependence written later by an older concept was invisible: `record_action` reuses an existing action node, and a day-5 repeat of an action first recorded on day 0, adding `depends_on` Y, added no session to Y.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-052",
+  "group": "pull-218",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "On EmbeddingGemma 2 stores, the #87 calibration merges less and drops the lowest-scoring true hits from layered recall. `[embedder] calibration = \"off\"` restores 0.7.0's values.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/218"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-053",
+  "group": "pull-335",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "In the 0.15.0 re-pin gate on the Metal rig, 0 of 330 replayed calls differ and the final stores are identical (5,941 concepts, 14,760 edges).",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/335"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-054",
+  "group": "pull-344",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "After a close, each admitted write meets exactly one fate: applied; failed and consumed; failed after the fence, with its intent unconsumed; `intent_durable` and owed in the flushed log; or `close_unflushed`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/344"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-055",
+  "group": "pull-351",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "CI fails on a theorem that is neither used nor reviewed (`scripts/formal/audit-theorems.py --check`). It also refuses an audit over a stale dump.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/351"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-056",
+  "group": "pull-381",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "RUSTSEC-2026-0650 was reachable: MCP frames are parsed into a `Value`, and an 85 KB tool call overflowed a 2 MiB thread stack in a release build of `serde_json` 1.0.151 alone. This was not tried against a running Lambo.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/381"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-057",
+  "group": "issue-322",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "On a session with no embedding contract, `lambo re-embed` wrote the new vectors and then stamped the contract, and every store treats a first stamp as the legacy upgrade that nulls all of the session's vectors in the same transaction. The session ended under the live contract with no vector while the command reported full coverage.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-058",
+  "group": "pull-367",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "On the rig, `plutil -replace ProgramArguments.0` inserted the new executable ahead of the old path. Lambo then tried to parse the old path as a subcommand.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/367"
+  },
+  "source_date": "2026-11-27"
+ },
+ {
+  "id": "bc-059",
+  "group": "pull-225",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "The kind-gate and width assertions need compiled adapters, but the test was ungated, so minimal feature sets failed with 'not compiled' on the sqlite-minimal and postgres CI rows. The test was split from the feature-free TOML-key test.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/225"
+  },
+  "source_date": "2026-11-04"
+ },
+ {
+  "id": "bc-060",
+  "group": "issue-377",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "On the frozen #175 snapshot of 2,421 concepts, punctuation-cleaned BM25 reached mean known facet coverage@10 of .869 against .746 for the BM25 approximation; BGE-M3 cosine reached .902.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/377"
+  },
+  "source_date": "2026-12-20"
+ },
+ {
+  "id": "bc-061",
+  "group": "issue-320",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "Tiered flush commits to the durable store first. The mirror checks the durable lease before its Elastic bulk write and checks again before writing the sync marker.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/356"
+  },
+  "source_date": "2026-11-25"
+ },
+ {
+  "id": "bc-062",
+  "group": "issue-256",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "`layer_top_legs` lists each shared layer's own best scores on a layered recall. Layers are never blended into the caller's values.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/262"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-063",
+  "group": "issue-276",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "On a loopback bind, session discovery also registers `/api/sessions`. On any other bind the listing still needs `list_sessions = true`, and startup warns.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/287"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-064",
+  "group": "pull-337",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "The canonization cooldown blocks only Stage 3 and supersession, not all re-promotion.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/337"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-065",
+  "group": "pull-367",
+  "side": "calibration",
+  "kind": "action",
+  "text": "The Metal re-pin uses Python's plist parser to replace `ProgramArguments[0]`. It validates the staged plist against the expected complete contents, preserves file permissions, and starts the writer only after the validated file is in place.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/367"
+  },
+  "source_date": "2026-11-27"
+ },
+ {
+  "id": "bc-066",
+  "group": "issue-323",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "Before the fix, a write with a very long canonical key failed during close on PostgreSQL with SQLSTATE 54000.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/360"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-067",
+  "group": "pull-365",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "The 0.16.0 release notes call out the removed configuration entries and the Rust 1.100 requirement.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/365"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-068",
+  "group": "pull-330",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "CI was slimmed from 14 Rust jobs to 5. One `ship` row replaces the per-adapter rows, each of which rebuilt the crate and reran most of the suite for one adapter.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/330"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-069",
+  "group": "pull-344",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A single lookup timeout settles `failed`; one in a run is held.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/344"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-070",
+  "group": "issue-350",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "`scripts/formal/check-decl-equivalence.py --spec-form` checks that no statement changed, by comparing printed kernel terms, and follows every definition a restated statement reaches.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/372"
+  },
+  "source_date": "2026-11-28"
+ },
+ {
+  "id": "bc-071",
+  "group": "issue-181",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "For redundancy-aware selection a repeat is, by default, identical text only: spacing, Unicode composition and invisible characters are ignored, case is kept, and this applies across concept types. `canonical_key` is not used, because it sorts and stems words.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/216"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-072",
+  "group": "pull-381",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "`serde_json` 1.0.151 -> 1.0.157 fixes RUSTSEC-2026-0649, RUSTSEC-2026-0650 and RUSTSEC-2026-0659. `Cargo.toml` now requires 1.0.157 or newer.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/381"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-073",
+  "group": "issue-322",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "`lambo re-embed --missing-only` on a session with no embedding contract is refused before it embeds anything, naming the full re-embed.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-074",
+  "group": "issue-260",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "When either calibration switch is off and a layer has no explicit `min_similarity`, `lambo serve` now warns if the fallback floor is stricter than the calibrated floor.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/269"
+  },
+  "source_date": "2026-11-19"
+ },
+ {
+  "id": "bc-075",
+  "group": "issue-257",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "The graph-size count fields are additive in ledger v1, and the MCP response shape is unchanged.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/271"
+  },
+  "source_date": "2026-11-19"
+ },
+ {
+  "id": "bc-076",
+  "group": "pull-388",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "With rmcp 3.17.0, a `tools/call` whose `arguments` is `null` or not an object is a JSON-RPC error (`-32602`). A `null` used to run the tool with no arguments.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/388"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-077",
+  "group": "issue-375",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "Stopwords are dropped from a statement's word order, except that a word written exactly `A` counts unless it comes first, so `migrate A to B` and `migrate B to A` are different.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/392"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-078",
+  "group": "issue-334",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "`reqwest 0.13` removed the `rustls-tls` feature and switched its default `rustls` feature to `aws-lc-rs` with `rustls-platform-verifier`, which uses the OS certificate store instead of bundled `webpki-roots`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/334"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-079",
+  "group": "pull-278",
+  "side": "calibration",
+  "kind": "action",
+  "text": "The README was rewritten for v0.14.0: all AWS and Bedrock sections and the standalone CockroachDB sponsor table were removed, and CockroachDB is presented as one peer store adapter alongside `memory`, `sqlite` and `postgres`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/278"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-080",
+  "group": "issue-233",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "The elastic embedder has no calibration row, and `canary = \"verify\"` is recommended because Elastic can change the model behind a stable id.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-09"
+ },
+ {
+  "id": "bc-081",
+  "group": "issue-298",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "The daemon's detectors now insert inside a crate-internal `HotList::sync_cycle`, which defers the sort, the bound and the budget while they run, cuts the list to the cycle's condition set, then enforces both once, also when a detector panics.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-082",
+  "group": "pull-368",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "The 0.16.0 re-pin gate on the CUDA rig passes: 0 of 330 replayed calls differ, the top 8 are identical on all 200 A/B pairs, 12 concurrent runs have 0 failed writes, and session load is 2.4-3.0% faster on 0.16.0.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/368"
+  },
+  "source_date": "2026-11-27"
+ },
+ {
+  "id": "bc-083",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "Every write of the canary pin row lands only if the row is still exactly what its writer read. `re-embed` reads and judges the pin again after its rewrite, then swaps against that read.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/398"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-084",
+  "group": "pull-381",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "`ureq` stays at 3.5.2: 3.6.0 turns on `aws-lc-sys`, which `deny.toml` bans.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/381"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-085",
+  "group": "pull-232",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "Ordinary CI repetition was reduced by combining the SQLite lint, full tests and vector acceptance guards, separating matrix cache keys, cancelling superseded PR runs, and classifying Rust versus documentation inputs.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/232"
+  },
+  "source_date": "2026-11-04"
+ },
+ {
+  "id": "bc-086",
+  "group": "issue-279",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A layered hit's durable names are strictly scoped to the shown hit's session, so deduplicated copies from farther layers never leak names across sessions.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/285"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-087",
+  "group": "issue-256",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "Every recall now reports how strong its best match was. Nothing is thresholded, and which hits are returned and how they rank are unchanged.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/262"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-088",
+  "group": "issue-323",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "PostgreSQL indexes a fixed-width SHA-256 digest of the canonical key within each session, while Lambo stores the full canonical key for matching.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/360"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-089",
+  "group": "issue-263",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "When a planned dispatch declines and a vector leg would have run, the recall releases the graph lock, runs the skipped gather, takes the lock again, retries the dispatch on that snapshot and otherwise blends with both legs.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/264"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-090",
+  "group": "issue-256",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "Confidence basis `noisy-or-v0` is `1 − (1−a)(1−b)`, with `a = S/(S+5)` and `b` the cosine rescaled at the contract's pairwise null median. It is reported for a text query when both legs ran and the contract has a measured median.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/262"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-091",
+  "group": "pull-337",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "`scripts/docs/check-doc-anchors.py` requires every `lean:` anchor to name a declared theorem or def, every `const:` a pinned constant, and every `code:` a declaration in an existing file. A page listed in `REQUIRED` cannot lose its anchors.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/337"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-092",
+  "group": "issue-333",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "`sqlx-sqlite 0.8.6` caps `libsqlite3-sys` at `^0.30.1`, blocking the fix for RUSTSEC-2026-0459 (bundled SQLite before 3.54.0, an uninitialized page-cache read on a mismatched `-wal` page size). `sqlx 0.9.1` widens `libsqlite3-sys` to `>=0.30.1, <0.41.0`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/333"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-093",
+  "group": "pull-218",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "Upgrading to 0.8.0 needs no schema change and no `lambo provision`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/218"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-094",
+  "group": "issue-322",
+  "side": "calibration",
+  "kind": "action",
+  "text": "On a session with no embedding contract, `lambo re-embed` now stamps the contract first, then writes the vectors. A session that already has a contract is re-embedded exactly as before.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-095",
+  "group": "issue-320",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "An index request authorized before erasure can still land, because the lease check and the Elastic request are separate operations. It cannot recreate the erased session's sync marker.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/356"
+  },
+  "source_date": "2026-11-25"
+ },
+ {
+  "id": "bc-096",
+  "group": "issue-279",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "`lambo_inspect` renders up to three durable display names, in normalized-key order, as `names: [...]` in text and `focus.names` in `structuredContent`; unnamed foci remain byte-identical.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/285"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-097",
+  "group": "issue-320",
+  "side": "calibration",
+  "kind": "action",
+  "text": "A former writer stops submitting session writes to the recall mirror once a lease check detects the advanced token.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/356"
+  },
+  "source_date": "2026-11-25"
+ },
+ {
+  "id": "bc-098",
+  "group": "issue-350",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "In the Lean models' `Spec` and `Proofs` layout, a `Spec` file holds the definitions and one `abbrev Spec.<name> : Prop` per guarantee; a `Proofs` file holds `theorem <name> : Spec.<name>` and the lemmas.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/372"
+  },
+  "source_date": "2026-11-28"
+ },
+ {
+  "id": "bc-099",
+  "group": "pull-219",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "In the 0.8.0 re-pin gate with 16 agents, recall p50 / p99 was 191 / 946 ms on 0.6.0, 43 / 133 ms on 0.7.0 and 50 / 135 ms on 0.8.0.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/219"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-100",
+  "group": "pull-284",
+  "side": "calibration",
+  "kind": "action",
+  "text": "`CLAUDE.md` holds `@AGENTS.md`, so that Claude Code loads the repository's `AGENTS.md` rules natively instead of missing the 8-hex ID citation and durable-naming guidance.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/284"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-101",
+  "group": "issue-300",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "Solo canonization dates a dependence by the turn that wrote it, in both of the Solo score's time terms, so some Solo Candidates and Venerables can lose score.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-102",
+  "group": "pull-351",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "81 theorems were deleted under the purpose bar, each listed in `formal/audit/deleted-theorems.tsv` with its reason, among them the whole unimplemented gated-order design.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/351"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-103",
+  "group": "issue-256",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "`top_legs.bm25` is the raw score, never the `1.0` an exact-name match is ranked with; `exact_name_match` reports that match separately.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/262"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-104",
+  "group": "issue-233",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "For the elastic embedder, `api_key_env` names the variable that holds the key, which is sent as `Authorization: ApiKey`, only over https or over http to a loopback address.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/234"
+  },
+  "source_date": "2026-11-09"
+ },
+ {
+  "id": "bc-105",
+  "group": "issue-332",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "rmcp turns an argument deserialization failure into an `isError` result; only an unknown tool stays a JSON-RPC error.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/332"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-106",
+  "group": "issue-375",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "Statements (Logic, Constraint, Observation) are the same concept only when their keys match and their words come in the same order. Labels (Entity, Resource) still match in any order.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/392"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-107",
+  "group": "issue-263",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "The re-gather after a declined dispatch runs at most once per recall and the query is not embedded again. No graph lock is held across the gather.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/264"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-108",
+  "group": "issue-334",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "`hf-hub 1.0` requires `reqwest ^0.13`, so upgrading both together avoids compiling `reqwest` twice.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/334"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-109",
+  "group": "pull-330",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "The live database CI jobs were removed because only SQLite runs on the dogfood rigs. The Postgres, Elastic and Cockroach live tests stay `#[ignore]`d, to be run by hand before those backends are used.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/330"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-110",
+  "group": "pull-278",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "The README's MCP tool count is 9: 8 core tools plus `lambo_derive_image`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/278"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-111",
+  "group": "issue-276",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "With discovery on, a grant whose scope already covers every served session also reads any live, non-erased, addressable session at `/s/<session>/...`, including sessions created after startup. Exact-name and `session_prefix` scopes are unchanged.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/287"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-112",
+  "group": "pull-344",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A held write answers `pending_replay` while held, and the close never answers it `failed`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/344"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-113",
+  "group": "issue-181",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "`similar_signals = true` also counts a `Semantic` edge, or same-contract cosine at or above the effective merge threshold, as a repeat. Measured against the identical-text control, these two signals added +3 facets on injected copies but lost 42 on labelled near-misses. Every wrong skip came from 5 related-but-distinct pairs that the write path had merged.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/216"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-114",
+  "group": "issue-332",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "A claims audit of the MCP reference found four sentences that describe rmcp 3.1.2's behaviour, not Lambo's. Each one must be checked again after an rmcp bump.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/332"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-115",
+  "group": "issue-256",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "Recall `confidence` is provisional, and the wire shape says so: an object with a named, versioned `basis` and `provisional: true`, never a bare number.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/262"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-116",
+  "group": "issue-303",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "Structural classification and subject selection of a dependency question use the same Unicode normalization and marker iterator.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/364"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-117",
+  "group": "issue-321",
+  "side": "calibration",
+  "kind": "action",
+  "text": "Normal mirror writes are split into the same bounded bulk requests as repairs. The lease is checked before every chunk, and the sync marker is published after all chunks succeed.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/361"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-118",
+  "group": "issue-350",
+  "side": "calibration",
+  "kind": "action",
+  "text": "The second Drain pull request takes the model's history out of the specification: `Spec` propositions go from 42 to 28, and no guarantee is weakened.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/373"
+  },
+  "source_date": "2026-11-28"
+ },
+ {
+  "id": "bc-119",
+  "group": "pull-218",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A session holding a `SuspectedSupersedes` edge cannot be loaded by a 0.7.0 or older binary, so keep a backup before rolling back from 0.8.0.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/218"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-120",
+  "group": "issue-260",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A deliberately configured higher layer floor stays silent. Calibration affects only unset layer floors; an explicitly configured minimum similarity remains in effect.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/269"
+  },
+  "source_date": "2026-11-19"
+ },
+ {
+  "id": "bc-121",
+  "group": "issue-332",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "The three staged dependency-upgrade waves were superseded by one pass that does all three after rmcp releases the chrono change, and also removes chrono, Bedrock and every unmaintained crate.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/332"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-122",
+  "group": "pull-382",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "The two macOS release assets (`macos-arm64` and `macos-arm64-metal`) build on `macos-26` instead of `macos-15`. The binaries still target macOS 11.0; the SDK they build against is newer.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/382"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-123",
+  "group": "pull-344",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "The Drain model's close, crash and shutdown theorems were all stated over the older worker layer, and nothing said so; an outside review found this. Restating them over the current worker found no Rust bug.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/344"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-124",
+  "group": "issue-321",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "An older fencing token is rejected before it can change the Elasticsearch mirror's version counter.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/361"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-125",
+  "group": "pull-381",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "`zune-jpeg` stays at 0.5.15: 0.5.17 decodes JPEG to different pixels, which would change the canonical image and need a prompt profile bump.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/381"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-126",
+  "group": "pull-351",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "Every Lean theorem either is used by another proof, or its doc comment says in one sentence what it guarantees about which Rust behaviour. Anything else is deleted. Theorem count is not a goal.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/351"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-127",
+  "group": "pull-232",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "The release preflight rejects docs-only success, stale attempts, wrong commits and mismatched versions; downstream jobs use the validated SHA.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/232"
+  },
+  "source_date": "2026-11-04"
+ },
+ {
+  "id": "bc-128",
+  "group": "issue-338",
+  "side": "calibration",
+  "kind": "action",
+  "text": "Nonblank MCP agent IDs within the byte cap now get the single-line diagnostic when they contain a control or line separator. The message names the offending code point.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/358"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-129",
+  "group": "issue-298",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "While a daemon cycle's hits fit, the hot list holds every one of them; when they do not, only they are evicted, the lowest-priority first.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-130",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "A lease release scoped to the token is not enough to protect a later attach, because an acquire by the same holder keeps the token.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/394"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-131",
+  "group": "issue-303",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "The serve watcher wakes on the first stale flush that fences a handle, without waiting for a heartbeat. The quiet fence used while the serve answers an erase request is preserved.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/364"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-132",
+  "group": "issue-263",
+  "side": "evaluation",
+  "kind": "decision",
+  "text": "A dispatch on a single concept is no longer planned at `top_k = 0`, where it could never answer. Such a recall is an ordinary blend.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/264"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-133",
+  "group": "issue-321",
+  "side": "calibration",
+  "kind": "action",
+  "text": "A recall-mirror repair rebuilds from the durable snapshot that was used to recheck an ahead sync marker.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/361"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-134",
+  "group": "issue-378",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "Any memory-derived component should document its source of truth, its provenance and scope, what invalidates it, how it is reconstructed, and its erasure semantics.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/issues/378"
+  },
+  "source_date": "2026-12-20"
+ },
+ {
+  "id": "bc-135",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "An abandoned attach's release runs its store call on a tracked task and is never dropped; 2 s now bounds only how long the caller waits. The shutdown uses one 10 s deadline for both of its waits on such a release.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/397"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-136",
+  "group": "pull-382",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "PR CI does not run the release workflow, so no release build has run on `macos-26` yet. It needs a trial run before the next tag.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/382"
+  },
+  "source_date": "2026-12-22"
+ },
+ {
+  "id": "bc-137",
+  "group": "issue-256",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "`top_legs` holds the best BM25 and the best vector cosine over every candidate each phase-1 leg scored in the caller's own session, returned or not. `null` means the leg did not run; `bm25` is `0.0` when it ran and matched nothing.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/262"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-138",
+  "group": "issue-312",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "The queued lease-loss detach holds a weak reference, so it cannot keep the old handle or its memory alive and delay a reattach.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/357"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-139",
+  "group": "pull-232",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A release requires successful full main CI for the exact tagged commit before any release build. It then builds, packages and publishes without rerunning tests.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/232"
+  },
+  "source_date": "2026-11-04"
+ },
+ {
+  "id": "bc-140",
+  "group": "issue-247",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "`[web] embedder = false` or `serve-web --no-embedder` turn the vector leg off. Recall then runs on its keyword and recent legs, `/api/session` and `/api/pulse` report `vector_search: false`, and confidence uses the `keyword-only-v0` basis.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/326"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-141",
+  "group": "pull-337",
+  "side": "calibration",
+  "kind": "action",
+  "text": "Each behavioural sentence of the canonization page cites its backing in an invisible MDX comment: `lean:` a theorem, `const:` a pinned constant, `code:` a declaration where no model covers the claim, `oracle:` the worked example tables.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/337"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-142",
+  "group": "issue-279",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "`Ledger.restart_times_by_session()` tracks `uptime_secs` monotonicity independently per session, ignoring non-integer and boolean values. `restart_times()` returns the chronologically sorted union of all per-session restarts, so callers expecting a flat list still work.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/281"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-143",
+  "group": "pull-284",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "AGENTS.md warning triage has three tiers: act on contradiction, reservation and conflict lines, and scope-check a `⚑ Load-bearing pillar` line.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/284"
+  },
+  "source_date": "2026-11-20"
+ },
+ {
+  "id": "bc-144",
+  "group": "pull-351",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "The 11 large Lean models were split along the Rust's seams into subdirectories, giving 55 model files, and 18 generic list facts moved into a shared `Lib/List.lean`.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/351"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-145",
+  "group": "issue-375",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "Derive matched whole sentences by the canonical key, which sorts its words. \"The embedder depends on the store\" was folded into \"the store depends on the embedder\" and reported as a match.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/392"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-146",
+  "group": "issue-303",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "An HTTP erase conflict message now explains that it can name the current serve when a detached session still has a live lease. The existing erase checks and status are kept.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/364"
+  },
+  "source_date": "2026-11-26"
+ },
+ {
+  "id": "bc-147",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "While an abandoned attach's lease release is pending, this process does not ask the store for that session's lease.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/397"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-148",
+  "group": "issue-277",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "At resolve, only the pin and Cockroach's `VECTOR(n)` can refuse a vector width. For SQLite and Postgres the compatibility check compares a number with itself.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/327"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-149",
+  "group": "issue-276",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "With session discovery, each request probes existence and erasure before a lazy, `max_loaded_sessions`-bounded load, so erased and unknown sessions keep the uniform `404`.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-150",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "When an attach was given up, `lambo serve` released its lease under a 2 s wait and then dropped the call. Dropping it does not recall a statement the store already has, so the release could land after the session had been attached again. Releases are scoped by holder, so it took the new attach's lease, and the next heartbeat fenced a healthy session.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/397"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-151",
+  "group": "pull-219",
+  "side": "calibration",
+  "kind": "action",
+  "text": "The dogfood rig was re-pinned from 0.6.0 to 0.8.0 on 2026-10-28, skipping 0.7.0, after a gate run three ways on copies of the live store (9,746 concepts).",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/219"
+  },
+  "source_date": "2026-10-28"
+ },
+ {
+  "id": "bc-152",
+  "group": "issue-247",
+  "side": "calibration",
+  "kind": "constraint",
+  "text": "A bind beyond loopback with no credential is refused before anything is built, with exit 2, by both `lambo serve --transport http` and `lambo serve-web`. Before, `serve` built the store and the embedder and was then refused with exit 1, while `serve-web` refused the same bind with exit 2, also after the build.",
+  "source": {
+   "file": "CHANGELOG.md",
+   "commit": "649ad475"
+  },
+  "source_date": "2026-11-27"
+ },
+ {
+  "id": "bc-153",
+  "group": "issue-375",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "A statement that reaches a durable name in a word order that is neither the name's nor its target's is refused, instead of being folded into the target.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/392"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-154",
+  "group": "pull-337",
+  "side": "calibration",
+  "kind": "observation",
+  "text": "Solo sessions are support times at least 24 hours apart, not calendar days.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/337"
+  },
+  "source_date": "2026-11-22"
+ },
+ {
+  "id": "bc-155",
+  "group": "issue-277",
+  "side": "calibration",
+  "kind": "action",
+  "text": "The macOS onboarding kit has a starter `examples/macos-solo/lambo.toml` that sets Solo promotion, SQLite, candle BGE-M3 on Metal, a `general` layer, and per-repository sessions through a `[[serve.projects]]` map with a worktree wildcard.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/327"
+  },
+  "source_date": "2026-11-23"
+ },
+ {
+  "id": "bc-156",
+  "group": "pull-393",
+  "side": "evaluation",
+  "kind": "observation",
+  "text": "Six tests resolved a config while reading the process environment without the lock that the tests which change it hold. Now and then one saw another test's variable and failed.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/393"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-157",
+  "group": "issue-304",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "If another build changed the canary pin during a re-embed and `--repin-canary` was not given, the pin is left alone and the command exits with status 1. The message says the rewrite is saved and gives the two repairs.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/398"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-158",
+  "group": "pull-265",
+  "side": "calibration",
+  "kind": "decision",
+  "text": "0.13.0 is a minor version because `RecallResult` and `ContractCalibration` gained public fields, so Rust callers that build either with a struct literal must add them. The wire changes are additive.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/265"
+  },
+  "source_date": "2026-11-18"
+ },
+ {
+  "id": "bc-159",
+  "group": "pull-353",
+  "side": "calibration",
+  "kind": "action",
+  "text": "Mirrored guides were added for Lean formal verification, MCP transport selection, operating an HTTP writer, and troubleshooting missing memory.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/353"
+  },
+  "source_date": "2026-11-25"
+ },
+ {
+  "id": "bc-160",
+  "group": "pull-393",
+  "side": "evaluation",
+  "kind": "action",
+  "text": "`test_util::with_clean_env` runs those config resolves with the environment lock held and every variable a resolve reads unset.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/393"
+  },
+  "source_date": "2026-12-23"
+ },
+ {
+  "id": "bc-161",
+  "group": "issue-375",
+  "side": "evaluation",
+  "kind": "constraint",
+  "text": "References (`depends_on`, `against`) given as text reach a statement only in its own word order, or through its name.",
+  "source": {
+   "url": "https://github.com/nrynss/lambo/pull/392"
+  },
+  "source_date": "2026-12-23"
+ }
+]

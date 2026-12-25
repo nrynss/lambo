@@ -13,6 +13,60 @@ awaits the owner now. Every item says who labelled it (`labeller`,
 note and is kept out of the export and out of every reported number until
 the owner settles it.
 
+## What v0 is, and is not
+
+**v0 is a development and regression set. Its `held_out` split is not held-out evidence.** Use it to develop a change and to see that a later change did not make things worse. Do not quote a `held_out` number from it as an independent measurement. The split names stay as they are, so that old reports can still be compared with new runs.
+
+There are three reasons, each counted from the files here. First, the split leaks. It is a hash of the item id, not of the subject, so one subject is on both sides: all 21 topics have queries in both splits, 60 of the 100 concepts are named by queries in both, 82 of the 97 `held_out` answerable queries name a concept that a `dev` query also names, and 117 of the 185 `held_out` pairs share a text with a `dev` pair. Second, the `held_out` half has been read many times. Nine committed reports quote numbers from it: `evidence/eval-set/`, `evidence/issue-87-calibration/`, `evidence/issue-173-fusion/`, `evidence/issue-181/`, `evidence/issue-198-trigger/`, `evidence/issue-198c-candidates/`, `evidence/issue-221/`, `evidence/issue-237/` and `evidence/issue-254/`. Each tuned on `dev` only, but the set has guided choices since October 2026, and a half that is read after every change is no longer unseen. Third, every one of the 106 no-answer queries was written to have no answer, by the same labeller that wrote the corpus, and 32 of them are in `held_out`. Their style may give them away, and no rate of real misses follows from them.
+
+Every query has one labeller, and no item was labelled twice. Of the 547 pairs, 395 and 142 were labelled by one agent each and 10 by the owner. The committed BGE-M3 run in `evidence/eval-set/` was taken on an earlier state of the files (403 pairs, 204 answerable queries); it has not been taken again on the 547 and 262 here.
+
+An independent number needs a slice that was split by subject before it was labelled, labelled twice without scores, and frozen before the first run. That slice is in `blind/`, described next. Real ledger queries are not part of either: a ledger query is not public text, and none is committed here.
+
+## The blind slice (`blind/`)
+
+The blind slice is there to give the abstention gate (#174) questions that the memory cannot answer: at least 100 to tune on (the calibration side) and at least 100 to be judged on (the evaluation side). Its rules are in `blind/PROTOCOL.md`, which was written before any of its text and committed together with the corpus. The corpus is 161 concepts copied or shortened from public text of this repository dated after 2026-10-27, in 50 groups; a group is an issue with its pull requests, and a hash of the group gives all its concepts and questions one side. The 602 questions were written by a model that saw only the title and first paragraph of 86 issues, never the corpus. No-answer is therefore found, not written: about half the issues were held out of the corpus by the hash, and both labellers read the whole corpus for every question. It was frozen on 2026-12-25, with the hash of every file in `blind/manifest.json`; `blind/reads.md` logs every read of the evaluation side.
+
+**It was labelled by two models of one family (Claude); model labels, not audited.** A question's kind is computed from the two labels:
+
+| Kind | Calibration | Evaluation |
+|---|---:|---:|
+| `no_answer` (both found nothing) | 124 | 138 |
+| `answerable` (both found an answer) | 12 | 26 |
+| `partial` (both found only help) | 46 | 78 |
+| `disputed` (the two differ) | 12 | 32 |
+| `cross_side` (a label names a concept of the other side) | 79 | 55 |
+| All | 273 | 329 |
+
+The slice does what it was built for and little more. It has the no-answer questions, but only 12 and 26 agreed answerable ones. The main reason is that few questions were answerable at all: both labellers found an answer to 54 of the 602, 20 on the calibration side and 34 on the evaluation side. The `cross_side` rule then takes 8 from each side. Under it a question that either labeller tied to a concept of the other side counts in neither class, so that no subject is on both sides, and in a project this small many questions touch a concept of another group. Those questions are kept in the files and are not evidence for either side.
+
+**What it cannot measure.** The slice has too few answerable questions to measure ranking or to say much about how many real answers a gate throws away. They come from only 6 groups on the calibration side and 12 on the evaluation side, and one group, `issue-304`, gives 9 of the 26. A gate that lost none of them could still be losing up to about 22% of real answers, by the 12, or up to about 11%, by the 26. Those are one-sided 95% bounds that take the questions as independent; they come in groups, so the slice supports even less than that. The no-answer questions cannot make up for it, because a gate that refuses everything scores perfectly on `no_answer`. So a `no_answer` number from this slice is never reported without the answers lost beside it, as a count out of 12 or 26.
+
+Agreement, before the `cross_side` rule is applied, with 95% intervals from resampling groups (`blind/agreement.json`, from `scripts/eval/agreement.py`):
+
+| | Calibration (273 questions, 30 groups) | Evaluation (329 questions, 35 groups) |
+|---|---|---|
+| Raw agreement | 0.886 [0.857, 0.922] | 0.875 [0.834, 0.911] |
+| Cohen's kappa | 0.800 [0.742, 0.862] | 0.792 [0.716, 0.851] |
+| Agreement on `no_answer` | 0.905 [0.874, 0.937] | 0.911 [0.864, 0.946] |
+| Agreement on `answerable` | 0.889 [0.765, 0.968] | 0.829 [0.667, 0.913] |
+| Agreement on `partial` | 0.863 [0.818, 0.906] | 0.850 [0.802, 0.889] |
+| Same answer set, where both call it answerable | 0.900 [0.762, 1.000] | 0.912 [0.818, 1.000] |
+
+No question was put in `no_answer` by one labeller and `answerable` by the other; every dispute has `partial` on one side. Agreement shows that the instructions can be followed the same way twice. It does not show that the labels are right: two models of one family share blind spots, and a person has not yet checked a sample. The owner's audit of 40 agreed questions is still to come (`scripts/eval/assemble_blind.py audit-sheet`, then `audit-score`).
+
+**A known weakness.** The writers and the labellers ran as agent sessions whose standing context also held this repository's `AGENTS.md` and the operator's own agent rules, which state some facts about the project. Writers were told not to draw on them, and labellers that a fact known from them is not in the corpus; nothing checks that they obeyed. The manifest records it, with how the sessions were run. A report that quotes a number from this slice says all three things: one model family, not audited, and this weakness. A measurement gives its number on agreed questions and, beside it, the same number with every disputed question counted as `no_answer` and then as `answerable`.
+
+**A second known weakness: 20 questions do not stand alone.** The writers were asked for questions that can be understood without the issue they came from, and 20 of the 602 cannot: they point at something they neither name nor describe, as in "this change", with nothing in the question to say which. The labellers saw only the text, so a `no_answer` for one of these may mean that nobody could tell what was asked. On the calibration side there are 4: 1 `no_answer` (`bq-0088`), 1 `partial` (`bq-0048`), 1 `disputed` (`bq-0418`) and 1 `cross_side` (`bq-0027`). On the evaluation side there are 16: 8 `no_answer` (`bq-0029`, `bq-0075`, `bq-0255`, `bq-0347`, `bq-0406`, `bq-0464`, `bq-0485`, `bq-0521`), 1 `answerable` (`bq-0230`), 3 `partial` (`bq-0153`, `bq-0222`, `bq-0530`), 2 `disputed` (`bq-0152`, `bq-0214`) and 2 `cross_side` (`bq-0040`, `bq-0356`). The questions stay in the slice as they were frozen, and a measurement also gives its number without them. That leaves 123 and 130 agreed no-answer questions, so both sides keep the 100 they need. One model made this list, by the criterion in section 11 of `blind/PROTOCOL.md`, and no second reader has checked it.
+
+**What the commits show, and what rests on the operator's word.** The commits show that the protocol, the corpus and the groups were committed before the questions and the labels, and have not changed since but for the protocol's revisions 3 and 4. They do not show that the protocol was written before the corpus, or the questions before the labels: each of those pairs was committed with one time, and the questions file already holds the kinds computed from the labels. That order is the operator's word. So are the writer's model id and the statement that no embedding or score was computed on the slice before the freeze, and neither of those two was verified. The session logs show each writer and each labeller opening only its own sheet, but they are not public, and only the operator's side has read them.
+
+**How the seed was chosen.** At 15:41:58 on 2026-12-25 (+05:30), about three minutes before the protocol was first written, a script printed the number of groups and of tasks on each side for five seeds, `lambo-190-blind-v1` to `lambo-190-blind-v5`. The first, which is also the script's default, was used. No concept, question or label existed then, but it cannot be said that the seed was chosen without sight of the splits.
+
+**A known flaw in the corpus.** `bc-105` leaves out a version. Its source describes rmcp 3.1.2, and the concept states the same behaviour with no version. `bc-076` describes rmcp 3.17.0, where a `tools/call` with `null` or non-object `arguments` is a JSON-RPC error, so the two read as if they disagree. The corpus is frozen, so the flaw is recorded here and the text stays as it is.
+
+`python3 scripts/eval/check_blind.py` checks the files against the protocol, its stop rule and its kappa rule included, and computes the agreement report and the manifest's counts again. It searches for private text by its form, so it cannot detect the name of a person, an employer or a machine. `scripts/pre-push.sh` runs it and the tests in `scripts/eval/`. `tests/eval_set.rs` loads the slice through `examples/eval_measure/blind.rs` and checks what a Rust reader relies on: the files parse, every id a label names exists, sides agree with the groups, kinds follow from the two labels, and the counts are the manifest's. Its hygiene guard walks `blind/` with the rest of this directory. No example measures the slice yet.
+
 ## Files
 
 | File | What |
@@ -91,8 +145,8 @@ Per consumer:
 - **#173**: 262 answerable queries with graded ids; nDCG@10 is computed by
   the measurement example.
 - **#174**: 106 no-answer queries (32 in held-out); #174 wants at least 100
-  per contract, so a held-out-only evaluation is short until the owner adds
-  ledger misses.
+  per contract, so this set cannot give #174 an evaluation number. The
+  `blind/` slice is meant for that (see "What v0 is, and is not").
 - **#175 (concluded, not adopted)**: the separate frozen-store experiment is
   archived under [`research/issue-175/`](../../research/issue-175/), with its
   [final disposition](../../research/issue-175/disposition-2026-11-12.md).
@@ -296,9 +350,13 @@ place (labeller "Narayan SS (owner)"), keeping its id, split and
    `python3 scripts/eval/sample_store_pairs.py --store copy.db --session lambo-dev --out sheet.json --key key.json`
    draws 60 pairs per cosine bin ([0.55, 0.65) to [0.85, 1]) and writes the
    store's SHA-256 into the key file.
-2. `python3 scripts/eval/ledger_misses.py --ledger calls.jsonl --out misses.json`
-   lists every distinct recall query, weakest view first: queries that once
-   returned nothing, then the lowest best cosine, then unranked ones.
+2. `python3 scripts/eval/ledger_misses.py --ledger calls.jsonl --session <session> --out misses.json --key misses-key.json`
+   writes every distinct recall query of that one session as a sheet of query
+   text only, in a seeded random order, with any leading `[work ...]` tag
+   removed. Hit counts and cosines go to the key file, which the labeller
+   does not open; nothing is chosen or ordered by a score. A ledger records
+   no judgement, so the sheet lists candidates, not misses. Keep both files
+   outside the repository.
 3. Label both sheets. A row is kept only when its `label` is set and its
    `private` is set to `false`, after checking that both texts may be
    published; leave `private` as `null` (or set `true`) on anything unsure,

@@ -126,7 +126,8 @@ pub struct EvalSet {
     pub export: Vec<ExportPair>,
 }
 
-fn read<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<T, String> {
+/// Parse the JSON file `name` in `dir`; an error names the file.
+pub fn read<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Result<T, String> {
     let path = dir.join(name);
     let bytes = std::fs::read(&path).map_err(|e| format!("{}: {e}", path.display()))?;
     serde_json::from_slice(&bytes).map_err(|e| format!("{}: {e}", path.display()))

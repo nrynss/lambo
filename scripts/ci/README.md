@@ -2,12 +2,12 @@
 
 | When | What runs |
 |---|---|
-| Before every push, on your machine | `scripts/pre-push.sh`: formatting, clippy on three feature sets, the docs build, every test suite, and the docs and CI script checks |
-| Pull request, and push to `main` | `ci.yml`: formatting and clippy (`lint`), and the docs checks (`docs-mirror`) |
+| Before every push, on your machine | `scripts/pre-push.sh`: formatting, clippy on three feature sets, the docs build, every test suite, and the docs, CI script and evaluation set checks |
+| Pull request, and push to `main` | `ci.yml`: the CI script and evaluation set checks (`changes`), formatting and clippy (`lint`), and the docs checks (`docs-mirror`) |
 | Pull request that touches the Lean models, the Rust they describe, or the dependencies | `lean.yml` (also on `main`), `model-drift.yml`, `dependencies.yml` (also weekly) |
 | Release | `ci.yml` started by hand: every test suite and feature build on Linux, and a compile check of the Metal build on macOS |
 
-CI runs no tests on a pull request or after a merge. **A failing test is caught
+CI runs no Rust tests on a pull request or after a merge. **A failing test is caught
 by `scripts/pre-push.sh` or not until the release**, so run it before every push.
 With no option it skips the cargo checks when nothing that Rust reads has
 changed since `origin/main`; `--all` runs everything.
