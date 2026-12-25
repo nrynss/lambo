@@ -20,7 +20,8 @@ holds before and after #374.
 
 Results: `demote_refused_unchanged`, `demote_refused_iff`, `demote_ids`, `demote_names_ok`,
 `demote_load_ok`, `demote_unnamed`. The cases show today's partial write, that the returned ids
-may repeat and may be old, and a sentence with a full stop, which reaches a name only after #374.
+may repeat and may be old, two refusals that are not about word order, and a sentence with a full
+stop, which reaches a name only after #374.
 
 Boundary: the interaction, which the transaction also covers; the re-upsert of a held target and
 its edge (the concept list does not change); the index mirror and the daemon; the empty group id
@@ -393,6 +394,17 @@ example : demote ord1 rulingName ruling
 -- The ruling quoted twice: its id is returned twice. So the returned ids are not distinct.
 example : (demote ord1 rulingName ruling
     (chunk ["The single writer lease", "the single-writer lease"])).2 = some [1, 1] := by decide
+
+-- Not only another word order is refused. A name need not be spelled in its target's words: when
+-- the target says something else, a line in the name's own words is not the target.
+example : demote ord1 rulingName [stored 1 .logic "each session has one writer at a time"]
+      (chunk ["First fact.", "Single writer lease", "Last fact."]) =
+    ([stored 1 .logic "each session has one writer at a time"], none) := by decide
+
+-- And when the target is gone, every line that holds the name's key is refused: the name stays
+-- reserved.
+example : demote ord1 rulingName [] (chunk ["First fact.", "The single writer lease"]) =
+    ([], none) := by decide
 
 -- A sentence with its full stop does not reach the name today: it is stored, in either order.
 example : demote ord1 rulingName ruling (chunk ["The single writer lease."]) =

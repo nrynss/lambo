@@ -389,9 +389,11 @@
     blocked name the operator removes one name row and provisions again.
   - `formal/LamboProofs/Statement/Demote/Planned.lean` (#386): `demote` as one
     plan and one transaction. A refused call writes nothing
-    (`demote_refused_unchanged`), is refused exactly for a sentence a durable
-    name holds in another word order (`demote_refused_iff`), and a chunk no
-    name touches is stored as today (`demote_unnamed`).
+    (`demote_refused_unchanged`), and a call is refused exactly for a sentence
+    whose key a durable name holds while the name's target does not have the
+    sentence's word order: another order, a target worded differently, or a
+    target that is gone (`demote_refused_iff`). A chunk no name touches is
+    stored as today (`demote_unnamed`).
   - `formal/LamboProofs/Feedback/Planned.lean` (#380): the handle table of
     recall feedback. Feedback is accepted only for a live handle issued to
     the same agent id and session, inside its lifetime, and for a hit that
