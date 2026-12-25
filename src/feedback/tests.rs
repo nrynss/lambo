@@ -907,6 +907,9 @@ fn a_remote_an_address_and_an_absolute_path_are_hashes() {
         "git@github.com:nrynss/lambo.git",
         "jane.doe@example.com",
         "/Users/jane/private/notes",
+        "file:/Users/jane/private/notes",
+        "build-host:/Users/jane/private/notes",
+        "C:/Users/jane/private/notes",
         "~/private/notes",
         "/",
     ] {
@@ -921,6 +924,7 @@ fn a_word_without_spaces_is_kept_whatever_it_says() {
         "the-writer-lease-must-be-renewed-before-every-write",
         "0123456789abcdefABCDEF0123456789",
         "private/notes",
+        "build-host:private/notes",
     ] {
         assert_eq!(safe(word), word);
     }

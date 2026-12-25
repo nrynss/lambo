@@ -58,9 +58,10 @@
 //! Every string that comes from outside (agent id, session, scope and the
 //! values of the work tag) goes through [`safe`]. It is written as it is only
 //! when it is one word of 1 to 128 characters of `A-Z a-z 0-9 _ . : / # -`,
-//! and as a SHA-256 prefix otherwise. A text that contains `@` or `://`, or
+//! and as a SHA-256 prefix otherwise. A text that contains `@` or `:/`, or
 //! starts with `/` or `~`, is always hashed, so a pasted remote with a token
-//! in it, an e-mail address and an absolute path do not reach the file.
+//! in it, an e-mail address and an absolute path, with a host or a drive
+//! before it or not, do not reach the file.
 //!
 //! **The file is private all the same, as the call ledger is.** One word
 //! without spaces of up to 128 characters still passes in each field, and a
@@ -127,17 +128,18 @@ const SAFE_CHARS: usize = 128;
 /// SHA-256.
 ///
 /// A plain word is 1 to 128 characters of `A-Z a-z 0-9 _ . : / # -`, does not
-/// start with `/` and does not contain `://`. Prose with spaces, a URL, an
-/// absolute path, a path from `~` and an e-mail address are therefore hashed
-/// (`~` and `@` are not in the alphabet). A bare token, a relative path and
-/// prose joined with hyphens are plain words and pass.
+/// start with `/` and does not contain `:/`. Prose with spaces, a URL, an
+/// absolute path (`/x`, `host:/x` and `C:/x` alike), a path from `~` and an
+/// e-mail address are therefore hashed (`~` and `@` are not in the alphabet).
+/// A bare token, a relative path and prose joined with hyphens are plain words
+/// and pass.
 pub fn safe(text: &str) -> String {
     let plain = (1..=SAFE_CHARS).contains(&text.len())
         && text
             .bytes()
             .all(|b| b.is_ascii_alphanumeric() || b"_.:/#-".contains(&b))
         && !text.starts_with('/')
-        && !text.contains("://");
+        && !text.contains(":/");
     if plain {
         text.to_owned()
     } else {
