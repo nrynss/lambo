@@ -103,6 +103,19 @@ impl<D: Dialect> PgStore<D> {
             sqlx::query(stmt).execute(pool).await.map_err(backend)?;
         }
         self.assert_live_schema_width(pool).await?;
+        // #374: a store with nothing to re-key follows the current rule.
+        sqlx::query(
+            "INSERT INTO store_meta (key, value) SELECT CAST($1 AS TEXT), CAST($2 AS TEXT) \
+             WHERE NOT EXISTS (SELECT 1 FROM concepts) \
+               AND NOT EXISTS (SELECT 1 FROM concept_names) \
+               AND NOT EXISTS (SELECT 1 FROM synonyms) \
+             ON CONFLICT (key) DO NOTHING",
+        )
+        .bind(crate::store::rekey::REKEY_MARKER_KEY)
+        .bind(crate::store::rekey::REKEY_MARKER_VALUE)
+        .execute(pool)
+        .await
+        .map_err(backend)?;
         Ok(())
     }
 
@@ -178,6 +191,20 @@ impl<D: Dialect> PgStore<D> {
                     D::NAME
                 )));
             }
+        }
+        // #374: keys written under an earlier rule are not found by this
+        // build, so a store `lambo provision` has not re-keyed is refused.
+        let rule: Option<String> =
+            sqlx::query_scalar("SELECT value FROM store_meta WHERE key = $1")
+                .bind(crate::store::rekey::REKEY_MARKER_KEY)
+                .fetch_optional(pool)
+                .await
+                .map_err(backend)?;
+        if !crate::store::rekey::marker_admits(rule.as_deref()) {
+            return Err(crate::store::rekey::not_rekeyed_err(
+                D::NAME,
+                rule.as_deref(),
+            ));
         }
         Ok(())
     }

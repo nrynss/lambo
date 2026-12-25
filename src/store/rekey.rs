@@ -1,59 +1,81 @@
-//! Re-key stored concepts after the canonical-key rule changed: identifier
-//! tokens stopped being stemmed (#148), and empty stems stopped reaching the
-//! key (#301).
+//! Re-key a store after the identity rule changed: identifier tokens stopped
+//! being stemmed (#148), empty stems stopped reaching the key (#301), and
+//! identity stopped reading the outside marks of a text (#374).
 //!
-//! Builds before #148 stemmed every token, so a stored concept whose content
-//! holds an identifier token (`v2`, `2122de39e47e`, `src/main.rs`) carries a
-//! key the current [`canonical_key`] no longer derives, and a new write of the
-//! same text would mint a second concept. Builds before #301 kept the empty
-//! stem Snowball English gives `''s`, so `''s-lease` was stored as `" leas"`,
-//! where the current rule derives `leas`. `lambo provision` calls
+//! `lambo provision` calls
 //! [`crate::store::GraphStore::rekey_canonical_keys`], which reads every
-//! concept's `(id, session, content, key, type)` and the synonyms, plans here,
-//! and writes the plan in one transaction.
+//! concept's `(id, session, content, key, type)`, the synonym rows and the
+//! durable names, plans here ([`plan_rekey`]), and writes the plan in one
+//! transaction. Lean: `formal/LamboProofs/Statement/Spec.lean` and
+//! `Proofs.lean`, section "The re-key" (`planRows`, `planNames`,
+//! `storedAfter`; `rekey_plan_load`, `rekey_names_load`,
+//! `rekey_action_rows`).
 //!
-//! The plan only touches a row whose stored key is exactly what one of the
-//! old rules derives from its content (through the session's synonyms):
-//! [`legacy_canonical_key`] (before #148, empty stems kept) or
-//! [`unfiltered_canonical_key`] (from #148 up to #301). Anything else
-//! (a repository-scoped Resource key, an action key (#385), a key a current
-//! build wrote) is left alone, so a rerun finds nothing to do. An action
-//! still holds the canonical key of its text against the rows that move
-//! ([`crate::graph::stored_key::lookup_key`]), as a statement. That holds for
-//! the rules above, which are all older than action keys. A later change to
-//! the tokenizer or the stemmer must re-key actions too: a load compares the
-//! order half of an action key with the content, so a session whose actions
-//! keep the old order half would not load. Already-merged concepts stay
-//! merged: the surviving concept keeps the content its first write gave it.
+//! #374 changed the key and the order sequence of nearly every stored
+//! sentence (one that ends in a full stop), so unlike the two older changes
+//! this one is not optional: a store that was not re-keyed is refused at
+//! attach ([`marker_admits`]). Each session is planned by itself, in four
+//! steps.
 //!
-//! A row whose new key would make it the same concept as another concept in
-//! the session (possible only when a current build wrote that concept before
-//! the re-key ran) keeps its old key and is reported, never merged. Since
-//! #375 that means the other holds the key and either both are labels or the
-//! two have one word order ([`crate::graph::canonical::same_concept`]): such
-//! a pair would break the rule a load checks and, for two labels, the
-//! stores' unique index. Two statements in different word orders may take
-//! one new key. A row also keeps its old key when its staging placeholder
-//! ([`placeholder_key`]) is one another concept already holds: keys are
-//! caller-supplied, so the planner checks rather than assumes. So does a row
-//! whose new key is the key of a durable name bound to another concept
-//! ([`NameRow`]): the session would no longer load.
+//! 1. **Durable names** take the key their spelling has now
+//!    ([`crate::graph::names::name_key`]). Two spellings of one name on one
+//!    concept that now share a key are folded into one row
+//!    ([`RekeyPlan::folded_names`]).
+//! 2. **Concepts.** A row is a candidate when its stored key is one an older
+//!    rule derives from its text, through the session's synonyms
+//!    ([`legacy_canonical_key`] before #148, [`unfiltered_canonical_key`] up
+//!    to #301, [`untrimmed_canonical_key`] up to #374), or is the row's own
+//!    placeholder ([`placeholder_key`]), where an earlier run set it aside.
+//!    A candidate moves to the key its text has now unless it would then be
+//!    the same concept as another ([`crate::graph::canonical::same_concept`]:
+//!    one key, and both labels or one word order), or a durable name bound
+//!    to another concept holds that key, or the key would be empty. Such a
+//!    row keeps its old key and is reported, never merged
+//!    ([`RekeyPlan::collisions`], [`RekeyPlan::kept_empty`]). A key no rule
+//!    derives (a repository-scoped path, a key a synonym row gave that is
+//!    gone since) is left alone.
+//! 3. **Actions** (#385). The canonical half of an action key moves as a
+//!    plain key does. The order half is written again from the content, for
+//!    every action, because a load compares it with the content. A row whose
+//!    order half is neither the sequence the rule before #374 gives nor the
+//!    one the rule gives now is left and reported
+//!    ([`RekeyPlan::stale_actions`]); its session does not load.
+//! 4. **Rows that stay.** The order sequence changed, so two rows that keep
+//!    their key can be one concept now (`renew lease.` and `renew lease`
+//!    under the key one synonym row gave both). The later one by id is set
+//!    aside on its placeholder and reported ([`RekeyPlan::set_aside`]). It
+//!    is a candidate in the next run and gets its key once the other row is
+//!    gone.
 //!
-//! A row whose new key would be empty (its text has only stopwords and empty
-//! stems, such as `''s ''s`, which an old build stored as `" "`) also keeps
-//! its old key and is reported ([`RekeyPlan::kept_empty`]): an empty key is
-//! one no write accepts, and in the key index every stopword-only text would
-//! resolve to that concept. Like a collision, such a row keeps the marker
-//! from being recorded (fail closed), so every provision reports it until the
-//! concept is retracted by its full id. It cannot be rewritten: a write of the
-//! same text derives the empty key and is refused.
+//! Then **synonym rows**: a row whose target text no longer gives the key
+//! of the concept it led to is pointed at that concept's content
+//! ([`RekeyPlan::synonym_changes`]), or reported when that does not give
+//! the key either ([`RekeyPlan::unresolved_synonyms`]).
+//!
+//! Nothing is merged or deleted, except the second spelling of a folded
+//! name. A row that keeps an old key is still found by recall and by id;
+//! writing its text again reaches the other concept.
+//!
+//! **A blocked session** ([`RekeyPlan::blocked`]) has nothing written:
+//! a name that [`name_key`](crate::graph::names::name_key) now refuses, two
+//! names bound to two concepts that now share a key, a name whose new key
+//! another concept holds, or a row that holds another row's placeholder
+//! (a key no rule derives). Which name gives way is the operator's choice:
+//! delete one `concept_names` row and provision again. Other sessions of
+//! the store are not affected.
+//!
+//! Every row whose stored key changes is parked on its placeholder between
+//! the two update passes, actions included, so no intermediate state trips
+//! the unique index: rows may trade keys, and an action whose order half is
+//! written again can take the stored key another action is leaving.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 use crate::graph::canonical::{
     canonical_key, legacy_canonical_key, ordered_stems, unfiltered_canonical_key,
+    untrimmed_canonical_key, untrimmed_ordered_stems,
 };
-use crate::graph::stored_key::{is_stored_label, lookup_key};
+use crate::graph::stored_key::{action_key, is_stored_label, StoredKey};
 use crate::types::ConceptType;
 
 /// One stored concept, as the re-key reads it. `id` is the adapter's id text.
@@ -77,37 +99,33 @@ impl KeyRow {
 }
 
 /// What holds a key during the plan: whether it is a label, and its order
-/// sequence. Two of these under one key are the same concept when both are
-/// labels or their sequences are equal (`same_concept`, on rows).
+/// sequence under the current rule. Two of these under one key are the same
+/// concept when both are labels or their sequences are equal
+/// (`same_concept`, on rows).
 struct Held {
     label: bool,
     order: Vec<String>,
 }
 
 impl Held {
-    fn of(row: &KeyRow) -> Self {
-        Held {
-            label: is_stored_label(row.concept_type, &row.canonical_key),
-            order: ordered_stems(&row.content),
-        }
-    }
-
     fn same(&self, other: &Held) -> bool {
         (self.label && other.label) || self.order == other.order
     }
 }
 
-/// One stored durable name, as the re-key reads it: a name's key must not be
-/// a concept key of another concept in the session, or the session no
-/// longer loads. `node_id` is the adapter's id text, as [`KeyRow::id`].
+/// One stored durable name, as the re-key reads it. `node_id` is the
+/// adapter's id text, as [`KeyRow::id`]; `name` is the spelling the key is
+/// derived from.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct NameRow {
     pub session_id: String,
     pub name_key: String,
     pub node_id: String,
+    pub name: String,
 }
 
-/// One planned key change.
+/// One planned key change of a concept: the whole stored keys, so an
+/// action's are action keys.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct KeyChange {
     pub id: String,
@@ -115,121 +133,387 @@ pub struct KeyChange {
     pub new_key: String,
 }
 
+/// One planned key change of a durable name.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NameChange {
+    pub session_id: String,
+    pub name: String,
+    pub old_key: String,
+    pub new_key: String,
+}
+
+/// A second spelling of one name on one concept: under the current rule it
+/// has the key of the spelling `kept`, so its row is removed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FoldedName {
+    pub session_id: String,
+    pub name: String,
+    pub old_key: String,
+    pub kept: String,
+}
+
+/// A synonym row, by session and source text; with its target texts when
+/// the row is rewritten.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SynonymChange {
+    pub session_id: String,
+    pub source_key: String,
+    pub old_target: String,
+    pub new_target: String,
+}
+
+/// Why a session was left as it is.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Blocked {
+    /// `name_key` refuses the spelling now: it trims to an id (`deadbeef.`).
+    NameRefused { name: String, name_key: String },
+    /// Two names bound to two concepts have one key now.
+    NamesShareKey {
+        name: String,
+        name_key: String,
+        other: String,
+        new_key: String,
+    },
+    /// A concept that is not the name's target holds the name's new key.
+    NameKeyHeld {
+        name: String,
+        name_key: String,
+        new_key: String,
+        concept: String,
+    },
+    /// The concept `holder` is stored under the placeholder of `id`.
+    PlaceholderTaken { id: String, holder: String },
+}
+
+impl std::fmt::Display for Blocked {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Blocked::NameRefused { name, name_key } => write!(
+                f,
+                "the name {name:?} (name_key {name_key:?}) is an id once its outside marks \
+                 are trimmed, which no name may be"
+            ),
+            Blocked::NamesShareKey {
+                name,
+                name_key,
+                other,
+                new_key,
+            } => write!(
+                f,
+                "the names {name:?} (name_key {name_key:?}) and {other:?} are bound to two \
+                 concepts and both have the key {new_key:?} now"
+            ),
+            Blocked::NameKeyHeld {
+                name,
+                name_key,
+                new_key,
+                concept,
+            } => write!(
+                f,
+                "the name {name:?} (name_key {name_key:?}) has the key {new_key:?} now, which \
+                 concept {concept} holds and the name is not bound to"
+            ),
+            Blocked::PlaceholderTaken { id, holder } => write!(
+                f,
+                "concept {holder} is stored under the re-key placeholder of concept {id}"
+            ),
+        }
+    }
+}
+
+/// A session of which nothing was written, and why.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BlockedSession {
+    pub session_id: String,
+    pub reasons: Vec<Blocked>,
+}
+
 /// What the re-key will do (or did).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct RekeyPlan {
-    /// Rows to re-key, sorted by id.
+    /// Concept rows to re-key, sorted by id.
     pub changes: Vec<KeyChange>,
     /// Rows that keep their old key because under the new one the row would
-    /// be the same concept as another (or the row's staging placeholder is
-    /// taken, or a durable name bound to another concept holds the new
-    /// key), by id.
+    /// be the same concept as another, or a durable name bound to another
+    /// concept holds the new key, by id.
     pub collisions: Vec<String>,
     /// Rows that keep their old key because the current rule gives them the
     /// empty key, by id.
     pub kept_empty: Vec<String>,
+    /// Rows this run moved to their placeholder key, because they kept
+    /// their key and are now the same concept as an earlier row that kept
+    /// the same key, by id.
+    pub set_aside: Vec<String>,
+    /// Actions left as they are because the order half of their key is not
+    /// a sequence the content gives, or the key is not on a Resource, by
+    /// id. Their sessions do not load.
+    pub stale_actions: Vec<String>,
+    /// Durable names to re-key.
+    pub name_changes: Vec<NameChange>,
+    /// Second spellings of one name, removed.
+    pub folded_names: Vec<FoldedName>,
+    /// Synonym rows pointed at the content of the concept they led to.
+    pub synonym_changes: Vec<SynonymChange>,
+    /// Synonym rows that no longer lead to the concept they led to, as
+    /// `(session, source text)`.
+    pub unresolved_synonyms: Vec<(String, String)>,
+    /// Sessions of which nothing was written.
+    pub blocked: Vec<BlockedSession>,
     /// The store's `store_meta` marker ([`REKEY_MARKER_KEY`]) said a previous
     /// re-key finished clean, so nothing was read or planned (#171).
     pub skipped: bool,
 }
 
-/// The `store_meta` key a clean re-key records (#171), so the next
-/// `lambo provision` skips the full concept scan.
+/// The `store_meta` key the re-key records its result under.
 ///
-/// Written in the re-key's own transaction, and only when it left no
-/// collision and no row kept from an empty key behind
-/// ([`RekeyPlan::is_clean`]): such a store is checked again on every
-/// provision, since the operator may resolve it. Removed again by a forced
-/// re-key (`lambo provision --rekey`) that finds one.
+/// Written in the re-key's own transaction: [`REKEY_MARKER_VALUE`] when the
+/// pass left nothing behind ([`RekeyPlan::is_clean`]), and
+/// [`REKEY_MARKER_OPEN`] when it reported something. A fresh store gets the
+/// clean value when its schema is created. The next `lambo provision` skips
+/// the scan only for the clean value (#171); an open store is checked again
+/// on every provision, since the operator may have resolved what was
+/// reported. `lambo provision --rekey` runs the full pass whatever the
+/// marker says.
+///
+/// Attach reads it too (#374, [`marker_admits`]): a store with no marker, or
+/// with one an older rule recorded, is refused until it is provisioned.
 ///
 /// The marker records what this build did, not what every writer since has
-/// done: a pre-#148 binary still writing to a Postgres or Cockroach store
-/// after the re-key (a 0.6.0 cannot open a migrated SQLite store) writes
-/// stemmed keys the skip will not see. `lambo provision --rekey` runs the
-/// full pass whatever the marker says.
+/// done: an older binary that still writes to the store after the re-key
+/// writes keys of its own rule, which neither the skip nor the attach check
+/// sees. Upgrade every process on a store together, and run
+/// `lambo provision --rekey` after a mistake.
 pub const REKEY_MARKER_KEY: &str = "canonical_key_rule";
+
+/// The value [`REKEY_MARKER_KEY`] holds once every key follows the current
+/// rule. It changes whenever the rule does (#301, #374), so a store whose
+/// marker an older build recorded is scanned again, and refused at attach
+/// until then.
+pub const REKEY_MARKER_VALUE: &str = "374-outer-marks";
+
+/// The value [`REKEY_MARKER_KEY`] holds when the re-key ran under the
+/// current rule and reported something it left behind.
+pub const REKEY_MARKER_OPEN: &str = "374-outer-marks:open";
+
+/// Whether a store whose marker is `marker` may be attached to: its keys
+/// were re-keyed under the current rule, cleanly or with a report.
+pub fn marker_admits(marker: Option<&str>) -> bool {
+    matches!(marker, Some(REKEY_MARKER_VALUE | REKEY_MARKER_OPEN))
+}
+
+/// The attach refusal for a store that was not re-keyed under the current
+/// rule (#374). `store` names the adapter.
+pub fn not_rekeyed_err(store: &str, marker: Option<&str>) -> crate::types::StoreError {
+    let found = match marker {
+        None => "it records no re-key".to_string(),
+        Some(other) => format!("it records the rule {other:?}"),
+    };
+    crate::types::StoreError::Capability(format!(
+        "{store} store's canonical keys were not re-keyed to the rule of this build \
+         ({REKEY_MARKER_VALUE}; {found}): since #374 a text is the same concept with and \
+         without its final full stop, comma or semicolon and its outside quotes or brackets, \
+         and concepts stored under the earlier rule would not be found. Stop every holder on \
+         this store, upgrade every process that uses it, and run `lambo provision` against it, \
+         then retry"
+    ))
+}
 
 impl RekeyPlan {
     /// Whether the pass left nothing behind, so the store may record
-    /// [`REKEY_MARKER_KEY`]: no collision and no row kept from an empty key.
-    /// Either one withdraws the marker, so every provision reports it again
-    /// until the operator resolves it.
+    /// [`REKEY_MARKER_VALUE`]; otherwise it records [`REKEY_MARKER_OPEN`]
+    /// and every provision reports again until the operator resolves it.
+    /// A folded name and a rewritten synonym row are done, not left behind.
     pub fn is_clean(&self) -> bool {
-        self.collisions.is_empty() && self.kept_empty.is_empty()
+        self.collisions.is_empty()
+            && self.kept_empty.is_empty()
+            && self.set_aside.is_empty()
+            && self.stale_actions.is_empty()
+            && self.unresolved_synonyms.is_empty()
+            && self.blocked.is_empty()
+    }
+
+    /// The marker value this pass records.
+    pub fn marker(&self) -> &'static str {
+        if self.is_clean() {
+            REKEY_MARKER_VALUE
+        } else {
+            REKEY_MARKER_OPEN
+        }
+    }
+
+    /// Whether the plan writes anything but the marker.
+    pub fn writes(&self) -> usize {
+        self.changes.len()
+            + self.name_changes.len()
+            + self.folded_names.len()
+            + self.synonym_changes.len()
     }
 }
 
-/// The value [`REKEY_MARKER_KEY`] holds once every key follows the current
-/// rule. It changed when #301 changed the rule, so a store whose marker a
-/// build before #301 recorded is scanned once more.
-pub const REKEY_MARKER_VALUE: &str = "301-empty-stems-dropped";
+/// One concept row during the plan of its session.
+struct Planned<'a> {
+    row: &'a KeyRow,
+    /// The key the row is looked up under as stored.
+    lookup: &'a str,
+    action: bool,
+    /// An action the plan leaves alone.
+    stale: bool,
+    /// The lookup key the row may move to.
+    wants: Option<String>,
+    held: Held,
+}
 
-/// Plan the re-key. `synonyms` maps `(session_id, source_key)` to the
-/// synonym's target text, as the `synonyms` table stores it; `names` are the
-/// session's durable names, whose keys a concept may take only if the name
-/// is bound to it.
+/// Plan the re-key. `rows` are every concept in id order; `synonyms` maps
+/// `(session_id, source_key)` to the synonym's target text, as the
+/// `synonyms` table stores it; `names` are the durable names.
 pub fn plan_rekey(
     rows: &[KeyRow],
     synonyms: &HashMap<(String, String), String>,
     names: &[NameRow],
 ) -> RekeyPlan {
-    let mut candidates: BTreeMap<String, (usize, String)> = BTreeMap::new();
-    let mut kept_empty: Vec<String> = Vec::new();
-    for (i, r) in rows.iter().enumerate() {
-        // The write path's raw lookup (trimmed, exact) before normalizing;
-        // trimming the target again changes no token.
-        let raw = r.content.trim();
-        let effective = synonyms
-            .get(&(r.session_id.clone(), raw.to_string()))
-            .map_or(raw, String::as_str);
-        if legacy_canonical_key(effective, |_| None) != r.canonical_key
-            && unfiltered_canonical_key(effective, |_| None) != r.canonical_key
-        {
-            continue;
-        }
-        let new_key = canonical_key(effective, |_| None);
-        if new_key == r.canonical_key {
-            continue;
-        }
-        // Never write the empty key: no write accepts it, and the key index
-        // would resolve every stopword-only text to this concept.
-        if new_key.is_empty() {
-            kept_empty.push(r.id.clone());
-            continue;
-        }
-        candidates.insert(r.id.clone(), (i, new_key));
+    let mut sessions: BTreeSet<&str> = rows.iter().map(|r| r.session_id.as_str()).collect();
+    sessions.extend(names.iter().map(|n| n.session_id.as_str()));
+    sessions.extend(synonyms.keys().map(|(s, _)| s.as_str()));
+    let mut plan = RekeyPlan::default();
+    for session in sessions {
+        let rows: Vec<&KeyRow> = rows.iter().filter(|r| r.session_id == session).collect();
+        let names: Vec<&NameRow> = names.iter().filter(|n| n.session_id == session).collect();
+        let synonyms: BTreeMap<&str, &str> = synonyms
+            .iter()
+            .filter(|((s, _), _)| s == session)
+            .map(|((_, source), target)| (source.as_str(), target.as_str()))
+            .collect();
+        plan_session(session, &rows, &synonyms, &names, &mut plan);
     }
-    // A changed row parks on its placeholder between the two update passes.
-    // Keys are caller-supplied, so a non-Observation concept in the same
-    // session may already hold that placeholder; parking there would break
-    // the unique index and roll the whole re-key back. Refuse such a row up
-    // front (it keeps its old key and is reported).
-    let all_keys: HashSet<(&str, &str)> = rows
+    plan.changes.sort_by(|a, b| a.id.cmp(&b.id));
+    for ids in [
+        &mut plan.collisions,
+        &mut plan.kept_empty,
+        &mut plan.set_aside,
+        &mut plan.stale_actions,
+    ] {
+        ids.sort();
+    }
+    plan
+}
+
+/// The plan of one session, added to `plan`; for a blocked session only its
+/// [`BlockedSession`].
+fn plan_session(
+    session: &str,
+    rows: &[&KeyRow],
+    synonyms: &BTreeMap<&str, &str>,
+    names: &[&NameRow],
+    plan: &mut RekeyPlan,
+) {
+    let mut blocked: Vec<Blocked> = Vec::new();
+    let mut kept_empty: Vec<String> = Vec::new();
+
+    // Step 1, first half: the key each name's spelling has now.
+    let name_keys: Vec<Option<String>> = names
         .iter()
-        .filter(|r| !r.observation())
-        .map(|r| (r.session_id.as_str(), r.canonical_key.as_str()))
+        .map(|n| crate::graph::names::name_key(&n.name).ok())
         .collect();
-    let mut refused: HashSet<String> = candidates
+    for (i, n) in names.iter().enumerate() {
+        let Some(key) = &name_keys[i] else {
+            blocked.push(Blocked::NameRefused {
+                name: n.name.clone(),
+                name_key: n.name_key.clone(),
+            });
+            continue;
+        };
+        if let Some(j) = (0..names.len())
+            .find(|&j| name_keys[j].as_ref() == Some(key) && names[j].node_id != n.node_id)
+        {
+            blocked.push(Blocked::NamesShareKey {
+                name: n.name.clone(),
+                name_key: n.name_key.clone(),
+                other: names[j].name.clone(),
+                new_key: key.clone(),
+            });
+        }
+    }
+
+    // Steps 2 and 3, first half: what each row is and where it may move.
+    let planned: Vec<Planned<'_>> = rows
         .iter()
-        .filter(|(id, (i, _))| {
-            let r = &rows[*i];
-            !r.observation()
-                && all_keys.contains(&(r.session_id.as_str(), placeholder_key(id).as_str()))
+        .map(|&row| {
+            let stored = StoredKey::of(&row.canonical_key);
+            let lookup = stored.lookup();
+            let new_order = ordered_stems(&row.content);
+            let stale = match stored {
+                StoredKey::Action { order, .. } => {
+                    row.concept_type != ConceptType::Resource
+                        || (order != new_order.join(" ")
+                            && order != untrimmed_ordered_stems(&row.content).join(" "))
+                }
+                _ => false,
+            };
+            let scoped = matches!(stored, StoredKey::Scoped(_));
+            // The write path's raw lookup (trimmed, exact) before
+            // normalizing; trimming the target again changes no token.
+            let raw = row.content.trim();
+            let effective = synonyms.get(raw).copied().unwrap_or(raw);
+            let old_form = legacy_canonical_key(effective, |_| None) == lookup
+                || unfiltered_canonical_key(effective, |_| None) == lookup
+                || untrimmed_canonical_key(effective, |_| None) == lookup
+                || lookup == placeholder_key(&row.id);
+            let mut wants = None;
+            if !stale && !scoped && old_form {
+                let new_key = canonical_key(effective, |_| None);
+                if new_key == lookup {
+                    // Already under the current rule.
+                } else if new_key.is_empty() {
+                    // Never write the empty key: no write accepts it, and the
+                    // key index would resolve every stopword-only text to
+                    // this concept.
+                    kept_empty.push(row.id.clone());
+                } else {
+                    wants = Some(new_key);
+                }
+            }
+            Planned {
+                row,
+                lookup,
+                action: stored.is_action(),
+                stale,
+                wants,
+                held: Held {
+                    label: is_stored_label(row.concept_type, &row.canonical_key),
+                    order: new_order,
+                },
+            }
         })
-        .map(|(id, _)| id.clone())
         .collect();
+
+    // A row that holds the placeholder of another: no rule derives such a
+    // key, and parking the other row there would break the unique index.
+    let by_lookup: HashMap<&str, &str> = planned
+        .iter()
+        .map(|p| (p.lookup, p.row.id.as_str()))
+        .collect();
+    for p in &planned {
+        if let Some(&holder) = by_lookup.get(placeholder_key(&p.row.id).as_str())
+            && holder != p.row.id
+        {
+            blocked.push(Blocked::PlaceholderTaken {
+                id: p.row.id.clone(),
+                holder: holder.to_string(),
+            });
+        }
+    }
+
     // A durable name's key is held by the concept it is bound to: a load
     // refuses a name whose key another concept carries (Observations
-    // included), so a row whose new key is such a name's key is refused as
-    // a collision. Names are not re-keyed, so this is fixed before the
-    // fixpoint.
-    for (id, (i, new_key)) in &candidates {
-        let r = &rows[*i];
-        if names
-            .iter()
-            .any(|n| n.session_id == r.session_id && n.name_key == *new_key && n.node_id != *id)
+    // included), so a row whose new key is such a name's new key is refused
+    // as a collision.
+    let mut refused: HashSet<&str> = HashSet::new();
+    for p in &planned {
+        let Some(new_key) = &p.wants else { continue };
+        if (0..names.len())
+            .any(|i| name_keys[i].as_ref() == Some(new_key) && names[i].node_id != p.row.id)
         {
-            refused.insert(id.clone());
+            refused.insert(&p.row.id);
         }
     }
     // Fixpoint (Lean `Statement.rekeyRound`, `newlyRefused`): each round
@@ -239,68 +523,205 @@ pub fn plan_rekey(
     // is refused, and then its own old key stays held too; any other is held
     // from then on. So rows may trade keys, and two statements in different
     // word orders may take one new key. The loop ends because the refused
-    // set only grows. At its exit the plan's result passes the load check
-    // (`Statement.rekey_plan_uniq`), given that the rows that keep their key
-    // pass it among themselves, which a store that loaded does.
-    let orders: HashMap<&str, Held> = rows
-        .iter()
-        .filter(|r| !r.observation())
-        .map(|r| (r.id.as_str(), Held::of(r)))
-        .collect();
+    // set only grows.
     loop {
-        let mut held: HashMap<(&str, &str), Vec<&Held>> = HashMap::new();
-        for r in rows.iter().filter(|r| !r.observation()) {
-            if !candidates.contains_key(&r.id) || refused.contains(&r.id) {
+        let mut held: HashMap<&str, Vec<&Held>> = HashMap::new();
+        for p in planned.iter().filter(|p| !p.row.observation()) {
+            if p.wants.is_none() || refused.contains(p.row.id.as_str()) {
                 // #385: an action holds the canonical key of its text.
-                held.entry((&r.session_id, lookup_key(&r.canonical_key)))
-                    .or_default()
-                    .push(&orders[r.id.as_str()]);
+                held.entry(p.lookup).or_default().push(&p.held);
             }
         }
         let mut changed = false;
-        for (id, (i, new_key)) in &candidates {
-            let r = &rows[*i];
-            if r.observation() || refused.contains(id) {
+        for p in planned.iter().filter(|p| !p.row.observation()) {
+            let Some(new_key) = &p.wants else { continue };
+            if refused.contains(p.row.id.as_str()) {
                 continue;
             }
-            let mine = &orders[r.id.as_str()];
-            let holders = held.entry((&r.session_id, new_key)).or_default();
-            if holders.iter().any(|other| mine.same(other)) {
-                refused.insert(id.clone());
+            let holders = held.entry(new_key.as_str()).or_default();
+            if holders.iter().any(|other| p.held.same(other)) {
+                refused.insert(&p.row.id);
                 changed = true;
             } else {
-                holders.push(mine);
+                holders.push(&p.held);
             }
         }
         if !changed {
             break;
         }
     }
-    kept_empty.sort();
-    let mut plan = RekeyPlan {
-        kept_empty,
-        ..RekeyPlan::default()
-    };
-    for (id, (i, new_key)) in candidates {
-        if refused.contains(&id) {
-            plan.collisions.push(id);
+    let moves = |p: &Planned<'_>| p.wants.is_some() && !refused.contains(p.row.id.as_str());
+
+    // Step 4 (Lean `Statement.setAside`): of the rows that stay, in id
+    // order, one that is now the same concept as an earlier one is set
+    // aside. A stale action and a scoped path hold their key and are never
+    // moved.
+    let mut aside: HashSet<&str> = HashSet::new();
+    {
+        let mut held: HashMap<&str, Vec<&Held>> = HashMap::new();
+        let stays = |p: &&Planned<'_>| !p.row.observation() && !moves(p);
+        for p in planned.iter().filter(stays).filter(|p| p.stale) {
+            held.entry(p.lookup).or_default().push(&p.held);
+        }
+        for p in planned.iter().filter(stays).filter(|p| !p.stale) {
+            let holders = held.entry(p.lookup).or_default();
+            if holders.iter().any(|other| p.held.same(other)) {
+                aside.insert(&p.row.id);
+            } else {
+                holders.push(&p.held);
+            }
+        }
+    }
+
+    // The key each row is looked up under after the plan.
+    let final_lookup = |p: &Planned<'_>| -> String {
+        if aside.contains(p.row.id.as_str()) {
+            placeholder_key(&p.row.id)
+        } else if moves(p) {
+            p.wants.clone().expect("a moving row has a new key")
         } else {
+            p.lookup.to_string()
+        }
+    };
+
+    // Step 1, second half: a name whose new key a concept other than its
+    // target holds after steps 2 to 4.
+    let finals: Vec<String> = planned.iter().map(&final_lookup).collect();
+    for (i, n) in names.iter().enumerate() {
+        let Some(key) = &name_keys[i] else { continue };
+        if let Some(j) =
+            (0..planned.len()).find(|&j| finals[j] == *key && planned[j].row.id != n.node_id)
+        {
+            blocked.push(Blocked::NameKeyHeld {
+                name: n.name.clone(),
+                name_key: n.name_key.clone(),
+                new_key: key.clone(),
+                concept: planned[j].row.id.clone(),
+            });
+        }
+    }
+
+    if !blocked.is_empty() {
+        plan.blocked.push(BlockedSession {
+            session_id: session.to_string(),
+            reasons: blocked,
+        });
+        return;
+    }
+
+    // The concept rows: every stored key that changes.
+    plan.kept_empty.extend(kept_empty);
+    for (p, lookup) in planned.iter().zip(&finals) {
+        let id = p.row.id.as_str();
+        if p.stale {
+            plan.stale_actions.push(id.to_string());
+            continue;
+        }
+        if aside.contains(id) {
+            plan.set_aside.push(id.to_string());
+        } else if p.wants.is_some() && !moves(p) {
+            plan.collisions.push(id.to_string());
+        }
+        let new_key = if p.action {
+            action_key(lookup, &p.held.order)
+        } else {
+            lookup.clone()
+        };
+        if new_key != p.row.canonical_key {
             plan.changes.push(KeyChange {
-                id,
-                old_key: rows[i].canonical_key.clone(),
+                id: id.to_string(),
+                old_key: p.row.canonical_key.clone(),
                 new_key,
             });
         }
     }
-    plan
+
+    // The names (Lean `Statement.planNames`): each on the key its spelling
+    // has now. Of several rows with one new key, which are bound to one
+    // concept here, the one that already holds the key stays, else the
+    // first by spelling.
+    let mut by_key: BTreeMap<&str, Vec<&NameRow>> = BTreeMap::new();
+    for (i, n) in names.iter().enumerate() {
+        let key = name_keys[i].as_deref().expect("no name is blocked");
+        by_key.entry(key).or_default().push(n);
+    }
+    for (new_key, mut group) in by_key {
+        group.sort_by_key(|n| (n.name_key != new_key, n.name.as_str()));
+        let kept = group[0];
+        if kept.name_key != new_key {
+            plan.name_changes.push(NameChange {
+                session_id: session.to_string(),
+                name: kept.name.clone(),
+                old_key: kept.name_key.clone(),
+                new_key: new_key.to_string(),
+            });
+        }
+        for n in &group[1..] {
+            plan.folded_names.push(FoldedName {
+                session_id: session.to_string(),
+                name: n.name.clone(),
+                old_key: n.name_key.clone(),
+                kept: kept.name.clone(),
+            });
+        }
+    }
+
+    // Synonym rows. A write of a row's source text is keyed by the row's
+    // target text. Where that key changed and the concepts it led to did not
+    // all move with it, the row is pointed at the content of one of them,
+    // which gives their key.
+    for (&source, &target) in synonyms {
+        let old_key = untrimmed_canonical_key(target, |_| None);
+        let new_key = canonical_key(target, |_| None);
+        if old_key == new_key {
+            continue;
+        }
+        let led_to: Vec<usize> = (0..planned.len())
+            .filter(|&i| planned[i].lookup == old_key || planned[i].lookup == target)
+            .collect();
+        let keys: BTreeSet<&str> = led_to.iter().map(|&i| finals[i].as_str()).collect();
+        if keys.is_empty() || keys.iter().all(|k| *k == new_key) {
+            continue;
+        }
+        let content = (keys.len() == 1)
+            .then(|| {
+                led_to
+                    .iter()
+                    .map(|&i| planned[i].row.content.trim())
+                    .find(|c| {
+                        !synonyms.contains_key(c)
+                            && keys.contains(canonical_key(c, |_| None).as_str())
+                    })
+            })
+            .flatten();
+        match content {
+            Some(content) => plan.synonym_changes.push(SynonymChange {
+                session_id: session.to_string(),
+                source_key: source.to_string(),
+                old_target: target.to_string(),
+                new_target: content.to_string(),
+            }),
+            None => plan
+                .unresolved_synonyms
+                .push((session.to_string(), source.to_string())),
+        }
+    }
 }
 
 /// The placeholder a changed row holds between the two update passes, so no
-/// intermediate state can trip the unique index (two rows trading keys). The
-/// normaliser splits on `-`, so no derived key contains `lambo-rekey`; and
-/// it is plain text, which Postgres accepts (it refuses NUL).
+/// intermediate state can trip the unique index (two rows trading keys),
+/// and the key a row that was set aside keeps. The normaliser splits on `-`,
+/// so no derived key contains `lambo-rekey`; and it is plain text, which
+/// Postgres accepts (it refuses NUL).
 pub fn placeholder_key(id: &str) -> String {
     format!("~lambo-rekey~:{id}")
+}
+
+/// Where a durable name's row is parked between the two update passes:
+/// two names may trade keys. `old_key` is unique in its session, and no
+/// name key holds `lambo-rekey`.
+pub fn name_placeholder_key(old_key: &str) -> String {
+    format!("~lambo-rekey~:name:{old_key}")
 }
 
 /// The first live lease among `(session, holder)` rows whose lease has not
@@ -316,31 +737,84 @@ pub fn first_live_holder(rows: &[(String, String)]) -> Option<&(String, String)>
 /// the old keys and would flush them back (or mint a duplicate).
 pub fn live_lease_err(session: &str, holder: &str, pending: usize) -> crate::types::StoreError {
     crate::types::StoreError::Capability(format!(
-        "cannot re-key {pending} concept(s) to the current canonical-key rule (#148, #301) \
+        "cannot re-key {pending} row(s) to the current canonical-key rule (#148, #301, #374) \
          while session {session:?} is held by {holder:?}: a running holder keeps the old \
          keys in memory. Stop every holder on this store, then rerun `lambo provision`"
     ))
 }
 
-/// The provision line for a plan that was applied.
+/// The provision line for a plan that was applied. Blocked sessions come
+/// first.
 pub fn report(plan: &RekeyPlan) -> String {
     if plan.skipped {
-        return "canonical keys already follow the current rule (#148, #301; recorded in store_meta; \
-                `lambo provision --rekey` checks every concept again)"
+        return "canonical keys already follow the current rule (#148, #301, #374; recorded in \
+                store_meta; `lambo provision --rekey` checks every concept again)"
             .to_owned();
     }
-    let mut out = format!(
-        "re-keyed {} concept(s) to the current canonical-key rule (#148, #301)",
-        plan.changes.len()
-    );
+    let mut out = String::new();
+    if !plan.blocked.is_empty() {
+        out.push_str(&format!(
+            "{} session(s) BLOCKED and left as they were, so they will not load: ",
+            plan.blocked.len()
+        ));
+        for (i, b) in plan.blocked.iter().enumerate() {
+            if i > 0 {
+                out.push_str("; ");
+            }
+            let reasons: Vec<String> = b.reasons.iter().map(Blocked::to_string).collect();
+            out.push_str(&format!(
+                "session {:?}: {}",
+                b.session_id,
+                reasons.join(", and ")
+            ));
+        }
+        out.push_str(
+            ". To unblock a session, choose the name that gives way, delete its row (`DELETE \
+             FROM concept_names WHERE session_id = '<session>' AND name_key = '<name_key>' AND \
+             name = '<name>'`), and run `lambo provision` again. ",
+        );
+    }
+    out.push_str(&format!(
+        "re-keyed {} concept(s), {} durable name(s) and {} synonym row(s) to the current \
+         canonical-key rule (#148, #301, #374)",
+        plan.changes.len(),
+        plan.name_changes.len(),
+        plan.synonym_changes.len()
+    ));
+    if !plan.folded_names.is_empty() {
+        let folded: Vec<String> = plan
+            .folded_names
+            .iter()
+            .map(|f| {
+                format!(
+                    "{:?} into {:?} (session {:?})",
+                    f.name, f.kept, f.session_id
+                )
+            })
+            .collect();
+        out.push_str(&format!(
+            "; {} second spelling(s) of a durable name removed, each bound to the concept its \
+             first spelling is bound to: {}",
+            folded.len(),
+            folded.join(", ")
+        ));
+    }
     if !plan.collisions.is_empty() {
         out.push_str(&format!(
             "; {} kept their old key because under the new key they would be the same \
-             concept as another (two labels, or two texts with one word order), or another \
-             concept holds their re-key placeholder, or a durable name bound to another \
-             concept holds the new key: {}",
+             concept as another (two labels, or two texts with one word order), or a durable \
+             name bound to another concept holds the new key: {}",
             plan.collisions.len(),
             plan.collisions.join(", ")
+        ));
+    }
+    if !plan.set_aside.is_empty() {
+        out.push_str(&format!(
+            "; {} were set aside under a placeholder key because they kept their key and are \
+             now the same concept as an earlier one under it (retract one of the two by its \
+             id, then provision again): {}",
+            plan.set_aside.len(),
+            plan.set_aside.join(", ")
         ));
     }
     if !plan.kept_empty.is_empty() {
@@ -350,6 +824,26 @@ pub fn report(plan: &RekeyPlan) -> String {
              them by these ids): {}",
             plan.kept_empty.len(),
             plan.kept_empty.join(", ")
+        ));
+    }
+    if !plan.stale_actions.is_empty() {
+        out.push_str(&format!(
+            "; {} action(s) were left as they are because the word order in their key is not \
+             that of their content, so their sessions will not load: {}",
+            plan.stale_actions.len(),
+            plan.stale_actions.join(", ")
+        ));
+    }
+    if !plan.unresolved_synonyms.is_empty() {
+        let rows: Vec<String> = plan
+            .unresolved_synonyms
+            .iter()
+            .map(|(session, source)| format!("{source:?} (session {session:?})"))
+            .collect();
+        out.push_str(&format!(
+            "; {} synonym row(s) no longer lead to the concept they led to: {}",
+            rows.len(),
+            rows.join(", ")
         ));
     }
     out
@@ -605,6 +1099,7 @@ mod tests {
             session_id: session.into(),
             name_key: "leas".into(),
             node_id: node.into(),
+            name: "lease".into(),
         };
         let plan = plan_rekey(&rows, &none(), &[name("s", "b")]);
         assert!(plan.changes.is_empty(), "{plan:?}");
@@ -648,6 +1143,7 @@ mod tests {
             session_id: "s".into(),
             name_key: "2122de39e47e".into(),
             node_id: "n".into(),
+            name: "2122de39e47e".into(),
         };
         let plan = plan_rekey(&rows, &none(), std::slice::from_ref(&name));
         assert!(plan.changes.is_empty(), "{plan:?}");
@@ -661,7 +1157,12 @@ mod tests {
     fn an_empty_new_key_is_kept_and_reported() {
         let rows = [
             row("a", "''s ''s", " "),
-            row("b", "''s the ''s", " "),
+            // An Observation: two other rows under one key with no word
+            // between them would be one concept, which no store holds.
+            KeyRow {
+                concept_type: ConceptType::Observation,
+                ..row("b", "''s the ''s", " ")
+            },
             // A current key that is already empty is not this case.
             row("c", "the", ""),
         ];
@@ -754,10 +1255,10 @@ mod tests {
         }
     }
 
-    /// #385: the re-key never moves an action key, which no older rule
-    /// wrote, and an action holds the canonical key of its text by word
-    /// order: a legacy row may take that key in another word order and is
-    /// refused it in the action's own.
+    /// #385: an action key the current rule wrote is left as it is, and an
+    /// action holds the canonical key of its text by word order: a legacy
+    /// row may take that key in another word order and is refused it in the
+    /// action's own.
     #[test]
     fn an_action_keeps_its_key_and_holds_its_lookup_key_by_word_order() {
         use crate::graph::stored_key::action_key;
@@ -830,24 +1331,484 @@ mod tests {
         );
     }
 
+    /// A row that holds another row's placeholder, a key no rule derives,
+    /// blocks its session: nothing of it is planned, and the report names
+    /// both rows. A row on its own placeholder does not.
     #[test]
-    fn an_occupied_placeholder_is_refused_before_any_update() {
+    fn a_taken_placeholder_blocks_the_session() {
         let legacy = legacy_canonical_key("build 2122de39e47e", |_| None);
         let rows = [
             row("a", "build 2122de39e47e", &legacy),
-            // A caller-supplied key that happens to be a's staging placeholder.
+            // A caller-supplied key that happens to be a's placeholder.
             row("p", "anything", &placeholder_key("a")),
         ];
         let plan = plan_rekey(&rows, &none(), &[]);
-        assert!(plan.changes.is_empty(), "{plan:?}");
-        assert_eq!(plan.collisions, vec!["a".to_string()]);
-        // Another session's placeholder text does not block it.
+        assert!(
+            plan.changes.is_empty() && plan.collisions.is_empty(),
+            "{plan:?}"
+        );
+        assert_eq!(
+            plan.blocked,
+            vec![BlockedSession {
+                session_id: "s".into(),
+                reasons: vec![Blocked::PlaceholderTaken {
+                    id: "a".into(),
+                    holder: "p".into()
+                }],
+            }]
+        );
+        assert!(!plan.is_clean());
+        let line = report(&plan);
+        assert!(line.starts_with("1 session(s) BLOCKED"), "{line}");
+        assert!(line.contains("placeholder of concept a"), "{line}");
+        // Another session's row does not block it, and is not blocked by it.
         let mut other = rows.clone();
         other[1].session_id = "t".into();
-        assert_eq!(plan_rekey(&other, &none(), &[]).changes.len(), 1);
-        // An Observation holding it is exempt from the index.
-        let mut obs = rows.clone();
-        obs[1].concept_type = ConceptType::Observation;
-        assert_eq!(plan_rekey(&obs, &none(), &[]).changes.len(), 1);
+        let plan = plan_rekey(&other, &none(), &[]);
+        assert_eq!(plan.changes.len(), 1, "{plan:?}");
+        assert!(plan.blocked.is_empty());
+    }
+
+    fn typed_row(id: &str, content: &str, key: &str, ty: ConceptType) -> KeyRow {
+        KeyRow {
+            concept_type: ty,
+            ..row(id, content, key)
+        }
+    }
+
+    /// A row as the build before #374 stored it.
+    fn before(id: &str, content: &str, ty: ConceptType) -> KeyRow {
+        typed_row(id, content, &untrimmed_canonical_key(content, |_| None), ty)
+    }
+
+    /// An action as the build before #374 stored it.
+    fn action_before(id: &str, content: &str) -> KeyRow {
+        typed_row(
+            id,
+            content,
+            &action_key(
+                &untrimmed_canonical_key(content, |_| None),
+                &untrimmed_ordered_stems(content),
+            ),
+            ConceptType::Resource,
+        )
+    }
+
+    fn name(spelling: &str, node: &str) -> NameRow {
+        NameRow {
+            session_id: "s".into(),
+            name_key: untrimmed_canonical_key(spelling, |_| None),
+            node_id: node.into(),
+            name: spelling.into(),
+        }
+    }
+
+    /// The rows of a session after the plan, as `(id, stored key)`.
+    fn apply(rows: &[KeyRow], plan: &RekeyPlan) -> Vec<KeyRow> {
+        rows.iter()
+            .map(|r| {
+                let mut r = r.clone();
+                if let Some(c) = plan.changes.iter().find(|c| c.id == r.id) {
+                    assert_eq!(c.old_key, r.canonical_key);
+                    r.canonical_key = c.new_key.clone();
+                }
+                r
+            })
+            .collect()
+    }
+
+    /// #374: a sentence that ends in a full stop moves to the key of the
+    /// sentence without it, whatever its type, and a second run finds
+    /// nothing to do.
+    #[test]
+    fn a_sentence_with_a_full_stop_is_rekeyed() {
+        use ConceptType::{Entity, Logic, Observation};
+        let rows = [
+            before("a", "renew the writer lease.", Logic),
+            before("b", "\"single writer\"", Entity),
+            before("c", "the flag is on.", Logic),
+            before("d", "it broke;", Observation),
+            before("e", "src/foo.rs.", Entity),
+        ];
+        assert_eq!(rows[0].canonical_key, "lease. renew writer");
+        let plan = plan_rekey(&rows, &none(), &[]);
+        let moved: Vec<(&str, &str)> = plan
+            .changes
+            .iter()
+            .map(|c| (c.id.as_str(), c.new_key.as_str()))
+            .collect();
+        assert_eq!(
+            moved,
+            [
+                ("a", "leas renew writer"),
+                ("b", "singl writer"),
+                ("d", "broke it")
+            ]
+        );
+        assert!(plan.is_clean(), "{plan:?}");
+        assert_eq!(plan.marker(), REKEY_MARKER_VALUE);
+        let after = apply(&rows, &plan);
+        assert_eq!(plan_rekey(&after, &none(), &[]), RekeyPlan::default());
+    }
+
+    /// The collision table, concept rows. Two labels with one new key: the
+    /// later by id keeps its old key. Two statements with one key and one
+    /// order: the same. Two statements with one key and two orders: both
+    /// move. A row that stays wins against a row that moves, whatever the
+    /// ids.
+    #[test]
+    fn rows_that_become_one_concept_are_reported_not_merged() {
+        use ConceptType::{Entity, Logic};
+        for ty in [Entity, Logic] {
+            let rows = [
+                before("a", "renew the lease.", ty),
+                before("b", "renew the lease;", ty),
+            ];
+            let plan = plan_rekey(&rows, &none(), &[]);
+            assert_eq!(plan.changes.len(), 1, "{ty:?}: {plan:?}");
+            assert_eq!(plan.changes[0].id, "a");
+            assert_eq!(plan.collisions, ["b"]);
+            assert_eq!(plan.marker(), REKEY_MARKER_OPEN);
+            // The next run reports it again and changes nothing.
+            let after = apply(&rows, &plan);
+            let again = plan_rekey(&after, &none(), &[]);
+            assert!(again.changes.is_empty(), "{again:?}");
+            assert_eq!(again.collisions, ["b"]);
+            // Once the other row is gone it takes its key.
+            let alone = plan_rekey(&after[1..], &none(), &[]);
+            assert_eq!(alone.changes.len(), 1, "{alone:?}");
+            assert!(alone.is_clean());
+        }
+        // The row without the full stop stays, so the one with it is refused.
+        let rows = [
+            before("a", "renew the lease.", Logic),
+            before("b", "renew the lease", Logic),
+        ];
+        let plan = plan_rekey(&rows, &none(), &[]);
+        assert!(plan.changes.is_empty(), "{plan:?}");
+        assert_eq!(plan.collisions, ["a"]);
+        // One key, two orders: both move.
+        let rows = [
+            before("a", "migrate A to B.", Logic),
+            before("b", "migrate B to A.", Logic),
+        ];
+        let plan = plan_rekey(&rows, &none(), &[]);
+        assert_eq!(plan.changes.len(), 2, "{plan:?}");
+        assert_eq!(plan.changes[0].new_key, plan.changes[1].new_key);
+        assert!(plan.is_clean());
+    }
+
+    /// Step 4. Two statements under the key one synonym row gave both, with
+    /// and without a full stop, had two orders and have one now. Neither is
+    /// a candidate, so no round sees them: the later is set aside on its
+    /// placeholder. The next run takes it up again; it stays there while
+    /// the other row does, and gets its key back once that row is gone.
+    #[test]
+    fn two_rows_that_stay_and_are_now_one_concept() {
+        use ConceptType::Logic;
+        let rows = [
+            typed_row("a", "renew lease.", "lease", Logic),
+            typed_row("b", "renew lease", "lease", Logic),
+        ];
+        let plan = plan_rekey(&rows, &none(), &[]);
+        assert_eq!(
+            plan.changes,
+            [KeyChange {
+                id: "b".into(),
+                old_key: "lease".into(),
+                new_key: placeholder_key("b"),
+            }]
+        );
+        assert_eq!(plan.set_aside, ["b"]);
+        assert!(plan.collisions.is_empty());
+        assert_eq!(plan.marker(), REKEY_MARKER_OPEN);
+        assert!(report(&plan).contains("set aside"), "{}", report(&plan));
+
+        let after = apply(&rows, &plan);
+        // `b` wants the key of its own text now, which nothing holds.
+        let again = plan_rekey(&after, &none(), &[]);
+        assert_eq!(again.changes.len(), 1, "{again:?}");
+        assert_eq!(again.changes[0].new_key, "leas renew");
+        assert!(again.blocked.is_empty(), "its own placeholder is free");
+
+        // While a row that is the same concept holds that key, it stays.
+        let mut held = after.clone();
+        held[0].canonical_key = "leas renew".into();
+        let stays = plan_rekey(&held, &none(), &[]);
+        assert!(stays.changes.is_empty(), "{stays:?}");
+        assert_eq!(stays.collisions, ["b"]);
+        assert!(stays.set_aside.is_empty());
+    }
+
+    /// Step 3. An action's order half is written again from the content,
+    /// and the canonical half moves as a plain key does. A second run finds
+    /// nothing to do.
+    #[test]
+    fn an_action_with_a_full_stop_gets_both_halves_again() {
+        let text = "Renewed the writer lease.";
+        let rows = [action_before("a", text), action_before("b", "ship it")];
+        assert_eq!(
+            rows[0].canonical_key,
+            "Action:v1:lease. renew writer\trenew writer lease."
+        );
+        let plan = plan_rekey(&rows, &none(), &[]);
+        assert_eq!(
+            plan.changes,
+            [KeyChange {
+                id: "a".into(),
+                old_key: rows[0].canonical_key.clone(),
+                new_key: "Action:v1:leas renew writer\trenew writer leas".into(),
+            }]
+        );
+        assert_eq!(
+            plan.changes[0].new_key,
+            action_key(&canonical_key(text, |_| None), &ordered_stems(text))
+        );
+        assert!(plan.is_clean());
+        let after = apply(&rows, &plan);
+        assert_eq!(plan_rekey(&after, &none(), &[]), RekeyPlan::default());
+    }
+
+    /// An action whose canonical half a synonym row gave keeps that half and
+    /// still gets its order half again. Two of them, with and without a full
+    /// stop, are one concept now: the second is set aside, and the first
+    /// takes the stored key the second had, which is why every changed row
+    /// is parked first.
+    #[test]
+    fn an_action_keeps_a_half_no_rule_derives_and_is_set_aside_like_any_row() {
+        let stored = |content: &str| action_key("release", &untrimmed_ordered_stems(content));
+        let rows = [
+            typed_row("a", "ship it.", &stored("ship it."), ConceptType::Resource),
+            typed_row("b", "ship it", &stored("ship it"), ConceptType::Resource),
+        ];
+        let plan = plan_rekey(&rows, &none(), &[]);
+        assert_eq!(plan.set_aside, ["b"]);
+        assert_eq!(plan.changes.len(), 2, "{plan:?}");
+        assert_eq!(plan.changes[0].new_key, rows[1].canonical_key);
+        assert_eq!(
+            plan.changes[1].new_key,
+            action_key(&placeholder_key("b"), &ordered_stems("ship it"))
+        );
+    }
+
+    /// An action whose order half is no sequence its content gives, or an
+    /// action key on another type, is left and reported.
+    #[test]
+    fn a_stale_action_is_left_and_reported() {
+        let mut wrong_order = action_before("a", "Renewed the writer lease.");
+        wrong_order.canonical_key = action_key("lease. renew writer", &["lease".to_string()]);
+        let mut wrong_type = action_before("b", "ship it.");
+        wrong_type.concept_type = ConceptType::Logic;
+        let rows = [
+            wrong_order,
+            wrong_type,
+            before("c", "other text.", ConceptType::Logic),
+        ];
+        let plan = plan_rekey(&rows, &none(), &[]);
+        assert_eq!(plan.stale_actions, ["a", "b"]);
+        assert_eq!(plan.changes.len(), 1, "{plan:?}");
+        assert_eq!(plan.changes[0].id, "c");
+        assert_eq!(plan.marker(), REKEY_MARKER_OPEN);
+        assert!(report(&plan).contains("will not load"), "{}", report(&plan));
+    }
+
+    /// Step 1. A name takes the key its spelling has now. A concept may move
+    /// onto the key of a name bound to it, and is refused the key of a name
+    /// bound to another concept.
+    #[test]
+    fn a_durable_name_takes_the_key_of_its_spelling() {
+        use ConceptType::Logic;
+        let rows = [
+            before("a", "The single writer lease.", Logic),
+            before("b", "the single writer lease;", Logic),
+        ];
+        let names = [
+            name("\"single writer lease\"", "a"),
+            name("other-name.", "a"),
+        ];
+        assert_eq!(names[0].name_key, "\"singl lease\" writer");
+        let plan = plan_rekey(&rows, &none(), &names);
+        assert_eq!(
+            plan.name_changes,
+            [
+                NameChange {
+                    session_id: "s".into(),
+                    name: "\"single writer lease\"".into(),
+                    old_key: "\"singl lease\" writer".into(),
+                    new_key: "leas singl writer".into(),
+                },
+                NameChange {
+                    session_id: "s".into(),
+                    name: "other-name.".into(),
+                    old_key: "name. other".into(),
+                    new_key: "name other".into(),
+                },
+            ]
+        );
+        // `a` is the name's target and takes the key; `b` is not.
+        assert_eq!(plan.changes.len(), 1, "{plan:?}");
+        assert_eq!(plan.changes[0].id, "a");
+        assert_eq!(plan.changes[0].new_key, "leas singl writer");
+        assert_eq!(plan.collisions, ["b"]);
+        assert!(plan.blocked.is_empty());
+    }
+
+    /// Two spellings of one name on one concept with one new key: the row
+    /// that already holds the key stays, the other is removed and reported.
+    #[test]
+    fn a_second_spelling_of_one_name_is_folded() {
+        let names = [name("lease-rule.", "a"), name("lease-rule", "a")];
+        let plan = plan_rekey(&[], &none(), &names);
+        assert!(plan.name_changes.is_empty(), "{plan:?}");
+        assert_eq!(
+            plan.folded_names,
+            [FoldedName {
+                session_id: "s".into(),
+                name: "lease-rule.".into(),
+                old_key: "leas rule.".into(),
+                kept: "lease-rule".into(),
+            }]
+        );
+        assert!(plan.is_clean(), "a folded name is done, not left behind");
+        assert!(report(&plan).contains("\"lease-rule.\" into \"lease-rule\""));
+        // Neither holds the key yet: the first by spelling moves to it.
+        let names = [name("lease-rule;", "a"), name("lease-rule.", "a")];
+        let plan = plan_rekey(&[], &none(), &names);
+        assert_eq!(plan.name_changes.len(), 1, "{plan:?}");
+        assert_eq!(plan.name_changes[0].name, "lease-rule.");
+        assert_eq!(plan.folded_names[0].name, "lease-rule;");
+    }
+
+    /// The three blocked cases of the names. Nothing of the session is
+    /// planned, another session is, and the report comes first and gives the
+    /// way out.
+    #[test]
+    fn a_blocked_name_blocks_its_session_and_no_other() {
+        use ConceptType::Logic;
+        let other_session = KeyRow {
+            session_id: "t".into(),
+            ..before("z", "renew the lease.", Logic)
+        };
+        let cases: [(Vec<KeyRow>, Vec<NameRow>, &str); 3] = [
+            // Two names, two targets, one new key.
+            (
+                vec![before("a", "some text.", Logic)],
+                vec![name("lease-rule.", "a"), name("lease-rule", "b")],
+                "both have the key \"leas rule\" now",
+            ),
+            // A concept that is not the target holds the name's new key.
+            (
+                vec![
+                    before("a", "some text.", Logic),
+                    typed_row("c", "anything", "leas rule", Logic),
+                ],
+                vec![name("lease-rule.", "a")],
+                "which concept c holds",
+            ),
+            // The spelling trims to an id.
+            (
+                vec![before("a", "some text.", Logic)],
+                vec![name("deadbeef.", "a")],
+                "is an id once its outside marks are trimmed",
+            ),
+        ];
+        for (mut rows, names, says) in cases {
+            rows.push(other_session.clone());
+            let plan = plan_rekey(&rows, &none(), &names);
+            assert_eq!(plan.blocked.len(), 1, "{says}: {plan:?}");
+            assert_eq!(plan.blocked[0].session_id, "s");
+            assert!(plan.name_changes.is_empty() && plan.folded_names.is_empty());
+            assert_eq!(plan.changes.len(), 1, "{says}: {plan:?}");
+            assert_eq!(plan.changes[0].id, "z", "only the other session moves");
+            assert_eq!(plan.marker(), REKEY_MARKER_OPEN);
+            let line = report(&plan);
+            assert!(line.starts_with("1 session(s) BLOCKED"), "{line}");
+            assert!(line.contains(says), "{says:?} in {line}");
+            assert!(line.contains("DELETE FROM concept_names"), "{line}");
+            assert!(line.contains("`lambo provision` again"), "{line}");
+        }
+        // With the name row gone the session is planned.
+        let rows = [before("a", "some text.", Logic)];
+        let plan = plan_rekey(&rows, &none(), &[name("lease-rule", "b")]);
+        assert!(
+            plan.blocked.is_empty() && plan.changes.len() == 1,
+            "{plan:?}"
+        );
+    }
+
+    /// A name whose key is not empty before #374 never gets an empty key:
+    /// `the-A.` keeps its mark.
+    #[test]
+    fn a_name_never_loses_its_key() {
+        let names = [name("the-A.", "a")];
+        assert_eq!(names[0].name_key, "a.");
+        assert_eq!(plan_rekey(&[], &none(), &names), RekeyPlan::default());
+    }
+
+    /// Synonym rows. A concept stored through a row moves with the row's
+    /// target text, and the row is left. A row whose target is the stored
+    /// key of a concept that the new rule reads differently is pointed at
+    /// that concept's content, which gives the key.
+    #[test]
+    fn a_synonym_row_follows_the_concept_it_led_to() {
+        use ConceptType::Logic;
+        // The write path's shape: content is the source, the key is the
+        // target's.
+        let mut syn = none();
+        syn.insert(("s".into(), "ship".into()), "release the build.".into());
+        let rows = [typed_row("a", "ship", "build. releas", Logic)];
+        let plan = plan_rekey(&rows, &syn, &[]);
+        assert_eq!(plan.changes.len(), 1, "{plan:?}");
+        assert_eq!(plan.changes[0].new_key, "build releas");
+        assert!(
+            plan.synonym_changes.is_empty() && plan.is_clean(),
+            "{plan:?}"
+        );
+
+        // A target that is a stored key: `b (x y)` has the key `(x b y)`,
+        // which the new rule unwraps when it reads it as a text.
+        let mut syn = none();
+        syn.insert(("s".into(), "the pair".into()), "(x b y)".into());
+        let rows = [before("a", "b (x y)", Logic)];
+        assert_eq!(rows[0].canonical_key, "(x b y)");
+        let plan = plan_rekey(&rows, &syn, &[]);
+        assert!(plan.changes.is_empty(), "{plan:?}");
+        assert_eq!(
+            plan.synonym_changes,
+            [SynonymChange {
+                session_id: "s".into(),
+                source_key: "the pair".into(),
+                old_target: "(x b y)".into(),
+                new_target: "b (x y)".into(),
+            }]
+        );
+        assert!(plan.is_clean());
+        // With the row rewritten a second run finds nothing.
+        syn.insert(("s".into(), "the pair".into()), "b (x y)".into());
+        assert_eq!(plan_rekey(&rows, &syn, &[]), RekeyPlan::default());
+
+        // No content gives the key: reported.
+        let mut syn = none();
+        syn.insert(("s".into(), "the pair".into()), "(x b y)".into());
+        let rows = [typed_row("a", "something else", "(x b y)", Logic)];
+        let plan = plan_rekey(&rows, &syn, &[]);
+        assert_eq!(
+            plan.unresolved_synonyms,
+            [("s".to_string(), "the pair".to_string())]
+        );
+        assert_eq!(plan.marker(), REKEY_MARKER_OPEN);
+    }
+
+    /// The attach gate's rule: the clean and the open value of this rule,
+    /// and nothing else.
+    #[test]
+    fn only_a_marker_of_this_rule_admits_an_attach() {
+        assert!(marker_admits(Some("374-outer-marks")));
+        assert!(marker_admits(Some("374-outer-marks:open")));
+        for refused in [None, Some("301-empty-stems-dropped"), Some("374"), Some("")] {
+            assert!(!marker_admits(refused), "{refused:?}");
+            let err = not_rekeyed_err("sqlite", refused).to_string();
+            assert!(err.contains("lambo provision"), "{err}");
+        }
     }
 }

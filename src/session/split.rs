@@ -449,7 +449,14 @@ fn resolve_synonym<'a>(
         }
         key = *next;
     }
-    let candidates = by_key.get(key).map(Vec::as_slice).unwrap_or_default();
+    // A row's target is a concept key or, since the #374 re-key, the content
+    // of the concept it leads to: then its canonical key finds it.
+    let from_text = crate::graph::canonical::canonical_key(key, |_| None);
+    let candidates = by_key
+        .get(key)
+        .or_else(|| by_key.get(from_text.as_str()))
+        .map(Vec::as_slice)
+        .unwrap_or_default();
     let mut rulings: Vec<_> = candidates
         .iter()
         .filter(|c| c.concept_type != ConceptType::Observation)

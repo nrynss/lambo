@@ -34,12 +34,15 @@ use crate::store::{GraphStore, StoreKind};
 /// other kinds provision through the store that was already constructed from
 /// the same value.
 ///
-/// After the schema, every durable kind re-keys concepts whose key an older
-/// rule wrote (identifier tokens stemmed before #148, empty stems kept before
-/// #301); see [`crate::store::rekey`]. Refused while a session is held; a
-/// rerun is a no-op. Once a re-key has finished with no collision and no row
-/// kept from an empty key, the store records it and later runs skip the scan
-/// (#171); `force_rekey` (`--rekey`) runs it anyway.
+/// After the schema, every durable kind re-keys the concepts, durable names
+/// and synonym rows an older rule keyed (identifier tokens stemmed before
+/// #148, empty stems kept before #301, outside marks read before #374); see
+/// [`crate::store::rekey`]. Refused while a session is held; a rerun is a
+/// no-op. Since #374 a store is refused at attach until this has run. Once a
+/// re-key has finished with nothing left behind, the store records it and
+/// later runs skip the scan (#171); `force_rekey` (`--rekey`) runs it anyway.
+/// A run that reports something records that too, and every later run
+/// checks and reports again.
 pub async fn run(
     store: Box<dyn GraphStore>,
     kind: StoreKind,

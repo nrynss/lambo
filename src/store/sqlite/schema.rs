@@ -260,6 +260,24 @@ impl SqliteStore {
         .await?;
         // #55: last, so every column the transcode reads already exists.
         self.converge_vector_codec().await?;
+        // #374: a store with nothing to re-key follows the current rule.
+        sqlx::query(
+            "INSERT INTO store_meta (key, value) SELECT ?, ? \
+             WHERE NOT EXISTS (SELECT 1 FROM concepts) \
+               AND NOT EXISTS (SELECT 1 FROM concept_names) \
+               AND NOT EXISTS (SELECT 1 FROM synonyms) \
+             ON CONFLICT (key) DO NOTHING",
+        )
+        .bind(crate::store::rekey::REKEY_MARKER_KEY)
+        .bind(crate::store::rekey::REKEY_MARKER_VALUE)
+        .execute(self.pool())
+        .await
+        .map_err(|e| {
+            db_err(
+                "init_schema: record the canonical-key rule of an empty store",
+                e,
+            )
+        })?;
         Ok(())
     }
 
@@ -378,6 +396,19 @@ impl SqliteStore {
                     |c| format!("codec {c:?}")
                 ),
             )));
+        }
+        // #374: keys written under an earlier rule are not found by this
+        // build, so a store `lambo provision` has not re-keyed is refused.
+        let rule: Option<String> = sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
+            .bind(crate::store::rekey::REKEY_MARKER_KEY)
+            .fetch_optional(self.pool())
+            .await
+            .map_err(|e| db_err("preflight_schema: read store_meta.canonical_key_rule", e))?;
+        if !crate::store::rekey::marker_admits(rule.as_deref()) {
+            return Err(crate::store::rekey::not_rekeyed_err(
+                "sqlite",
+                rule.as_deref(),
+            ));
         }
         Ok(())
     }
