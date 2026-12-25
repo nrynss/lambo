@@ -849,14 +849,19 @@ rust = [
 # predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL is
 # not seen here. Left out: `ReferenceRefusalKind` (the model has the refusal,
 # not its text) and the stores' callers of `plan_rekey`.
+# For the stored key of an action (#385) it reads the whole of
+# src/graph/stored_key.rs, the one reader of a stored key, and the prefix of a
+# repository-scoped path's key, which an action's key must differ from; the
+# stores' labels-only unique index it states as `IndexOk`, for which the
+# SQLite preflight items stand as above.
 # Statement/Proofs.lean proves this file's propositions and
-# Statement/Examples.lean is concrete cases over it and over
-# Statement/Planned.lean; neither has an entry. Planned.lean has its own, below.
+# Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
 read_against = "3cedfd9b"
 read_digest = "v2:sha256:eeb6925e5de5e0f31c1ea262ccbf07b15e3339e7e41f45bbf159458b68d3c525"
 rust = [
+  "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
   "src/graph/canonical.rs#name_leg",
@@ -877,6 +882,9 @@ rust = [
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
+  "src/graph/stored_key.rs",
+  "src/graph/resource.rs#RESOURCE_KEY_PREFIX",
+  "src/graph/resource.rs#canonicalize_action",
   "src/graph/resource.rs#legacy_non_resource",
   "src/graph/resource.rs#infer_identity",
   "src/graph/resource.rs#infer_from",
@@ -908,6 +916,9 @@ rust = [
   "src/graph/hybrid.rs#derive_planned",
   "src/graph/hybrid.rs#resolve_concept",
   "src/graph/action.rs#resolve",
+  "src/graph/action.rs#resolve_action",
+  "src/graph/action.rs#own_action",
+  "src/graph/action.rs#OwnAction",
   "src/graph/action.rs#resolve_dependency",
   "src/graph/action.rs#unresolved_ids",
   "src/graph/action.rs#Call",
@@ -919,24 +930,6 @@ rust = [
   "src/store/rekey.rs#plan_rekey",
   "src/store/rekey.rs#KeyRow",
   "src/store/rekey.rs#Held",
-  "src/store/sqlite/schema.rs#KEY_INDEX",
-  "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
-  "src/store/sqlite/schema.rs#KeyIndex",
-  "src/store/sqlite/schema.rs#key_index_is_labels_only",
-]
-
-# The stored key planned for an action (#385), which the Rust does not have
-# yet. It reads two things of its own: the prefix of a repository-scoped path's key,
-# which an action's key must differ from, and the stores' labels-only unique
-# index, which it states as `IndexOk`. For the index the SQLite preflight items
-# stand, as in Statement/Spec.lean's entry above. The rest it reads through
-# Statement/Spec.lean, whose entry covers it.
-[[model]]
-lean = "formal/LamboProofs/Statement/Planned.lean"
-read_against = "51ee1c5e"
-read_digest = "v2:sha256:a2d3f9f69aef66d5672294f8f754ce7663593df89ede00f5ee8a7da1628a556c"
-rust = [
-  "src/graph/resource.rs#RESOURCE_KEY_PREFIX",
   "src/store/sqlite/schema.rs#KEY_INDEX",
   "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
   "src/store/sqlite/schema.rs#KeyIndex",

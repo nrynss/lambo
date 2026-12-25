@@ -45,3 +45,5 @@ Lambo.Drain.heldNew_iff	Lambo.Drain.timeout_held_iff
 Lambo.Drain.Spec.heldNew_iff	Lambo.Drain.Spec.timeout_held_iff
 Lambo.Drain.crash_never_reappliesW	Lambo.Drain.flushed_write_never_reapplied
 Lambo.Drain.Spec.crash_never_reappliesW	Lambo.Drain.Spec.flushed_write_never_reapplied
+Lambo.Statement.issue385_planned	Lambo.Statement.issue385
+Lambo.Statement.load_check_misses_index	Lambo.Statement.uniq_alone_misses_index
