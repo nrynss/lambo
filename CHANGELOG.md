@@ -340,7 +340,8 @@
     kind of hit keeps its order (`presentOrder_kept_order`), no hit it may move
     is shown ahead of a found one (`shownOrder_found_first`), and a pillar that
     a found hit directly depends on never moves down
-    (`depended_pillar_never_down`).
+    (`depended_pillar_never_down`). "Depends on" is `Edge::dependence`, and a
+    hit counts as found when a copy skipped for it was found.
   - `formal/LamboProofs/Contract/Planned.lean` (#307): before
     `--allow-embedding-mismatch` relabels stored vectors, the live embedder
     must reproduce the canary pin of the stored contract, and that of the live

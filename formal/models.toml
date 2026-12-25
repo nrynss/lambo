@@ -97,11 +97,13 @@ rust = [
 [[model]]
 lean = "formal/LamboProofs/TopK/Planned.lean"
 read_against = "649ad475"
-read_digest = "v2:sha256:c0e296f229d8e43ac30e4bd472b6465f4ce30e1fa1970d753005346c6596cf45"
+read_digest = "v2:sha256:09a2df2eb275cb00f9960907dde51a46059bdab9ecfcdac86bf2d1876a1b80ad"
 rust = [
   "src/recall/assemble.rs#assemble_with_graph_relevance",
   "src/recall/assemble.rs#with_ordinary_companions",
   "src/recall/layered.rs#merge",
+  "src/types/mod.rs#dependence",
+  "src/types/mod.rs#dependent_end",
 ]
 
 [[model]]

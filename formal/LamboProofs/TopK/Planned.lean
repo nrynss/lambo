@@ -1,5 +1,6 @@
 import LamboProofs.TopK
 import LamboProofs.Fit
+import LamboProofs.Dispatch
 
 /-
 # Where an unfound pillar is shown (#280): the planned rule
@@ -8,8 +9,8 @@ Not in the Rust yet. `Order.lean` and `TopK.lean` describe how recall chooses
 its hits: Canonical members first, then the score, forced members never cut.
 That stays. This file states the step #280 is to add after the choice, on the
 final list of shown hits: a load-bearing hit that no query leg found is shown
-after the hits a leg did find. The set of hits is the same, so every warning
-line, which is attached to its hit, is kept. There is no relevance gate.
+after the hits a leg did find. The set of hits is the same, and so are the
+warnings each structured hit carries. There is no relevance gate.
 
 `presentOrder found movable` is `present_order`: with `last` the last found
 hit, the hits up to `last` that are not movable, then those that are, then
@@ -17,7 +18,11 @@ the hits after `last`, each part in its order. `movable` is the rule that
 says which hits may move (`Facts`): load-bearing, not found, with a vector of
 its own, contradicting no shown hit, not the newer side of a suspected pair
 with a shown hit, and with no found hit that directly depends on it. The last
-clause keeps a pillar the query's own match rests on where it is.
+clause keeps a pillar the query's own match rests on where it is; "depends on"
+is `Edge::dependence`, the edges the ⚑ line counts, so the child of a
+`Hierarchical` edge depends on its parent. A hit also counts as found when a
+member that was skipped as redundant with it was found (`skip_redundant`):
+the kept copy stands for what the query found.
 `shownOrder` is the step with its switch: it runs only when the legs are
 known, the vector leg scored a candidate and the answer is not a traversal.
 
@@ -32,10 +37,12 @@ stands ahead of a found hit (`shownOrder_found_first`), and a pillar that a
 found hit depends on never moves down (`depended_pillar_never_down`).
 
 Left out: `layered::merge`, which is to rank by the position before the step
-and apply the step itself; the extra warning line that names a moved pillar
-outside the context; how `found` is read for a merged group. A moved pillar
-can leave the context (the example at the end), which is why that line
-exists.
+and apply the step itself, and which has no graph, so the facts behind
+`movable` have to travel with each hit; how `found` is read for a merged
+group; the text of the MCP answer. A moved pillar can leave the context (the
+examples at the end), and the ⚑, conflict and reservation lines of that text
+name no concept. So one more line is to name each moved pillar outside the
+context by its id and repeat its other warnings.
 -/
 
 namespace Lambo.TopK
@@ -112,7 +119,7 @@ theorem split_of_not_found (found : ι → Bool) {s : List ι} (hs : s.any found
     split <;> simp
 
 /-- **The step loses and adds no hit.** The shown hits are the same hits in
-another order, so every warning line, attached to its hit, is kept. -/
+another order, so every warning a structured hit carries is kept. -/
 theorem presentOrder_perm (found movable : ι → Bool) (l : List ι) :
     (presentOrder found movable l).Perm l := by
   have h := List.filter_append_perm (fun x => !movable x) (upTo found l)
@@ -234,33 +241,46 @@ theorem presentOrder_never_down (found movable : ι → Bool) (pre' post' : List
 
 /-! ## Which hits may move -/
 
-/-- What the step reads about the shown hits. -/
-structure Facts (ι : Type) where
+/-- What the step reads about the shown hits, which are node ids. -/
+structure Facts where
   /-- The keyword leg found it (`legs[h].keyword`). -/
-  keyword : ι → Bool
+  keyword : Nat → Bool
   /-- The vector leg found it (`legs[h].vector`). -/
-  vector : ι → Bool
+  vector : Nat → Bool
   /-- It is the query's exact name (`graph.name_target(&query.query)`). -/
-  exactName : ι → Bool
+  exactName : Nat → Bool
+  /-- The members skipped as redundant with it (`skipped_redundant`); none
+  with `skip_redundant` off. -/
+  skippedFor : Nat → List Nat
   /-- It carries the load-bearing line. -/
-  loadBearing : ι → Bool
+  loadBearing : Nat → Bool
   /-- It has a vector of its own. -/
-  hasVector : ι → Bool
+  hasVector : Nat → Bool
   /-- `contradicts a b`: `a` contradicts `b`. -/
-  contradicts : ι → ι → Bool
+  contradicts : Nat → Nat → Bool
   /-- `newerOf a b`: `a` is the `possibly_superseded_by` of `b`. -/
-  newerOf : ι → ι → Bool
-  /-- `dependsOn a b`: one direct edge from `a` to `b`, of a type the
-  load-bearing line's own count follows. -/
-  dependsOn : ι → ι → Bool
+  newerOf : Nat → Nat → Bool
+  /-- The graph's edges. -/
+  edges : List Dispatch.Edge
 
-/-- `found(h)`: a query leg found it, or it is the query's exact name. -/
-def Facts.found (f : Facts ι) (h : ι) : Bool := f.keyword h || f.vector h || f.exactName h
+/-- The query found this member itself: a query leg did, or it is the query's
+exact name. -/
+def Facts.foundItself (f : Facts) (h : Nat) : Bool := f.keyword h || f.vector h || f.exactName h
+
+/-- `found(h)`: the query found `h`, or a member skipped as redundant with
+it. -/
+def Facts.found (f : Facts) (h : Nat) : Bool :=
+  f.foundItself h || (f.skippedFor h).any f.foundItself
+
+/-- `g` directly depends on `h`: some edge has `h` as its pillar and `g` as
+its dependent (`Edge::dependence`). -/
+def Facts.dependsOn (f : Facts) (g h : Nat) : Bool :=
+  f.edges.any (fun e => e.dependence == some (h, g))
 
 /-- `movable(h)` among the shown hits: a load-bearing hit no leg found, with
 a vector, that contradicts no shown hit, is not the newer side of a suspected
 pair with a shown hit, and that no found hit directly depends on. -/
-def Facts.movable (f : Facts ι) (shown : List ι) (h : ι) : Bool :=
+def Facts.movable (f : Facts) (shown : List Nat) (h : Nat) : Bool :=
   f.loadBearing h && !f.found h && f.hasVector h &&
     !shown.any (fun g => f.contradicts h g) && !shown.any (fun g => f.newerOf h g) &&
     !shown.any (fun g => f.found g && f.dependsOn g h)
@@ -268,11 +288,11 @@ def Facts.movable (f : Facts ι) (shown : List ι) (h : ι) : Bool :=
 /-- The step as recall is to apply it, once, on the final list. `runs`: the
 legs are known, some candidate has a vector score, and the answer is not a
 traversal. Otherwise nothing moves. -/
-def shownOrder (f : Facts ι) (runs : Bool) (l : List ι) : List ι :=
+def shownOrder (f : Facts) (runs : Bool) (l : List Nat) : List Nat :=
   if runs then presentOrder f.found (f.movable l) l else l
 
 /-- **No unfound pillar the step may move is shown ahead of a found hit.** -/
-theorem shownOrder_found_first (f : Facts ι) (l : List ι) :
+theorem shownOrder_found_first (f : Facts) (l : List Nat) :
     (shownOrder f true l).Pairwise (fun a b => f.movable l a = true → f.found b = false) :=
   presentOrder_found_first f.found (f.movable l)
     (fun x hx => by simp [Facts.movable, hx]) l
@@ -281,7 +301,7 @@ theorem shownOrder_found_first (f : Facts ι) (l : List ι) :
 found hit `g` directly depends on `h`, the hits shown ahead of `h` are hits
 that were ahead of it, in their order, or the same hits: its block keeps its
 place in the token budget. -/
-theorem depended_pillar_never_down (f : Facts ι) (runs : Bool) (pre' post' : List ι) (h g : ι)
+theorem depended_pillar_never_down (f : Facts) (runs : Bool) (pre' post' : List Nat) (h g : Nat)
     (hg : g ∈ pre' ++ h :: post') (hf : f.found g = true) (hd : f.dependsOn g h = true) :
     ∃ pre post, shownOrder f runs (pre' ++ h :: post') = pre ++ h :: post ∧
       (pre.Sublist pre' ∨ pre.Perm pre') := by
@@ -300,16 +320,17 @@ Hits are numbers. `0` is a pillar with a vector that no leg found; `1`, `2`
 and `3` are hits the vector leg found; `4` is another hit no leg found. -/
 
 /-- No leg found `0` and `4`; `0` is load-bearing; nothing contradicts,
-supersedes or depends. -/
-def exFacts : Facts Nat where
+supersedes or depends, and nothing was skipped. -/
+def exFacts : Facts where
   keyword := fun _ => false
   vector := fun i => i == 1 || i == 2 || i == 3
   exactName := fun _ => false
+  skippedFor := fun _ => []
   loadBearing := fun i => i == 0
   hasVector := fun _ => true
   contradicts := fun _ _ => false
   newerOf := fun _ _ => false
-  dependsOn := fun _ _ => false
+  edges := []
 
 /-- The issue: the unfound pillar is shown after the hits the query found,
 and ahead of what stood after the last of them. Without the evidence (no
@@ -333,12 +354,32 @@ example :
 stays where it is. A dependent that is not shown, or that no leg found, does
 not hold it. -/
 example :
-    shownOrder { exFacts with dependsOn := fun a b => a == 1 && b == 0 } true [0, 1, 2] =
-      [0, 1, 2] ∧
-    shownOrder { exFacts with dependsOn := fun a b => a == 3 && b == 0 } true [0, 1, 2] =
-      [1, 2, 0] ∧
-    shownOrder { exFacts with dependsOn := fun a b => a == 4 && b == 0 } true [0, 1, 2, 4] =
+    shownOrder { exFacts with edges := [⟨1, 0, .dependency, 5⟩] } true [0, 1, 2] = [0, 1, 2] ∧
+    shownOrder { exFacts with edges := [⟨3, 0, .dependency, 5⟩] } true [0, 1, 2] = [1, 2, 0] ∧
+    shownOrder { exFacts with edges := [⟨4, 0, .dependency, 5⟩] } true [0, 1, 2, 4] =
       [1, 2, 0, 4] := by decide
+
+/-- The edge's type says which end depends. A `Hierarchical` edge runs from
+the parent to the child, and the child rests on the parent: the pillar `0`
+with the found child `1` stays, though no edge runs from `1` to `0`. The
+other way round, `0` is the child or the one that depends, and nothing holds
+it; nor does an edge of a type that declares no dependence. -/
+example :
+    shownOrder { exFacts with edges := [⟨0, 1, .hierarchical, 5⟩] } true [0, 1, 2] = [0, 1, 2] ∧
+    shownOrder { exFacts with edges := [⟨1, 0, .hierarchical, 5⟩] } true [0, 1, 2] = [1, 2, 0] ∧
+    shownOrder { exFacts with edges := [⟨0, 1, .dependency, 5⟩] } true [0, 1, 2] = [1, 2, 0] ∧
+    shownOrder { exFacts with edges := [⟨1, 0, .semantic, 5⟩] } true [0, 1, 2] = [1, 2, 0] := by
+  decide
+
+/-- With `skip_redundant` on, `3` was found and skipped as a copy of the
+pillar `0`, which no leg found. The pillar is all the answer shows of `3`, so
+it counts as found and stays first; read by its own legs alone it would move
+behind `1` and `2`. A skipped copy no leg found changes nothing. -/
+example :
+    let f := { exFacts with skippedFor := fun i => if i = 0 then [3] else [] }
+    let g := { exFacts with skippedFor := fun i => if i = 0 then [4] else [] }
+    f.foundItself 0 = false ∧ shownOrder f true [0, 1, 2] = [0, 1, 2] ∧
+      shownOrder g true [0, 1, 2] = [1, 2, 0] := by decide
 
 /-- "A movable pillar that was in the context stays in it" is false. The
 pillar's block is 60 tokens, two found hits are 240 each, the budget is 500.
@@ -351,6 +392,15 @@ example :
       l.take (Fit.fit (fun k => decide (((l.take k).map size).sum ≤ 500)) l.length)
     inContext [0, 1, 2] = [0, 1] ∧ inContext (shownOrder exFacts true [0, 1, 2]) = [1, 2] := by
   decide
+
+/-- Accepted: when the first found block alone is larger than the budget, no
+hit is whole after the step. The pillar's block is 60 tokens, the found hit's
+700, the budget 500: today the pillar fits and the hit does not. -/
+example :
+    let size : Nat → Nat := fun i => if i = 0 then 60 else 700
+    let inContext : List Nat → List Nat := fun l =>
+      l.take (Fit.fit (fun k => decide (((l.take k).map size).sum ≤ 500)) l.length)
+    inContext [0, 1] = [0] ∧ inContext (shownOrder exFacts true [0, 1]) = [] := by decide
 
 /-- The step must run after the cut, once, on the final list: a cut at two
 hits keeps the pillar when it comes first, and loses it when it comes after
