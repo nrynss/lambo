@@ -90,6 +90,22 @@ rust = [
   "src/recall/redundancy.rs",
 ]
 
+# The rule planned for #280, which the Rust does not follow yet: the order
+# the chosen hits are shown in. It models no Rust of today; the functions the
+# step is to be added to are listed, so that the change that brings it to the
+# Rust flags this file, which then gets an entry for `present_order` itself.
+[[model]]
+lean = "formal/LamboProofs/TopK/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:09a2df2eb275cb00f9960907dde51a46059bdab9ecfcdac86bf2d1876a1b80ad"
+rust = [
+  "src/recall/assemble.rs#assemble_with_graph_relevance",
+  "src/recall/assemble.rs#with_ordinary_companions",
+  "src/recall/layered.rs#merge",
+  "src/types/mod.rs#dependence",
+  "src/types/mod.rs#dependent_end",
+]
+
 [[model]]
 lean = "formal/LamboProofs/Fit.lean"
 read_against = "514da8d7"
@@ -262,6 +278,22 @@ rust = [
   "src/main.rs#allow_embedding_mismatch",
 ]
 
+# The rule planned for #307, which the Rust does not follow yet. It reads the
+# Rust through Reembed.lean, whose entry covers it; the attach, the relabel it
+# is to guard and the pin comparison the guard is to use are listed, so that
+# the change that brings the rule to the Rust flags this file, which then
+# moves into Reembed.lean.
+[[model]]
+lean = "formal/LamboProofs/Contract/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:268800a74860a1fe27b469d63e0ddb15b6cf8f0524dd424c2e46e3af6bf6fc53"
+rust = [
+  "src/memory/builder.rs#build_attach",
+  "src/graph/graph/embeddings.rs#replace_embedding_with_operator_override",
+  "src/embed/canary.rs#compare_pin",
+  "src/embed/canary.rs#CANARY_MIN_COSINE",
+]
+
 # The store applying a re-embed's batch (#322).
 [[model]]
 lean = "formal/LamboProofs/Contract/Store.lean"
@@ -273,6 +305,23 @@ rust = [
   "src/store/sqlite/write_rows.rs",
   "src/store/pg/write_rows.rs",
   "src/graph/graph/embeddings.rs#Graph::reembed",
+]
+
+# The order planned for #396, which the Rust does not follow yet: the command
+# as it runs today (flush and release in close_writer, then the pin), the pin
+# write, which takes no lease token, and the builder, which acquires the lease
+# before its canary gate reads the pin. The lease row is Lease.lean's.
+[[model]]
+lean = "formal/LamboProofs/Contract/Repin/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:34ceaffb6b882186a954c59b4d1a3940e0b6b76c431b2d1b85ce476e81c3b30a"
+rust = [
+  "src/cli/re_embed.rs#run",
+  "src/cli/mod.rs#close_writer",
+  "src/embed/canary.rs#repin",
+  "src/store/mod.rs#GraphStore::write_store_meta_if_unchanged",
+  "src/memory/builder.rs#MemoryBuilder::build",
+  "src/memory/builder.rs#canary_gate",
 ]
 
 # Phase 1's legs, max fusion and the exact-name step.
@@ -455,6 +504,19 @@ rust = [
   "src/daemon/conflict.rs#attribute_at",
   "src/daemon/conflict.rs#edge_writers",
   "src/graph/graph.rs#record_edge",
+]
+
+# The rule planned for #305, which the Rust does not follow yet. It reads the
+# Rust through Detect.lean and Contradiction.lean, whose entries cover it; the
+# two functions it is to change are listed, so that the change that brings the
+# rule to the Rust flags this file, which then moves into those two.
+[[model]]
+lean = "formal/LamboProofs/Conflict/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:ee88365eec642dadc9bd745343cccb07e9478ecb79e2e30b61439c79c271c575"
+rust = [
+  "src/daemon/conflict.rs#conflict_at_with",
+  "src/daemon/contradiction.rs#contradiction_at_with",
 ]
 
 # The hot list itself.
@@ -715,6 +777,27 @@ rust = [
   "src/memory/tests/leases.rs#issue303_a_stale_flush_wakes_a_parked_lease_waiter_before_the_heartbeat",
 ]
 
+# The rule planned for #395, which the Rust does not follow yet: the three
+# sites whose release can land late and is not counted today, and the count
+# they are to be entered in. The rest it reads through Registry/Step.lean,
+# whose entry covers it.
+[[model]]
+lean = "formal/LamboProofs/Registry/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:ac76056a02375d4cebf0added90386ce5f0d20ee1f3852814585b6ba9639e9ca"
+rust = [
+  "src/mcp/serve/shutdown.rs#close_bounded_until",
+  "src/mcp/serve/shutdown.rs#release_lease_bounded",
+  "src/memory/leases.rs#Memory::release_lease_once",
+  "src/memory/leases.rs#Memory::release_lease_after_abandoned_close",
+  "src/mcp/serve/registry/erase.rs",
+  "src/memory/builder.rs#MemoryBuilder::build",
+  "src/mcp/serve/registry/on_demand.rs#PendingReleases",
+  "src/mcp/serve/registry.rs#SessionRegistry::release_abandoned",
+  "src/mcp/serve/registry.rs#SessionRegistry::attach_outcome",
+  "src/mcp/serve/registry/on_demand.rs#unplaced_cap",
+]
+
 # What each command builds, and from which lambo.toml. Left out: the
 # integration tests the header names.
 [[model]]
@@ -937,4 +1020,73 @@ rust = [
   "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
   "src/store/sqlite/schema.rs#KeyIndex",
   "src/store/sqlite/schema.rs#key_index_is_labels_only",
+]
+
+# The handle table planned for #380. It models no Rust of today: there is no
+# src/feedback.rs yet. The place every call passes, where the table is to be
+# consulted, is listed, so that the change that brings it to the Rust flags
+# this file, which then becomes Feedback/Spec.lean and Feedback/Proofs.lean
+# with an entry for src/feedback.rs.
+[[model]]
+lean = "formal/LamboProofs/Feedback/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:52484235f0ab7adf514ec1b4cd98ae7f282152339406b14bfe3092969686642b"
+rust = [
+  "src/mcp/server.rs#call_tool",
+]
+
+# The identity rule planned for #374, which the Rust does not follow yet: the
+# functions that will read a text through `outer` (the key, the order
+# sequence, the name key), the check that refuses an empty key, which the
+# trim must never newly trip, and the scoped key of a path, which does not go
+# through it. The tokenizer itself (`key_tokens`) it reads through
+# Canonical.lean and Statement/Spec.lean, whose entries cover it. The search
+# rule (`normalize_tokens`) is in the Rust and is not modelled.
+[[model]]
+lean = "formal/LamboProofs/Statement/Planned.lean"
+read_against = "f4bae319"
+read_digest = "v2:sha256:f170e11753c60413b009a8560139d2d0f7e5bede9956317981a9bf5b84d52a11"
+rust = [
+  "src/graph/canonical.rs#canonical_key",
+  "src/graph/canonical.rs#ordered_stems",
+  "src/graph/canonical.rs#key_tokens",
+  "src/graph/graph/names.rs#name_key",
+  "src/graph/stored_key.rs#action_key",
+  "src/graph/derive.rs#reject_empty_key",
+  "src/graph/resource.rs#scoped_key_unchecked",
+  "src/graph/resource.rs#is_path_like",
+]
+
+# The re-key planned for #374: today's planner, which moves plain rows only,
+# the placeholder a parked row holds, the name rows it reads, and the load
+# check the plan's result has to pass (names, one concept per key and order,
+# action keys).
+[[model]]
+lean = "formal/LamboProofs/Statement/Rekey/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:d203e1884e7d43029e1868a9fb86472254165d20c2f07cd0efdcf56477acbf61"
+rust = [
+  "src/store/rekey.rs#plan_rekey",
+  "src/store/rekey.rs#KeyRow",
+  "src/store/rekey.rs#Held",
+  "src/store/rekey.rs#NameRow",
+  "src/store/rekey.rs#placeholder_key",
+  "src/graph/graph/invariants.rs#Graph::assert_invariants",
+  "src/graph/graph/names.rs#name_key",
+  "src/graph/stored_key.rs",
+]
+
+# The rule planned for #386: today's loop and its caller, the key it asks the
+# registry with, the insert gate that refuses a held key, and the name rule
+# the plan will ask.
+[[model]]
+lean = "formal/LamboProofs/Statement/Demote/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:cf401f3ae19a8a98dca9d81ece09ed5bc7cf1f622fd44cf88b95112765ceadbc"
+rust = [
+  "src/graph/demote.rs#demote",
+  "src/graph/demote.rs#canonical_key_for",
+  "src/memory/writes.rs#Memory::demote",
+  "src/graph/graph.rs#Graph::insert_concept",
+  "src/graph/graph/names.rs#Graph::name_accepts",
 ]

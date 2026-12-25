@@ -40,8 +40,12 @@ client. Nothing below assumes it moves forward.
   true forever ("a pre-takeover holder's stale token can never pass").
 * `holder_token_permitted`: the current holder's captured token does pass.
 
-The last two are the single-writer guarantee at the store: of all the tokens
-ever handed out for a session, only the newest generation can write.
+* `refresh_same_token_unbroken`: a holder whose refresh answers the token it
+  captured held the row at that token at every moment in between.
+
+`stale_token_refused` and `holder_token_permitted` are the single-writer
+guarantee at the store: of all the tokens ever handed out for a session, only
+the newest generation can write.
 
 ## The heartbeat (#293)
 
@@ -362,6 +366,59 @@ theorem acquire_after_release_bumps (released me who : H) (now now' ttl : Int) (
     have hlt : now' < now := hc.1
     omega
   rw [acquire_takeover h1 h2] <;> rfl
+
+/-! ## The same token again -/
+
+/-- A row released at token `t`, or of a later generation. -/
+def Left (released : H) (t : Nat) (r : Row H) : Prop :=
+  (r.holder = released ∧ r.token = t) ∨ t < r.token
+
+theorem left_step {released : H} {t : Nat} {a b : Row H} (hstep : Step released a b)
+    (h : Left released t a) : Left released t b := by
+  unfold Left at h ⊢
+  cases hstep with
+  | acq me now ttl _ hme =>
+    rcases h with ⟨hh, ht⟩ | h
+    · have hne : a.holder ≠ me := fun e => hme (e.symm.trans hh)
+      by_cases hheld : now < a.expires ∧ a.holder ≠ me
+      · rw [acquire_held hheld]; exact Or.inl ⟨hh, ht⟩
+      · rw [acquire_takeover hheld hne]
+        exact Or.inr (by show t < a.token + 1; omega)
+    · exact Or.inr (Nat.lt_of_lt_of_le h (acquire_token_ge _ _ _ _))
+  | rel me now _ =>
+    rcases h with ⟨hh, ht⟩ | h
+    · by_cases hm : a.holder = me
+      · rw [release_mine hm]; exact Or.inl ⟨rfl, ht⟩
+      · rw [release_other hm]; exact Or.inl ⟨hh, ht⟩
+    · exact Or.inr (by rw [release_token]; exact h)
+
+/-- **A refresh that answers the holder's own token proves an unbroken hold.**
+If `A` held the row, and after any history holds it at the same token, then at
+every moment in between the row was `A`'s at that token: nobody else held it,
+and it was never released. A lapsed lease that nobody took counts as held. -/
+theorem refresh_same_token_unbroken {released A : H} {a m b : Row H} (hA : A ≠ released)
+    (ha : a.holder = A) (h1 : Steps released a m) (h2 : Steps released m b)
+    (hb : b.holder = A) (ht : b.token = a.token) : m.holder = A ∧ m.token = a.token := by
+  have hle1 := token_mono h1
+  have hle2 := token_mono h2
+  have htok : m.token = a.token := by omega
+  have hsafe : Safe released A a.token m := by
+    apply safe_steps h1
+    rw [← ha]
+    exact safe_of_holder released a
+  refine ⟨?_, htok⟩
+  rcases hsafe with ⟨-, hh | hh⟩ | hlt
+  · exact hh
+  · have hleft : Left released a.token b := by
+      have h0 : Left released a.token m := Or.inl ⟨hh, htok⟩
+      clear hle2 hb ht
+      induction h2 with
+      | refl => exact h0
+      | tail _ hstep ih => exact left_step hstep ih
+    rcases hleft with ⟨hr, -⟩ | hlt
+    · exact absurd (hb.symm.trans hr) hA
+    · omega
+  · omega
 
 /-! ## The heartbeat's latch decision (#293) -/
 

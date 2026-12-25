@@ -3,6 +3,7 @@ import LamboProofs.Score
 import LamboProofs.Order
 import LamboProofs.Expand
 import LamboProofs.TopK
+import LamboProofs.TopK.Planned
 import LamboProofs.Fit
 import LamboProofs.Canon
 import LamboProofs.Gc
@@ -14,6 +15,8 @@ import LamboProofs.Reserve
 import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
+import LamboProofs.Contract.Planned
+import LamboProofs.Contract.Repin.Planned
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence
@@ -27,6 +30,7 @@ import LamboProofs.Policy.Support
 import LamboProofs.Policy.Score
 import LamboProofs.Conflict.Detect
 import LamboProofs.Conflict.Contradiction
+import LamboProofs.Conflict.Planned
 import LamboProofs.Hotlist.List
 import LamboProofs.Hotlist.Recall
 import LamboProofs.Hotlist.Cycle
@@ -49,6 +53,7 @@ import LamboProofs.BatchQueue.Runs
 import LamboProofs.Registry.Step
 import LamboProofs.Registry.Pure
 import LamboProofs.Registry.Runs
+import LamboProofs.Registry.Planned
 import LamboProofs.Resolve.Construction
 import LamboProofs.Resolve.Serve
 import LamboProofs.Resolve.Auth
@@ -58,7 +63,11 @@ import LamboProofs.Tiered.Machine
 import LamboProofs.Tiered.Runs
 import LamboProofs.Tiered.History
 import LamboProofs.Discovery
+import LamboProofs.Feedback.Planned
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
+import LamboProofs.Statement.Planned
+import LamboProofs.Statement.Rekey.Planned
+import LamboProofs.Statement.Demote.Planned
 import LamboProofs.Audit

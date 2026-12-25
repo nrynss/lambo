@@ -381,6 +381,99 @@
 
   The models now have 2,483 theorems in 62 files.
 
+- Formal models: nine planned layers, for rules the Rust does not follow yet.
+  Lean only: no behaviour changes, no oracle vector moved, and no docs anchor
+  may cite them.
+  - `formal/LamboProofs/Conflict/Planned.lean` (#305): a write stamped ahead of
+    the clock. In the conflict window the write that counts is the larger of
+    the edge's two stamps that are not after `now`, so a stamp from a fast
+    clock, on the first write or on a re-send, no longer hides the other write
+    (`qualifiesBy_iff`). The writers at both stamps are agents, the named
+    writer among them (`conflictAtBy_writer`), and no conflict that fires today
+    is lost (`conflictAtBy_of_fixed`). A concept whose origin
+    is stamped after a contradiction's own write can be contradicted, unless
+    the contradiction is backdated (`admissibleB_iff`, `fires_of_old`,
+    `new_only_if_ahead`).
+  - `formal/LamboProofs/TopK/Planned.lean` (#280): the hits recall chooses stay
+    as they are; a load-bearing hit that no query leg found is shown after the
+    hits a leg did find. The step is a permutation (`presentOrder_perm`), each
+    kind of hit keeps its order (`presentOrder_kept_order`), no hit it may move
+    is shown ahead of a found one (`shownOrder_found_first`), and a pillar that
+    something the query found directly depends on never moves down
+    (`depended_pillar_never_down`). "Depends on" is `Edge::dependence`. A
+    found copy that was skipped for a shown hit counts: that hit counts as
+    found, and a pillar the copy depends on stays.
+  - `formal/LamboProofs/Contract/Planned.lean` (#307): before
+    `--allow-embedding-mismatch` relabels stored vectors, the live embedder
+    must reproduce the canary pin of the stored contract, and that of the live
+    contract if there is one (`attachGuarded_ok_iff`). The guard only refuses
+    (`attachGuarded_only_refuses`), a session without vectors needs no pin
+    (`attachGuarded_no_vectors`), and after a guarded relabel the live embedder
+    reproduces the space of every stored vector when those vectors are in the
+    space the old pin was taken from (`guarded_relabel_reproduces`). The
+    relabel carries the old pin to the new contract, so a chain of renames is
+    judged against the first pin as long as no name on the way holds another
+    pin (`renames_judged_by_first_pin`). A name that does keeps it, because a
+    pin belongs to the name for the whole store: an accepted limit, since such
+    a rename must reproduce both pins. Vectors written after an admitted rename
+    are near the pin, not in its space, so a second rename need not reproduce
+    them.
+  - `formal/LamboProofs/Contract/Repin/Planned.lean` (#396): the pin is swapped
+    after the flush and before the release, and a refresh that answers the
+    re-embed's own token shows that no other writer held the lease in between,
+    so each writer admitted since read the pin after the swap
+    (`pinned_before_admitted`, on the new `Lease.refresh_same_token_unbroken`;
+    `stale_flush_no_pin`). Otherwise the command says so: another writer holds
+    the lease, or one came and went (exit 1 for both), or the store does not
+    answer (a warning, exit 0). Whatever keeps the swap from landing after the
+    flush (a crash, a swap refused or failed, canaries that cannot be embedded)
+    still leaves the old pin over the new vectors.
+  - `formal/LamboProofs/Registry/Planned.lean` (#395): the releases of a
+    detach, a failed erase and a failed load can land after their caller has
+    gone on, and today each takes the next attach's lease. With every release
+    counted as pending from the step that gives the slot up, none does
+    (`counted_release_no_handle`, `counted_release_spares_handles`). A session
+    whose release is never answered is then never attached
+    (`unanswered_stays_unattachable`). The rule refuses no other session's
+    lease (`gate_refuses_iff`), but an attach that waits counts toward the cap
+    on unplaced attaches, so many such sessions can use the cap up.
+  - `formal/LamboProofs/Statement/Planned.lean` (#374): identity reads a text
+    without its outside marks (`outer`), the part of #374 that the new rule
+    for search terms (Fixed, above) leaves out. The trim never drops a word and
+    never leaves a text without a key (`outer_words`, `outer_key`), once is
+    enough (`outer_idem`), and a text with and without one final mark is one
+    text when the mark may go (`outer_final_mark`). The test that no word of the
+    order sequence is lost is not enough alone: `the A.` would trim to `the A`,
+    whose key is empty, so the rule also keeps the key from becoming empty. And
+    it leaves no path: a pair never comes off one, spaces in it or not, and a
+    final mark never comes off one without whitespace, so neither
+    `src/foo.rs.` nor a path in quotes takes the path's key (`outer_path`,
+    `outer_bare_path`). `./my notes.md.` still does, a known limit.
+  - `formal/LamboProofs/Statement/Rekey/Planned.lean` (#374): the re-key that
+    change needs. The rows that keep their key are checked too, so the result
+    passes the load check with nothing assumed of them (`rekey_plan_load`), and
+    only keys change. A row that was set aside is taken up again by the next
+    run. A session does not load after it while a durable name is blocked,
+    whatever keys its names are given, or while an action row has a stale key
+    (`rekey_names_load`, `blocked_never_loads`, `rekey_action_rows`); for a
+    blocked name the operator removes one name row and provisions again.
+  - `formal/LamboProofs/Statement/Demote/Planned.lean` (#386): `demote` as one
+    plan and one transaction. A refused call writes nothing
+    (`demote_refused_unchanged`), and a call is refused exactly for a sentence
+    whose key a durable name holds while the name's target does not have the
+    sentence's word order: another order, a target worded differently, or a
+    target that is gone (`demote_refused_iff`). A chunk no name touches is
+    stored as today (`demote_unnamed`).
+  - `formal/LamboProofs/Feedback/Planned.lean` (#380): the handle table of
+    recall feedback. Feedback is accepted only for a live handle issued to
+    the same agent id and session, inside its lifetime, and for a hit that
+    recall showed (`accepted_was_shown`); when no handle is drawn again once it
+    has left the table there is at most one accepted feedback per handle
+    (`one_accepted_per_handle`); and a refusal leaves the table as it was
+    (`refusal_keeps_state`).
+
+  With them the models have 2,605 theorems in 71 files.
+
 ## 0.17.0 (2026-12-23)
 
 ### Highlights

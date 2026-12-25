@@ -2,6 +2,7 @@ import LamboProofs.Score
 import LamboProofs.Order
 import LamboProofs.Expand
 import LamboProofs.TopK
+import LamboProofs.TopK.Planned
 import LamboProofs.Fit
 import LamboProofs.Canon
 import LamboProofs.Gc
@@ -13,6 +14,8 @@ import LamboProofs.Reserve
 import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
+import LamboProofs.Contract.Planned
+import LamboProofs.Contract.Repin.Planned
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence
@@ -26,6 +29,7 @@ import LamboProofs.Policy.Support
 import LamboProofs.Policy.Score
 import LamboProofs.Conflict.Detect
 import LamboProofs.Conflict.Contradiction
+import LamboProofs.Conflict.Planned
 import LamboProofs.Hotlist.List
 import LamboProofs.Hotlist.Recall
 import LamboProofs.Hotlist.Cycle
@@ -48,6 +52,7 @@ import LamboProofs.BatchQueue.Runs
 import LamboProofs.Registry.Step
 import LamboProofs.Registry.Pure
 import LamboProofs.Registry.Runs
+import LamboProofs.Registry.Planned
 import LamboProofs.Resolve.Construction
 import LamboProofs.Resolve.Serve
 import LamboProofs.Resolve.Auth
@@ -57,9 +62,13 @@ import LamboProofs.Tiered.Machine
 import LamboProofs.Tiered.Runs
 import LamboProofs.Tiered.History
 import LamboProofs.Discovery
+import LamboProofs.Feedback.Planned
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
+import LamboProofs.Statement.Planned
+import LamboProofs.Statement.Rekey.Planned
+import LamboProofs.Statement.Demote.Planned
 
 /-
 # Axiom audit
@@ -128,6 +137,7 @@ open Lambo
 #print axioms Lease.later_holder_excludes_earlier
 #print axioms Lease.beat_latches_iff
 #print axioms Lease.override_beat_latches
+#print axioms Lease.refresh_same_token_unbroken
 #print axioms Receipts.settleAll_fixed
 #print axioms Receipts.expire_keeps_unsettled
 #print axioms Receipts.lane_fifo
@@ -168,6 +178,12 @@ open Lambo
 #print axioms TopK.load_bearing_mem_emitLB
 #print axioms TopK.load_bearing_fit_mem_emitLB
 #print axioms TopK.emitLB_eq_emit_of_load_bearing_fill
+-- Where an unfound pillar is shown (#280): the planned rule, not in the Rust yet
+#print axioms TopK.presentOrder_perm
+#print axioms TopK.presentOrder_kept_order
+#print axioms TopK.presentOrder_id
+#print axioms TopK.shownOrder_found_first
+#print axioms TopK.depended_pillar_never_down
 -- Recall confidence
 #print axioms Confidence.provisional_inUnit
 #print axioms Confidence.keywordTerm_half
@@ -303,6 +319,15 @@ open Lambo
 #print axioms Contract.reembedOrdered_graph_eq
 #print axioms Contract.reembedBatchOrdered_perm
 #print axioms Contract.missingOnly_contractless_writes_nothing
+-- The override checks the canary pin before it relabels (#307): the planned rule, not in the Rust yet
+#print axioms Contract.attachGuarded_ok_iff
+#print axioms Contract.attachGuarded_only_refuses
+#print axioms Contract.attachGuarded_no_vectors
+#print axioms Contract.guarded_relabel_reproduces
+#print axioms Contract.renames_judged_by_first_pin
+-- The order planned for #396, not in the Rust yet
+#print axioms Contract.PinLease.pinned_before_admitted
+#print axioms Contract.PinLease.stale_flush_no_pin
 -- Context fitting with truncation (#130)
 #print axioms Fit.fitBlocks_fits
 #print axioms Fit.fitBlocks_of_first_fits
@@ -404,6 +429,17 @@ open Lambo
 #print axioms Lambo.Conflict.conflictAtFixed_perm_secondsAgo
 #print axioms Lambo.Conflict.issue_297_fixed
 #print axioms Lambo.Conflict.second_resend_drops_first_resender
+-- Writes stamped ahead of the clock (#305): the planned rule, not in the Rust yet
+#print axioms Lambo.Conflict.qualifiesBy_iff
+#print axioms Lambo.Conflict.future_excludedBy
+#print axioms Lambo.Conflict.conflictAtBy_isSome_iff
+#print axioms Lambo.Conflict.conflictAtBy_writer
+#print axioms Lambo.Conflict.conflictAtBy_of_fixed
+#print axioms Lambo.Conflict.conflictAtBy_eq_of_honest
+#print axioms Lambo.Conflict.admissibleB_iff
+#print axioms Lambo.Conflict.new_only_if_ahead
+#print axioms Lambo.Conflict.contradictionAtB_of_old
+#print axioms Lambo.Conflict.contradictionAtB_sound
 -- #362: the time library's limits (jiff's).
 #print axioms Lambo.Conflict.windowStart_durationOf
 #print axioms Lambo.Conflict.conflictAtFixed_lo_irrelevant
@@ -741,6 +777,11 @@ open Lambo
 -- The rule for #313
 #print axioms Lambo.Registry.gated_release_no_handle
 #print axioms Lambo.Registry.gated_release_spares_handles
+-- The rule planned for #395, not in the Rust yet
+#print axioms Lambo.Registry.counted_release_no_handle
+#print axioms Lambo.Registry.counted_release_spares_handles
+#print axioms Lambo.Registry.unanswered_stays_unattachable
+#print axioms Lambo.Registry.gate_refuses_iff
 #print axioms Lambo.Registry.chooseVictim_max
 #print axioms Lambo.Registry.at_share_evicts_own
 #print axioms Lambo.Registry.placeShare_fair
@@ -943,6 +984,10 @@ open Lambo
 #print axioms Lambo.Discovery.fixed_no_erased_listed
 #print axioms Lambo.Discovery.one_read_at_a_time
 
+-- Recall feedback, the handle table (#380): the planned rule, not in the Rust yet
+#print axioms Lambo.Feedback.accepted_was_shown
+#print axioms Lambo.Feedback.one_accepted_per_handle
+#print axioms Lambo.Feedback.refusal_keeps_state
 -- Statement identity (#375, #385, #402, #403): the rule the Rust follows
 #print axioms Lambo.Statement.same_order
 #print axioms Lambo.Statement.label_same_iff
@@ -977,6 +1022,28 @@ open Lambo
 #print axioms Lambo.Statement.ofRow_toRow
 #print axioms Lambo.Statement.toRow_actionRowsOk
 #print axioms Lambo.Statement.index_of_load
+-- The identity rule planned for #374 and its re-key, not in the Rust yet
+#print axioms Lambo.Statement.outer_words
+#print axioms Lambo.Statement.outer_key
+#print axioms Lambo.Statement.outer_path
+#print axioms Lambo.Statement.outer_bare_path
+#print axioms Lambo.Statement.outer_idem
+#print axioms Lambo.Statement.outer_final_mark
+#print axioms Lambo.Statement.keyO_eq_iff_perm
+#print axioms Lambo.Statement.nameKeyO_none_iff
+#print axioms Lambo.Statement.rekey_plan_load
+#print axioms Lambo.Statement.rekey_turn
+#print axioms Lambo.Statement.rekey_names_load
+#print axioms Lambo.Statement.blocked_never_loads
+#print axioms Lambo.Statement.rekey_action_rows
+#print axioms Lambo.Statement.rekey_reads_back
+-- The rule planned for #386, not in the Rust yet
+#print axioms Lambo.Statement.demote_refused_unchanged
+#print axioms Lambo.Statement.demote_refused_iff
+#print axioms Lambo.Statement.demote_ids
+#print axioms Lambo.Statement.demote_names_ok
+#print axioms Lambo.Statement.demote_load_ok
+#print axioms Lambo.Statement.demote_unnamed
 -- Findings about the rule the Rust follows
 #print axioms Lambo.Statement.issue375_pairs
 #print axioms Lambo.Statement.plain_order_merges_migrate

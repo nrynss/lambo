@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2483 theorems in 57 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2605 theorems in 66 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -22,12 +22,15 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `BatchQueue/Runs.lean` | 14 | 0 | 1 | 1 | 0 | 0 |
 | `BatchQueue/Worker.lean` | 52 | 44 | 0 | 0 | 0 | 0 |
 | `Canon.lean` | 23 | 4 | 2 | 2 | 0 | 0 |
-| `Canonical.lean` | 110 | 78 | 9 | 9 | 0 | 0 |
+| `Canonical.lean` | 110 | 79 | 9 | 9 | 0 | 0 |
 | `Cite.lean` | 35 | 25 | 1 | 1 | 0 | 0 |
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
 | `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
-| `Contract/Reembed.lean` | 102 | 39 | 33 | 33 | 0 | 0 |
+| `Conflict/Planned.lean` | 16 | 9 | 0 | 0 | 0 | 0 |
+| `Contract/Planned.lean` | 6 | 3 | 0 | 0 | 0 | 0 |
+| `Contract/Reembed.lean` | 102 | 41 | 32 | 32 | 0 | 0 |
+| `Contract/Repin/Planned.lean` | 5 | 3 | 0 | 0 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
 | `Discovery.lean` | 15 | 9 | 0 | 0 | 0 | 0 |
@@ -39,6 +42,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Drain/Proofs/Replay.lean` | 44 | 37 | 0 | 0 | 0 | 0 |
 | `Drain/Proofs/Worker.lean` | 25 | 20 | 0 | 0 | 0 | 0 |
 | `Expand.lean` | 25 | 20 | 2 | 2 | 0 | 0 |
+| `Feedback/Planned.lean` | 12 | 9 | 0 | 0 | 0 | 0 |
 | `Fit.lean` | 73 | 54 | 4 | 4 | 0 | 0 |
 | `Flush/Errors.lean` | 49 | 29 | 0 | 0 | 0 | 0 |
 | `Flush/Loop.lean` | 100 | 59 | 5 | 5 | 0 | 0 |
@@ -49,24 +53,28 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Hotlist/Cycle.lean` | 20 | 10 | 2 | 2 | 0 | 0 |
 | `Hotlist/List.lean` | 70 | 58 | 5 | 5 | 0 | 0 |
 | `Hotlist/Recall.lean` | 15 | 4 | 5 | 5 | 0 | 0 |
-| `Lease.lean` | 28 | 21 | 5 | 5 | 0 | 0 |
+| `Lease.lean` | 30 | 23 | 5 | 5 | 0 | 0 |
 | `Names.lean` | 9 | 6 | 1 | 1 | 0 | 0 |
 | `Order.lean` | 24 | 24 | 0 | 0 | 0 | 0 |
 | `Policy/Score.lean` | 47 | 16 | 15 | 15 | 0 | 0 |
 | `Policy/Sessions.lean` | 36 | 24 | 8 | 8 | 0 | 0 |
 | `Policy/Support.lean` | 31 | 13 | 6 | 6 | 0 | 0 |
 | `Receipts.lean` | 24 | 10 | 5 | 5 | 0 | 0 |
+| `Registry/Planned.lean` | 11 | 8 | 0 | 0 | 0 | 0 |
 | `Registry/Pure.lean` | 23 | 6 | 0 | 0 | 0 | 0 |
 | `Registry/Runs.lean` | 6 | 2 | 0 | 0 | 0 | 0 |
-| `Registry/Step.lean` | 156 | 80 | 1 | 1 | 0 | 0 |
+| `Registry/Step.lean` | 156 | 83 | 1 | 1 | 0 | 0 |
 | `Reserve.lean` | 7 | 2 | 0 | 0 | 0 | 0 |
 | `Resolve/Args.lean` | 9 | 0 | 3 | 3 | 0 | 0 |
 | `Resolve/Auth.lean` | 29 | 3 | 0 | 0 | 0 | 0 |
 | `Resolve/Construction.lean` | 58 | 36 | 2 | 2 | 0 | 0 |
 | `Resolve/Serve.lean` | 43 | 23 | 1 | 1 | 0 | 0 |
 | `Score.lean` | 40 | 18 | 19 | 19 | 0 | 0 |
+| `Statement/Demote/Planned.lean` | 9 | 3 | 0 | 0 | 0 | 0 |
 | `Statement/Examples.lean` | 29 | 0 | 0 | 0 | 0 | 0 |
-| `Statement/Proofs.lean` | 69 | 42 | 0 | 0 | 0 | 0 |
+| `Statement/Planned.lean` | 37 | 31 | 0 | 0 | 0 | 0 |
+| `Statement/Proofs.lean` | 69 | 44 | 0 | 0 | 0 | 0 |
+| `Statement/Rekey/Planned.lean` | 11 | 5 | 0 | 0 | 0 | 0 |
 | `Supersession/Pass.lean` | 41 | 24 | 5 | 5 | 0 | 0 |
 | `Supersession/Recall.lean` | 13 | 5 | 1 | 1 | 0 | 0 |
 | `Supersession/Suspected.lean` | 58 | 37 | 9 | 9 | 0 | 0 |
@@ -75,9 +83,10 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2483 | 1474 | 245 | 245 | 0 | 0 |
+| `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
+| **Total** | 2605 | 1564 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1432, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 874.
+Other references, theorems with at least one: named 1521, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 924.
 
 ## `BatchQueue/Pure.lean`
 
@@ -95,15 +104,15 @@ Other references, theorems with at least one: named 1432, simp 37, example 6, an
 
 ## `Canonical.lean`
 
-- (a) `canonicalKey_syn` (line 653): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
-- (a) `canonicalKey_no_syn` (line 659): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
-- (a) `key_lower_of_noLower` (line 711): reviewed against the rule: `canonical_key` of a spelling with no lowercase letter equals its lowercased key.
-- (a) `tokens_stopword` (line 719): reviewed against the rule, its doc comment narrowed: the doc omitted the no-camelCase-boundary hypothesis; it now states it.
-- (a) `key_eq_iff_count` (line 832): reviewed against the rule, its doc comment narrowed: the doc omitted the Sane-stemmer hypothesis; it now states it and that the real stemmer is not Sane.
-- (a) `nameKey_some` (line 873): reviewed against the rule: `name_key`'s key is the canonical key and never empty.
-- (a) `nameKey_swap` (line 914): reviewed against the rule: `name_key` (#290): swapped pieces are one name.
-- (a) `nameKey_stop_segment` (line 921): reviewed against the rule: `name_key` (#290): a stopword piece does not distinguish names.
-- (a) `keyF_eq_key_of_sane` (line 1136): reviewed against the rule: the #301 empty-stem filter in `canonical_key` changes nothing for a Sane stemmer.
+- (a) `canonicalKey_syn` (line 657): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
+- (a) `canonicalKey_no_syn` (line 663): reviewed against the rule: the doc states what `canonical_key` does, no more broadly than the statement.
+- (a) `key_lower_of_noLower` (line 715): reviewed against the rule: `canonical_key` of a spelling with no lowercase letter equals its lowercased key.
+- (a) `tokens_stopword` (line 723): reviewed against the rule, its doc comment narrowed: the doc omitted the no-camelCase-boundary hypothesis; it now states it.
+- (a) `key_eq_iff_count` (line 836): reviewed against the rule, its doc comment narrowed: the doc omitted the Sane-stemmer hypothesis; it now states it and that the real stemmer is not Sane.
+- (a) `nameKey_some` (line 877): reviewed against the rule: `name_key`'s key is the canonical key and never empty.
+- (a) `nameKey_swap` (line 918): reviewed against the rule: `name_key` (#290): swapped pieces are one name.
+- (a) `nameKey_stop_segment` (line 925): reviewed against the rule: `name_key` (#290): a stopword piece does not distinguish names.
+- (a) `keyF_eq_key_of_sane` (line 1140): reviewed against the rule: the #301 empty-stem filter in `canonical_key` changes nothing for a Sane stemmer.
 
 ## `Cite.lean`
 
@@ -122,18 +131,18 @@ Other references, theorems with at least one: named 1432, simp 37, example 6, an
 
 ## `Conflict/Contradiction.lean`
 
-- (a) `declaredAt_le_aboutTime` (line 166): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `declaredAt_mono` (line 189): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `cutoff_none_of_out_of_range` (line 260): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
-- (a) `unrepresentable_minAge` (line 285): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
-- (a) `not_written_not_admissible` (line 432): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
-- (a) `admissible_of_more_evidence` (line 507): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
-- (a) `same_instant_evidence_outweighs` (line 699): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
-- (a) `thirty_days_ahead_clamped` (line 712): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
-- (a) `backdated_citation_waits` (line 723): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
-- (a) `backdated_contradiction` (line 751): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
-- (a) `own_citation_does_not_silence` (line 769): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
-- (a) `written_after_now` (line 795): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
+- (a) `declaredAt_le_aboutTime` (line 168): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `declaredAt_mono` (line 191): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `cutoff_none_of_out_of_range` (line 262): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
+- (a) `unrepresentable_minAge` (line 287): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
+- (a) `not_written_not_admissible` (line 434): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
+- (a) `admissible_of_more_evidence` (line 509): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
+- (a) `same_instant_evidence_outweighs` (line 701): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
+- (a) `thirty_days_ahead_clamped` (line 714): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
+- (a) `backdated_citation_waits` (line 725): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
+- (a) `backdated_contradiction` (line 753): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
+- (a) `own_citation_does_not_silence` (line 771): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
+- (a) `written_after_now` (line 797): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
 
 ## `Conflict/Detect.lean`
 
@@ -165,7 +174,6 @@ Other references, theorems with at least one: named 1432, simp 37, example 6, an
 ## `Contract/Reembed.lean`
 
 - (a) `attach_follows_classify` (line 539): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
-- (a) `attach_ok_contract_live` (line 577): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
 - (a) `attach_override_width_refused` (line 607): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
 - (a) `attach_override_cross_kind_refused` (line 616): reviewed against the rule: the doc states what `build_attach` does, no more broadly than the statement.
 - (a) `attach_override_records` (line 627): reviewed against the rule, its doc comment narrowed: the doc claimed the SetEmbedding is flushed before the attach returns, which the model does not model; dropped, and the contract-change hypothesis stated.
@@ -302,15 +310,15 @@ Other references, theorems with at least one: named 1432, simp 37, example 6, an
 
 ## `Lease.lean`
 
-- (a) `takeover_needs_expiry` (line 171): reviewed against the rule: `acquire`'s upsert gives the row to another identity only once `expires_at <= now`.
-- (a) `no_token_refused` (line 318): reviewed against the rule: `lease_permits_write` refuses a writer with no token once a session is leased.
-- (a) `unleased_permits` (line 331): reviewed against the rule: `lease_permits_write` admits any write to a never-leased session (seed and fixtures).
-- (a) `beatLatchesOld_le` (line 382): reviewed against the rule: #293's heartbeat latch only adds latches over the old rule.
-- (a) `beat_latches_after_takeover` (line 429): reviewed against the rule: the doc states what `spawn_lease_heartbeat` does, no more broadly than the statement.
+- (a) `takeover_needs_expiry` (line 175): reviewed against the rule: `acquire`'s upsert gives the row to another identity only once `expires_at <= now`.
+- (a) `no_token_refused` (line 322): reviewed against the rule: `lease_permits_write` refuses a writer with no token once a session is leased.
+- (a) `unleased_permits` (line 335): reviewed against the rule: `lease_permits_write` admits any write to a never-leased session (seed and fixtures).
+- (a) `beatLatchesOld_le` (line 439): reviewed against the rule: #293's heartbeat latch only adds latches over the old rule.
+- (a) `beat_latches_after_takeover` (line 486): reviewed against the rule: the doc states what `spawn_lease_heartbeat` does, no more broadly than the statement.
 
 ## `Names.lean`
 
-- (a) `declare_idempotent` (line 159): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
+- (a) `declare_idempotent` (line 161): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
 
 ## `Policy/Score.lean`
 
@@ -413,15 +421,15 @@ Other references, theorems with at least one: named 1432, simp 37, example 6, an
 
 ## `Supersession/Suspected.lean`
 
-- (a) `datedAt_le` (line 120): reviewed against the rule: a future `event_time` never dates a write after it was written, in the #198 trigger.
-- (a) `candidate_self` (line 182): reviewed against the rule: the #198 trigger never suspects a concept of superseding itself.
-- (a) `candidate_settled` (line 251): reviewed against the rule: the #198 trigger never suspects a pair settled by `against` or `depends_on`.
-- (a) `recordRefused_extends` (line 359): reviewed against the rule: the doc states what `record_refused_hits` does, no more broadly than the statement.
-- (a) `suspected_not_both_ways` (line 417): reviewed against the rule: `record_refused_hits` never leaves SuspectedSupersedes edges both ways on a well-dated graph.
-- (a) `settle_keeps_other` (line 448): reviewed against the rule: `settle` removes only SuspectedSupersedes edges between the pair.
-- (a) `select_length` (line 600): reviewed against the rule: the doc states what `REPLACEMENT_CANDIDATE_LIMIT` does, no more broadly than the statement.
-- (a) `select_newer_not_replaced` (line 657): reviewed against the rule: a replacement candidate marked newer is never one the trigger records as replaced (the weak form; its doc says so).
-- (a) `select_tie_not_newer` (line 690): reviewed against the rule: replacement candidates: a tie is not marked newer (the Rust doc quoted).
+- (a) `datedAt_le` (line 121): reviewed against the rule: a future `event_time` never dates a write after it was written, in the #198 trigger.
+- (a) `candidate_self` (line 183): reviewed against the rule: the #198 trigger never suspects a concept of superseding itself.
+- (a) `candidate_settled` (line 252): reviewed against the rule: the #198 trigger never suspects a pair settled by `against` or `depends_on`.
+- (a) `recordRefused_extends` (line 360): reviewed against the rule: the doc states what `record_refused_hits` does, no more broadly than the statement.
+- (a) `suspected_not_both_ways` (line 418): reviewed against the rule: `record_refused_hits` never leaves SuspectedSupersedes edges both ways on a well-dated graph.
+- (a) `settle_keeps_other` (line 449): reviewed against the rule: `settle` removes only SuspectedSupersedes edges between the pair.
+- (a) `select_length` (line 601): reviewed against the rule: the doc states what `REPLACEMENT_CANDIDATE_LIMIT` does, no more broadly than the statement.
+- (a) `select_newer_not_replaced` (line 658): reviewed against the rule: a replacement candidate marked newer is never one the trigger records as replaced (the weak form; its doc says so).
+- (a) `select_tie_not_newer` (line 691): reviewed against the rule: replacement candidates: a tie is not marked newer (the Rust doc quoted).
 
 ## `Tiered/Machine.lean`
 
