@@ -1,10 +1,11 @@
 //! Canonicalization pipeline — spec §7.1 steps 1–5.
 //!
 //! Steps, in order:
-//! 1. Normalize — Unicode **NFC** (composed and decomposed
-//!    spellings of the same word must not become two concepts), split camelCase
-//!    boundaries, lowercase, split `[-_ ]` + whitespace, strip stopwords
-//!    (`STOPWORDS`, pinned to the fixture convention
+//! 1. Normalize — erase invisible codepoints, Unicode **NFC** (composed and
+//!    decomposed spellings of the same word must not become two concepts),
+//!    trim the outside marks of the whole text ([`outer`], #374), split
+//!    camelCase boundaries, split `[-_ ]` + whitespace, lowercase, strip
+//!    stopwords (`STOPWORDS`, pinned to the fixture convention
 //!    `scripts/gen-fixtures.py`). See [`key_tokens`] for why NFC and not
 //!    NFKC.
 //! 2. Stem — Snowball English (Porter2, not the original Porter algorithm)
@@ -216,7 +217,8 @@ fn split_camel_case(s: &str) -> String {
 /// changes them changes stored keys and needs a re-key in `lambo provision`.
 /// Recall's keyword index reads [`normalize_tokens`] instead (#374).
 ///
-/// **Invisible codepoints stripped and Unicode NFC first**, then split
+/// **Invisible codepoints stripped and Unicode NFC first**, then trim the
+/// outside marks of the whole text ([`outer`]), split
 /// camelCase boundaries on the original case, split on `-`, `_` and
 /// whitespace, lowercase, drop stopwords, stem with Snowball
 /// English (Porter2) except identifier tokens, and drop empty stems. The
@@ -237,7 +239,8 @@ fn split_camel_case(s: &str) -> String {
 /// index with them: [`normalize_tokens`] starts from the same head, so a
 /// composed and a decomposed spelling are one key and one search term. Key
 /// and search term are not the same words otherwise (#374): the index trims
-/// punctuation at the edges of each word and the key does not.
+/// punctuation at the edges of every word, and the key only the outside
+/// marks of the whole text ([`outer`]).
 ///
 /// NFC, not NFKC: NFKC folds compatibility characters (`ﬁ` → `fi`, `²` → `2`,
 /// full-width forms to ASCII), which changes what the content *says*. Canonical
@@ -297,7 +300,8 @@ fn split_camel_case(s: &str) -> String {
 /// The words are read from [`outer`] of the text: without a final `.`, `,`
 /// or `;` and without one pair of quotes, backticks or round brackets around
 /// everything. So `renew the lease.` and `renew the lease` have one key.
-/// Marks inside the text stay on their words.
+/// Marks inside the text stay on their words, and so does an outside mark
+/// that [`outer`] leaves.
 pub fn key_tokens(content: &str) -> Vec<String> {
     untrimmed_key_tokens(&outer(content))
 }
@@ -365,7 +369,11 @@ enum OuterStep {
 /// * **a word would be lost**: the order sequence would get shorter, because
 ///   the word at the edge becomes a stopword or an empty stem. So
 ///   `the flag is on.`, `` `or` `` and `a.` stay as typed, and so do quotes
-///   around a text that starts with a stopword (`"the lease is safe"`);
+///   around a text that starts or ends with a stopword
+///   (`"the lease is safe"`). A mark that stands alone is a word too, so a
+///   mark with whitespace, `-` or `_` between it and the text never comes
+///   off, and neither does a pair with one just inside it: `renew lease ;`,
+///   `( renew lease )`, `« Renouveler le bail »`;
 /// * **the key would become empty** (`the A.`); so a text that has a key
 ///   keeps one;
 /// * **a path would be left**: a pair never comes off anything
@@ -379,12 +387,15 @@ enum OuterStep {
 ///
 /// **Known limits.** A final mark or a pair that is part of a literal comes
 /// off too: `x = 1.` is `x = 1`, `"null"` is `null`, `(1,)` is `1`,
-/// `example.com.` is `example.com`. `./my notes.md.` is the path
+/// `example.com.` is `example.com`, `pytest --rootdir=.` is
+/// `pytest --rootdir=`. `./my notes.md.` is the path
 /// `./my notes.md`, because a sentence that starts with a path must lose its
 /// full stop. `TCP/IP.` keeps its full stop, because slash prose without
 /// whitespace is path-like. Quotes and brackets stay around a text that
-/// starts with a stopword or with an anchored path
-/// (`"./run.sh starts the tests"`).
+/// starts or ends with a stopword, or that starts with an anchored path
+/// (`"./run.sh starts the tests"`). A spaced mark or pair stays, as above,
+/// and so does every pair that is not in the list: `„…“`, `»…«`, the
+/// full-width `（…）`.
 ///
 /// **Bound.** At most [`MAX_OUTER_ROUNDS`] rounds. A text that would take
 /// more is read as typed (trimmed of whitespace only), so the function is
@@ -503,8 +514,9 @@ const SEARCH_TRAIL: &[char] = &[
 /// canonical key, an order sequence, an action key or a name key: those read
 /// [`key_tokens`] and [`ordered_stems`] (#374).
 ///
-/// The same words as [`key_tokens`] (invisible codepoints stripped, NFC,
-/// camelCase split, split on `-`, `_` and whitespace), and then each word
+/// The text is split as [`key_tokens`] splits it (invisible codepoints
+/// stripped, NFC, camelCase split, split on `-`, `_` and whitespace), but
+/// without the trim of the whole text ([`outer`]); instead each word
 /// loses the punctuation at its edges (`SEARCH_LEAD`, `SEARCH_TRAIL`)
 /// before it is lowercased, tested as a stopword, tested as an identifier
 /// and stemmed. So `lease.`, `(lease)` and `"leases",` are all the term
@@ -729,7 +741,8 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
 /// ([`same_concept`]).
 ///
 /// The same pipeline as [`key_tokens`] (invisible codepoints stripped,
-/// NFC, camelCase split, split on `-`, `_` and whitespace, lowercase,
+/// NFC, outside marks trimmed, camelCase split, split on `-`, `_` and
+/// whitespace, lowercase,
 /// stopwords dropped, Snowball English stems except for identifier tokens,
 /// empty stems dropped) with one change: a word written exactly `A` that is
 /// not the text's first word is kept, as the stem `a`. The case is read

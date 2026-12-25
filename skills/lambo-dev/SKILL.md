@@ -102,12 +102,14 @@ have named the dependents and, where the change is still needed, said why:
    (`<domain>-<subject>`) only to a settled `logic` or `constraint` that later
    work will cite. Never name observations or file paths: a name is reserved
    for good. The server checks neither the shape nor what you name; it
-   compares names by a normalized key. Word order, `-`, `_` and spaces, word
-   endings and the stopwords (the, a, an, for, of, at, in, to, on, and, or,
-   is, are) do not tell names apart, and neither does case, except that an
+   compares names by a normalized key. Outside marks (a final full stop,
+   comma or semicolon, or quotes, backticks or round brackets around the whole
+   name), word order, `-`, `_` and spaces, word endings and the stopwords
+   (the, a, an, for, of, at, in, to, on, and, or, is, are) do not tell names
+   apart, and neither does case, except that an
    ASCII lowercase letter followed by an ASCII uppercase one splits a word
-   (camelCase). So `single-writer-lease`, `lease writer single` and
-   `SingleWriterLeases` are one name, and `the-lease` is `lease`, but
+   (camelCase). So `single-writer-lease`, `single-writer-lease.`,
+   `lease writer single` and `SingleWriterLeases` are one name, and `the-lease` is `lease`, but
    `singlewriterlease` is a different name. The first spelling to take a key
    owns it: a later name with the same key for another concept, or with the same
    key as another concept's content, is refused. Cite a name by its original

@@ -114,6 +114,8 @@ fn a_trim_never_loses_a_word() {
         "plan a.",
         "\"the lease is safe\"",
         "(in the store)",
+        "\"leave it on\"",
+        "(turn the flag on)",
         "end with ;",
         "''",
     ] {
@@ -127,6 +129,26 @@ fn a_trim_never_loses_a_word() {
     assert_eq!(outer("\"lease is safe\""), "lease is safe");
     assert!(!one("\"the lease is safe\"", "the lease is safe"));
     assert!(!one("the flag is on", "the flag is on."));
+}
+
+/// A mark that whitespace (or `-`, `_`) parts from the text counts as a word
+/// of its own, and no trim loses a word. French quotes are written that way.
+#[test]
+fn a_mark_apart_from_the_text_is_a_word_and_stays() {
+    for (spaced, plain) in [
+        ("renew lease ;", "renew lease"),
+        ("renew lease .", "renew lease"),
+        ("renew lease-;", "renew lease"),
+        ("( renew lease )", "renew lease"),
+        ("(renew lease )", "renew lease"),
+        ("` renew lease `", "renew lease"),
+        ("« Renouveler le bail »", "Renouveler le bail"),
+        ("«\u{a0}Renouveler le bail\u{a0}»", "Renouveler le bail"),
+    ] {
+        assert_eq!(outer(spaced), spaced);
+        assert!(!one(spaced, plain), "{spaced:?}");
+    }
+    assert!(one("«Renouveler le bail»", "Renouveler le bail"));
 }
 
 /// The word test alone would leave `the A.` without a key.
@@ -185,6 +207,7 @@ fn the_known_limits() {
     assert!(one("\"null\"", "null"));
     assert!(one("(1,)", "1"));
     assert!(one("example.com.", "example.com"));
+    assert!(one("pytest --rootdir=.", "pytest --rootdir="));
     assert!(one(";;", ";") && one("end with ;;", "end with ;") && one("(())", "()"));
     // A path with spaces and a final mark is the path.
     assert!(one("./my notes.md.", "./my notes.md"));
@@ -196,6 +219,15 @@ fn the_known_limits() {
         outer("\"./run.sh starts the tests\""),
         "\"./run.sh starts the tests\""
     );
+    // Quote pairs of other scripts that are not in the list.
+    for stays in [
+        "„Renew the lease“",
+        "»Renew the lease«",
+        "（Renew the lease）",
+    ] {
+        assert_eq!(outer(stays), stays);
+        assert!(!one(stays, "Renew the lease"));
+    }
     // The key of a key is not the key.
     assert_eq!(key("b (x y)"), "(x b y)");
     assert_eq!(key(&key("b (x y)")), "b x y");

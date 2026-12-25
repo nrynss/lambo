@@ -12,6 +12,8 @@ Canonical keys are computed here with the SAME convention as
 `canonicalization-cases.json` (rust-stemmers Porter stems, probe-verified):
     lowercase -> split [-_ ] + camelCase -> drop stopwords -> Porter stem ->
     sort -> join " ".
+The Rust first trims the outside marks of the text (a final full stop, one pair
+of quotes, #374). No content below has any, so this script does not.
 A small stem table covers the closed fixture vocabulary; re-probe with
 `rust-stemmers` if words are added.
 """

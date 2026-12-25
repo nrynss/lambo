@@ -200,7 +200,8 @@ impl InvertedIndex {
 /// drop empty stems (#301). Duplicate tokens are retained so in-document
 /// term frequency counts occurrences. Documents and queries go through the
 /// same function, so a term can only match itself. Canonical keys read
-/// `key_tokens`, which trims nothing.
+/// `key_tokens`, which trims the outside marks of the whole text (`outer`)
+/// and nothing from the words inside it.
 #[cfg(test)]
 mod tests {
     use super::*;

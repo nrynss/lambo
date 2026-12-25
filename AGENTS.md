@@ -159,10 +159,11 @@ stay fail-closed and stop until recall succeeds (see
      into one; any other invisible character refuses the name.
   3. Trim the outside marks (#374): a final full stop, comma or semicolon, and one pair
      of quotes, backticks or round brackets around the whole text, again and again. A
-     mark stays when a word would be lost without it, when the key would be empty, or
-     when what is left would be a path, and a final full stop stays after another full
-     stop, a `/`, a `\` or a space. Only whitespace is trimmed at the ends, so a `-` or
-     `_` after a mark keeps it.
+     mark stays when a word would be lost without it (a mark that a space parts from the
+     text, as in `( lease )`, is a word), when the key would be empty, or when what is
+     left would be a path, and a final full stop stays after another full stop, a `/`, a
+     `\` or a space. Only whitespace is trimmed at the ends, so a `-` or `_` after a mark
+     keeps it.
   4. Split into words at `-`, `_` and any whitespace, and at camelCase boundaries. A
      camelCase boundary is only an ASCII lowercase letter directly followed by an ASCII
      uppercase letter.

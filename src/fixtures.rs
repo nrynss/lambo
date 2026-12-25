@@ -10,8 +10,9 @@
 //! * `load_recall_goldens()`, `load_canonicalization_cases()` — recall and canonization tables.
 //!
 //! Conventions (see `scripts/gen-fixtures.py`, which regenerates these):
-//! * Canonical keys: split camelCase on the original case -> split `[-_ ]` +
-//!   whitespace -> lowercase -> drop stopwords -> Snowball English (Porter2)
+//! * Canonical keys: trim the outside marks of the text (#374, which no
+//!   fixture content has) -> split camelCase on the original case -> split
+//!   `[-_ ]` + whitespace -> lowercase -> drop stopwords -> Snowball English (Porter2)
 //!   stem, identifier tokens unstemmed (#148), empty stems dropped (#301) ->
 //!   sort -> join `" "` (`graph::canonical::key_tokens`; the script
 //!   lowercases before the camelCase split, a drift the checked-in cases do

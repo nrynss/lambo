@@ -33,10 +33,14 @@
     load until one `concept_names` row is deleted and provision has run again.
     `docs/reference/migration.mdx`, "Outside marks", has every case.
   - Known limits: `x = 1.` and `x = 1` are one concept, and so are `"null"`
-    and `null`; `TCP/IP.` keeps its full stop while `use TCP/IP.` loses it;
-    `./my notes.md.` takes the key of the path `./my notes.md`; quotes stay
-    around a text that starts with a stopword or that is a path; a `-` or `_`
-    after a mark keeps the mark.
+    and `null`, and `pytest --rootdir=.` and `pytest --rootdir=`; `TCP/IP.`
+    keeps its full stop while `use TCP/IP.` loses it; `./my notes.md.` takes
+    the key of the path `./my notes.md`. Quotes and brackets stay around a
+    text that starts or ends with a stopword, that is a path, or that starts
+    with an anchored path (`"./run.sh starts the tests"`). A mark with a space
+    before it and a pair with a space inside it stay (`renew lease ;`,
+    `( renew lease )`, `« Renouveler le bail »`), and so do the pairs `„…“`,
+    `»…«` and the full-width `（…）`. A `-` or `_` after a mark keeps the mark.
   - A durable name that is an id once its marks are trimmed is refused, and a
     statement that reaches a durable name in another word order is refused
     with or without its full stop.
