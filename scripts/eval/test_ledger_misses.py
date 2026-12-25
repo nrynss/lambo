@@ -94,8 +94,17 @@ class Sheet(unittest.TestCase):
         self.assertEqual(key["counts"]["only_a_work_tag"], 1)
         self.assertEqual(m.strip_work_tag("  [work a=b] [WORK c=d]  ask this [work x=y] "),
                          "ask this [work x=y]")
-        self.assertEqual(m.strip_work_tag("[workflow] stays"), "[workflow] stays")
-        self.assertEqual(m.strip_work_tag("[working notes] stay"), "[working notes] stay")
+
+    def test_only_the_work_tag_is_cut_and_other_brackets_stay(self):
+        for query in ("[work-around for the lease] is it still needed", "[workflow] stays",
+                      "[working notes] stay", "[work] stays", "[work around the lease] stays",
+                      "[work-around a=b] stays", "[work_item id=7] stays", "why [work a=b] in the middle"):
+            self.assertEqual(m.strip_work_tag(query), query)
+        self.assertEqual(m.strip_work_tag("[work a=b] [work-around for the lease] is it still needed"),
+                         "[work-around for the lease] is it still needed")
+        self.assertEqual(m.strip_work_tag("[work project=p repo=none ticket=o/r#7 objective=two words] ask"), "ask")
+        _, text, _ = run([recall("[work-around for the lease] is it still needed")])
+        self.assertEqual([r["query"] for r in json.loads(text)], ["[work-around for the lease] is it still needed"])
 
     def test_the_key_holds_what_the_sheet_leaves_out(self):
         _, text, key = run(LEDGER)

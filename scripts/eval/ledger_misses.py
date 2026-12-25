@@ -18,7 +18,9 @@ session, or none, is counted and skipped: a ledger file can hold several
 projects, and an unstamped line cannot be told apart. A leading work tag
 (`[work project=... objective=...]`) is cut from the query, since it names
 the task and is not part of the question; a query that is only a tag is
-skipped.
+skipped. Only that shape is cut: `[work` followed by a `key=value` field. A
+query that opens with other words in brackets, such as `[work-around ...]`,
+stays whole.
 
 Fill each row's `label` (`no_answer` when the store held no answer at the
 time, `answerable`, or `skip`) and `private` (false only once the query is
@@ -35,7 +37,8 @@ import random
 import re
 import sys
 
-WORK_TAG = re.compile(r"^\s*\[work\b[^\]]*\]\s*", re.IGNORECASE)
+# `[work`, then a first `key=value` field, then anything up to the bracket.
+WORK_TAG = re.compile(r"^\s*\[work\s+[\w-]+=[^\]]*\]\s*", re.IGNORECASE)
 
 
 def strip_work_tag(query: str) -> str:
