@@ -66,8 +66,6 @@ import LamboProofs.Feedback.Planned
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
-import LamboProofs.Statement.Planned
-import LamboProofs.Statement.Rekey.Planned
 import LamboProofs.Statement.Demote.Planned
 
 /-
@@ -997,7 +995,6 @@ open Lambo
 #print axioms Lambo.Statement.create_uniq
 #print axioms Lambo.Statement.create_names_ok
 #print axioms Lambo.Statement.uniq_mono
-#print axioms Lambo.Statement.rekey_plan_uniq
 #print axioms Lambo.Statement.named_match
 #print axioms Lambo.Statement.refused_iff
 #print axioms Lambo.Statement.refused_writes_nothing
@@ -1022,7 +1019,7 @@ open Lambo
 #print axioms Lambo.Statement.ofRow_toRow
 #print axioms Lambo.Statement.toRow_actionRowsOk
 #print axioms Lambo.Statement.index_of_load
--- The identity rule planned for #374 and its re-key, not in the Rust yet
+-- The outside marks (#374) and the re-key after them
 #print axioms Lambo.Statement.outer_words
 #print axioms Lambo.Statement.outer_key
 #print axioms Lambo.Statement.outer_path

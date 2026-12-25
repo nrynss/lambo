@@ -30,7 +30,7 @@ are an input. A name whose target is gone is refused here as any name that does 
 sentence is; the model does not tell `Retired` from `NameOrder`.
 -/
 
-import LamboProofs.Statement.Planned
+import LamboProofs.Statement.Examples
 
 namespace Lambo.Statement
 

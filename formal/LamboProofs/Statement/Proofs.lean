@@ -268,44 +268,6 @@ theorem rekeyRound_nil {ord : τ → ω} :
           exact absurd hs (by rw [ih1 x hx c.toItem (List.mem_cons_self ..)]; decide)
         · exact ih2 x hx y hy hs
 
-theorem rekey_plan_uniq : Spec.rekey_plan_uniq := by
-  intro ι κ τ ω _ _ _ ord new refused rows hstay hround x' hx' y' hy' hex hey hs
-  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hx'
-  obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hy'
-  have old : ∀ c : Concept ι κ τ, eligible ([] : List ι) (rekeyed new refused c) = true →
-      eligible ([] : List ι) c = true := by
-    intro c hc
-    unfold rekeyed at hc
-    split at hc <;> exact hc
-  have fixed : ∀ c : Concept ι κ τ, moves new refused c = false → rekeyed new refused c = c := by
-    intro c hc
-    simp [rekeyed, hc]
-  obtain ⟨hheld, hmov⟩ := rekeyRound_nil _ _ hround
-  have held : ∀ c ∈ rows, eligible ([] : List ι) c = true → moves new refused c = false →
-      c.toItem ∈ ((rows.filter (eligible ([] : List ι))).filter
-        (fun c => !moves new refused c)).map (·.toItem) := by
-    intro c hc he hm
-    exact List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hc, he⟩, by simp [hm]⟩, rfl⟩
-  have moved : ∀ c ∈ rows, eligible ([] : List ι) c = true → moves new refused c = true →
-      rekeyed new refused c ∈ ((rows.filter (eligible ([] : List ι))).filter
-        (moves new refused)).map (rekeyed new refused) := by
-    intro c hc he hm
-    exact List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hc, he⟩, hm⟩, rfl⟩
-  cases hmx : moves new refused x <;> cases hmy : moves new refused y
-  · rw [fixed x hmx] at hex hs ⊢
-    rw [fixed y hmy] at hey hs ⊢
-    exact hstay x (List.mem_filter.mpr ⟨hx, by simp [hmx]⟩) y
-      (List.mem_filter.mpr ⟨hy, by simp [hmy]⟩) hex hey hs
-  · rw [fixed x hmx] at hex hs
-    have := hheld _ (moved y hy (old y hey) hmy) _ (held x hx hex hmx)
-    rw [same_symm hs] at this
-    cases this
-  · rw [fixed y hmy] at hey hs
-    have := hheld _ (moved x hx (old x hex) hmx) _ (held y hy hey hmy)
-    rw [hs] at this
-    cases this
-  · exact hmov _ (moved x hx (old x hex) hmx) _ (moved y hy (old y hey) hmy) hs
-
 /-! ## Match or create -/
 
 theorem named_match : Spec.named_match := by
@@ -1092,5 +1054,672 @@ theorem index_of_load : Spec.index_of_load := by
     simp_all
 
 end ActionKey
+
+section OuterMarks
+
+open Lambo.Canonical (isWs isSep trim trimEnd tokensF keyF idShaped NoSep ws_sep tokens_trim)
+
+/-! ## The outside marks (#374): trimming whitespace -/
+
+theorem written_append_sep {c : Char} (hc : isSep c = true) (X Y : Text) :
+    written (X ++ c :: Y) = written X ++ written Y := by
+  simp [written, Lambo.Canonical.camel_append_sep hc, Lambo.Canonical.words_append_sep hc]
+
+theorem written_all_sep : ∀ s : Text, (∀ c ∈ s, isSep c = true) → written s = []
+  | [], _ => rfl
+  | c :: cs, h => by
+    have := written_append_sep (h c (by simp)) [] cs
+    simp only [List.nil_append] at this
+    rw [this, written_all_sep cs (fun d hd => h d (by simp [hd]))]
+    rfl
+
+theorem written_dropWhile : ∀ s : Text, written (s.dropWhile isWs) = written s
+  | [] => rfl
+  | c :: cs => by
+    by_cases h : isWs c = true
+    · have := written_append_sep (ws_sep h) [] cs
+      simp only [List.nil_append] at this
+      simp only [List.dropWhile, h]
+      rw [this, written_dropWhile cs]
+      rfl
+    · simp [List.dropWhile, h]
+
+theorem written_trim (s : Text) : written (trim s) = written s := by
+  obtain ⟨B, hB, hws⟩ := Lambo.Canonical.trimEnd_split (s.dropWhile isWs)
+  have : written (trimEnd (s.dropWhile isWs)) = written (trimEnd (s.dropWhile isWs) ++ B) := by
+    cases B with
+    | nil => simp
+    | cons b bs =>
+      rw [written_append_sep (ws_sep (hws b (by simp))),
+        written_all_sep bs (fun d hd => ws_sep (hws d (by simp [hd])))]
+      simp
+  rw [trim, this, ← hB, written_dropWhile]
+
+theorem orderF_trim (stop : Token → Bool) (stem : Token → Token) (s : Text) :
+    orderF stop stem (trim s) = orderF stop stem s := by
+  simp [orderF, written_trim]
+
+theorem tokensF_trim (stop : Token → Bool) (stem : Token → Token) (s : Text) :
+    tokensF stop stem (trim s) = tokensF stop stem s := by
+  simp [tokensF, tokens_trim]
+
+theorem dropWhile_idem : ∀ s : Text, (s.dropWhile isWs).dropWhile isWs = s.dropWhile isWs
+  | [] => rfl
+  | c :: cs => by
+    by_cases h : isWs c = true
+    · simp only [List.dropWhile, h]
+      exact dropWhile_idem cs
+    · simp [List.dropWhile, h]
+
+theorem trimEnd_idem : ∀ s : Text, trimEnd (trimEnd s) = trimEnd s
+  | [] => rfl
+  | c :: cs => by
+    by_cases h : (isWs c && (trimEnd cs).isEmpty) = true
+    · simp [trimEnd, h]
+    · have h' : (isWs c && (trimEnd (trimEnd cs)).isEmpty) = (isWs c && (trimEnd cs).isEmpty) := by
+        rw [trimEnd_idem cs]
+      simp only [trimEnd, h, Bool.false_eq_true, ite_false, h']
+      rw [trimEnd_idem cs]
+
+theorem trimEnd_cons {c : Char} (h : isWs c = false) (cs : Text) :
+    trimEnd (c :: cs) = c :: trimEnd cs := by
+  simp [trimEnd, h]
+
+theorem trim_trim (s : Text) : trim (trim s) = trim s := by
+  unfold trim
+  have : (trimEnd (s.dropWhile isWs)).dropWhile isWs = trimEnd (s.dropWhile isWs) := by
+    cases hx : s.dropWhile isWs with
+    | nil => rfl
+    | cons a xs =>
+      have ha : isWs a = false := by
+        have := List.head_dropWhile_not isWs (l := s) (by rw [hx]; simp)
+        simpa [hx] using this
+      rw [trimEnd_cons ha]
+      simp [List.dropWhile, ha]
+  rw [this, trimEnd_idem]
+
+theorem trim_dropWhile (s : Text) : trim (s.dropWhile isWs) = trim s := by
+  simp [trim, dropWhile_idem]
+
+theorem trimEnd_length_le : ∀ s : Text, (trimEnd s).length ≤ s.length
+  | [] => Nat.le_refl _
+  | c :: cs => by
+    have := trimEnd_length_le cs
+    unfold trimEnd
+    split <;> simp <;> omega
+
+theorem dropWhile_length_le : ∀ s : Text, (s.dropWhile isWs).length ≤ s.length
+  | [] => Nat.le_refl _
+  | c :: cs => by
+    have := dropWhile_length_le cs
+    simp only [List.dropWhile]
+    split <;> simp <;> omega
+
+theorem trim_length_le (s : Text) : (trim s).length ≤ s.length :=
+  Nat.le_trans (trimEnd_length_le _) (dropWhile_length_le s)
+
+/-- A text that ends in a character that is not whitespace is trimmed at its start alone. -/
+theorem trim_append_mark {c : Char} (hc : isWs c = false) :
+    ∀ s : Text, trim (s ++ [c]) = s.dropWhile isWs ++ [c] := by
+  have hend : ∀ x : Text, trimEnd (x ++ [c]) = x ++ [c] := by
+    intro x
+    induction x with
+    | nil => simp [trimEnd, hc]
+    | cons a xs ih => simp [trimEnd, ih]
+  have hdrop : ∀ s : Text, (s ++ [c]).dropWhile isWs = s.dropWhile isWs ++ [c] := by
+    intro s
+    induction s with
+    | nil => simp [List.dropWhile, hc]
+    | cons a xs ih =>
+      by_cases h : isWs a = true
+      · simp only [List.cons_append, List.dropWhile, h]
+        exact ih
+      · simp [List.dropWhile, h]
+  intro s
+  rw [trim, hdrop, hend]
+
+theorem dropWhile_append_mark {c : Char} (hc : isWs c = false) :
+    ∀ s : Text, (s ++ [c]).dropWhile isWs = s.dropWhile isWs ++ [c]
+  | [] => by simp [List.dropWhile, hc]
+  | a :: xs => by
+    by_cases h : isWs a = true
+    · simp only [List.cons_append, List.dropWhile, h]
+      exact dropWhile_append_mark hc xs
+    · simp [List.dropWhile, h]
+
+/-! ## One round -/
+
+variable {ok : Text → Text → Bool}
+
+theorem dropFinal_lt {t cand : Text} (h : dropFinal t = some cand) : cand.length < t.length := by
+  unfold dropFinal at h
+  split at h
+  · split at h
+    · cases h
+      rename_i hl _
+      have : t ≠ [] := by rintro rfl; simp at hl
+      simp only [List.length_dropLast]
+      have := List.length_pos_iff.mpr this
+      omega
+    · cases h
+  · cases h
+
+theorem unwrap_lt {t cand : Text} (h : unwrap t = some cand) : cand.length < t.length := by
+  cases t with
+  | nil => cases h
+  | cons o rest =>
+    simp only [unwrap] at h
+    split at h
+    · cases h
+    · split at h
+      · cases h
+        simp only [List.length_dropLast, List.length_cons]
+        omega
+      · cases h
+
+theorem trimStep_some {t cand : Text} (h : trimStep ok t = some cand) :
+    cand.length < t.length ∧ ok cand t = true := by
+  simp only [trimStep, Option.filter_eq_some_iff] at h
+  refine ⟨?_, h.2⟩
+  cases hd : dropFinal t with
+  | some d =>
+    have h1 := h.1
+    simp only [hd, Option.some_or, Option.some.injEq] at h1
+    exact h1 ▸ dropFinal_lt hd
+  | none =>
+    have h1 := h.1
+    simp only [hd, Option.none_or] at h1
+    exact unwrap_lt h1
+
+/-- The candidate of a text that ends in a final mark which may go. -/
+theorem dropFinal_append {x : Text} {c p : Char} (hc : finalMark c = true)
+    (hp : x.getLast? = some p) (hd : (c == '.' && dotStays p) = false) :
+    dropFinal (x ++ [c]) = some x := by
+  simp [dropFinal, hp, hc, hd]
+
+/-! ## The rounds -/
+
+theorem outerGo_trimmed : ∀ (n : Nat) (s : Text), s.length ≤ n →
+    trim (outerGo ok n s) = outerGo ok n s ∧ trimStep ok (outerGo ok n s) = none
+  | 0, s, h => by
+    have : s = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp h)
+    subst this
+    exact ⟨rfl, rfl⟩
+  | n + 1, s, h => by
+    unfold outerGo
+    split
+    · rename_i cand hc
+      have := (trimStep_some hc).1
+      have := trim_length_le s
+      exact outerGo_trimmed n cand (by omega)
+    · rename_i hc
+      exact ⟨trim_trim s, hc⟩
+
+theorem outerGo_fixed {t : Text} (ht : trim t = t) (hs : trimStep ok t = none) :
+    ∀ n, outerGo ok n t = t
+  | 0 => ht
+  | n + 1 => by simp [outerGo, ht, hs]
+
+/-- More rounds than the text is long change nothing. -/
+theorem outerGo_fuel : ∀ (n m : Nat) (s : Text), s.length ≤ n → s.length ≤ m →
+    outerGo ok n s = outerGo ok m s
+  | 0, m, s, h, _ => by
+    have : s = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp h)
+    subst this
+    exact (outerGo_fixed rfl rfl m).symm
+  | n + 1, 0, s, _, h => by
+    have : s = [] := List.length_eq_zero_iff.mp (Nat.le_zero.mp h)
+    subst this
+    exact outerGo_fixed rfl rfl (n + 1)
+  | n + 1, m + 1, s, hn, hm => by
+    unfold outerGo
+    split
+    · rename_i cand hc
+      have := (trimStep_some hc).1
+      have := trim_length_le s
+      exact outerGo_fuel n m cand (by omega) (by omega)
+    · rfl
+
+/-! ## The results -/
+
+variable {stop : Token → Bool} {stem : Token → Token}
+
+theorem outerGo_words
+    (hok : ∀ c t, ok c t = true → (orderF stop stem c).length = (orderF stop stem t).length) :
+    ∀ (n : Nat) (s : Text),
+      (orderF stop stem (outerGo ok n s)).length = (orderF stop stem s).length
+  | 0, s => by simp [outerGo, orderF_trim]
+  | n + 1, s => by
+    unfold outerGo
+    split
+    · rename_i cand hc
+      rw [outerGo_words hok n cand, hok cand _ (trimStep_some hc).2, orderF_trim]
+    · rw [orderF_trim]
+
+theorem outerGo_key (hok : ∀ c t, ok c t = true → tokensF stop stem c ≠ []) :
+    ∀ (n : Nat) (s : Text), tokensF stop stem s ≠ [] → tokensF stop stem (outerGo ok n s) ≠ []
+  | 0, s, h => by simpa [outerGo, tokensF_trim] using h
+  | n + 1, s, h => by
+    unfold outerGo
+    split
+    · rename_i cand hc
+      exact outerGo_key hok n cand (hok cand _ (trimStep_some hc).2)
+    · simpa [tokensF_trim] using h
+
+/-- The rounds change nothing but the whitespace around the text, or end in the candidate of a
+last round. -/
+theorem outerGo_last : ∀ (n : Nat) (s : Text),
+    outerGo ok n s = trim s ∨ ∃ c t, trimStep ok t = some c ∧ outerGo ok n s = trim c
+  | 0, _ => .inl rfl
+  | n + 1, s => by
+    unfold outerGo
+    split
+    · rename_i cand hc
+      rcases outerGo_last n cand with h | h
+      · exact .inr ⟨cand, _, hc, h⟩
+      · exact .inr h
+    · exact .inl rfl
+
+theorem outerWith_idem (s : Text) : outerWith ok (outerWith ok s) = outerWith ok s := by
+  obtain ⟨h1, h2⟩ := outerGo_trimmed (ok := ok) s.length s (Nat.le_refl _)
+  exact outerGo_fixed h1 h2 _
+
+theorem finalMark_not_ws {c : Char} (hc : finalMark c = true) : isWs c = false := by
+  simp only [finalMark, Bool.or_eq_true, beq_iff_eq] at hc
+  rcases hc with (rfl | rfl) | rfl <;> decide
+
+theorem outerWith_final_mark {s : Text} {c p : Char} (hc : finalMark c = true)
+    (hp : (s.dropWhile isWs).getLast? = some p) (hd : (c == '.' && dotStays p) = false)
+    (hok : ok (s.dropWhile isWs) (s.dropWhile isWs ++ [c]) = true) :
+    outerWith ok (s ++ [c]) = outerWith ok s := by
+  have hstep : trimStep ok (trim (s ++ [c])) = some (s.dropWhile isWs) := by
+    rw [trim_append_mark (finalMark_not_ws hc)]
+    simp [trimStep, dropFinal_append hc hp hd, hok]
+  have h1 : outerWith ok (s ++ [c]) = outerGo ok s.length (s.dropWhile isWs) := by
+    simp [outerWith, outerGo, hstep]
+  have hl := dropWhile_length_le s
+  have h2 : outerGo ok (s.length + 1) (s.dropWhile isWs) = outerGo ok (s.length + 1) s := by
+    simp [outerGo, trim_dropWhile]
+  rw [h1, outerGo_fuel s.length (s.length + 1) _ hl (by omega), h2]
+  exact outerGo_fuel _ _ s (by omega) (Nat.le_refl _)
+
+theorem outer_words : Spec.outer_words := by
+  intro path stop stem s
+  exact outerGo_words (fun c t h => by simpa [wordsKept] using (Bool.and_eq_true_iff.mp h).1) _ s
+
+theorem outer_key : Spec.outer_key := by
+  intro stop stem path hn s h
+  have h0 : tokensF stop stem s ≠ [] := by
+    intro h0
+    exact h (by rw [Lambo.Canonical.keyF_eq, h0]; rfl)
+  have h1 : tokensF stop stem (outer path stop stem s) ≠ [] :=
+    outerGo_key (fun c t h => by
+      simpa [keyKept] using
+        (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp h).2).1) _ s h0
+  rw [keyO, Lambo.Canonical.keyF_eq]
+  refine Lambo.Canonical.joinSp_ne_nil _ (fun t ht => ?_) ?_
+  · exact Lambo.Canonical.tokensF_good hn t ((Lambo.Canonical.sort_perm _).mem_iff.mp ht)
+  · intro h2
+    have := (Lambo.Canonical.sort_perm (tokensF stop stem (outer path stop stem s))).length_eq
+    rw [h2] at this
+    exact h1 (List.length_eq_zero_iff.mp this.symm)
+
+theorem outer_path : Spec.outer_path := by
+  intro path stop stem s h
+  rcases outerGo_last (ok := fun cand t =>
+      wordsKept stop stem cand t && (keyKept stop stem cand && !pathLeft path cand t))
+      s.length s with h1 | ⟨c, t, hs, h1⟩
+  · exact .inl h1
+  · have h2 : outer path stop stem s = trim c := h1
+    have hok := (Bool.and_eq_true_iff.mp (Bool.and_eq_true_iff.mp (trimStep_some hs).2).2).2
+    rw [h2] at h ⊢
+    cases hd : dropFinal t with
+    | none => simp [pathLeft, hd, h] at hok
+    | some d =>
+      simp only [trimStep, hd, Option.some_or, Option.filter_eq_some_iff, Option.some.injEq] at hs
+      refine .inr ⟨by simpa [pathLeft, hd] using hok, t, ?_⟩
+      simp [hd, hs.1]
+
+theorem outer_bare_path : Spec.outer_bare_path := by
+  intro isPath stop stem s h hws
+  rcases outer_path (pathTests isPath) stop stem s h with h1 | ⟨h1, -⟩
+  · exact h1
+  · simp only [pathTests] at h hws h1
+    simp [h, hws] at h1
+
+theorem outer_idem : Spec.outer_idem := by
+  intro path stop stem s
+  exact outerWith_idem s
+
+theorem outer_final_mark : Spec.outer_final_mark := by
+  intro path stop stem s c p hc hp hd hw hk hb
+  refine outerWith_final_mark hc hp hd ?_
+  have h1 : orderF stop stem (s.dropWhile isWs) = orderF stop stem s := by
+    simp [orderF, written_dropWhile]
+  have h2 : orderF stop stem (s.dropWhile isWs ++ [c]) = orderF stop stem (s ++ [c]) := by
+    rw [← dropWhile_append_mark (finalMark_not_ws hc)]
+    simp [orderF, written_dropWhile]
+  have h3 : tokensF stop stem (s.dropWhile isWs) = tokensF stop stem s := by
+    simp [tokensF, Lambo.Canonical.tokens_dropWhile]
+  have h4 : pathLeft path (s.dropWhile isWs) (s.dropWhile isWs ++ [c]) = false := by
+    simpa [pathLeft, dropFinal_append hc hp hd, trim_dropWhile] using hb
+  simp [wordsKept, keyKept, h1, h2, h3, h4, hw, hk]
+
+theorem keyO_eq_iff_perm : Spec.keyO_eq_iff_perm := by
+  intro stop stem path hn a b
+  exact Lambo.Canonical.keyF_eq_iff_perm hn _ _
+
+theorem nameKeyO_none_iff : Spec.nameKeyO_none_iff := by
+  intro stop stem path sizeOk isUuid hn s k h
+  unfold Lambo.Canonical.nameKeyF at h
+  split at h
+  · cases h
+  · rename_i hsz
+    simp only at h
+    split at h
+    · cases h
+    · rename_i hk
+      simp only [Bool.or_eq_true, List.isEmpty_iff, not_or, Bool.not_eq_true] at hk
+      have := outer_key path hn s hk.1
+      simp [nameKeyO, hsz, hk.2, this]
+
+end OuterMarks
+
+section Rekey
+
+variable {σ : Type}
+
+/-! ## The re-key -/
+
+omit [DecidableEq ι] in
+/-- A row a round does not refuse is the same concept as nothing it held, and two such rows are
+never the same concept. -/
+theorem rekeyRound_kept {ord : τ → ω} :
+    ∀ (cs : List (Concept ι κ τ)) (held : List (Item κ τ)),
+      (∀ c ∈ cs, c.id ∉ rekeyRound ord held cs → ∀ h ∈ held, same ord c.toItem h = false) ∧
+        (∀ c ∈ cs, ∀ d ∈ cs, c.id ∉ rekeyRound ord held cs → d.id ∉ rekeyRound ord held cs →
+          same ord c.toItem d.toItem = true → c = d)
+  | [], _ => ⟨fun _ h => by (cases h), fun _ h => by (cases h)⟩
+  | c0 :: cs, held => by
+    unfold rekeyRound
+    split
+    · obtain ⟨ih1, ih2⟩ := rekeyRound_kept cs held
+      have tail : ∀ c ∈ c0 :: cs, c.id ∉ c0.id :: rekeyRound ord held cs →
+          c ∈ cs ∧ c.id ∉ rekeyRound ord held cs := by
+        intro c hc hn
+        simp only [List.mem_cons, not_or] at hn
+        rcases List.mem_cons.mp hc with rfl | hc
+        · exact absurd rfl hn.1
+        · exact ⟨hc, hn.2⟩
+      constructor
+      · intro c hc hn
+        exact ih1 c (tail c hc hn).1 (tail c hc hn).2
+      · intro c hc d hd hnc hnd
+        exact ih2 c (tail c hc hnc).1 d (tail d hd hnd).1 (tail c hc hnc).2 (tail d hd hnd).2
+    · rename_i hany
+      have h0 : ∀ x ∈ held, same ord c0.toItem x = false := by
+        intro x hx
+        cases hs : same ord c0.toItem x with
+        | false => rfl
+        | true => exact absurd (List.any_eq_true.mpr ⟨x, hx, hs⟩) hany
+      obtain ⟨ih1, ih2⟩ := rekeyRound_kept cs (c0.toItem :: held)
+      constructor
+      · intro c hc hn x hx
+        rcases List.mem_cons.mp hc with rfl | hc
+        · exact h0 x hx
+        · exact ih1 c hc hn x (List.mem_cons_of_mem _ hx)
+      · intro c hc d hd hnc hnd hs
+        rcases List.mem_cons.mp hc with rfl | hc' <;> rcases List.mem_cons.mp hd with rfl | hd'
+        · rfl
+        · have := ih1 d hd' hnd c.toItem (List.mem_cons_self ..)
+          rw [same_symm hs] at this
+          cases this
+        · have := ih1 c hc' hnc d.toItem (List.mem_cons_self ..)
+          rw [hs] at this
+          cases this
+        · exact ih2 c hc' d hd' hnc hnd hs
+
+omit [DecidableEq ι] in
+theorem rekeyRound_append (ord : τ → ω) :
+    ∀ (pre post : List (Concept ι κ τ)) (held : List (Item κ τ)),
+      rekeyRound ord held (pre ++ post) =
+        rekeyRound ord held pre ++ rekeyRound ord (heldAfter ord held pre) post
+  | [], _, _ => rfl
+  | c :: pre, post, held => by
+    simp only [List.cons_append, rekeyRound, heldAfter]
+    split
+    · simp [rekeyRound_append ord pre post held]
+    · exact rekeyRound_append ord pre post (c.toItem :: held)
+
+omit [DecidableEq ι] in
+theorem rekeyRound_ids (ord : τ → ω) :
+    ∀ (cs : List (Concept ι κ τ)) (held : List (Item κ τ)),
+      ∀ i ∈ rekeyRound ord held cs, ∃ c ∈ cs, c.id = i
+  | [], _, _, h => by cases h
+  | c :: cs, held, i, h => by
+    unfold rekeyRound at h
+    split at h
+    · rcases List.mem_cons.mp h with rfl | h
+      · exact ⟨c, List.mem_cons_self .., rfl⟩
+      · obtain ⟨d, hd, e⟩ := rekeyRound_ids ord cs held i h
+        exact ⟨d, List.mem_cons_of_mem _ hd, e⟩
+    · obtain ⟨d, hd, e⟩ := rekeyRound_ids ord cs _ i h
+      exact ⟨d, List.mem_cons_of_mem _ hd, e⟩
+
+theorem rekey_turn : Spec.rekey_turn := by
+  intro ι κ τ ω _ _ ord held pre post c hid
+  have hout : ∀ (cs : List (Concept ι κ τ)) (h : List (Item κ τ)), (∀ d ∈ cs, d ∈ pre ++ post) →
+      c.id ∉ rekeyRound ord h cs := by
+    intro cs h hcs hin
+    obtain ⟨d, hd, e⟩ := rekeyRound_ids ord cs h _ hin
+    exact hid d (hcs d hd) e
+  rw [rekeyRound_append, List.mem_append, ← List.any_eq_true]
+  have h1 := hout pre held (fun d hd => List.mem_append_left _ hd)
+  constructor
+  · rintro (h | h)
+    · exact absurd h h1
+    · unfold rekeyRound at h
+      split at h
+      · assumption
+      · exact absurd h (hout post _ (fun d hd => List.mem_append_right _ hd))
+  · intro h
+    right
+    unfold rekeyRound
+    rw [ite_eq_left h]
+    exact List.mem_cons_self ..
+
+theorem rekey_plan_load : Spec.rekey_plan_load := by
+  intro ι κ τ ω _ _ _ ord ph new refused rows rows' hround hid hinj hnew hplan
+  unfold planRows at hplan
+  split at hplan
+  · cases hplan
+  rename_i hfree
+  cases hplan
+  have hph : ∀ c ∈ rows, ∀ d ∈ rows, c.id ∈ setAside ord new refused rows →
+      (planned ph new refused (setAside ord new refused rows) d).key = ph c.id → d = c := by
+    intro c hc d hd _ hk
+    unfold planned at hk
+    split at hk
+    · exact hid d hd c hc (hinj _ _ hk)
+    · unfold rekeyed at hk
+      split at hk
+      · rename_i hm
+        unfold moves at hm
+        cases hn : new d.id with
+        | none => simp [hn] at hm
+        | some k =>
+          simp only [hn, Option.getD_some] at hk
+          exact absurd hk (hnew _ _ hn _)
+      · refine hid d hd c hc (Decidable.byContradiction fun hne => hfree ?_)
+        exact List.any_eq_true.mpr ⟨c, hc, List.any_eq_true.mpr ⟨d, hd, by simp [hne, hk]⟩⟩
+  intro x' hx' y' hy' hex hey hs
+  obtain ⟨x, hx, rfl⟩ := List.mem_map.mp hx'
+  obtain ⟨y, hy, rfl⟩ := List.mem_map.mp hy'
+  have hkey := (same_iff ord _ _).mp hs |>.1
+  by_cases hax : x.id ∈ setAside ord new refused rows
+  · have hk : (planned ph new refused (setAside ord new refused rows) x).key = ph x.id := by
+      simp [planned, hax]
+    rw [hph x hx y hy hax (by rw [← hkey, hk])]
+  by_cases hay : y.id ∈ setAside ord new refused rows
+  · have hk : (planned ph new refused (setAside ord new refused rows) y).key = ph y.id := by
+      simp [planned, hay]
+    rw [hph y hy x hx hay (by rw [hkey, hk])]
+  have px : planned ph new refused (setAside ord new refused rows) x = rekeyed new refused x := by
+    simp [planned, hax]
+  have py : planned ph new refused (setAside ord new refused rows) y = rekeyed new refused y := by
+    simp [planned, hay]
+  rw [px] at hex hs ⊢
+  rw [py] at hey hs ⊢
+  have old : ∀ c : Concept ι κ τ, eligible ([] : List ι) (rekeyed new refused c) = true →
+      eligible ([] : List ι) c = true := by
+    intro c hc
+    unfold rekeyed at hc
+    split at hc <;> exact hc
+  have fixed : ∀ c : Concept ι κ τ, moves new refused c = false → rekeyed new refused c = c := by
+    intro c hc
+    simp [rekeyed, hc]
+  obtain ⟨hheld, hmov⟩ := rekeyRound_nil _ _ hround
+  have stay : ∀ c ∈ rows, eligible ([] : List ι) c = true → moves new refused c = false →
+      c ∈ stayers new refused rows := by
+    intro c hc he hm
+    exact List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hc, he⟩, by simp [hm]⟩
+  have moved : ∀ c ∈ rows, eligible ([] : List ι) c = true → moves new refused c = true →
+      rekeyed new refused c ∈ ((rows.filter (eligible ([] : List ι))).filter
+        (moves new refused)).map (rekeyed new refused) := by
+    intro c hc he hm
+    exact List.mem_map.mpr ⟨c, List.mem_filter.mpr ⟨List.mem_filter.mpr ⟨hc, he⟩, hm⟩, rfl⟩
+  cases hmx : moves new refused x <;> cases hmy : moves new refused y
+  · rw [fixed x hmx] at hex hs ⊢
+    rw [fixed y hmy] at hey hs ⊢
+    exact (rekeyRound_kept (stayers new refused rows) []).2 x (stay x hx hex hmx) y
+      (stay y hy hey hmy) hax hay hs
+  · rw [fixed x hmx] at hex hs
+    have := hheld _ (moved y hy (old y hey) hmy) _
+      (List.mem_map.mpr ⟨x, stay x hx hex hmx, rfl⟩)
+    rw [same_symm hs] at this
+    cases this
+  · rw [fixed y hmy] at hey hs
+    have := hheld _ (moved x hx (old x hex) hmx) _
+      (List.mem_map.mpr ⟨y, stay y hy hey hmy, rfl⟩)
+    rw [hs] at this
+    cases this
+  · exact hmov _ (moved x hx (old x hex) hmx) _ (moved y hy (old y hey) hmy) hs
+
+omit [DecidableEq ι] [DecidableEq ω] in
+theorem mem_foldNames : ∀ {l : List (NameRow ι κ σ)} {r : NameRow ι κ σ},
+    r ∈ foldNames l → r ∈ l
+  | [], _, h => h
+  | a :: l, r, h => by
+    rcases List.mem_cons.mp h with rfl | h
+    · exact List.mem_cons_self ..
+    · exact List.mem_cons_of_mem _ (mem_foldNames (List.mem_filter.mp h).1)
+
+omit [DecidableEq ι] [DecidableEq ω] in
+theorem foldNames_keys : ∀ (l : List (NameRow ι κ σ)),
+    (∀ r ∈ foldNames l, ∀ r' ∈ foldNames l, r.key = r'.key → r = r') ∧
+      ∀ r ∈ l, ∃ r' ∈ foldNames l, r'.key = r.key
+  | [] => ⟨fun _ h => by (cases h), fun _ h => by (cases h)⟩
+  | a :: l => by
+    obtain ⟨ih1, ih2⟩ := foldNames_keys l
+    constructor
+    · intro r hr r' hr' hk
+      rcases List.mem_cons.mp hr with rfl | hr <;> rcases List.mem_cons.mp hr' with rfl | hr'
+      · rfl
+      · exact absurd hk.symm (by simpa using (List.mem_filter.mp hr').2)
+      · exact absurd hk (by simpa using (List.mem_filter.mp hr).2)
+      · exact ih1 r (List.mem_filter.mp hr).1 r' (List.mem_filter.mp hr').1 hk
+    · intro r hr
+      rcases List.mem_cons.mp hr with rfl | hr
+      · exact ⟨r, List.mem_cons_self .., rfl⟩
+      · obtain ⟨r', hr', hk⟩ := ih2 r hr
+        by_cases h : r'.key = a.key
+        · exact ⟨a, List.mem_cons_self .., by rw [← h, hk]⟩
+        · exact ⟨r', List.mem_cons_of_mem _ (List.mem_filter.mpr ⟨hr', by simpa using h⟩), hk⟩
+
+theorem rekey_names_load : Spec.rekey_names_load := by
+  intro ι κ τ σ _ _ nk g names h
+  have free : ∀ r ∈ names, ∃ k, nk r.spelling = some k ∧
+      (∀ r' ∈ names, nk r'.spelling = some k → r'.target = r.target) ∧
+      ∀ c ∈ g, c.key = k → c.id = r.target := by
+    intro r hr
+    have hb := h r hr
+    unfold nameBlocked at hb
+    cases hk : nk r.spelling with
+    | none => simp [hk] at hb
+    | some k =>
+      simp only [hk, Bool.or_eq_false_iff, List.any_eq_false, Bool.and_eq_true,
+        decide_eq_true_eq, not_and, Decidable.not_not] at hb
+      exact ⟨k, rfl, hb.1, hb.2⟩
+  have src : ∀ r' ∈ planNames nk names, ∃ r ∈ names, nk r.spelling = some r'.key ∧
+      r'.target = r.target ∧ r'.spelling = r.spelling := by
+    intro r' hr'
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp (mem_foldNames hr')
+    obtain ⟨k, hk, -⟩ := free r hr
+    exact ⟨r, hr, by simp [hk], rfl, rfl⟩
+  refine ⟨⟨?_, (foldNames_keys _).1, ?_⟩, ?_⟩
+  · intro r' hr'
+    obtain ⟨r, -, hk, -, hsp⟩ := src r' hr'
+    rw [hsp, hk]
+  · intro r' hr' c hc hck
+    obtain ⟨r, hr, hk, ht, -⟩ := src r' hr'
+    obtain ⟨k, hk', -, hg⟩ := free r hr
+    rw [ht]
+    exact hg c hc (by rw [hck]; exact Option.some.inj (hk.symm.trans hk'))
+  · intro r hr
+    obtain ⟨k, hk, hn, -⟩ := free r hr
+    obtain ⟨r', hr', hkey⟩ := (foldNames_keys _).2 _
+      (List.mem_map.mpr ⟨r, hr, rfl⟩ : ({ r with key := (nk r.spelling).getD r.key } :
+        NameRow ι κ σ) ∈ names.map (fun r => { r with key := (nk r.spelling).getD r.key }))
+    obtain ⟨r0, hr0, hk0, ht0, -⟩ := src r' hr'
+    have hkk : r'.key = k := by simpa [hk] using hkey
+    exact ⟨r', hr', by rw [hk, hkk], by rw [ht0]; exact hn r0 hr0 (by rw [hk0, hkk])⟩
+
+theorem blocked_never_loads : Spec.blocked_never_loads := by
+  intro ι κ τ σ _ _ nk g names names' r hr hb hkeep
+  rintro ⟨h1, h2, h3⟩
+  obtain ⟨r', hr', hsp, ht⟩ := hkeep r hr
+  have hk' := h1 r' hr'
+  rw [hsp] at hk'
+  simp only [nameBlocked, hk', Bool.or_eq_true, List.any_eq_true, Bool.and_eq_true,
+    decide_eq_true_eq] at hb
+  rcases hb with ⟨x, hx, hxk, hxt⟩ | ⟨c, hc, hck, hct⟩
+  · obtain ⟨x', hx', hxs, hxt'⟩ := hkeep x hx
+    have := h1 x' hx'
+    rw [hxs, hxk] at this
+    have := h2 r' hr' x' hx' (Option.some.inj this)
+    exact hxt (by rw [← hxt', ← this, ht])
+  · exact hct ((h3 r' hr' c hc hck).trans ht)
+
+theorem rekey_action_rows : Spec.rekey_action_rows := by
+  intro ι τ ordOld ordNew plan rows hk
+  constructor
+  · intro h r hr
+    cases hst : stale ordOld ordNew r with
+    | false => rfl
+    | true =>
+      have hmem : r ∈ rows.map (storedAfter ordOld ordNew plan) :=
+        List.mem_map.mpr ⟨r, hr, by simp [storedAfter, hst]⟩
+      unfold stale at hst
+      split at hst
+      · cases hst
+      · rename_i k o hread
+        obtain ⟨h1, h2⟩ := h r hmem k o hread
+        simp [h1, h2] at hst
+  · intro h r' hr' k o hread
+    obtain ⟨r, hr, rfl⟩ := List.mem_map.mp hr'
+    simp only [storedAfter, h r hr, Bool.false_eq_true, ↓reduceIte] at hread ⊢
+    exact toRow_actionRowsOk ordNew [plan (ofRow r)]
+      (fun c hc => by rw [List.mem_singleton.mp hc]; exact hk r hr (h r hr)) _
+      (List.mem_singleton.mpr rfl) k o hread
+
+theorem rekey_reads_back : Spec.rekey_reads_back := by
+  intro ι τ ordOld ordNew plan rows hk hst
+  rw [List.map_map, List.map_map]
+  apply List.map_congr_left
+  intro r hr
+  simp only [Function.comp, storedAfter, hst r hr, Bool.false_eq_true, ↓reduceIte]
+  exact ofRow_toRow ordNew _ (hk r hr)
+
+end Rekey
 
 end Lambo.Statement

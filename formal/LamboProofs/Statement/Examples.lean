@@ -1,5 +1,5 @@
 /-
-# Statement identity: worked cases and findings (#375, #385, #402, #403)
+# Statement identity: worked cases and findings (#375, #385, #402, #403, #374)
 
 Concrete cases, checked by `decide`, of the rule in `Statement/Spec.lean`, which the Rust
 implements. **Every theorem in this file is a finding about that rule**: the issues' pairs,
@@ -502,7 +502,7 @@ theorem rekey_plan_cases :
 order sequences pass the load check; under an order function that gives them the same sequence
 they fail it, though no key changed. A tokenizer change (#374) is such a change. A re-key round
 under the new function refuses neither, because neither moves: the planner has to check the rows
-that keep their key as well (the hypothesis of `rekey_plan_uniq`). -/
+that keep their key as well, which is step 4 of the re-key (`setAside`, `rekey_plan_load`). -/
 theorem order_rule_change_breaks_uniq :
     LoadOk id [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] ∧
       ¬ LoadOk (fun _ : List Nat => ()) [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] ∧
@@ -663,8 +663,9 @@ contents are the two directions, pass `LoadOk`: it reads each word order from th
 finds two, and takes them for two statements. The index reads the key and refuses the second row.
 What is wrong is the second row's key, whose order half is not its content's, which is why the load
 check also asks `ActionRowsOk` and refuses these rows. The
-writes of one build make no such row (`toRow_actionRowsOk`); a tokenizer change (#374) can leave one,
-whose key was written under the old order, and the session then does not load. `index_of_load` also
+writes of one build make no such row (`toRow_actionRowsOk`); a row whose key was written under
+another order rule is one, and the session then does not load, which is why the re-key after #374
+writes action keys again. `index_of_load` also
 asks that no word of an order sequence is empty or holds a separator, which is true of `orderF` when
 no stem holds one (`NoSepA`). -/
 theorem uniq_alone_misses_index :
@@ -676,5 +677,307 @@ theorem uniq_alone_misses_index :
     LoadOk ord1 (rows.map ofRow) ∧ ¬ IndexOk rows ∧
       (readKey key).map (·.2) ≠ some (joinSp (ord1 "moved lease from graph to store")) := by
   decide +kernel
+
+open Lambo.Canonical (isWs)
+
+/-! ## The outside marks (#374)
+
+The stopwords are the real `STOPWORDS`; the stemmer is the table of `Examples.lean`. -/
+
+/-- A stand-in for `is_path_like`: a path anchored by `./`, `../`, `~/` or `/`, which may hold
+spaces; else, without whitespace, a separated name whose first segment has no `.` inside, or a lone
+file name by two of the known extensions. -/
+def path1 (t : Text) : Bool :=
+  let sep : Char → Bool := fun c => c == '/' || c == '\\'
+  let anchored := ["./", "../", "~/", "/"].any (fun p =>
+    p.toList.isPrefixOf t && (t.drop p.length).head?.any (fun c => !isWs c))
+  anchored || (!t.any isWs &&
+    if t.any sep then !((t.takeWhile (fun c => !sep c)).dropWhile (· == '.')).contains '.'
+    else [".rs", ".md"].any (fun e => e.toList.isSuffixOf t && e.length < t.length))
+
+/-- The two path tests of the cases. -/
+def tests1 : PathTests := pathTests path1
+
+/-- The trimmed text of a string, with the concrete tables. -/
+def outer1 (s : String) : String := String.ofList (outer tests1 stop0 stem1 s.toList)
+
+/-- The rule with the word test alone. -/
+def outerD1 (s : String) : String := String.ofList (outerWith (wordsKept stop0 stem1) s.toList)
+
+/-- The order sequence of a string, read through `outer`. -/
+def ordO1 (s : String) : List Token := orderO tests1 stop0 stem1 s.toList
+
+/-- The key of a string, read through `outer`. -/
+def keyO1 (s : String) : Text := keyO tests1 stop0 stem1 s.toList
+
+/-- A text of a given type, under the key read through `outer`. -/
+def itemO (k : Kind) (s : String) : Item Text String :=
+  { kind := k, key := keyO1 s, content := s }
+
+/-- Whether two strings have one key and one order sequence. -/
+def one (a b : String) : Bool :=
+  keyO1 a == keyO1 b && ordO1 a == ordO1 b
+
+/-- The same under the rule before #374, which read the marks. -/
+def oneBefore (a b : String) : Bool :=
+  keyF stop0 stem1 a.toList == keyF stop0 stem1 b.toList && ord1 a == ord1 b
+
+-- The issue: a sentence with and without its full stop was two concepts before #374 and is one.
+example : oneBefore "renew the lease." "renew the lease" = false ∧
+    one "renew the lease." "renew the lease" = true := by decide
+
+-- Marks inside a text stay, so the pairs a trim of every word would join stay apart.
+example : one "No, changes are allowed" "No changes are allowed" = false ∧
+    one "we do not deploy. on failure we roll back" "we do not deploy on failure. we roll back"
+      = false ∧
+    one "is the lease safe?" "the lease is safe" = false ∧
+    one "(x + y) * z" "x + (y * z)" = false ∧
+    one "index columns a, b" "index columns b" = false ∧
+    one "the `or` operator" "the `and` operator" = false ∧
+    one "x is in [0, 1)" "x is in (0, 1]" = false ∧
+    one "go test ./..." "go test ./" = false := by decide
+
+-- With the full stops trimmed the reversed pair has one key and two orders, so the word-order
+-- guard of #375 sees it; before #374 the keys differed and the guard was not asked.
+example : keyO1 "migrate A to B." = keyO1 "migrate B to A." ∧
+    ordO1 "migrate A to B." ≠ ordO1 "migrate B to A." ∧
+    keyF stop0 stem1 "migrate A to B.".toList ≠ keyF stop0 stem1 "migrate B to A.".toList := by
+  decide
+
+-- What stays on the word: `#`, a path of dots, a square bracket; and what a final `.` leaves.
+example : outer1 "C#." = "C#" ∧ one "C#" "C" = false ∧ outer1 "./..." = "./..." ∧
+    outer1 "HEAD.." = "HEAD.." ∧ outer1 "cd ." = "cd ." ∧
+    one "red [image:abc]" "red image:abc" = false := by decide
+
+-- No trim that loses a word: a last word that would become a stopword keeps its mark, and
+-- `plan A.` is `plan A` because an `A` after the first word counts.
+example : outer1 "the flag is on." = "the flag is on." ∧ outer1 "`or`" = "`or`" ∧
+    outer1 "a." = "a." ∧ outer1 "combine with or." = "combine with or." ∧
+    outer1 "plan a." = "plan a." ∧ outer1 "plan A." = "plan A" := by decide
+
+-- The word test alone is not enough: `the A.` keeps its one order word and loses its key,
+-- so a text that was written before #374 would be refused. The key test leaves it as it is.
+example : outerD1 "the A." = "the A" ∧ keyF stop0 stem1 "the A".toList = [] ∧
+    keyF stop0 stem1 "the A.".toList ≠ [] ∧ outer1 "the A." = "the A." ∧
+    outerD1 "isA." = "isA" ∧ keyF stop0 stem1 "isA".toList = [] := by decide
+
+-- Quotes and brackets stay around a text that starts with a stopword: inside them the stopword
+-- would no longer be a word of the order sequence.
+example : outer1 "\"the lease is safe\"" = "\"the lease is safe\"" ∧
+    one "\"the lease is safe\"" "the lease is safe" = false ∧
+    outer1 "(in the store)" = "(in the store)" ∧ outer1 "\"lease is safe\"" = "lease is safe" := by
+  decide
+
+-- The Rust erases invisible characters first. Read before that step, a zero-width joiner behind
+-- the full stop hides it.
+example : outer1 "renew the lease.\u200D" = "renew the lease.\u200D" ∧
+    outer1 (String.ofList ("renew the lease.\u200D".toList.filter (· != '\u200D'))) =
+      "renew the lease" := by decide
+
+-- Not true: "what could be written before #374 can be written since". The ruling is named. Its
+-- words in another order were refused without the full stop and stored with it; since #374 both
+-- are refused.
+example : (let g := [stored 1 .logic "the single writer lease"]
+     let own := named1 "single-writer-lease"
+     let before := fun s => lookup ord1 own ⟨g, []⟩ (item .logic s).key (item .logic s)
+     let after := fun s => lookup ordO1 own ⟨g, []⟩ (itemO .logic s).key (itemO .logic s)
+     before "The lease of the single writer" = .refused 1 ∧
+       before "The lease of the single writer." = .unmatched ∧
+       after "The lease of the single writer." = .refused 1 ∧
+       after "The single writer lease." = .matched 1) := by decide
+
+-- Not true: "the key of a key is the key", even for the identity stemmer.
+-- `b (x y)` has the key `(x b y)`, which the trim unwraps.
+example : keyO tests1 stop0 id (keyO tests1 stop0 id "b (x y)".toList) ≠
+    keyO tests1 stop0 id "b (x y)".toList := by decide
+
+-- Not true: "a final full stop never changes the key".
+example : one "./.." "./..." = false ∧ one "the flag is on" "the flag is on." = false := by
+  decide
+
+-- Pairs the rule joins that a reader may call different. A last word made of marks alone:
+example : one ";;" ";" = true ∧ one "end with ;;" "end with ;" = true ∧ one "(())" "()" = true ∧
+    oneBefore ";;" ";" = false := by decide
+
+-- ... and code, where the final mark or the pair carries meaning: a tuple, a float, an absolute
+-- domain name, a string literal.
+example : one "x = 1," "x = 1" = true ∧ one "x = 1." "x = 1" = true ∧
+    one "example.com." "example.com" = true ∧ one "\"null\"" "null" = true ∧
+    one "(1,)" "1" = true := by decide
+
+-- Paths. What would leave a path without whitespace stays as typed, in every round, so
+-- `src/foo.rs.` and a path in backticks are not the file's label; without the path tests they take
+-- its key and its order. A sentence that ends in a path is trimmed.
+example : outer1 "docs/." = "docs/." ∧ outer1 "\"docs/.\"" = "\"docs/.\"" ∧
+    one "src/foo.rs." "src/foo.rs" = false ∧ one "`src/foo.rs`" "src/foo.rs" = false ∧
+    outer1 "`src/foo.rs.`" = "`src/foo.rs.`" ∧ outer1 "( src/foo.rs )" = "( src/foo.rs )" ∧
+    one "`README.md`" "README.md" = false ∧
+    keyO (pathTests fun _ => false) stop0 stem1 "src/foo.rs.".toList = keyO1 "src/foo.rs" ∧
+    outer1 "the lease is in src/foo.rs." = "the lease is in src/foo.rs" := by decide
+
+-- An anchored path may hold spaces, and a pair around one stays too. With the final mark's test at
+-- both steps, `"./my notes.md"` in quotes would take the key of the path itself.
+example : outer1 "\"./my notes.md\"" = "\"./my notes.md\"" ∧
+    outer1 "`./my notes.md`" = "`./my notes.md`" ∧ outer1 "(~/my notes.md)" = "(~/my notes.md)" ∧
+    keyO1 "\"./my notes.md\"" ≠ keyO1 "./my notes.md" ∧
+    keyO ⟨tests1.beforeMark, tests1.beforeMark⟩ stop0 stem1 "\"./my notes.md\"".toList =
+      keyO1 "./my notes.md" := by decide
+
+-- A sentence that starts with a path loses its final mark, which the pair's test at both steps
+-- would keep.
+example : outer1 "./run.sh starts the tests." = "./run.sh starts the tests" ∧
+    outer1 "/etc/hosts maps names." = "/etc/hosts maps names" ∧
+    outer ⟨tests1.inPair, tests1.inPair⟩ stop0 stem1 "./run.sh starts the tests.".toList =
+      "./run.sh starts the tests.".toList := by decide
+
+-- Known limits: a path with spaces and a final mark takes the key of the path, and a pair stays
+-- around a sentence that starts with a path.
+example : one "./my notes.md." "./my notes.md" = true ∧
+    outer1 "\"./run.sh starts the tests\"" = "\"./run.sh starts the tests\"" := by decide
+
+-- A known limit: slash prose without whitespace is path-like, so its mark stays.
+example : one "TCP/IP." "TCP/IP" = false ∧ one "use TCP/IP." "use TCP/IP" = true := by decide
+
+-- The id check reads the trimmed name too: `deadbeef.` had a key before #374 and has none, where
+-- the
+-- check of the name as typed alone would give it the key of the id `deadbeef`.
+example : Lambo.Canonical.nameKeyF (fun _ => true) (fun _ => false) stop0 stem1
+      "deadbeef.".toList = some "deadbeef.".toList ∧
+    nameKeyO tests1 (fun _ => true) (fun _ => false) stop0 stem1 "deadbeef.".toList = none ∧
+    nameKeyO tests1 (fun _ => true) (fun _ => false) stop0 stem1 "\"deadbeef\"".toList = none ∧
+    keyO1 "deadbeef." = "deadbeef".toList := by
+  decide
+
+/-! ## The re-key after #374
+
+Keys, contents and spellings are numbers where the case does not depend on the text, as in
+`Examples.lean` (`mk`); the order sequence is then the content itself. -/
+
+/-- A placeholder key no case below uses otherwise. -/
+def ph0 (i : Nat) : Nat := 1000 + i
+
+/-- The keys after the plan, row by row. -/
+def keysAfter (new : Nat → Option Nat) (refused : List Nat)
+    (rows : List (Concept Nat Nat (List Nat))) : List Nat :=
+  (rows.map (planned ph0 new refused (setAside id new refused rows))).map (·.key)
+
+-- Two labels onto one new key: the later by id is refused and keeps its old key.
+example : newlyRefused id (fun _ => some 9) [] [mk 1 .entity 1 [1], mk 2 .entity 2 [2]] = [2] ∧
+    newlyRefused id (fun _ => some 9) [2] [mk 1 .entity 1 [1], mk 2 .entity 2 [2]] = [] ∧
+    keysAfter (fun _ => some 9) [2] [mk 1 .entity 1 [1], mk 2 .entity 2 [2]] = [9, 2] := by
+  decide
+
+-- A row that stays wins, whatever the ids: the row that moves onto its key is refused.
+example : newlyRefused id (fun i => if i = 1 then some 2 else none) []
+    [mk 1 .logic 1 [1, 2], mk 2 .logic 2 [1, 2]] = [1] := by decide
+
+-- Two rows that stay and are one concept under the new order: the later is set aside, and no
+-- round sees it, because neither moves.
+example : setAside (fun _ : List Nat => ()) (fun _ => none) []
+      [mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]] = [2] ∧
+    (([mk 1 .logic 7 [1, 2], mk 2 .logic 7 [2, 1]].map
+      (planned ph0 (fun _ => none) [] [2])).map (·.key)) = [7, 1002] := by decide
+
+/-- The new keys of the next case: every text has key 7 now, and no stored key is an old form. -/
+def new7 (rows : List (Concept Nat Nat (List Nat))) : Nat → Option Nat :=
+  newOf (fun _ _ => false) (fun _ => 7) ph0 rows
+
+-- The next run. The row set aside is a candidate; while the other row is there it is refused and
+-- stays on its placeholder, which counts as free, and once the other is gone it gets its key back.
+-- If only old forms were candidates it would stay on the placeholder for good.
+example : let two := [mk 1 .logic 7 [1, 2], mk 2 .logic 1002 [2, 1]]
+    let one := [mk 2 .logic 1002 [2, 1]]
+    let ord : List Nat → Unit := fun _ => ()
+    newlyRefused ord (new7 two) [] two = [2] ∧ newlyRefused ord (new7 two) [2] two = [] ∧
+      planRows ord ph0 (new7 two) [2] two = some two ∧
+      newlyRefused ord (new7 one) [] one = [] ∧
+      planRows ord ph0 (new7 one) [] one = some [mk 2 .logic 7 [2, 1]] ∧
+      planRows ord ph0 (fun _ => none) [] one = some one := by decide
+
+-- A row that holds another row's placeholder blocks the session: nothing is planned for it.
+example : planRows id ph0 (fun _ => none) [] [mk 1 .logic 7 [1], mk 2 .logic 1001 [2]] = none := by
+  decide
+
+/-- Two Logic rows stored under the key of one synonym target, so neither is a candidate. -/
+def synRows : List (Concept Nat Text String) :=
+  [{ kind := .logic, key := "lease".toList, content := "renew lease.", id := 1 },
+   { kind := .logic, key := "lease".toList, content := "renew lease", id := 2 }]
+
+-- Not true: "rows that keep their key still pass the load check". The two rows have two orders
+-- before #374 and one since, and step 4 sets the second aside.
+example : LoadOk ord1 synRows ∧ ¬ LoadOk ordO1 synRows ∧
+    newlyRefused ordO1 (fun _ => none) [] synRows = [] ∧
+    setAside ordO1 (fun _ => none) [] synRows = [2] ∧
+    LoadOk ordO1 (synRows.map (planned (fun i => List.replicate (i + 1) '~') (fun _ => none) []
+      [2])) := by decide
+
+-- Two spellings of one name on one concept take one new key: the second is folded.
+example : nameBlocked (fun _ : Nat => some 3) ([] : List (Concept Nat Nat (List Nat)))
+      [⟨1, 5, 10⟩, ⟨2, 5, 11⟩] ⟨2, 5, 11⟩ = false ∧
+    planNames (fun _ : Nat => some 3) [⟨1, 5, 10⟩, ⟨2, 5, 11⟩] = [⟨3, 5, 10⟩] := by decide
+
+-- Blocked: two names with two targets take one new key.
+example : nameBlocked (fun _ : Nat => some 3) ([] : List (Concept Nat Nat (List Nat)))
+    [⟨1, 5, 10⟩, ⟨2, 6, 11⟩] ⟨1, 5, 10⟩ = true := by decide
+
+-- Blocked: a concept that is not the name's target holds the name's new key. The target may.
+example : nameBlocked (fun _ : Nat => some 3) [mk 7 .logic 3 [1]] [⟨1, 5, 10⟩] ⟨1, 5, 10⟩ = true ∧
+    nameBlocked (fun _ : Nat => some 3) [mk 5 .logic 3 [1]] [⟨1, 5, 10⟩] ⟨1, 5, 10⟩ = false := by
+  decide
+
+-- A concept whose new key is a name's, bound to another concept: refused by the name check it
+-- keeps its old key and the session loads; moved, it would block the name.
+example : nameBlocked (fun _ : Nat => some 3)
+      ([mk 1 .logic 1 [1]].map (planned ph0 (fun _ => some 3) [1] [])) [⟨3, 9, 10⟩] ⟨3, 9, 10⟩
+        = false ∧
+    nameBlocked (fun _ : Nat => some 3)
+      ([mk 1 .logic 1 [1]].map (planned ph0 (fun _ => some 3) [] [])) [⟨3, 9, 10⟩] ⟨3, 9, 10⟩
+        = true := by decide
+
+-- ... though the session would load if that concept were set aside: the load check does not need
+-- the name to go. The operator chooses.
+example : NamesLoad (fun _ : Nat => some 3) [{ mk 7 .logic 3 [1] with key := ph0 7 }]
+    (planNames (fun _ : Nat => some 3) [⟨1, 5, 10⟩]) :=
+  ⟨by decide, by decide, by decide⟩
+
+/-- `name_key` with the concrete tables. -/
+def nameKey1 (s : String) : Option Text :=
+  nameKeyO tests1 (fun _ => true) (fun _ => false) stop0 stem1 s.toList
+
+-- Blocked: `name_key` refuses the spelling now. `deadbeef.` was a name before #374 and trims to an
+-- id. An
+-- empty key is no such case: under the word test alone `the-A.` would get one, and with the key
+-- test of `outer` its key stays `a.`, as before.
+example : nameBlocked nameKey1 ([] : List (Concept Nat Text String))
+      [⟨"deadbeef.".toList, 5, "deadbeef."⟩] ⟨"deadbeef.".toList, 5, "deadbeef."⟩ = true ∧
+    keyF stop0 stem1 (outerWith (wordsKept stop0 stem1) "the-A.".toList) = [] ∧
+    nameKey1 "the-A." = some "a.".toList := by decide
+
+/-- An action with a final full stop, as a build before #374 stored it. -/
+def actRow : Concept Nat Text String :=
+  toRow ord1 { kind := .action, key := keyF stop0 stem1 "renew the lease.".toList,
+               content := "renew the lease.", id := 1 }
+
+-- Its order half is the sequence of that build, which is not the new one: left alone, as the
+-- re-key before #374 left it, the row fails the new load. Step 3 writes both halves again.
+example : ord1 "renew the lease." ≠ ordO1 "renew the lease." ∧
+    stale ord1 ordO1 actRow = false ∧
+    (storedAfter ord1 ordO1
+        (planned (fun _ => []) (fun _ => some (keyO1 "renew the lease.")) [] []) actRow).key =
+      actionKey (keyO1 "renew the lease.") (ordO1 "renew the lease.") := by
+  decide
+
+/-- An action under a key a synonym row gave, which moves for no rule. -/
+def synAct (i : Nat) (s : String) : Concept Nat Text String :=
+  toRow ord1 { kind := .action, key := "release".toList, content := s, id := i }
+
+-- Two actions under one synonym's key, with and without a full stop. Neither is a candidate, the
+-- second is set aside, and the first, whose order half is written again, takes the stored key the
+-- second had. So the rows are parked first, or the first write breaks the unique index.
+example : setAside ordO1 (fun _ => none) [] ([synAct 1 "ship it.", synAct 2 "ship it"].map ofRow) =
+      [2] ∧
+    (synAct 1 "ship it.").key ≠ (synAct 2 "ship it").key ∧
+    (storedAfter ord1 ordO1 (planned (fun _ => []) (fun _ => none) [] [2])
+      (synAct 1 "ship it.")).key = (synAct 2 "ship it").key := by decide
 
 end Lambo.Statement

@@ -238,3 +238,5 @@ Lambo.Drain.unavailable_stops	#350 Spec trim: stated over replayStep, the step b
 Lambo.Drain.Spec.unavailable_stops	#350 Spec trim: the proposition of unavailable_stops, deleted with it	-
 Lambo.Drain.retry_enabled	#350 Spec trim: merged into retry_settles_head, which states that wake then start run the oldest held write before stating what its finish settles	Lambo.Drain.retry_settles_head
 Lambo.Drain.Spec.retry_enabled	#350 Spec trim: the proposition of retry_enabled, merged with it	Lambo.Drain.Spec.retry_settles_head
+Lambo.Statement.rekey_plan_uniq	#374 fixed: it assumed that the rows that keep their key pass the load check among themselves; rekey_plan_load proves the check for the whole plan, those rows included	Lambo.Statement.rekey_plan_load
+Lambo.Statement.Spec.rekey_plan_uniq	#374 fixed: the proposition of rekey_plan_uniq, replaced with it	Lambo.Statement.Spec.rekey_plan_load

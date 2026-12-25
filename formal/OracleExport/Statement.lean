@@ -2,7 +2,8 @@
 # Oracle vectors for `Statement/Spec.lean`
 
 The order sequence, the same-concept test, the acceptance rule of a
-durable name and the stored key of an action (#375, #385, #402), with the
+durable name, the stored key of an action and the trim of the outside marks
+(#375, #385, #402, #374), with the
 concrete tables of the `Canonical` oracle:
 `Canonical.stop0` (the real `STOPWORDS`) and `Canonical.stem0` (a lookup table
 that agrees with Snowball English on its words, identity elsewhere). As
@@ -25,7 +26,15 @@ sequence differs from `key_tokens`.
   must change nothing;
 * `actionKey` against `action_key`, on a text's canonical key and order
   sequence, and `readKey` against `StoredKey::of`, on action keys, plain
-  keys, the action prefix with no tab after it and a scoped key.
+  keys, the action prefix with no tab after it and a scoped key;
+* `outer` against `outer`: words of the vocabulary that are not identifiers,
+  with final marks, quotes, backticks and round brackets put on from the
+  inside out, and some marks inside. Both path tests are constantly false
+  here, because `is_path_like` is Rust logic the model takes as a parameter;
+  the Rust test first checks that no piece of an input that a round could
+  reach is a path. The trim reads stems only to count words, so these
+  inputs need no known stems, but none has an apostrophe, whose stem can be
+  empty in Snowball and is not in `stem0`.
 
 The kind `action` is `TextKind::Action` for a text, and for a stored
 concept a Resource under its action key (`toRow`).
@@ -167,6 +176,43 @@ def readKeyJson (k : String) : Json :=
   | some (key, order) => toJson [String.ofList key, String.ofList order]
   | none => Json.null
 
+/-- A word of a text for `outer`: no identifier, so no path. -/
+def genOuterWord : Gen String := do
+  match ← below 6 with
+  | 0 => return "A"
+  | 1 | 2 => Canonical.spell (← pick Canonical.functionWords)
+  | _ => Canonical.spell (← pick (Canonical.stemWords.filter fun w => !w.contains '\''))
+
+/-- One mark or pair around `s`, or padding, or a mark that is no pair. -/
+def wrapOnce (s : String) : Gen String := do
+  match ← below 12 with
+  | 0 | 1 | 2 => return s ++ "."
+  | 3 => return s ++ ","
+  | 4 => return s ++ ";"
+  | 5 => return "\"" ++ s ++ "\""
+  | 6 => return "`" ++ s ++ "`"
+  | 7 | 8 => return "(" ++ s ++ ")"
+  | 9 => return " " ++ s ++ "\t"
+  | 10 => return s ++ " ."
+  | _ => return s ++ (← pick [")", "(", "\"", "..", "-", "_", "`"])
+
+/-- A text for `outer`: up to four words, sometimes a comma or a bracketed
+word inside, then up to five marks from the inside out. -/
+def genOuter : Gen String := do
+  let ws ← many (← range 0 4) genOuterWord
+  let mut s := " ".intercalate ws
+  if ← chance 1 4 then s := s ++ ", " ++ (← genOuterWord)
+  if ← chance 1 6 then s := "(" ++ s ++ ") (" ++ (← genOuterWord) ++ ")"
+  let n ← range 0 5
+  for _ in [0:n] do
+    s ← wrapOnce s
+  return s
+
+/-- `outer` with both path tests constantly false. -/
+def outerOf (s : String) : String :=
+  String.ofList (outer { inPair := fun _ => false, beforeMark := fun _ => false } stop0 stem0
+    s.toList)
+
 /-- Every vocabulary word the model stems here: the `Canonical` oracle's, and
 `a`, which the order sequence keeps when it is written `A` after the first
 word. -/
@@ -183,6 +229,10 @@ def vectors : Vectors := run seed do
   let accepts ← many 300 genAccept
   let keyed ← many 200 (known (do join (← genPieces)))
   let storedKeys ← many 200 genStoredKey
+  let outers ← many 400 genOuter
+  let fixedOuter := ["Renew the writer lease.", "the flag is on.", "the A.", "\"the lease\"",
+    "(Renew the lease).", "((lease))", "(a) (b)", "lease..", "cd .", "x = 1,", ";;", "(())",
+    "No, changes are allowed.", " `lease`; ", ".", "\"\"", "()", "lease.-", "(lease", "lease)"]
   let fixedKeys := ["Action:v1:", "Action:v1:\t", "Action:v1:a\tb\tc", "action:v1:a\tb",
     "RepoResource:v1:[\"r\",\"a\\tb\"]", "a\tb", ""]
   return {
@@ -192,7 +242,8 @@ def vectors : Vectors := run seed do
       "Inputs are ASCII plus U+00A0, U+2003, U+3000 and U+0085, which the invisible strip and NFC leave alone and which ASCII lowercasing covers.",
       "same: each text is keyed by Canonical.keyF with no synonym; ord is orderF of the content. Kinds are entity, logic, constraint, resource, observation, and action: for a text TextKind::Action, for a stored concept a Resource under its action key.",
       "actionKey: the action key of a text, from its Canonical.keyF key (no synonym) and its orderF sequence. readKey: null, or the canonical half and the order half of a key of the action form.",
-      "accepts: g holds the target as a Logic with id 1, keyed by Canonical.keyF, and the name is bound to id 1. The model reads neither the name's spelling nor a synonym row. `row` is an instruction to the Rust test and no input of the model: the test binds the text itself as the name, and where `row` is true it declares a synonym row from the text to the target's content."
+      "accepts: g holds the target as a Logic with id 1, keyed by Canonical.keyF, and the name is bound to id 1. The model reads neither the name's spelling nor a synonym row. `row` is an instruction to the Rust test and no input of the model: the test binds the text itself as the name, and where `row` is true it declares a synonym row from the text to the target's content.",
+      "outer: both path tests are constantly false; the Rust test checks that is_path_like refuses every piece of an input left by taking characters off its two ends. No input has an apostrophe."
     ]
     tables := [
       ("stem0", toJson (stemmed.map fun w => #[w, String.ofList (stem0 w.toList)]))
@@ -207,7 +258,9 @@ def vectors : Vectors := run seed do
       { lean := "Lambo.Statement.actionKey", rust := "graph::stored_key::action_key",
         cases := (fixed ++ keyed).map fun s => case (toJson s) (toJson (actionKeyOf s)) },
       { lean := "Lambo.Statement.readKey", rust := "graph::stored_key::StoredKey::of",
-        cases := (fixedKeys ++ storedKeys).map fun k => case (toJson k) (readKeyJson k) }
+        cases := (fixedKeys ++ storedKeys).map fun k => case (toJson k) (readKeyJson k) },
+      { lean := "Lambo.Statement.outer", rust := "graph::canonical::outer",
+        cases := (fixedOuter ++ outers).map fun s => case (toJson s) (toJson (outerOf s)) }
     ]
   }
 
