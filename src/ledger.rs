@@ -32,7 +32,7 @@
 //! | path **cannot** be opened (`ENOENT`, `ENOTDIR`, `EACCES`) | one WARN from the writer thread, every batch drops, serve serves |
 //! | path's `open` **blocks** (a FIFO with no reader, a hung mount) | the writer thread parks; serve starts, serves, and shuts down normally. Lines **queue** (visible immediately as `ledger_queued_lines`, `written` and both drop counters still `0`); once the queue fills they drop as channel-full; any still queued at shutdown are counted as `dropped_write_failed` by the abandoned-lines path |
 //! | path unwritable mid-run | one WARN, `dropped_write_failed += batch`, keep dropping |
-//! | file ends inside a line (an append that failed half way, a process that died in one) | the next batch starts with a line feed, so the torn line stands alone and costs no line after it ([`write_batch`]) |
+//! | file ends inside a line (an append that failed half way, a process that died in one) | the next batch starts with a line feed, so the torn line stands alone and costs no line after it |
 //! | shutdown drain exceeds [`SHUTDOWN_DRAIN`] | give up waiting, log, count the abandoned lines as `dropped_write_failed`, exit |
 //!
 //! "Cannot open" and "open blocks" are deliberately separate rows: the first is
