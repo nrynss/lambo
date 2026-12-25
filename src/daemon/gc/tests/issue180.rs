@@ -3,9 +3,11 @@
 //!
 //! ```text
 //! sqlite3 ~/lambo-dogfood/lambo-dev.db ".backup '/tmp/lambo-180.db'"
-//! # The dogfood file still stores the pre-#55 text literal. Scoring does
-//! # not read the vector, and the current loader only accepts packed f32,
-//! # so the copy drops the blobs before load.
+//! # GC protects the concepts the root goal names, which it finds by key
+//! # (#374), so the copy needs the keys of this build. `lambo-180.toml` is a
+//! # config whose `[store] path` is the copy.
+//! lambo --config /tmp/lambo-180.toml provision
+//! # Scoring does not read the vectors, so the copy drops them.
 //! sqlite3 /tmp/lambo-180.db "UPDATE concepts SET embedding = NULL"
 //! LAMBO_ISSUE180_DB=/tmp/lambo-180.db \
 //! LAMBO_ISSUE180_OUT=evidence/issue-180/ranking.json \
@@ -26,6 +28,7 @@ use crate::daemon::score::{
     rescore, score, score_concept, score_live_plus_frequency, SessionContext,
 };
 use crate::graph::Graph;
+use crate::store::rekey::{marker_admits, not_rekeyed_err, REKEY_MARKER_KEY};
 use crate::store::GraphStore;
 use crate::types::{tie_break_by_key, NodeId};
 
@@ -38,6 +41,12 @@ async fn issue180_dogfood_ranking_and_gc_cut() {
     );
     let store = crate::store::SqliteStore::connect_read_only(std::path::Path::new(&path))
         .expect("open the snapshot copy");
+    let marker = store.read_store_meta(REKEY_MARKER_KEY).await.unwrap();
+    assert!(
+        marker_admits(marker.as_deref()),
+        "{}",
+        not_rekeyed_err("sqlite", marker.as_deref())
+    );
     let session = crate::types::SessionId::from("lambo-dev");
     let snap = store.load_session(&session).await.expect("load lambo-dev");
     let graph = Graph::from_snapshot(snap).expect("snapshot is a graph");
