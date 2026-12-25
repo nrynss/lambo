@@ -1,4 +1,4 @@
-//! #148, #301, #374 on SQLite: read, plan ([`crate::store::rekey::plan_rekey_from`]) and
+//! #148, #301, #374 on SQLite: read, plan ([`crate::store::rekey::plan_rekey`]) and
 //! write the re-key in one `BEGIN IMMEDIATE` transaction.
 
 use std::collections::HashMap;
@@ -8,7 +8,7 @@ use sqlx::SqliteConnection;
 use super::codec::{db_err, text_to_enum};
 use super::SqliteStore;
 use crate::store::rekey::{
-    name_placeholder_key, placeholder_key, plan_rekey_from, KeyRow, NameRow, RekeyPlan,
+    name_placeholder_key, placeholder_key, plan_rekey, KeyRow, NameRow, RekeyPlan,
     REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
 };
 use crate::types::StoreError;
@@ -40,18 +40,21 @@ impl SqliteStore {
 async fn rekey_in(conn: &mut SqliteConnection, force: bool) -> Result<RekeyPlan, StoreError> {
     // #171: read under the same `BEGIN IMMEDIATE` as the re-key, so two
     // provisions cannot both see "not done" and both scan.
-    let marker: Option<String> = sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
-        .bind(REKEY_MARKER_KEY)
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(|e| db_err("rekey: read store_meta marker", e))?;
-    if !force && marker.as_deref() == Some(REKEY_MARKER_VALUE) {
-        return Ok(RekeyPlan {
-            skipped: true,
-            ..RekeyPlan::default()
-        });
+    if !force {
+        let marker: Option<String> =
+            sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
+                .bind(REKEY_MARKER_KEY)
+                .fetch_optional(&mut *conn)
+                .await
+                .map_err(|e| db_err("rekey: read store_meta marker", e))?;
+        if marker.as_deref() == Some(REKEY_MARKER_VALUE) {
+            return Ok(RekeyPlan {
+                skipped: true,
+                ..RekeyPlan::default()
+            });
+        }
     }
-    let plan = plan_and_apply(&mut *conn, marker.as_deref()).await?;
+    let plan = plan_and_apply(&mut *conn).await?;
     record_marker(&mut *conn, &plan).await?;
     Ok(plan)
 }
@@ -95,10 +98,7 @@ async fn update_one(
     Ok(())
 }
 
-async fn plan_and_apply(
-    conn: &mut SqliteConnection,
-    marker: Option<&str>,
-) -> Result<RekeyPlan, StoreError> {
+async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreError> {
     let rows: Vec<(String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, session_id, content, canonical_key, concept_type FROM concepts ORDER BY id",
     )
@@ -150,7 +150,7 @@ async fn plan_and_apply(
     if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
         return Err(crate::store::rekey::live_lease_err(session, holder));
     }
-    let plan = plan_rekey_from(marker, &rows, &synonyms, &names);
+    let plan = plan_rekey(&rows, &synonyms, &names);
     // Every changed row parks on its placeholder first, then takes its new
     // key. A row that is already there (set aside by an earlier run) or
     // that ends there (set aside by this one) skips that pass.
@@ -197,21 +197,6 @@ async fn plan_and_apply(
             )
             .await?;
         }
-    }
-    for change in &plan.synonym_changes {
-        update_one(
-            conn,
-            "UPDATE synonyms SET canonical_key = ? \
-             WHERE session_id = ? AND source_key = ? AND canonical_key = ?",
-            &[
-                &change.new_target,
-                &change.session_id,
-                &change.source_key,
-                &change.old_target,
-            ],
-            &format!("synonym {:?}", change.source_key),
-        )
-        .await?;
     }
     Ok(plan)
 }

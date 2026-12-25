@@ -3,9 +3,9 @@
 //! The seeds are fixed, so a failure repeats; the message carries the store.
 //! What is checked of every store: a session that is not blocked loads, one
 //! that is blocked is written nothing of and does not load, no text written
-//! again makes a new concept unless its row is listed, a synonym row leads
-//! to the label it led to or is listed, and a second run rewrites no synonym
-//! row.
+//! again makes a new concept unless its row is listed, and a synonym row is
+//! listed exactly when its text reaches no durable name and no label, on a
+//! second run too.
 
 use std::collections::BTreeMap;
 
@@ -286,28 +286,25 @@ async fn check(rule: usize, old: &OldStore) -> bool {
         let created = matches!(&reached, Ok(r) if !matches!(r, CanonicalizeResult::Matched { .. }));
         assert!(!created, "{:?} is a new concept: {says}", row.content);
     }
-    for (source, target) in &old.synonyms {
-        let key_of = RULES[rule].0;
-        // A name answered the text, and the row was not read for it.
-        if old.names.iter().any(|n| n.1 == key_of(source))
-            || plan.unresolved_synonyms.iter().any(|(_, s)| s == source)
-        {
-            continue;
-        }
-        let key = key_of(target);
-        let led_to = |x: &&Row| x.is_label() && lookup_key(&x.key) == key;
-        if let Some(label) = old.rows.iter().find(led_to) {
-            let reached = canonicalize(source, ConceptType::Entity, &g);
-            assert!(
-                matches!(&reached, Ok(CanonicalizeResult::Matched { node, .. }) if *node == label.id),
-                "{source:?} led to {:?} and is not listed: {reached:?}: {says}",
-                label.content
-            );
-        }
-    }
+    let label = |id: NodeId| matches!(g.node(id), Some(NodeKind::Concept(c)) if c.is_label());
+    let dead: Vec<(String, String)> = old
+        .synonyms
+        .keys()
+        .filter(|source| {
+            g.name_for_text(source).is_none()
+                && match canonicalize(source, ConceptType::Entity, &g) {
+                    Ok(CanonicalizeResult::Matched { node, .. }) => !label(node),
+                    Ok(_) => true,
+                    // Between a label and a statement: there is a label.
+                    Err(_) => false,
+                }
+        })
+        .map(|source| (SESSION.to_string(), source.clone()))
+        .collect();
+    assert_eq!(plan.unresolved_synonyms, dead, "{says}");
 
     let again = store.rekey_canonical_keys(true).await.unwrap();
-    assert!(again.synonym_changes.is_empty(), "{again:#?}: {says}");
+    assert_eq!(again.unresolved_synonyms, dead, "{again:#?}: {says}");
     assert!(again.blocked.is_empty(), "{again:#?}: {says}");
     load_session_async(&store, &sid).await.unwrap();
     false

@@ -1,5 +1,5 @@
 //! #148, #301, #374 on Postgres and Cockroach: read, plan
-//! ([`crate::store::rekey::plan_rekey_from`]) and write the re-key in one
+//! ([`crate::store::rekey::plan_rekey`]) and write the re-key in one
 //! transaction. `lambo provision` runs it on both, after the schema.
 
 use std::collections::HashMap;
@@ -8,8 +8,8 @@ use super::codec::backend;
 use super::dialect::Dialect;
 use super::PgStore;
 use crate::store::rekey::{
-    live_lease_err, name_placeholder_key, placeholder_key, plan_rekey_from, KeyRow, NameRow,
-    RekeyPlan, REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
+    live_lease_err, name_placeholder_key, placeholder_key, plan_rekey, KeyRow, NameRow, RekeyPlan,
+    REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
 };
 use crate::types::StoreError;
 
@@ -20,18 +20,20 @@ impl<D: Dialect> PgStore<D> {
         // #171. `FOR UPDATE` on the marker row, when there is one, so a
         // concurrent forced re-key cannot withdraw it between this read and
         // the skip; without a row the concept scan below locks every concept.
-        let marker: Option<String> =
-            sqlx::query_scalar("SELECT value FROM store_meta WHERE key = $1 FOR UPDATE")
-                .bind(REKEY_MARKER_KEY)
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(backend)?;
-        if !force && marker.as_deref() == Some(REKEY_MARKER_VALUE) {
-            tx.rollback().await.map_err(backend)?;
-            return Ok(RekeyPlan {
-                skipped: true,
-                ..RekeyPlan::default()
-            });
+        if !force {
+            let marker: Option<String> =
+                sqlx::query_scalar("SELECT value FROM store_meta WHERE key = $1 FOR UPDATE")
+                    .bind(REKEY_MARKER_KEY)
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(backend)?;
+            if marker.as_deref() == Some(REKEY_MARKER_VALUE) {
+                tx.rollback().await.map_err(backend)?;
+                return Ok(RekeyPlan {
+                    skipped: true,
+                    ..RekeyPlan::default()
+                });
+            }
         }
         let rows: Vec<(uuid::Uuid, String, String, String, String)> = sqlx::query_as(
             "SELECT id, session_id, content, canonical_key, concept_type FROM concepts \
@@ -84,7 +86,7 @@ impl<D: Dialect> PgStore<D> {
         if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
             return Err(live_lease_err(session, holder));
         }
-        let plan = plan_rekey_from(marker.as_deref(), &rows, &synonyms, &names);
+        let plan = plan_rekey(&rows, &synonyms, &names);
         // Every changed row parks on its placeholder first, then takes its
         // new key. A row that is already there (set aside by an earlier run)
         // or that ends there (set aside by this one) skips that pass.
@@ -149,22 +151,6 @@ impl<D: Dialect> PgStore<D> {
                     format!("durable name {:?}", change.name)
                 })?;
             }
-        }
-        for change in &plan.synonym_changes {
-            let done = sqlx::query(
-                "UPDATE synonyms SET canonical_key = $1 \
-                 WHERE session_id = $2 AND source_key = $3 AND canonical_key = $4",
-            )
-            .bind(&change.new_target)
-            .bind(&change.session_id)
-            .bind(&change.source_key)
-            .bind(&change.old_target)
-            .execute(&mut *tx)
-            .await
-            .map_err(backend)?;
-            changed_one(done.rows_affected(), || {
-                format!("synonym {:?}", change.source_key)
-            })?;
         }
         record_marker(&mut tx, &plan).await?;
         tx.commit().await.map_err(backend)?;

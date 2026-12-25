@@ -1354,35 +1354,6 @@ mod outer_marks {
         );
     }
 
-    /// A synonym row whose target was the stored key of a concept, and
-    /// which the current rule would read as another text, is pointed at the
-    /// concept's content. A second provision finds nothing to do.
-    #[tokio::test]
-    async fn a_synonym_row_is_pointed_at_the_concept_it_led_to() {
-        let (_dir, store) = store_before_374(&[("b (x y)", Logic)]).await;
-        assert_eq!(key_of(&store, "b (x y)").await, "(x b y)");
-        sqlx::query(
-            "INSERT INTO synonyms (session_id, source_key, canonical_key) VALUES (?, ?, ?)",
-        )
-        .bind(SESSION)
-        .bind("the pair")
-        .bind("(x b y)")
-        .execute(store.pool())
-        .await
-        .unwrap();
-        let plan = store.rekey_canonical_keys(false).await.unwrap();
-        assert!(plan.is_clean(), "{plan:?}");
-        assert_eq!(plan.synonym_changes.len(), 1, "{plan:?}");
-        assert_eq!(
-            table(&store, "SELECT source_key, canonical_key FROM synonyms").await,
-            [("the pair".to_string(), "b (x y)".to_string())]
-        );
-        assert_eq!(
-            store.rekey_canonical_keys(true).await.unwrap(),
-            Default::default()
-        );
-    }
-
     async fn add_synonym(store: &SqliteStore, source: &str, target: &str) {
         sqlx::query(
             "INSERT INTO synonyms (session_id, source_key, canonical_key) VALUES (?, ?, ?)",
@@ -1395,60 +1366,39 @@ mod outer_marks {
         .unwrap();
     }
 
-    /// The case of the review: `people table` led to the entity
-    /// `The user table.` by its stored key `table. user`, which reads the
-    /// same under both rules. The entity moves, and the text still reaches
-    /// it after the upgrade.
-    #[tokio::test]
-    async fn a_synonym_text_reaches_its_entity_after_the_upgrade() {
-        let (_dir, store) = store_before_374(&[("The user table.", Entity)]).await;
-        assert_eq!(key_of(&store, "The user table.").await, "table. user");
-        let id = id_of(&store, "The user table.").await;
-        add_synonym(&store, "people table", "table. user").await;
-        let plan = store.rekey_canonical_keys(false).await.unwrap();
-        assert!(plan.is_clean(), "{plan:?}");
-        let mem = open(&store, SESSION).await.unwrap();
-        let (reached, created) = derive(&mem, "people table", Entity).await;
-        assert_eq!((reached.to_string(), created), (id, false));
-        mem.close().await.unwrap();
-    }
-
-    /// What the report and the docs say to do about a synonym row that leads
-    /// to no concept any more. Each of the three ends the report, and with a
-    /// name the row's text reaches the concept again.
+    /// What the report and the docs say to do about a synonym row whose text
+    /// reaches nothing, here because the row holds the key its entity had.
+    /// Provision never writes the row: it lists it on every run until one of
+    /// the two remedies settles it. With a name the row's text reaches the
+    /// concept.
     #[tokio::test]
     async fn the_remedies_for_an_unresolved_synonym_row_work() {
         use crate::cli::names::{run, Action as Names, Args};
         let _quiet = crate::test_util::quiet_logs();
-        for remedy in ["migrate", "assign", "delete"] {
-            // No text gives this key any more: `(x b y)` reads as `x b y`.
-            let (_dir, store) = store_before_374(&[("something else", Entity)]).await;
-            sqlx::query("UPDATE concepts SET canonical_key = '(x b y)'")
-                .execute(store.pool())
-                .await
-                .unwrap();
-            let id = id_of(&store, "something else").await;
-            add_synonym(&store, "the pair", "(x b y)").await;
-            let listed = [(SESSION.to_string(), "the pair".to_string())];
-            // It is listed until something is done about it.
+        for bind in [true, false] {
+            let (_dir, store) = store_before_374(&[("The user table.", Entity)]).await;
+            assert_eq!(key_of(&store, "The user table.").await, "table. user");
+            let id = id_of(&store, "The user table.").await;
+            let target = NodeId(uuid::Uuid::parse_str(&id).unwrap());
+            add_synonym(&store, "people table", "table. user").await;
+            let row = [("people table".to_string(), "table. user".to_string())];
             for _ in 0..2 {
                 let plan = store.rekey_canonical_keys(false).await.unwrap();
-                assert_eq!(plan.unresolved_synonyms, listed, "{remedy}: {plan:?}");
+                let listed = [(SESSION.to_string(), "people table".to_string())];
+                assert_eq!(plan.unresolved_synonyms, listed, "{plan:?}");
                 assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_OPEN));
+                assert_eq!(
+                    table(&store, "SELECT source_key, canonical_key FROM synonyms").await,
+                    row
+                );
             }
-            let target = NodeId(uuid::Uuid::parse_str(&id).unwrap());
-            let action = match remedy {
-                "migrate" => Some(Names::Migrate { pairs: Vec::new() }),
-                "assign" => Some(Names::Assign {
-                    name: "the pair".into(),
-                    target,
-                }),
-                _ => None,
-            };
-            if let Some(action) = action {
+            if bind {
                 let mut args = Args {
                     session: SESSION.into(),
-                    action,
+                    action: Names::Assign {
+                        name: "people table".into(),
+                        target,
+                    },
                     apply: false,
                     expect_epoch: None,
                 };
@@ -1461,19 +1411,18 @@ mod outer_marks {
                 let gone =
                     sqlx::query("DELETE FROM synonyms WHERE session_id = ? AND source_key = ?")
                         .bind(SESSION)
-                        .bind("the pair")
+                        .bind("people table")
                         .execute(store.pool())
                         .await
                         .unwrap();
                 assert_eq!(gone.rows_affected(), 1);
             }
             let plan = store.rekey_canonical_keys(false).await.unwrap();
-            assert!(plan.is_clean(), "{remedy}: {plan:?}");
+            assert!(plan.is_clean(), "{plan:?}");
             assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_VALUE));
             let mem = open(&store, SESSION).await.unwrap();
-            let (reached, created) = derive(&mem, "the pair", Entity).await;
-            assert_eq!(created, remedy == "delete", "{remedy}");
-            assert_eq!(reached == target, remedy != "delete", "{remedy}");
+            let (reached, created) = derive(&mem, "people table", Entity).await;
+            assert_eq!((reached == target, created), (bind, !bind));
             mem.close().await.unwrap();
         }
     }
