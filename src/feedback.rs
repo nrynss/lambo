@@ -18,15 +18,15 @@
 //! A successful recall is issued a [`Handle`], and its [`Exposure`] is kept in
 //! a [`Table`] in memory: who asked (agent id and session), when, and which
 //! hits were shown. A later call may carry a `feedback` object that names the
-//! handle and, for most effects, one shown hit. [`Table::judge`] accepts it
+//! handle and, for most effects, one shown id. [`Table::judge`] accepts it
 //! only when all of this holds, checked in this order:
 //!
 //! 1. the object has the right shape ([`parse`]);
 //! 2. the handle is live, and was issued to the same agent id and session;
 //! 3. it has not been answered yet (the same answer again is a duplicate);
 //! 4. it is younger than [`LIFETIME`];
-//! 5. the pick, if any, names exactly one hit that the recall showed, by the
-//!    hit's own id or by the id of a copy that was merged into it.
+//! 5. the pick, if any, names exactly one id that the recall showed: a shown
+//!    hit's own, or one that recall printed beside a hit as `also <id>`.
 //!
 //! Anything else is a refusal that changes nothing in the table, so a
 //! corrected feedback for the same handle is still accepted. The first
@@ -74,11 +74,12 @@
 //! `formal/LamboProofs/Feedback/Spec.lean` models the table: `issue`, `judge`,
 //! the eviction at the cap and a restart, one step each. It proves that every
 //! accepted feedback was for a handle issued to the same agent id and session,
-//! and that its hit is the only shown one its pick names, or none when it has
-//! no pick (`accepted_names_one_shown`); and that a handle has at most one
-//! accepted feedback as long as no handle is drawn again once it has left the
-//! table (`one_accepted_per_handle`). It does not model parsing, the event
-//! lines or the size of the cap.
+//! and that it records the only shown id its pick names, or none when it has
+//! no pick (`accepted_names_one_shown`); that the answer is `accepted` exactly
+//! when a feedback is recorded (`accepted_iff_recorded`); and that a handle has
+//! at most one accepted feedback as long as no handle is drawn again once it
+//! has left the table (`one_accepted_per_handle`). It does not model parsing,
+//! the event lines or the size of the cap.
 
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
@@ -366,9 +367,9 @@ impl fmt::Display for Handle {
     }
 }
 
-/// The hit a feedback is about, as sent: the 8 hex characters recall prints
-/// (lower case here), or the full node id in its hyphenated form. It is the
-/// hit's own id, or one that recall printed beside it as `also <id>`.
+/// The id a feedback is about, as sent: the 8 hex characters recall prints
+/// (lower case here), or the full node id in its hyphenated form. It is a
+/// hit's own id, or one that recall printed beside a hit as `also <id>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
     Short(String),
@@ -464,6 +465,16 @@ pub fn parse(raw: &Value) -> Result<Feedback, Malformed> {
     })
 }
 
+/// An id that recall printed beside a hit as `also <id>`, with or without
+/// `in <session>`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Also {
+    /// The session the id is from: for a layer's copy another one than the
+    /// hit's.
+    pub session: String,
+    pub node: NodeId,
+}
+
 /// One hit as the agent was shown it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Shown {
@@ -472,27 +483,45 @@ pub struct Shown {
     /// The session the hit is from: the caller's, or a layer's.
     pub session: String,
     pub node: NodeId,
-    /// The ids recall prints beside the hit as `also <id>`: the copies that
-    /// were merged into it. A pick that names one of them names this hit.
-    pub also: Vec<NodeId>,
+    /// The ids recall printed beside the hit as `also <id>`, in that order.
+    /// They are of two kinds: another session's copy of the hit, merged into
+    /// it, and a concept that was skipped as redundant with the hit, which can
+    /// be another memory than the hit. Only ids that were printed belong here:
+    /// not those that `+N more` stands for, and none for a [`How::Warned`]
+    /// hit, whose block was not printed.
+    pub also: Vec<Also>,
     pub how: How,
 }
 
+/// An id the recall showed, and the hit it stands under.
+#[derive(Clone, Copy)]
+struct Picked<'a> {
+    session: &'a str,
+    node: NodeId,
+    hit: &'a Shown,
+}
+
 impl Shown {
-    /// Whether `pick` names this hit, by its own id or by one of `also`.
-    fn named_by(&self, pick: &Pick) -> bool {
-        pick.names(self.node) || self.also.iter().any(|copy| pick.names(*copy))
+    /// The ids that stand under this hit, each once: its own, then those of
+    /// `also`. Two sessions can use one id; then only the first of them
+    /// counts.
+    fn ids(&self) -> impl Iterator<Item = Picked<'_>> {
+        let own = Picked {
+            session: &self.session,
+            node: self.node,
+            hit: self,
+        };
+        let also = self.also.iter().enumerate().filter(|(i, also)| {
+            also.node != self.node && self.also[..*i].iter().all(|a| a.node != also.node)
+        });
+        std::iter::once(own).chain(also.map(|(_, also)| Picked {
+            session: &also.session,
+            node: also.node,
+            hit: self,
+        }))
     }
 
-    /// The hit as an `exposure` line lists it, merged copies included.
-    fn listed(&self) -> Value {
-        let also: Vec<String> = self.also.iter().map(|id| id.0.to_string()).collect();
-        let mut hit = self.event();
-        hit["also"] = json!(also);
-        hit
-    }
-
-    /// The hit as a `feedback` line names it.
+    /// The hit itself, as every line names it.
     fn event(&self) -> Value {
         json!({
             "pos": self.pos,
@@ -501,6 +530,30 @@ impl Shown {
             "how": self.how.as_str(),
         })
     }
+
+    /// The hit as an `exposure` line lists it, with the ids beside it.
+    fn listed(&self) -> Value {
+        let also = self.also.iter().map(|a| id_event(&a.session, a.node));
+        let mut hit = self.event();
+        hit["also"] = Value::Array(also.collect());
+        hit
+    }
+}
+
+impl Picked<'_> {
+    /// The pick as a `feedback` line holds it: the id that was picked, and the
+    /// hit it stands under. The two can be different memories, so what the
+    /// feedback says is about the id and not about the hit.
+    fn event(self) -> Value {
+        let mut pick = id_event(self.session, self.node);
+        pick["hit"] = self.hit.event();
+        pick
+    }
+}
+
+/// A node id and the session it is from, on an event line.
+fn id_event(session: &str, node: NodeId) -> Value {
+    json!({ "session": safe(session), "node_id": node.0.to_string() })
 }
 
 /// What a recall showed, and to whom.
@@ -579,9 +632,8 @@ words! {
         AlreadyAnswered => "already_answered",
         Expired => "expired",
         NotShown => "not_shown",
-        /// The pick names two shown hits or more: they share its 8 characters,
-        /// or the same id was shown from two sessions, or it is the id of one
-        /// hit and of a copy merged into another.
+        /// The pick names two shown ids or more: they share its 8 characters,
+        /// or one id stands under two hits, as a hit's own or as `also <id>`.
         AmbiguousPick => "ambiguous_pick",
     }
 }
@@ -790,13 +842,14 @@ impl Table {
         if at.mono.saturating_duration_since(entry.issued) >= self.lifetime {
             return refuse(Refusal::Expired);
         }
-        let hit = match &fb.pick {
+        let picked = match &fb.pick {
             None => None,
             Some(pick) => {
-                let mut named = entry.exposure.shown.iter().filter(|s| s.named_by(pick));
+                let ids = entry.exposure.shown.iter().flat_map(Shown::ids);
+                let mut named = ids.filter(|id| pick.names(id.node));
                 match (named.next(), named.next()) {
                     (None, _) => return refuse(Refusal::NotShown),
-                    (Some(hit), None) => Some(hit),
+                    (Some(id), None) => Some(id),
                     (Some(_), Some(_)) => return refuse(Refusal::AmbiguousPick),
                 }
             }
@@ -807,7 +860,7 @@ impl Table {
         line.insert("agent_id".into(), json!(safe(&entry.exposure.agent)));
         line.insert("carried_by".into(), json!(caller.tool.as_str()));
         line.insert("effect".into(), json!(fb.effect.as_str()));
-        line.insert("pick".into(), json!(hit.map(Shown::event)));
+        line.insert("pick".into(), json!(picked.map(Picked::event)));
         line.insert(
             "intent".into(),
             json!(entry.exposure.intent.map(Intent::as_str)),

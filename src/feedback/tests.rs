@@ -11,6 +11,7 @@ const TWIN_A: u128 = 0xab12cd34_0000_4000_8000_000000000001;
 const TWIN_B: u128 = 0xab12cd34_0000_4000_8000_000000000002;
 const LONE: u128 = 0x11111111_0000_4000_8000_000000000003;
 const UNSEEN: u128 = 0x22222222_0000_4000_8000_000000000004;
+const FAR: u128 = 0x33333333_0000_4000_8000_000000000005;
 
 fn node(id: u128) -> NodeId {
     NodeId(Uuid::from_u128(id))
@@ -121,6 +122,7 @@ fn a_shown_hit_is_accepted_by_its_full_id_and_by_its_short_one() {
         let want = if pick == full(TWIN_B) { TWIN_B } else { LONE };
         assert_eq!(event["kind"], KIND_FEEDBACK);
         assert_eq!(event["pick"]["node_id"], full(want));
+        assert_eq!(event["pick"]["hit"]["node_id"], full(want));
         assert_eq!(event["effect"], "changed_plan");
         assert_eq!(event["carried_by"], "lambo_derive");
         assert_eq!(event["recall_id"], handle.to_string());
@@ -161,7 +163,7 @@ fn unsure_takes_a_pick() {
         at(base, 5),
     );
     assert_eq!(judged.verdict, Verdict::Accepted);
-    assert_eq!(judged.event.expect("written")["pick"]["pos"], 2);
+    assert_eq!(judged.event.expect("written")["pick"]["hit"]["pos"], 2);
 }
 
 #[test]
@@ -502,7 +504,7 @@ fn a_short_pick_that_two_shown_hits_share_is_ambiguous() {
         at(base, 6),
     );
     assert_eq!(judged.verdict, Verdict::Accepted);
-    assert_eq!(judged.event.expect("written")["pick"]["pos"], 0);
+    assert_eq!(judged.event.expect("written")["pick"]["hit"]["pos"], 0);
 }
 
 /// A layer can hold a concept under the id the caller's session uses. The
@@ -531,14 +533,21 @@ fn a_full_id_shown_from_two_sessions_is_ambiguous() {
     assert_eq!(judged.verdict, refused(Refusal::AmbiguousPick));
 }
 
-/// One recall that showed `hits`, each an id and the copies merged into it.
-fn recall_with_copies(hits: &[(u128, &[u128])]) -> (Table, Issued, Instant) {
+/// One recall that showed `hits` of the session `lambo`, each an id and what
+/// was printed beside it as `also <id>`, with the session of each.
+fn recall_with_also(hits: &[(u128, &[(&str, u128)])]) -> (Table, Issued, Instant) {
     let base = Instant::now();
     let mut table = Table::new();
     let ids: Vec<u128> = hits.iter().map(|(id, _)| *id).collect();
     let mut exposure = exposure("claude", "lambo", &ids);
     for (shown, (_, also)) in exposure.shown.iter_mut().zip(hits) {
-        shown.also = also.iter().map(|id| node(*id)).collect();
+        shown.also = also
+            .iter()
+            .map(|(session, id)| Also {
+                session: (*session).into(),
+                node: node(*id),
+            })
+            .collect();
     }
     let issued = table
         .issue(exposure, &facts(), at(base, 0), &mut || 9)
@@ -546,53 +555,89 @@ fn recall_with_copies(hits: &[(u128, &[u128])]) -> (Table, Issued, Instant) {
     (table, issued, base)
 }
 
-/// Recall prints a merged copy as `also <id>`, so an agent can name it.
+/// What the first feedback, with `pick`, does to a [`recall_with_also`]: the
+/// verdict, and the `pick` of the line.
+fn pick_from(hits: &[(u128, &[(&str, u128)])], pick: &str) -> (Verdict, Value) {
+    let (mut table, issued, base) = recall_with_also(hits);
+    let judged = table.judge(
+        &fb(issued.handle, Some(pick), "misleading"),
+        caller("claude", "lambo"),
+        at(base, 1),
+    );
+    let mut event = judged.event.expect("written");
+    (judged.verdict, event["pick"].take())
+}
+
+/// The bug this guards against: a concept that was skipped as redundant with a
+/// hit is called misleading, and the line reads as if the hit was.
 #[test]
-fn a_pick_of_a_merged_copy_names_the_hit_it_was_merged_into() {
-    // Both copies have the same first 8 characters: they are one hit's.
-    for pick in [full(TWIN_B), short(TWIN_B)] {
-        let (mut table, issued, base) =
-            recall_with_copies(&[(UNSEEN, &[]), (LONE, &[TWIN_A, TWIN_B])]);
-        assert_eq!(issued.event["shown"][0]["also"], json!([]));
-        assert_eq!(
-            issued.event["shown"][1]["also"],
-            json!([full(TWIN_A), full(TWIN_B)])
-        );
-        let judged = table.judge(
-            &fb(issued.handle, Some(&pick), "changed_plan"),
-            caller("claude", "lambo"),
-            at(base, 1),
-        );
-        assert_eq!(judged.verdict, Verdict::Accepted, "{pick}");
-        assert_eq!(
-            judged.event.expect("written")["pick"],
-            json!({ "pos": 1, "session": "lambo", "node_id": full(LONE), "how": "whole" })
-        );
+fn a_pick_of_an_also_id_is_recorded_beside_the_hit_it_stands_under() {
+    let hits: &[(u128, &[(&str, u128)])] = &[
+        (UNSEEN, &[]),
+        (LONE, &[("lambo", TWIN_A), ("general", FAR)]),
+    ];
+    let shown = recall_with_also(hits).1.event["shown"].take();
+    assert_eq!(shown[0]["also"], json!([]));
+    assert_eq!(
+        shown[1]["also"],
+        json!([
+            { "session": "lambo", "node_id": full(TWIN_A) },
+            { "session": "general", "node_id": full(FAR) },
+        ])
+    );
+    let hit = json!({ "pos": 1, "session": "lambo", "node_id": full(LONE), "how": "whole" });
+    for (session, id) in [("lambo", LONE), ("lambo", TWIN_A), ("general", FAR)] {
+        for pick in [full(id), short(id)] {
+            let want = json!({ "session": session, "node_id": full(id), "hit": hit });
+            assert_eq!(pick_from(hits, &pick), (Verdict::Accepted, want), "{pick}");
+        }
+    }
+}
+
+/// Two sessions can hold a concept under one id, and then recall prints it
+/// twice under one hit. No longer id would tell them apart, so the pick is
+/// taken, for the first of them.
+#[test]
+fn an_id_printed_twice_under_one_hit_is_the_first() {
+    let own: &[(u128, &[(&str, u128)])] = &[(LONE, &[("general", LONE)])];
+    let beside: &[(u128, &[(&str, u128)])] = &[(UNSEEN, &[("general", LONE), ("team", LONE)])];
+    for (hits, session) in [(own, "lambo"), (beside, "general")] {
+        for pick in [full(LONE), short(LONE)] {
+            let (verdict, event) = pick_from(hits, &pick);
+            assert_eq!(verdict, Verdict::Accepted, "{session} {pick}");
+            assert_eq!(event["session"], session);
+        }
+    }
+}
+
+/// The ids can be two memories, so the line could not say which was meant.
+#[test]
+fn a_short_pick_that_two_ids_under_one_hit_share_is_ambiguous() {
+    let own: &[(u128, &[(&str, u128)])] = &[(TWIN_A, &[("lambo", TWIN_B)])];
+    let beside: &[(u128, &[(&str, u128)])] = &[(LONE, &[("lambo", TWIN_A), ("lambo", TWIN_B)])];
+    for hits in [own, beside] {
+        let (verdict, _) = pick_from(hits, &short(TWIN_B));
+        assert_eq!(verdict, refused(Refusal::AmbiguousPick));
+        let (verdict, event) = pick_from(hits, &full(TWIN_B));
+        assert_eq!(verdict, Verdict::Accepted, "the full id settles it");
+        assert_eq!(event["node_id"], full(TWIN_B));
     }
 }
 
 #[test]
 fn an_id_that_stands_under_two_hits_is_ambiguous() {
-    let hits: [&[(u128, &[u128])]; 2] = [
-        // A copy merged into one hit, and a hit of its own.
-        &[(LONE, &[TWIN_A]), (TWIN_A, &[])],
-        // A copy merged into both.
-        &[(LONE, &[TWIN_A]), (UNSEEN, &[TWIN_A])],
-    ];
-    for hits in hits {
+    // Beside one hit, and a hit of its own.
+    let own: &[(u128, &[(&str, u128)])] = &[(LONE, &[("lambo", TWIN_A)]), (TWIN_A, &[])];
+    // Beside both.
+    let beside: &[(u128, &[(&str, u128)])] =
+        &[(LONE, &[("lambo", TWIN_A)]), (UNSEEN, &[("lambo", TWIN_A)])];
+    for hits in [own, beside] {
         for pick in [full(TWIN_A), short(TWIN_A)] {
-            let (mut table, issued, base) = recall_with_copies(hits);
-            let me = caller("claude", "lambo");
-            let raw = fb(issued.handle, Some(&pick), "changed_plan");
-            let judged = table.judge(&raw, me, at(base, 1));
-            assert_eq!(judged.verdict, refused(Refusal::AmbiguousPick), "{pick}");
-            // The id that only one of them has settles it.
-            let raw = fb(issued.handle, Some(&full(LONE)), "changed_plan");
-            assert_eq!(
-                table.judge(&raw, me, at(base, 2)).verdict,
-                Verdict::Accepted
-            );
+            let (verdict, _) = pick_from(hits, &pick);
+            assert_eq!(verdict, refused(Refusal::AmbiguousPick), "{pick}");
         }
+        // The id that only one of them has settles it.
+        assert_eq!(pick_from(hits, &full(LONE)).0, Verdict::Accepted);
     }
 }
 
@@ -958,7 +1003,10 @@ fn an_exposure_line_holds_the_recall_and_what_was_shown() {
     exposure.shown[1].pos = 4;
     exposure.shown[1].how = How::Warned;
     exposure.shown[1].session = "general".into();
-    exposure.shown[1].also = vec![node(UNSEEN)];
+    exposure.shown[0].also = vec![Also {
+        session: "team".into(),
+        node: node(UNSEEN),
+    }];
     exposure.work = Work::from_query("[work project=lambo ticket=380] q");
     let mut facts = facts();
     facts.scope = Some("lambo".into());
@@ -983,12 +1031,12 @@ fn an_exposure_line_holds_the_recall_and_what_was_shown() {
             "returned": 3,
             "shown": [
                 {
-                    "pos": 0, "session": "lambo", "node_id": full(TWIN_A), "also": [],
-                    "how": "whole",
+                    "pos": 0, "session": "lambo", "node_id": full(TWIN_A), "how": "whole",
+                    "also": [{ "session": "team", "node_id": full(UNSEEN) }],
                 },
                 {
-                    "pos": 4, "session": "general", "node_id": full(LONE), "also": [full(UNSEEN)],
-                    "how": "warned",
+                    "pos": 4, "session": "general", "node_id": full(LONE), "how": "warned",
+                    "also": [],
                 },
             ],
         })
@@ -1017,7 +1065,11 @@ fn an_exposure_line_holds_the_recall_and_what_was_shown() {
             "agent_id": "claude",
             "carried_by": "lambo_record_action",
             "effect": "avoided_error",
-            "pick": { "pos": 4, "session": "general", "node_id": full(LONE), "how": "warned" },
+            "pick": {
+                "session": "general",
+                "node_id": full(LONE),
+                "hit": { "pos": 4, "session": "general", "node_id": full(LONE), "how": "warned" },
+            },
             "intent": "check_constraint",
             "work": { "project": "lambo", "repo": null, "ticket": "380", "objective": null },
         })
@@ -1050,6 +1102,7 @@ const EVENT_KEYS: &[&str] = &[
     "pos",
     "node_id",
     "also",
+    "hit",
     "how",
     "carried_by",
     "effect",
@@ -1096,6 +1149,10 @@ fn events_hold_only_allowed_fields() {
     exposure.work = Work::from_query(&query);
     assert!(exposure.work.is_some(), "the tag parses, with odd values");
     exposure.shown[2].session = PROSE.into();
+    exposure.shown[2].also = vec![Also {
+        session: PROSE.into(),
+        node: node(FAR),
+    }];
     let mut facts = facts();
     facts.scope = Some(PROSE.into());
     let issued = table
@@ -1138,8 +1195,8 @@ fn events_hold_only_allowed_fields() {
         ),
         (fb(issued.handle, Some(&short(UNSEEN)), "misleading"), owner),
         (fb(issued.handle, Some(&short(TWIN_A)), "misleading"), owner),
-        (fb(issued.handle, Some(&full(LONE)), "misleading"), owner),
-        (fb(issued.handle, Some(&full(LONE)), "misleading"), owner),
+        (fb(issued.handle, Some(&full(FAR)), "misleading"), owner),
+        (fb(issued.handle, Some(&full(FAR)), "misleading"), owner),
         (fb(issued.handle, None, "unsure"), owner),
     ];
     let mut kinds = BTreeSet::new();
@@ -1187,20 +1244,19 @@ fn events_hold_only_allowed_fields() {
 #[derive(Default)]
 struct Reference {
     live: Vec<RefEntry>,
-    /// Lean `State.log`: handle, agent, session, hit, effect. A hit is its
-    /// position in the shown list.
-    log: Vec<(Handle, usize, usize, Option<usize>, Effect)>,
+    /// Lean `State.log`: handle, agent, session, picked id, effect.
+    log: Vec<(Handle, usize, usize, Option<RefId>, Effect)>,
 }
 
-/// One shown hit of a random run: its id, and the copy merged into it.
-type RefHit = (NodeId, Option<NodeId>);
+/// Lean's shown id: the position of a hit, and an id that stands under it.
+type RefId = (u64, NodeId);
 
 struct RefEntry {
     handle: Handle,
     agent: usize,
     session: usize,
     issued: u64,
-    shown: Vec<RefHit>,
+    shown: Vec<RefId>,
     answer: Option<(Option<Pick>, Effect)>,
 }
 
@@ -1212,7 +1268,7 @@ const POOL: [u128; 4] = [TWIN_A, TWIN_B, LONE, UNSEEN];
 impl Reference {
     /// Lean `issue` for each draw in turn, with `evict` of the oldest at the
     /// cap before the one that stores.
-    fn issue(&mut self, draws: &[u64], agent: usize, session: usize, now: u64, shown: &[RefHit]) {
+    fn issue(&mut self, draws: &[u64], agent: usize, session: usize, now: u64, shown: &[RefId]) {
         for bits in draws {
             let handle = Handle::from_bits(*bits);
             if self.live.iter().any(|e| e.handle == handle) {
@@ -1254,12 +1310,14 @@ impl Reference {
         let hit = match &fb.pick {
             None => None,
             Some(pick) => {
-                let is = |id: NodeId| match pick {
-                    Pick::Full(full) => *full == id,
-                    Pick::Short(prefix) => id.0.simple().to_string().starts_with(prefix),
-                };
-                let named: Vec<usize> = (0..e.shown.len())
-                    .filter(|i| is(e.shown[*i].0) || e.shown[*i].1.is_some_and(is))
+                let named: Vec<RefId> = e
+                    .shown
+                    .iter()
+                    .copied()
+                    .filter(|(_, id)| match pick {
+                        Pick::Full(full) => full == id,
+                        Pick::Short(prefix) => id.0.simple().to_string().starts_with(prefix),
+                    })
                     .collect();
                 match named.as_slice() {
                     [] => return refused(Refusal::NotShown),
@@ -1281,7 +1339,7 @@ enum Op {
         draws: Vec<u64>,
         agent: usize,
         session: usize,
-        shown: Vec<(usize, Option<usize>)>,
+        shown: Vec<(usize, Vec<usize>)>,
     },
     Judge {
         handle: u64,
@@ -1300,7 +1358,7 @@ fn op() -> impl Strategy<Value = Op> {
             0usize..2,
             0usize..2,
             proptest::collection::vec(
-                (0usize..POOL.len(), proptest::option::weighted(0.3, 0usize..POOL.len())),
+                (0usize..POOL.len(), proptest::collection::vec(0usize..POOL.len(), 0..3)),
                 0..4,
             ),
         )
@@ -1328,8 +1386,8 @@ proptest! {
 
     /// Over random runs of recalls, feedback and waiting, by two agents in
     /// two sessions with six handles and a cap of three: every answer, the
-    /// number of live handles and the accepted feedback with its hit, in
-    /// order, are the reference's. And as the model proves, no handle is
+    /// number of live handles and the accepted feedback with the id it picked
+    /// and the hit above it, in order, are the reference's. And as the model proves, no handle is
     /// accepted twice in a run that draws none again after it left.
     #[test]
     fn random_runs_match_the_reference(ops in proptest::collection::vec(op(), 0..60)) {
@@ -1343,14 +1401,21 @@ proptest! {
         for op in ops {
             match op {
                 Op::Issue { draws, agent, session, shown } => {
-                    let shown: Vec<RefHit> = shown
-                        .iter()
-                        .map(|(hit, copy)| (node(POOL[*hit]), copy.map(|i| node(POOL[i]))))
-                        .collect();
-                    let ids: Vec<u128> = shown.iter().map(|(id, _)| id.0.as_u128()).collect();
-                    let mut exposure = exposure(NAMES[agent], NAMES[session], &ids);
-                    for (hit, (_, copy)) in exposure.shown.iter_mut().zip(&shown) {
-                        hit.also = copy.iter().copied().collect();
+                    let hits: Vec<u128> = shown.iter().map(|(hit, _)| POOL[*hit]).collect();
+                    let mut exposure = exposure(NAMES[agent], NAMES[session], &hits);
+                    let mut shown_ids: Vec<RefId> = Vec::new();
+                    for (hit, (_, also)) in exposure.shown.iter_mut().zip(&shown) {
+                        let also: Vec<NodeId> = also.iter().map(|i| node(POOL[*i])).collect();
+                        for id in [hit.node].into_iter().chain(also.iter().copied()) {
+                            let id = (hit.pos as u64, id);
+                            if !shown_ids.contains(&id) {
+                                shown_ids.push(id);
+                            }
+                        }
+                        hit.also = also
+                            .into_iter()
+                            .map(|node| Also { session: NAMES[session].into(), node })
+                            .collect();
                     }
                     let mut next = draws.iter().copied();
                     let issued = table.issue(
@@ -1360,7 +1425,7 @@ proptest! {
                         &mut || next.next().expect("no more than DRAWS draws"),
                     );
                     let before: Vec<Handle> = reference.live.iter().map(|e| e.handle).collect();
-                    reference.issue(&draws, agent, session, now, &shown);
+                    reference.issue(&draws, agent, session, now, &shown_ids);
                     let stored = reference.live.last().map(|e| e.handle);
                     match issued {
                         Some(issued) => {
@@ -1388,10 +1453,11 @@ proptest! {
                     prop_assert_eq!(judged.event.is_none(), want == Verdict::Duplicate);
                     if judged.verdict == Verdict::Accepted {
                         let event = judged.event.expect("an acceptance is written");
-                        let hit = event["pick"]["pos"]
-                            .as_u64()
-                            .map(|pos| usize::try_from(pos).expect("a position"));
-                        log.push((handle, agent, session, hit, effect));
+                        let picked = event["pick"]["node_id"].as_str().map(|id| {
+                            let id = NodeId(Uuid::parse_str(id).expect("a node id"));
+                            (event["pick"]["hit"]["pos"].as_u64().expect("a position"), id)
+                        });
+                        log.push((handle, agent, session, picked, effect));
                         prop_assert_eq!(event["agent_id"].as_str(), Some(NAMES[agent]));
                         prop_assert_eq!(event["session"].as_str(), Some(NAMES[session]));
                     }
