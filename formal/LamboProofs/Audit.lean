@@ -48,6 +48,7 @@ import LamboProofs.BatchQueue.Runs
 import LamboProofs.Registry.Step
 import LamboProofs.Registry.Pure
 import LamboProofs.Registry.Runs
+import LamboProofs.Registry.Planned
 import LamboProofs.Resolve.Construction
 import LamboProofs.Resolve.Serve
 import LamboProofs.Resolve.Auth
@@ -741,6 +742,11 @@ open Lambo
 -- The rule for #313
 #print axioms Lambo.Registry.gated_release_no_handle
 #print axioms Lambo.Registry.gated_release_spares_handles
+-- The rule planned for #395, not in the Rust yet
+#print axioms Lambo.Registry.counted_release_no_handle
+#print axioms Lambo.Registry.counted_release_spares_handles
+#print axioms Lambo.Registry.unanswered_stays_unattachable
+#print axioms Lambo.Registry.gate_refuses_iff
 #print axioms Lambo.Registry.chooseVictim_max
 #print axioms Lambo.Registry.at_share_evicts_own
 #print axioms Lambo.Registry.placeShare_fair

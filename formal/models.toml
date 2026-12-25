@@ -715,6 +715,25 @@ rust = [
   "src/memory/tests/leases.rs#issue303_a_stale_flush_wakes_a_parked_lease_waiter_before_the_heartbeat",
 ]
 
+# The rule planned for #395, which the Rust does not follow yet: the three
+# sites whose release can land late and is not counted today, and the count
+# they are to be entered in. The rest it reads through Registry/Step.lean,
+# whose entry covers it.
+[[model]]
+lean = "formal/LamboProofs/Registry/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:51463ed7594b68e164db12cbbf92b8fcaa05f6693c52661b49eba68beb0309b4"
+rust = [
+  "src/mcp/serve/shutdown.rs#close_bounded_until",
+  "src/mcp/serve/shutdown.rs#release_lease_bounded",
+  "src/memory/leases.rs#Memory::release_lease_once",
+  "src/memory/leases.rs#Memory::release_lease_after_abandoned_close",
+  "src/mcp/serve/registry/erase.rs",
+  "src/memory/builder.rs#MemoryBuilder::build",
+  "src/mcp/serve/registry/on_demand.rs#PendingReleases",
+  "src/mcp/serve/registry.rs#SessionRegistry::release_abandoned",
+]
+
 # What each command builds, and from which lambo.toml. Left out: the
 # integration tests the header names.
 [[model]]
