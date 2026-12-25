@@ -18,7 +18,7 @@
 //! | 4 | event pump abort | after the close, in [`close_sessions`], so final-drain events still reach the log | instant |
 //! | 5 | background tasks | [`ProcessTasks::stop`](super::process::ProcessTasks::stop): ledger heartbeat, keep-warm (again), refusal poller; the calibration probe (again) | instant |
 //! | 6 | endpoint release | `hub::Hub::release` per session (`session::AttachedSession::release_endpoint`): stop accepting, end every endpoint session (each cancels its rmcp service and waits for it), then the socket file if still ours | `hub::ENDPOINT_RELEASE_GRACE`, then the stragglers are aborted and joined (unbounded, but milliseconds in practice; the watchdog's 1 s overrun allowance covers it) |
-//! | 7 | ledger close | [`close_logs`]: the call ledger (`--ledger`) and the recall feedback event file (`--feedback`, #380), side by side | one [`SHUTDOWN_DRAIN`](crate::ledger::SHUTDOWN_DRAIN), each file's own bound |
+//! | 7 | ledger close | [`close_logs`]: the call ledger (`--ledger`) and the recall feedback event file (`--feedback`, #380), side by side | one [`SHUTDOWN_DRAIN`](crate::ledger::SHUTDOWN_DRAIN), each file's own bound (two when the system refuses the second file its thread) |
 //!
 //! Stages 1 to 4 are [`run_and_close_sessions`] (its one-session form,
 //! `run_and_close`, is the seam the "close always runs" tests drive), whose
@@ -877,12 +877,30 @@ pub(super) fn close_feedback(feedback: Option<Arc<FeedbackLog>>) {
 /// own writer, given up on after one `SHUTDOWN_DRAIN`, so side by side the two
 /// keep the stage to one, which is what
 /// [`Stage::bound`](super::stages::Stage::bound) and the watchdog count on.
+/// When the system refuses the thread that takes, they drain one after the
+/// other, the ledger first: at most one `SHUTDOWN_DRAIN` more, which is less
+/// than the watchdog leaves over
+/// ([`SHUTDOWN_WATCHDOG`](super::watchdog::SHUTDOWN_WATCHDOG)).
 pub(super) fn close_logs(ledger: Option<Arc<Ledger>>, feedback: Option<Arc<FeedbackLog>>) {
+    close_logs_beside(std::thread::Builder::new(), ledger, feedback);
+}
+
+/// [`close_logs`], with the thread the event file is drained on given: a test
+/// asks for one that no system starts.
+pub(super) fn close_logs_beside(
+    thread: std::thread::Builder,
+    ledger: Option<Arc<Ledger>>,
+    feedback: Option<Arc<FeedbackLog>>,
+) {
     if feedback.is_none() {
         return close_ledger(ledger);
     }
     std::thread::scope(|scope| {
-        scope.spawn(move || close_feedback(feedback));
+        let beside = feedback.clone();
+        let started = thread.spawn_scoped(scope, move || close_feedback(beside));
         close_ledger(ledger);
+        if started.is_err() {
+            close_feedback(feedback);
+        }
     });
 }

@@ -604,3 +604,34 @@ async fn a_fenced_holder_shutdown_cancels_a_running_transport_and_books_the_loss
         "the winner is a lease token, not a socket path (JE2E-11): {lost}"
     );
 }
+
+/// #380: the two log files drain side by side, and one after the other when
+/// the system refuses the thread that takes. Either way both are drained: the
+/// ledger's last lines do not depend on a thread for the other file.
+#[test]
+fn a_refused_thread_costs_neither_log_its_lines() {
+    let ordinary = std::thread::Builder::new;
+    // No system has room for this stack.
+    let refused = || ordinary().stack_size(isize::MAX as usize / 2 + 1);
+    assert!(
+        refused().spawn(|| ()).is_err(),
+        "a thread that cannot start"
+    );
+
+    let dir = crate::test_util::ScratchDir::new("lambo-380-close-logs");
+    for (name, thread) in [("beside", ordinary()), ("after", refused())] {
+        let ledger = crate::ledger::Ledger::open(dir.join(format!("{name}.calls")));
+        let feedback = FeedbackLog::open(dir.join(format!("{name}.events")));
+        ledger.append(&serde_json::json!({"kind": "last call"}));
+        feedback
+            .events()
+            .append(&serde_json::json!({"kind": "last event"}));
+        close_logs_beside(thread, Some(ledger.clone()), Some(feedback.clone()));
+        for (log, last) in [(&ledger, "last call"), (feedback.events(), "last event")] {
+            let text = std::fs::read_to_string(log.path()).expect(name);
+            assert!(text.contains(last), "{name}: {text}");
+            log.append(&serde_json::json!({"kind": "too late"}));
+            assert_eq!(log.counters().dropped(), 1, "{name}: {last} is closed");
+        }
+    }
+}
