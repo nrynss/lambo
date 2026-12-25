@@ -12,7 +12,9 @@
 //!   in it, so each placed concept keeps its `origin_interaction` local.
 //! * **Identity.** Every row gets a new id per target, derived from the
 //!   split's inputs by SHA-256 ([`target_id`]). Ids are globally unique keys
-//!   in the SQL stores, so even a primary placement is remapped.
+//!   in the SQL stores, so even a primary placement is remapped. A concept
+//!   keeps its key, except one the re-key set aside: that key is the
+//!   placeholder of its id, and the copy gets that of the new id (#374).
 //! * **Edge ledger.** Every source edge gets exactly one category, computed
 //!   from the original primary assignments, never from final placements:
 //!   intra, cross-session Temporal (rebuilt), hub reattached, Derives
@@ -59,6 +61,7 @@ use uuid::Uuid;
 use super::plan::digest;
 use super::{validate_plan, ClassificationPlan, ClassifyError, ItemKind, ItemRef};
 use crate::graph::Graph;
+use crate::store::rekey::{placeholder_key, DELETE_SYNONYM_ROW};
 use crate::types::{
     CanonizationEvent, Concept, DemotionReason, Edge, EdgeType, GcMark, GraphSnapshot, Interaction,
     NodeId, SessionId, Synonym,
@@ -472,7 +475,7 @@ fn unplaced_synonyms(session: &SessionId, sources: &[&str]) -> SplitError {
              the source if this version has not done so yet, delete each row that still leads \
              nowhere ({}), then take a new backup and reclassify",
             sources.len(),
-            crate::store::rekey::DELETE_SYNONYM_ROW
+            DELETE_SYNONYM_ROW
         )
     };
     let texts: Vec<String> = sources.iter().map(|s| format!("{s:?}")).collect();
@@ -860,8 +863,19 @@ pub(super) fn build_validated(
                 counts.hub_copies += 1;
             }
             counts.vectors += usize::from(c.embedding.is_some());
+            let id = map("concept", c.id.0);
+            // #374: a row the re-key set aside is on the placeholder of its
+            // id, and only there does the next provision look at it again.
+            let own = placeholder_key(&c.id.to_string());
+            let canonical_key = if c.lookup_key() == own {
+                let new = placeholder_key(&id.to_string());
+                c.canonical_key.replacen(&own, &new, 1)
+            } else {
+                c.canonical_key.clone()
+            };
             snap_concepts.push(Concept {
-                id: map("concept", c.id.0),
+                id,
+                canonical_key,
                 session_id: sid.clone(),
                 origin_interaction: map("interaction", c.origin_interaction.0),
                 ..(*c).clone()

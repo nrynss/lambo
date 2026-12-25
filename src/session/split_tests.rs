@@ -1809,6 +1809,39 @@ fn a_synonym_row_is_placed_with_its_label_and_nothing_else() {
     }
 }
 
+/// #374: a row the re-key set aside is on the placeholder of its id, and its
+/// copy on that of the copy's id. So the target is not a clean store, and a
+/// provision lists the row or gives it the key of its text.
+#[test]
+fn a_row_set_aside_is_on_its_own_placeholder_in_every_target() {
+    use crate::graph::canonical::ordered_stems;
+    use crate::graph::stored_key::action_key;
+    use crate::store::rekey::{follows_current_rule, placeholder_key};
+    for action in [false, true] {
+        let key = |id: NodeId| {
+            let placeholder = placeholder_key(&id.to_string());
+            if action {
+                action_key(&placeholder, &ordered_stems("Cargo.toml"))
+            } else {
+                placeholder
+            }
+        };
+        let mut source = source();
+        let c = source.concepts.iter_mut().find(|c| c.id == id(20)).unwrap();
+        assert_eq!(c.content, "Cargo.toml");
+        c.canonical_key = key(id(20));
+        let out = build_split(&plan_for(&source), &source).unwrap();
+        for name in ["alpha", "beta"] {
+            let snapshot = target(&out, name);
+            let copy = mapped(&out, 20, name);
+            let c = snapshot.concepts.iter().find(|c| c.id == copy).unwrap();
+            assert_eq!(c.canonical_key, key(copy), "{name}");
+            assert!(!follows_current_rule(snapshot), "{name}");
+        }
+        assert!(follows_current_rule(target(&out, "general")));
+    }
+}
+
 /// #385: a split copies an action with its key unchanged, and the target
 /// loads with the action still an action under the canonical key of its
 /// text.
