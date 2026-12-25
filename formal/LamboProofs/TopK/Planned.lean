@@ -17,12 +17,13 @@ hit, the hits up to `last` that are not movable, then those that are, then
 the hits after `last`, each part in its order. `movable` is the rule that
 says which hits may move (`Facts`): load-bearing, not found, with a vector of
 its own, contradicting no shown hit, not the newer side of a suspected pair
-with a shown hit, and with no found hit that directly depends on it. The last
-clause keeps a pillar the query's own match rests on where it is; "depends on"
-is `Edge::dependence`, the edges the ⚑ line counts, so the child of a
-`Hierarchical` edge depends on its parent. A hit also counts as found when a
-member that was skipped as redundant with it was found (`skip_redundant`):
-the kept copy stands for what the query found.
+with a shown hit, and with nothing the query found that directly depends on
+it. The last clause keeps a pillar the query's own match rests on where it is;
+"depends on" is `Edge::dependence`, the edges the ⚑ line counts, so the child
+of a `Hierarchical` edge depends on its parent. A member skipped as redundant
+with a shown hit (`skip_redundant`) counts in both places when the query found
+it: the kept copy then counts as found, and what the skipped one depends on
+stays (`foundHits`).
 `shownOrder` is the step with its switch: it runs only when the legs are
 known, the vector leg scored a candidate and the answer is not a traversal.
 
@@ -33,8 +34,9 @@ movable keep their order, and so do the movable ones
 (`presentOrder_kept_order`); nothing changes when nothing is found or nothing
 is movable (`presentOrder_id`); a hit that is not movable never moves down
 (`presentOrder_never_down`). For the rule: no unfound pillar it may move
-stands ahead of a found hit (`shownOrder_found_first`), and a pillar that a
-found hit depends on never moves down (`depended_pillar_never_down`).
+stands ahead of a found hit (`shownOrder_found_first`), and a pillar that
+something the query found depends on never moves down
+(`depended_pillar_never_down`).
 
 Left out: `layered::merge`, which is to rank by the position before the step
 and apply the step itself, and which has no graph, so the facts behind
@@ -277,13 +279,19 @@ its dependent (`Edge::dependence`). -/
 def Facts.dependsOn (f : Facts) (g h : Nat) : Bool :=
   f.edges.any (fun e => e.dependence == some (h, g))
 
+/-- What the query found that can hold a pillar: the shown hits that count as
+found, and the members skipped as redundant with a shown hit that the query
+found themselves. -/
+def Facts.foundHits (f : Facts) (shown : List Nat) : List Nat :=
+  shown.filter f.found ++ (shown.flatMap f.skippedFor).filter f.foundItself
+
 /-- `movable(h)` among the shown hits: a load-bearing hit no leg found, with
 a vector, that contradicts no shown hit, is not the newer side of a suspected
-pair with a shown hit, and that no found hit directly depends on. -/
+pair with a shown hit, and that nothing in `foundHits` directly depends on. -/
 def Facts.movable (f : Facts) (shown : List Nat) (h : Nat) : Bool :=
   f.loadBearing h && !f.found h && f.hasVector h &&
     !shown.any (fun g => f.contradicts h g) && !shown.any (fun g => f.newerOf h g) &&
-    !shown.any (fun g => f.found g && f.dependsOn g h)
+    !(f.foundHits shown).any (fun g => f.dependsOn g h)
 
 /-- The step as recall is to apply it, once, on the final list. `runs`: the
 legs are known, some candidate has a vector score, and the answer is not a
@@ -297,12 +305,13 @@ theorem shownOrder_found_first (f : Facts) (l : List Nat) :
   presentOrder_found_first f.found (f.movable l)
     (fun x hx => by simp [Facts.movable, hx]) l
 
-/-- **A pillar that a found hit depends on never moves down.** If a shown,
-found hit `g` directly depends on `h`, the hits shown ahead of `h` are hits
-that were ahead of it, in their order, or the same hits: its block keeps its
-place in the token budget. -/
+/-- **A pillar that something the query found depends on never moves down.**
+If `g`, a shown found hit or a found copy skipped for a shown hit, directly
+depends on `h`, the hits shown ahead of `h` are hits that were ahead of it, in
+their order, or the same hits: its block keeps its place in the token
+budget. -/
 theorem depended_pillar_never_down (f : Facts) (runs : Bool) (pre' post' : List Nat) (h g : Nat)
-    (hg : g ∈ pre' ++ h :: post') (hf : f.found g = true) (hd : f.dependsOn g h = true) :
+    (hg : g ∈ f.foundHits (pre' ++ h :: post')) (hd : f.dependsOn g h = true) :
     ∃ pre post, shownOrder f runs (pre' ++ h :: post') = pre ++ h :: post ∧
       (pre.Sublist pre' ∨ pre.Perm pre') := by
   unfold shownOrder
@@ -310,8 +319,8 @@ theorem depended_pillar_never_down (f : Facts) (runs : Bool) (pre' post' : List 
   | false => exact ⟨pre', post', rfl, Or.inl (List.Sublist.refl _)⟩
   | true =>
     refine presentOrder_never_down _ _ pre' post' h ?_
-    have : (pre' ++ h :: post').any (fun g => f.found g && f.dependsOn g h) = true :=
-      List.any_eq_true.2 ⟨g, hg, by simp [hf, hd]⟩
+    have : (f.foundHits (pre' ++ h :: post')).any (fun g => f.dependsOn g h) = true :=
+      List.any_eq_true.2 ⟨g, hg, hd⟩
     simp [Facts.movable, this]
 
 /-! ## Cases
@@ -351,8 +360,8 @@ example :
       [0, 1, 2] := by decide
 
 /-- The query is about `1`, which depends on the pillar `0`: the pillar
-stays where it is. A dependent that is not shown, or that no leg found, does
-not hold it. -/
+stays where it is. A dependent that is neither shown nor skipped for a shown
+hit, or that no leg found, does not hold it. -/
 example :
     shownOrder { exFacts with edges := [⟨1, 0, .dependency, 5⟩] } true [0, 1, 2] = [0, 1, 2] ∧
     shownOrder { exFacts with edges := [⟨3, 0, .dependency, 5⟩] } true [0, 1, 2] = [1, 2, 0] ∧
@@ -379,6 +388,22 @@ example :
     let f := { exFacts with skippedFor := fun i => if i = 0 then [3] else [] }
     let g := { exFacts with skippedFor := fun i => if i = 0 then [4] else [] }
     f.foundItself 0 = false ∧ shownOrder f true [0, 1, 2] = [0, 1, 2] ∧
+      shownOrder g true [0, 1, 2] = [1, 2, 0] := by decide
+
+/-- `3` was found and skipped as a copy of the shown hit `1`, and `3` depends
+on the pillar `0`. The answer shows `1` for it, so the pillar stays, also when
+no leg found `1` itself. If only shown hits could hold a pillar it would move.
+A skipped copy no leg found (`4`) holds nothing. -/
+example :
+    let f := { exFacts with
+      skippedFor := fun i => if i = 1 then [3] else [], edges := [⟨3, 0, .dependency, 5⟩] }
+    let g := { exFacts with
+      skippedFor := fun i => if i = 1 then [4] else [], edges := [⟨4, 0, .dependency, 5⟩] }
+    let shownOnly : Nat → Bool := fun h => f.loadBearing h && !f.found h &&
+      ![0, 1, 2].any (fun g => f.found g && f.dependsOn g h)
+    shownOrder f true [0, 1, 2] = [0, 1, 2] ∧
+      shownOrder { f with vector := fun i => i == 2 || i == 3 } true [0, 1, 2] = [0, 1, 2] ∧
+      presentOrder f.found shownOnly [0, 1, 2] = [1, 2, 0] ∧
       shownOrder g true [0, 1, 2] = [1, 2, 0] := by decide
 
 /-- "A movable pillar that was in the context stays in it" is false. The

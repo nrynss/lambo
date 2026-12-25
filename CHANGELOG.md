@@ -339,9 +339,10 @@
     hits a leg did find. The step is a permutation (`presentOrder_perm`), each
     kind of hit keeps its order (`presentOrder_kept_order`), no hit it may move
     is shown ahead of a found one (`shownOrder_found_first`), and a pillar that
-    a found hit directly depends on never moves down
-    (`depended_pillar_never_down`). "Depends on" is `Edge::dependence`, and a
-    hit counts as found when a copy skipped for it was found.
+    something the query found directly depends on never moves down
+    (`depended_pillar_never_down`). "Depends on" is `Edge::dependence`. A
+    found copy that was skipped for a shown hit counts: that hit counts as
+    found, and a pillar the copy depends on stays.
   - `formal/LamboProofs/Contract/Planned.lean` (#307): before
     `--allow-embedding-mismatch` relabels stored vectors, the live embedder
     must reproduce the canary pin of the stored contract, and that of the live
