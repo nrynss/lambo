@@ -133,9 +133,9 @@
   `embedder.`, unstemmed, and the query `embedder` gave it no keyword credit;
   `leases` did not find `renew the writer lease.` either. The keyword index
   and the query now drop the punctuation at the edges of each word (a final
-  `.` `,` `;` `:` `!` `?`, a leading `,` or `;`, and quotes, backticks, dashes
-  and round, square or curly brackets on either side) before the word is tested
-  as a stopword and stemmed.
+  `.` `,` `;` `:` `!` `?` or `。` `，` `、` `；` `：` `！` `？`, a leading `,` `;`
+  `¿` or `¡`, and quotes, backticks, dashes, `…` and round, square or curly
+  brackets on either side) before the word is tested as a stopword and stemmed.
   - What a name carries stays: `C#`, `#198`, `<5`, `50%`, `.env`, `./x`,
     `::1`, `v0.5.0`, `src/main.rs` and `2001:db8::/32` are still one term each
     and match only themselves. So do other marks: `**lease**`, `（lease）`,
