@@ -1,0 +1,149 @@
+# The blind slice: protocol (#190)
+
+Protocol revision 1, written 2026-12-25. This file was written before any concept, question or label of the slice existed, and it is committed before them, so the git history of this directory shows that order. A labeller or a question writer who reads only the part addressed to them can work from it.
+
+## 1. What the slice is for
+
+The v0 set beside this directory cannot give an independent number: its split puts one subject on both sides, its held-out half has been read for every change since October 2026, and its no-answer queries were written to have no answer (see `../README.md`). This slice is built so that those three faults cannot happen. Its first use is the abstention gate (#174), which needs at least 100 questions that the memory cannot answer to tune on, and at least 100 more to be judged on.
+
+The slice has two sides. The **calibration** side is for tuning. The **evaluation** side is read once for each claim, and every read is written down. A number from the evaluation side counts as independent only while every rule in section 11 holds.
+
+Every label here is made by a model. Section 10 says what that can show and what it cannot. Until a person has checked a sample, every report on this slice says "model labels, not audited".
+
+## 2. The order of work
+
+The work is done in this order, and each step is its own commit, so that the order can be checked later.
+
+1. This protocol.
+2. The corpus and the groups (`corpus.json`, `groups.json`). The task sheet for the question writers is made at the same time and is kept outside the repository.
+3. The questions (`queries.json`), written by models that have seen the task sheet and nothing else.
+4. The labels (`labels-a.json`, `labels-b.json`), the agreement report and the manifest (`manifest.json`). This commit is the freeze.
+5. Only after the freeze is merged may any embedding or score be computed on the slice. Each read of the evaluation side is added to `reads.md`.
+
+Whoever builds the corpus does not write questions and does not label. Whoever writes questions does not label. Nobody who labels or writes questions has seen a score, a rank or a recall result for any text of the slice, because none exists before step 5.
+
+## 3. The corpus
+
+The corpus is about 150 concepts. It is small on purpose: a labeller can read all of it for every question, so "no answer" means "two readers read everything and found none", and not "a search found none".
+
+Each concept is one fact, in the shape an agent would store in memory: a **decision** with its reason, a **constraint** (a rule that must hold), an **observation** (something measured or found), or an **action** (something done, with its effect). The text is copied or shortened from its source. It is not reworded to be easy or hard to find, and nothing is added that the source does not say.
+
+A source is public text of the nrynss/lambo repository dated after 2026-10-27, the day the last v0 item was labelled: a pull request merged after that day, an issue closed after that day, or an entry of `CHANGELOG.md` in release 0.9.0 or later that names an issue or pull request of the group. Each concept records its source (the URL, or the file and commit) and the source's date. Text that is not public in that repository is never used. A concept holds no name of a person, no employer, no machine name, no address and no local path. No text of the private ledger and no stored memory is used.
+
+Concept ids are `bc-001`, `bc-002` and so on, given in the order of the SHA-256 of the seed, a colon and the concept's text, so an id says nothing about the subject, the side or the source.
+
+## 4. Groups, the seed and the split
+
+A **group** is a source issue with its pull requests. Issues and pull requests are joined into one group when a pull request closes the issue, when a pull request's title names the issue or another pull request by number, or when an issue's title names another issue by number. Joining is carried through: if one pull request names three issues, all are one group. A group that holds an issue is called `issue-N` after its lowest issue number. A pull request joined to no issue is its own group, `pull-N`.
+
+**The seed is `lambo-190-blind-v1`.** For a group id `g`, take `h`, the SHA-256 of the text `lambo-190-blind-v1:g` in hexadecimal. The first eight digits of `h`, read as a number, decide the side: even is **calibration**, odd is **evaluation**. The next eight digits, read as a number, decide whether the group is in the corpus: even is **in the corpus**, odd is **held back**.
+
+All concepts and all questions of a group are on the group's side. No concept is taken from a held-back group, or from a group whose issues are all still open and which has no merged pull request. Questions are written for every group that holds an issue opened after 2026-10-27, held back or not. The held-back groups are what makes "no answer" a found fact and not a written one: their questions come from the same kind of task, by the same writer, as the questions that do have an answer.
+
+The retrieval universe is the whole corpus, both sides together. A question has no answer only if no concept of either side answers it.
+
+## 5. For the question writer
+
+You are given a list of tasks. Each task is the title and the first paragraph of an issue that someone opened in a software project. You see nothing else: not the fix, not the discussion, not the project's memory.
+
+Imagine you are an engineer or a coding agent who has just been handed the task. The project keeps a shared memory of past decisions, rules, findings and work done. Before you start, you ask that memory questions. For each task, write **eight** questions you would ask, numbered 1 to 8 in the order you think of them.
+
+Write each question so that it stands alone: someone who has not seen the task must be able to understand it. Ask about one thing per question. Ask what you would truly want to know before starting, such as how a part works now, what was decided before and why, what must not be broken, what was tried, or what a term means. Do not ask the memory to do the task. Do not copy the title as a question. Do not write the issue number, a person's name or a file path that the task does not give. Do not try to guess what the memory holds, and do not try to write questions that have, or lack, an answer: you cannot know, and it is not your job. Use your own words; some questions may use the task's terms and some may not.
+
+Return, for each task, its group id, the issue number and the eight questions in order.
+
+**Batches.** Batch `b` is every question numbered `b`. Batches are labelled in order, and the stop rule in section 8 decides how many are used. Two questions with the same text after trimming and lower-casing are one question: the one in the lower batch, then the lower issue number, is kept. A question that names a person, an employer, a machine or a local path is removed before labelling, by that rule alone. Question ids are `bq-0001` and so on, in the order of the SHA-256 of the seed, a colon and the question's text.
+
+## 6. For the labeller
+
+You are given the corpus and a list of questions. For each question you say which concepts answer it and which help. You do this from the texts alone. You have no search tool and no other source. You do not know who wrote a question, which task it came from or which side it is on, and you must not try to find out. Another labeller does the same work; you never see their labels.
+
+For every question, read the whole corpus. Then return two lists of concept ids:
+
+- **`answers` (grade 2).** A concept is an answer if an agent that got back this concept alone would have its question settled. The concept must state the thing asked for. A concept that shows the question rests on a wrong belief also settles it, and is an answer.
+- **`helps` (grade 1).** A concept helps if it gives part of what was asked, or a fact needed on the way to the answer, but would leave the agent still looking. When two concepts answer only together, both help and neither is an answer.
+
+A concept on the same subject that does not say what was asked is neither. Being about the same part of the system is not enough. Do not use what you know about the project from elsewhere: if the corpus does not say it, it is not there. Do not reason "this must be so, given that": label what the texts state. If you cannot decide between two grades, give the lower one. Both lists may be empty, and for many questions they will be. Do not look for a share of answered questions that seems right; there is no target.
+
+A question's **class** follows from your two lists and from nothing else. Any answer: `answerable`. No answer but some help: `partial`. Both lists empty: `no_answer`. You do not write the class.
+
+**Worked examples.** These are about a made-up print shop system. Nothing in them is in the slice. The corpus:
+
+- `x1`: "Orders over 500 sheets go to the offset press, not the digital one, because the digital press costs more per sheet above that size."
+- `x2`: "The price table is loaded once at start. A changed price needs a restart."
+- `x3`: "The queue service refused jobs for forty minutes on 3 March because its disk was full. The log folder was moved to a larger disk."
+- `x4`: "A job may not be deleted while it is printing."
+
+1. "Which press prints an order of 800 sheets?" `answers: [x1]`. The concept states the rule, and 800 is over 500. Class: answerable.
+2. "Why do large orders skip the digital press?" `answers: [x1]`. The reason is in the concept. Answerable.
+3. "I changed a price and the old one still shows. Why?" `answers: [x2]`. The words differ from the concept's, but it settles the question. Answerable.
+4. "How do I reload prices without stopping the service?" `answers: [x2]`. The question believes there is a way; the concept says a restart is needed, so the belief is wrong and the agent has what it needs. Answerable.
+5. "What caused the outage in March and can it happen again?" `answers: []`, `helps: [x3]`. The cause is stated. Whether it can happen again is not: a larger disk can fill too. Partial.
+6. "Can a customer cancel a job that is already on the press?" `answers: []`, `helps: [x4]`. Deleting is forbidden while printing, but cancelling for a customer may be a different thing, and the corpus does not say. Partial.
+7. "What does the offset press cost per sheet?" Both lists empty. `x1` is about the offset press and about cost, and still states no price. Class: no_answer.
+8. "Who approves a discount?" Both lists empty. Nothing in the corpus is about discounts. No_answer.
+9. "Which disk holds the price table?" Both lists empty. `x2` and `x3` share words with the question and neither says. No_answer.
+10. "Is the digital press cheaper for 200 sheets?" `answers: []`, `helps: [x1]`. The concept says digital costs more above 500 sheets. That it is cheaper below is likely but is not stated. Partial.
+
+Each labeller gets the corpus as ids and texts only, without groups, sides, kinds or sources, in its own random order, and the questions as ids and texts only, in its own random order. The orders are drawn with the seed, the labeller's slot (`a` or `b`) and the word `corpus` or `questions`. A label file is `{"labeller": the exact model id, "labels": [{"query": id, "answers": [...], "helps": [...]}]}`, with one entry for every question.
+
+## 7. What follows from the labels
+
+A question's class for one labeller is as in section 6. A question is **agreed** when both labellers give it the same class. Its kind in `queries.json` is that class when agreed, and `disputed` otherwise. Kinds are computed, never typed in.
+
+One more kind is computed. If either labeller names, as an answer or as a help, a concept of the other side than the question's own, the question is `cross_side`, whatever its class. It counts in neither class and is reported. This keeps the rule that no subject is on both sides: a question on the evaluation side is never answered by a concept that calibration questions also lean on.
+
+For an agreed answerable question, the relevant concepts are those that either labeller named, with the grade each gave; a measurement says which of the two it uses (the concepts both graded 2, or those either did) and reports the other beside it.
+
+## 8. The stop rule
+
+Label batch 1, then batch 2, and so on. After each batch, count the agreed `no_answer` questions on each side, leaving out `cross_side` ones. **Stop after the first batch at which both sides have at least 100.** All questions of every labelled batch stay in the slice; none is trimmed to make the count exact. Batches after the stop are not labelled and are not committed. If all eight batches are labelled and a side is still under 100, the slice is frozen as it is and every report says that the side is short and by how much.
+
+The rule looks at labels only. No score exists when it is applied.
+
+## 9. Agreement and disputes
+
+`scripts/eval/agreement.py` computes, for each side and for the whole: the table of classes; raw agreement; agreement on `no_answer`, on `answerable` and on `partial` separately; Cohen's kappa; for questions both call answerable, the overlap of their answer sets; a 95% interval for each, from resampling whole groups, since questions about one subject are not independent; and the list of every dispute. Its output is committed with the labels. Agreement per class is read beside kappa, because kappa misleads when one class holds most of the questions, as `no_answer` may here.
+
+**Disputes are kept and reported, never dropped in silence** and never settled by a third model or by the person running the work. Dropping them would leave only the easy questions. A measurement on this slice gives its main number on agreed questions, and beside it the same number twice more: with every disputed question counted as `no_answer`, and with every disputed question counted as `answerable`. If the three numbers do not lead to the same conclusion, there is no conclusion. Counts of `partial`, `disputed` and `cross_side` questions are given for each side.
+
+If kappa on the calibration side is below 0.6 after a batch, the instructions in section 6 are at fault. They are revised under a new protocol revision, the batches labelled so far become development data and are marked so, and labelling starts again on batches not yet labelled, by labellers that have not seen the old labels. Agreement on the evaluation side is reported and is never used to choose, drop or reorder items.
+
+## 10. What model labels can and cannot show
+
+Two models that agree show that the instructions are clear enough to be followed the same way twice, and they catch slips. They do not show that the labels are right. Both may miss the same thing, and much of this repository's text was itself written by models. Two agreeing models are one opinion with less noise.
+
+**The labellers of this slice are two different Claude models. That is one model family, and every report on the slice must say so**, in these or like words: "labelled by two models of one family (Claude); model labels, not audited". Two models of one family share more blind spots than two of different families would, so their agreement is weaker evidence than the same agreement across families. The question writer is also a model, and the report names it.
+
+The exact model ids are fields of `manifest.json`, filled in at the freeze: `labellers.a.model`, `labellers.b.model`, `labellers.a.family`, `labellers.b.family` and `writer.model`. The two labeller ids must differ. Each labeller runs in its own fresh session with sections 6 and 7 of this file, the corpus and the questions, and nothing else.
+
+The missing piece is a person. The owner labels 40 agreed questions drawn at random with the seed, 20 from each class, without seeing the model labels, and the error rate of the agreed labels is reported from that. When that is done, the manifest records it and reports may drop "not audited".
+
+## 11. What "independent" means
+
+A number from the evaluation side is independent only if all of these hold.
+
+1. No item was chosen, ordered, dropped or labelled with a score, a rank or a hit list from Lambo. The code under test is not used to find candidates.
+2. The texts and the questions are dated after the data that the measured constants were tuned on.
+3. The question writer and the labellers did not write or tune the code that is measured, and did not see its results.
+4. No subject is on both sides: a group has one side, and `cross_side` questions are set aside.
+5. The hashes in the manifest were recorded, and merged, before the first run.
+6. Every read of the evaluation side is in `reads.md`, with the date, the revision of the code, the claim it was read for and what was changed afterwards.
+
+After a constant has been chosen with knowledge of an evaluation-side result, that side is development data for that constant, and `reads.md` says so. The owner's check in section 10 adds a seventh point: the labels do not rest on models alone.
+
+## 12. The files
+
+- `groups.json`: every group, as `{id, issues, pulls, side, corpus, concepts}`, where `corpus` is the hash's verdict and `concepts` the number taken.
+- `corpus.json`: `{id, group, side, kind, text, source, source_date}`, with `kind` one of `decision`, `constraint`, `observation`, `action`, and `source` either `{url}` or `{file, commit}`.
+- `queries.json`: `{id, group, side, issue, batch, query, kind}`, with `kind` computed as in section 7.
+- `labels-a.json`, `labels-b.json`: as in section 6.
+- `agreement.json`: the output of `scripts/eval/agreement.py`.
+- `manifest.json`: the protocol revision, the seed, the dates, the model ids of section 10, the number of batches labelled, the counts of each kind on each side, and the SHA-256 of every other file here.
+- `reads.md`: the log of section 11.
+
+`scripts/eval/check_blind.py` checks what can be checked from the files: the schema, the hash rule for every group, that no group is on both sides, the hygiene rules of section 3, and that no text is shared with v0.
+
+## 13. Changing this protocol
+
+A change gets a new revision number at the top and its own commit, and says what it changed and why. A change made after labels exist cannot be used to keep or drop a labelled item, except through the kappa rule of section 9.
