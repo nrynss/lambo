@@ -45,6 +45,10 @@ UUID, or exactly 8 ASCII hex digits).
 * `check_size` and `uuid::Uuid::parse_str` are parameters of `nameKey`
   (`sizeOk`, `isUuid`); the 8-hex-digit rule is modelled exactly.
 
+Since #374 the keyword index has a rule of its own (`normalize_tokens`, which
+also drops punctuation at the edges of a word). It decides no key and is not
+modelled here, and neither is the identifier guard (`same_identifiers`).
+
 The old `key` is also exactly `unfiltered_canonical_key`, which the
 `lambo provision` re-key uses to recognise a key written between #148 and the
 #301 fix.
