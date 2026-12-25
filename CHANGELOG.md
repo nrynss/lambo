@@ -241,7 +241,7 @@
   run in CI for a release only, started by hand on `main`.
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
-- Formal models: planned layers, for rules the Rust does not follow yet.
+- Formal models: two planned layers, for rules the Rust does not follow yet.
   Lean only; no behaviour changes and no oracle vector moved.
   - `formal/LamboProofs/Registry/Planned.lean` (#395): the releases of a
     detach, a failed erase and a failed load can land after their caller has
@@ -250,6 +250,12 @@
     (`counted_release_no_handle`, `counted_release_spares_handles`). A session
     whose release is never answered is then never attached, and no other
     session waits (`unanswered_stays_unattachable`, `gate_refuses_iff`).
+  - `formal/LamboProofs/Contract/Planned.lean` (#396): the pin is swapped
+    after the flush and before the release, and a refresh that answers the
+    re-embed's own token shows that no other writer held the lease in between
+    (`pinned_before_admitted`, on the new `Lease.refresh_same_token_unbroken`;
+    `stale_flush_no_pin`). A crash between the flush and the swap still leaves
+    the old pin over the new vectors.
 - Formal models: the statement identity model follows the Rust for #403. `lookup`
   answers `ambiguous` for a text that is the same concept as two (`matchText`,
   over both legs of `Graph::match_concept`), and match-or-create writes nothing

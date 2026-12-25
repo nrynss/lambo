@@ -13,6 +13,7 @@ import LamboProofs.Reserve
 import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
+import LamboProofs.Contract.Planned
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence
@@ -129,6 +130,7 @@ open Lambo
 #print axioms Lease.later_holder_excludes_earlier
 #print axioms Lease.beat_latches_iff
 #print axioms Lease.override_beat_latches
+#print axioms Lease.refresh_same_token_unbroken
 #print axioms Receipts.settleAll_fixed
 #print axioms Receipts.expire_keeps_unsettled
 #print axioms Receipts.lane_fifo
@@ -304,6 +306,9 @@ open Lambo
 #print axioms Contract.reembedOrdered_graph_eq
 #print axioms Contract.reembedBatchOrdered_perm
 #print axioms Contract.missingOnly_contractless_writes_nothing
+-- The order planned for #396, not in the Rust yet
+#print axioms Contract.PinLease.pinned_before_admitted
+#print axioms Contract.PinLease.stale_flush_no_pin
 -- Context fitting with truncation (#130)
 #print axioms Fit.fitBlocks_fits
 #print axioms Fit.fitBlocks_of_first_fits

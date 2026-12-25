@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2494 theorems in 58 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2501 theorems in 59 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -27,6 +27,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
 | `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
+| `Contract/Planned.lean` | 5 | 3 | 0 | 0 | 0 | 0 |
 | `Contract/Reembed.lean` | 102 | 39 | 33 | 33 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
@@ -49,7 +50,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Hotlist/Cycle.lean` | 20 | 10 | 2 | 2 | 0 | 0 |
 | `Hotlist/List.lean` | 70 | 58 | 5 | 5 | 0 | 0 |
 | `Hotlist/Recall.lean` | 15 | 4 | 5 | 5 | 0 | 0 |
-| `Lease.lean` | 28 | 21 | 5 | 5 | 0 | 0 |
+| `Lease.lean` | 30 | 23 | 5 | 5 | 0 | 0 |
 | `Names.lean` | 9 | 6 | 1 | 1 | 0 | 0 |
 | `Order.lean` | 24 | 24 | 0 | 0 | 0 | 0 |
 | `Policy/Score.lean` | 47 | 16 | 15 | 15 | 0 | 0 |
@@ -76,9 +77,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2494 | 1485 | 245 | 245 | 0 | 0 |
+| **Total** | 2501 | 1490 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1443, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 878.
+Other references, theorems with at least one: named 1448, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 881.
 
 ## `BatchQueue/Pure.lean`
 
@@ -303,11 +304,11 @@ Other references, theorems with at least one: named 1443, simp 37, example 6, an
 
 ## `Lease.lean`
 
-- (a) `takeover_needs_expiry` (line 171): reviewed against the rule: `acquire`'s upsert gives the row to another identity only once `expires_at <= now`.
-- (a) `no_token_refused` (line 318): reviewed against the rule: `lease_permits_write` refuses a writer with no token once a session is leased.
-- (a) `unleased_permits` (line 331): reviewed against the rule: `lease_permits_write` admits any write to a never-leased session (seed and fixtures).
-- (a) `beatLatchesOld_le` (line 382): reviewed against the rule: #293's heartbeat latch only adds latches over the old rule.
-- (a) `beat_latches_after_takeover` (line 429): reviewed against the rule: the doc states what `spawn_lease_heartbeat` does, no more broadly than the statement.
+- (a) `takeover_needs_expiry` (line 175): reviewed against the rule: `acquire`'s upsert gives the row to another identity only once `expires_at <= now`.
+- (a) `no_token_refused` (line 322): reviewed against the rule: `lease_permits_write` refuses a writer with no token once a session is leased.
+- (a) `unleased_permits` (line 335): reviewed against the rule: `lease_permits_write` admits any write to a never-leased session (seed and fixtures).
+- (a) `beatLatchesOld_le` (line 439): reviewed against the rule: #293's heartbeat latch only adds latches over the old rule.
+- (a) `beat_latches_after_takeover` (line 486): reviewed against the rule: the doc states what `spawn_lease_heartbeat` does, no more broadly than the statement.
 
 ## `Names.lean`
 

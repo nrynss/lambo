@@ -275,6 +275,23 @@ rust = [
   "src/graph/graph/embeddings.rs#Graph::reembed",
 ]
 
+# The order planned for #396, which the Rust does not follow yet: the command
+# as it runs today (flush and release in close_writer, then the pin), the pin
+# write, which takes no lease token, and the builder, which acquires the lease
+# before its canary gate reads the pin. The lease row is Lease.lean's.
+[[model]]
+lean = "formal/LamboProofs/Contract/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:34ceaffb6b882186a954c59b4d1a3940e0b6b76c431b2d1b85ce476e81c3b30a"
+rust = [
+  "src/cli/re_embed.rs#run",
+  "src/cli/mod.rs#close_writer",
+  "src/embed/canary.rs#repin",
+  "src/store/mod.rs#GraphStore::write_store_meta_if_unchanged",
+  "src/memory/builder.rs#MemoryBuilder::build",
+  "src/memory/builder.rs#canary_gate",
+]
+
 # Phase 1's legs, max fusion and the exact-name step.
 [[model]]
 lean = "formal/LamboProofs/Fusion/Max.lean"
