@@ -442,6 +442,10 @@ fn a_stale_name_row_is_named_in_the_load_error() {
         ] {
             assert!(err.contains(&part), "{part} not in {err}");
         }
+        // #374: and the way out.
+        for part in ["`lambo provision`", "DELETE FROM concept_names"] {
+            assert!(err.contains(part), "{part} not in {err}");
+        }
         if let Some(derived) = derived {
             assert!(err.contains(&format!("derives {derived:?}")), "{err}");
         } else {

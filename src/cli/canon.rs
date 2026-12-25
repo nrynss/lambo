@@ -449,7 +449,11 @@ mod imp {
     /// A store error, with an invariant message's text withheld (L3).
     pub(super) fn redact_store(e: &StoreError) -> String {
         match e {
-            StoreError::Invariant(m) => format!("store invariant: {}", redact(m)),
+            StoreError::Invariant(m) => format!(
+                "store invariant: {}; if an earlier version wrote to this store, `lambo \
+                 provision --rekey` repairs its keys or says what to do",
+                redact(m)
+            ),
             other => other.to_string(),
         }
     }

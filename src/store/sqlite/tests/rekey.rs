@@ -1272,10 +1272,12 @@ mod outer_marks {
                 .await,
             );
             assert_eq!(now, before, "{says}: nothing of the session is written");
-            assert!(
-                open(&store, SESSION).await.is_err(),
-                "{says}: a blocked session loads"
-            );
+            // The load error gives the way out too.
+            let refused = open(&store, SESSION).await.map(|_| ()).unwrap_err();
+            let refused = refused.to_string();
+            for part in ["`lambo provision`", "DELETE FROM concept_names"] {
+                assert!(refused.contains(part), "{says}: {part} not in {refused}");
+            }
             // Provision again: the same report, still nothing written.
             let again = store.rekey_canonical_keys(false).await.unwrap();
             assert_eq!(again.blocked, plan.blocked);
@@ -1473,6 +1475,50 @@ mod outer_marks {
             assert_eq!(created, remedy == "delete", "{remedy}");
             assert_eq!(reached == target, remedy != "delete", "{remedy}");
             mem.close().await.unwrap();
+        }
+    }
+
+    /// A build before #374 that writes to an upgraded store does not find a
+    /// sentence stored with a full stop when it is sent the sentence
+    /// without, and one before #385 does not find an action. Each writes a
+    /// second row, and the session does not load. The error names
+    /// `lambo provision --rekey`, which sets one of the two aside, and the
+    /// session loads.
+    #[tokio::test]
+    async fn the_load_error_after_an_old_writer_names_a_way_out_that_works() {
+        let _quiet = crate::test_util::quiet_logs();
+        for action in [false, true] {
+            let (_dir, store) = fresh().await;
+            let mem = open(&store, SESSION).await.unwrap();
+            let text = "Drain it later.";
+            if action {
+                act(&mem, text);
+            } else {
+                derive(&mem, text, Logic).await;
+            }
+            let (spare, _) = derive(&mem, "something else", ConceptType::Resource).await;
+            mem.close().await.unwrap();
+            // What the old build writes, as its own row.
+            sqlx::query(
+                "UPDATE concepts SET content = ?, canonical_key = ?, concept_type = ? WHERE id = ?",
+            )
+            .bind("Drain it later")
+            .bind(untrimmed_canonical_key("Drain it later", |_| None))
+            .bind(if action { "Resource" } else { "Logic" })
+            .bind(spare.to_string())
+            .execute(store.pool())
+            .await
+            .unwrap();
+            let refused = open(&store, SESSION).await.map(|_| ()).unwrap_err();
+            let refused = refused.to_string();
+            assert!(refused.contains("`lambo provision --rekey`"), "{refused}");
+            assert!(
+                store.rekey_canonical_keys(false).await.unwrap().skipped,
+                "the store records a clean re-key"
+            );
+            let plan = store.rekey_canonical_keys(true).await.unwrap();
+            assert_eq!(plan.set_aside.len(), 1, "{plan:?}");
+            open(&store, SESSION).await.unwrap().close().await.unwrap();
         }
     }
 

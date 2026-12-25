@@ -238,13 +238,18 @@ impl Graph {
                                 "have the same word order"
                             },
                             // A build that does not read action keys misses
-                            // the action and writes its text again (#385).
+                            // the action and writes its text again (#385),
+                            // and one that reads a final full stop finds
+                            // another word order (#374). The re-key sets one
+                            // of the two aside.
                             if first.is_action() != second.is_action() {
                                 "; only one of them has an action key, so lambo 0.17.0 or \
-                                 earlier wrote to this session after a newer version did: stop \
-                                 it, and see \"Actions and word order\" in the migration guide"
+                                 earlier wrote to this session after a newer version did. \
+                                 Stop every process on the store and run `lambo provision \
+                                 --rekey`, which sets one of the two aside"
                             } else {
-                                ""
+                                ". Stop every process on the store and run `lambo provision \
+                                 --rekey`, which sets one of the two aside"
                             }
                         ));
                     }

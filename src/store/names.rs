@@ -1,23 +1,31 @@
 //! Shared validation for durable citation-name records (#146).
+use super::rekey::DELETE_NAME_ROW;
 #[cfg(feature = "fixtures")]
 use crate::types::GraphSnapshot;
 use crate::types::{ConceptName, RetiredAlias, StoreError};
 
 /// Check a stored name against the current name rules. Both refusals name
 /// the row (name, session, target node and keys), so an operator whose
-/// session no longer loads can find it (#301).
+/// session no longer loads can find it (#301), and the way out (#374):
+/// `lambo provision` re-keys a name, except in a session it blocks, where
+/// the operator removes one row.
 pub(crate) fn validate_name(name: &ConceptName) -> Result<(), StoreError> {
     let expected = crate::graph::names::name_key(&name.name).map_err(|error| {
         StoreError::Invariant(format!(
             "concept name {:?} of session {} (bound to {}) has key {:?}, but the current \
-             rule refuses the name: {error}",
+             rule refuses the name: {error}. `lambo provision` cannot re-key it: with \
+             every process on the store stopped, delete the row ({DELETE_NAME_ROW}), run \
+             `lambo provision` again, and bind another name to the concept if you want one",
             name.name, name.session_id, name.node_id, name.name_key
         ))
     })?;
     if name.name_key != expected {
         return Err(StoreError::Invariant(format!(
             "concept name {:?} of session {} (bound to {}) has key {:?}, but the current \
-             rule derives {:?}",
+             rule derives {:?}. Stop every process on the store and run `lambo provision`, \
+             or `lambo provision --rekey` if it says that the keys already follow the rule. \
+             If it reports the session as BLOCKED, delete the row of the name that gives way \
+             ({DELETE_NAME_ROW}) and run it again",
             name.name, name.session_id, name.node_id, name.name_key, expected
         )));
     }

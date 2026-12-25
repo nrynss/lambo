@@ -999,6 +999,7 @@ fn the_load_check_names_both_ids_of_an_action_and_its_plain_key_duplicate() {
             older_build,
             "{err}"
         );
+        assert!(err.contains("`lambo provision --rekey`"), "{err}");
         assert!(!err.contains('\t'), "{err}");
     }
 }
