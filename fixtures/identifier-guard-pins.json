@@ -552,7 +552,6 @@
     "p-x02"
   ],
   "refused_since": [
-    "p-emb-04-para",
-    "p-fnd-02-terse"
+    "p-emb-04-para"
   ]
 }

@@ -33,7 +33,12 @@ fn a_different_comparison_before_a_number_is_a_different_fact() {
         // The comparison belongs to its number.
         ("keep <5 of 10", "keep 5 of <10"),
         // A negative bound is another bound.
-        ("offset <-5", "offset <5"),
+        ("offset < -5", "offset < 5"),
+        ("offset < -5", "offset > -5"),
+        ("offset <-5", "offset >-5"),
+        // A number written with no digit before the point.
+        ("p < .05", "p > .05"),
+        ("p <.05", "p >= .05"),
     ] {
         assert!(!same_identifiers(a, b), "{a:?} / {b:?}");
         assert!(!same_identifiers(b, a), "{b:?} / {a:?}");
@@ -51,6 +56,8 @@ fn spellings_of_one_comparison_are_the_same() {
         ("limit <= 5", "limit ≤ 5"),
         ("limit >=5", "limit ≥ 5"),
         ("LIMIT >5", "limit > 5"),
+        ("p < .05", "p <.05"),
+        ("offset > -5", "offset >-5"),
         ("fewer than <5 retries", "retries: <5, fewer"),
     ] {
         assert!(same_identifiers(a, b), "{a:?} / {b:?}");
@@ -59,29 +66,76 @@ fn spellings_of_one_comparison_are_the_same() {
     assert_eq!(marks("limit <= 5"), one("≤", "5"));
     assert_eq!(marks("limit ≥5"), one("≥", "5"));
     assert_eq!(marks("limit >=5"), one("≥", "5"));
+    assert_eq!(marks("p < .05"), one("<", ".05"));
+    assert_eq!(marks("offset < -5"), one("<", "-5"));
+    assert_eq!(marks("offset <= -.5"), one("≤", "-.5"));
 }
 
-/// What a `<` or `>` before a number is when it is not a plain comparison.
-/// Each keeps the characters glued to it, so it equals only itself: an
-/// arrow is never the comparison it ends in.
+/// Only the six comparisons count. An arrow, a shift or an equals sign
+/// before a number is no comparison, so a rewording without it can still
+/// merge, as before #374.
 #[test]
-fn an_arrow_or_a_shift_before_a_number_is_not_the_comparison() {
-    assert_eq!(marks("retries ->5"), one("->", "5"));
-    assert_eq!(marks("maps x => 5"), one("=>", "5"));
-    assert_eq!(marks("x << 5"), one("<<", "5"));
-    assert_eq!(marks("x =< 5"), one("=<", "5"));
-    assert_eq!(marks("x <> 5"), one("<>", "5"));
+fn an_arrow_a_shift_or_an_equals_sign_is_no_comparison() {
+    for text in [
+        "retries ->5",
+        "retries -> 5",
+        "retries --> 5",
+        "retries ->-5",
+        "maps x =>5",
+        "maps x => 5",
+        "x << 5",
+        "x >> 5",
+        "x >>> 5",
+        "x = 5",
+        "x == 5",
+        "x <-5",
+        "x <- 5",
+        "x <=> 5",
+        "x =< 5",
+        "x <> 5",
+    ] {
+        assert_eq!(marks(text), Vec::new(), "{text:?}");
+    }
+    for (a, b) in [
+        ("raised from 512 -> 1024", "raised from 512 to 1024"),
+        ("a dedup rate => 0.077", "a dedup rate of 0.077"),
+        ("x << 5", "x shifted by 5"),
+    ] {
+        assert!(same_identifiers(a, b), "{a:?} / {b:?}");
+        assert!(same_identifiers(b, a), "{b:?} / {a:?}");
+    }
+    // It is not the comparison it looks like either: one side has a
+    // comparison and the other has none.
     for (a, b) in [
         ("retries ->5", "retries >5"),
-        ("maps x => 5", "maps x >= 5"),
+        ("maps x =>5", "maps x >=5"),
         ("x << 5", "x < 5"),
-        ("x =< 5", "x <= 5"),
-        // An arrow against none, the side that refuses.
-        ("retries -> 5", "retries to 5"),
+        ("x <-5", "x < -5"),
     ] {
         assert!(!same_identifiers(a, b), "{a:?} / {b:?}");
+        assert!(!same_identifiers(b, a), "{b:?} / {a:?}");
     }
-    assert!(same_identifiers("retries -> 5", "retries ->5"));
+}
+
+/// What the guard does not read, as its documentation says: each pair is
+/// answered as before #374, and only the vector keeps it apart.
+#[test]
+fn a_comparison_the_guard_does_not_read() {
+    for (a, b) in [
+        // Something else between the operator and the number.
+        ("cost <$5", "cost >$5"),
+        ("limit <~5", "limit >~5"),
+        ("requires node >=v18", "requires node <v18"),
+        // In words.
+        ("a limit of at most 5", "a limit of at least 5"),
+    ] {
+        assert!(same_identifiers(a, b), "{a:?} / {b:?}");
+    }
+    // A sign against words is refused, though the two say the same.
+    assert!(!same_identifiers(
+        "the retry limit is <= 5",
+        "the retry limit is at most 5"
+    ));
 }
 
 /// Where the operator is glued to other characters the token already
@@ -92,28 +146,27 @@ fn a_comparison_inside_a_token_is_read_too() {
     assert_eq!(marks("Vec<5>"), one("<", "5"));
     assert_eq!(marks("under <5e3 rows"), one("<", "5"));
     assert_eq!(marks("under <1.5 s"), one("<", "1"));
+    assert_eq!(marks("p<.05"), one("<", ".05"));
     assert!(!same_identifiers("a<5", "a>5"));
     assert!(!same_identifiers("under <5e3 rows", "under >5e3 rows"));
     assert!(!same_identifiers("under <1.5 s", "under >1.5 s"));
     assert!(same_identifiers("Vec<5> holds it", "it is held in Vec<5>"));
 }
 
-/// No number after it, no comparison: prose, generics, tags and plain
-/// equality are left alone.
+/// No number after it, no comparison: prose, generics and tags are left
+/// alone, and so is a number with no operator.
 #[test]
 fn an_operator_with_no_number_after_it_is_nothing() {
     for text in [
         "a < b",
         "Vec<T>",
         "<h1>title</h1>",
-        "x = 5",
-        "x == 5",
         "x != 5",
         "3 - 5",
         "range 3-5",
         "see <v5",
         "v0.5.0",
-        "x <- 5",
+        "from <..5",
     ] {
         assert_eq!(marks(text), Vec::new(), "{text:?}");
     }

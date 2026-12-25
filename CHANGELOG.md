@@ -163,9 +163,12 @@
     `⚠ Possibly superseded by "the retry limit is at most 5"` on the first.
     The line is a hint, as before. Citing one from the other in `depends_on`
     removes it.
-  - An arrow or a shift before a number (`->5`, `=>5`, `<<5`) is kept as
-    written, so it is never taken for a comparison, and a rewording without
-    it does not merge either.
+  - Only those six are compared. An arrow, a shift or an equals sign before a
+    number (`->`, `<-`, `=>`, `<<`, `=`) is not, so `raised from 512 -> 1024`
+    and `raised from 512 to 1024` may merge as before.
+  - Not covered, and as before: a comparison with something else between it and
+    the number (`<$5`, `<~5`, `>=v18` against `<v18`), and one in words (`at
+    most 5` against `at least 5`).
   - `lambo canon alias-preview --similar` applies the same rule to its
     suggestions, and so does recall's check for repeats, which includes the
     guard.

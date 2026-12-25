@@ -404,73 +404,75 @@ pub fn identifier_tokens(folded: &str) -> Vec<&str> {
         .collect()
 }
 
-/// The comparisons written before a number, in order (#374): for each run
-/// of ASCII digits, the `<`, `>`, `<=`, `>=`, `≤` or `≥` that stands before
-/// it, with or without whitespace between, paired with the digits. `<=` is
-/// `≤` and `>=` is `≥`. Read from the text itself, not from [`fold`]ed
-/// text, which turns the `-` of an arrow into a space.
+/// The comparisons written before a number, in order (#374): for each number
+/// with a `<`, `>`, `<=`, `>=`, `≤` or `≥` before it, with or without
+/// whitespace between, that comparison and the number. `<=` is `≤` and `>=`
+/// is `≥`. The number is a run of ASCII digits as written, with one `.`, a
+/// `-` or both directly before it (`.05`, `-5`, `-.5`). Read from the text
+/// itself, not from [`fold`]ed text, which turns a `-` into a space.
 ///
 /// [`identifier_tokens`] trims the operator off, so without this `limit <5`
-/// and `limit >5` name the same identifiers. Where the reading is in doubt
-/// the rule keeps more, because a mark only ever makes
-/// [`same_identifiers`] refuse:
+/// and `limit >5` name the same identifiers. A comparison only ever makes
+/// [`same_identifiers`] refuse; where there is none, the guard answers as it
+/// did before.
 ///
-/// * The mark is the whole run of `<`, `>`, `=`, `≤`, `≥` before the
-///   number, as written (only `<=` and `>=` are respelled), and a `>` that
-///   follows a `-` keeps it. So an arrow or a shift before a number
-///   (`->5`, `=>5`, `<<5`, `=<5`) is a mark of its own: it is not the
-///   comparison it ends in, and not the same as no mark.
-/// * A `-` directly before the digits is kept on the mark, so `<-5` is not
-///   `<5`.
-/// * What stands before the operator is not looked at, so `a<5`, `Vec<5>`
-///   and `<5e3` all give `<` with `5`.
-/// * A run with no `<`, `>`, `≤` or `≥` in it (`=5`, `==5`, `!=5`) is no
-///   mark, and neither is an operator with no digit after it (`a < b`,
-///   `Vec<T>`, `x <- 5`).
+/// * Only those six are comparisons. An arrow (`->`, `<-`) and every other
+///   run of `<`, `>`, `=`, `≤` and `≥` (`=>`, `<<`, `>>`, `=`, `==`, `<=>`)
+///   is none, so `raised from 512 -> 1024` and `raised from 512 to 1024` name
+///   the same identifiers. `=>5` and `>=5` do not: one side has a comparison.
+/// * `<-5` is read as the arrow, so it has no comparison. `< -5`, `>-5` and
+///   `<=-5` compare with `-5`.
+/// * What stands before the operator is not looked at, except for the `-` of
+///   an arrow: `a<5`, `Vec<5>` and `<5e3` all give `<` with `5`.
 /// * Invisible characters ([`is_invisible`]) between the operator and the
 ///   number count as whitespace.
 pub fn number_comparisons(content: &str) -> Vec<(String, String)> {
     let chars: Vec<char> = content.nfc().collect();
-    let is_operator = |c: char| matches!(c, '<' | '>' | '=' | '≤' | '≥');
     let mut out = Vec::new();
     let mut i = 0;
+///
+/// **Not covered**, and answered as before #374:
+///
+/// * Anything else between the operator and the number hides the comparison:
+///   `<$5`, `<~5`, `>=v18`. So `node >=v18` and `node <v18` name the same
+///   identifiers.
+/// * A comparison in words is not read. `at most 5` and `at least 5` name the
+///   same identifiers, and `<= 5` and `at most 5` do not, because only one
+///   side has a comparison.
     while i < chars.len() {
         if !chars[i].is_ascii_digit() {
             i += 1;
             continue;
         }
-        let start = i;
+        let mut start = i;
         while i < chars.len() && chars[i].is_ascii_digit() {
             i += 1;
         }
-        let mut j = start;
-        let negative = j > 0 && chars[j - 1] == '-';
-        if negative {
-            j -= 1;
+        for mark in ['.', '-'] {
+            if start > 0 && chars[start - 1] == mark {
+                start -= 1;
+            }
         }
-        while j > 0 && (chars[j - 1].is_whitespace() || is_invisible(chars[j - 1])) {
-            j -= 1;
+        let mut end = start;
+        while end > 0 && (chars[end - 1].is_whitespace() || is_invisible(chars[end - 1])) {
+            end -= 1;
         }
-        let end = j;
-        while j > 0 && is_operator(chars[j - 1]) {
-            j -= 1;
+        let mut op = end;
+        while op > 0 && matches!(chars[op - 1], '<' | '>' | '=' | '≤' | '≥') {
+            op -= 1;
         }
-        let run = &chars[j..end];
-        if !run.iter().any(|c| matches!(c, '<' | '>' | '≤' | '≥')) {
-            continue;
-        }
-        let mut mark: String = match run {
-            ['<', '='] => "≤".into(),
-            ['>', '='] => "≥".into(),
-            _ => run.iter().collect(),
+        let comparison = match &chars[op..end] {
+            ['<'] => "<",
+            ['>'] => ">",
+            ['≤'] | ['<', '='] => "≤",
+            ['≥'] | ['>', '='] => "≥",
+            _ => continue,
         };
-        if j > 0 && chars[j - 1] == '-' && run[0] == '>' {
-            mark.insert(0, '-');
+        let arrow = (chars[op] == '>' && op > 0 && chars[op - 1] == '-')
+            || (comparison == "<" && end == start && chars[start] == '-');
+        if !arrow {
+            out.push((comparison.to_string(), chars[start..i].iter().collect()));
         }
-        if negative {
-            mark.push('-');
-        }
-        out.push((mark, chars[start..i].iter().collect()));
     }
     out
 }

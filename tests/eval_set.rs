@@ -185,8 +185,9 @@ struct GuardPins {
 /// a later change to the guard shows up here as a diff.
 ///
 /// To write the file again after an intended change:
-/// `LAMBO_WRITE_GUARD_PINS=1 cargo test --test eval_set` keeps `same_before`
-/// as it is and rewrites `refused_since`.
+/// `LAMBO_WRITE_GUARD_PINS=1 cargo test --test eval_set` rewrites
+/// `refused_since`. It never writes the answers of 649ad475, which only that
+/// build can give.
 #[test]
 fn the_identifier_guard_refuses_no_less_than_before() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/identifier-guard-pins.json");
@@ -197,29 +198,7 @@ fn the_identifier_guard_refuses_no_less_than_before() {
         .filter(|p| same_identifiers(&p.a, &p.b))
         .map(|p| p.id.as_str())
         .collect();
-    let mut pins: GuardPins = match std::fs::read(&path) {
-        Ok(bytes) => serde_json::from_slice(&bytes).unwrap(),
-        // The first write, made on the build before the change.
-        Err(_) if std::env::var_os("LAMBO_WRITE_GUARD_PINS").is_some() => GuardPins {
-            note: "What same_identifiers answered for the pairs of fixtures/eval/pairs.json \
-                   at origin/main 649ad475 (same_before, differ_before), and which of \
-                   same_before it refuses since #374 (refused_since). Read by tests/eval_set.rs."
-                .into(),
-            same_before: same_now.iter().map(|id| id.to_string()).collect(),
-            differ_before: {
-                let mut ids: Vec<String> = s
-                    .pairs
-                    .iter()
-                    .filter(|p| !same_now.contains(p.id.as_str()))
-                    .map(|p| p.id.clone())
-                    .collect();
-                ids.sort();
-                ids
-            },
-            refused_since: Vec::new(),
-        },
-        Err(e) => panic!("{}: {e}", path.display()),
-    };
+    let mut pins: GuardPins = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
     let before: std::collections::BTreeSet<&str> =
         pins.same_before.iter().map(String::as_str).collect();
     let refused_since: Vec<String> = before
