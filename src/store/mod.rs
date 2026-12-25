@@ -472,10 +472,11 @@ pub trait GraphStore: Send + Sync {
         Ok(())
     }
 
-    /// #148, #301, #374: re-key every stored concept, durable name and
-    /// synonym row whose key an older rule wrote, run by `lambo provision`
-    /// after the schema. Refuses while a session lease is live, before any
-    /// change, the marker included; idempotent. Default: an adapter with no
+    /// #148, #301, #374: re-key every stored concept and durable name whose
+    /// key an older rule wrote, run by `lambo provision` after the schema.
+    /// Refuses while a session lease is live, before any change, the marker
+    /// included ([`rekey::RekeyPlan::changes_store`]); a run that changes
+    /// nothing only reports. Idempotent. Default: an adapter with no
     /// durable keys (`MemoryStore`, test doubles) has nothing to re-key.
     ///
     /// #171: a re-key that leaves nothing behind records

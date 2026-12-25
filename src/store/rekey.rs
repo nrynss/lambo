@@ -343,6 +343,16 @@ impl RekeyPlan {
     pub fn writes(&self) -> usize {
         self.changes.len() + self.name_changes.len() + self.folded_names.len()
     }
+
+    /// Whether applying the plan changes a row, or the marker, which is
+    /// `marker` now. Such a run is refused while a session is held: a holder
+    /// has the old keys in memory, and it may be an older process, whose
+    /// later writes no run looks for once the clean marker is recorded. A
+    /// run that only reports is not, since one collision keeps the marker
+    /// open for good.
+    pub fn changes_store(&self, marker: Option<&str>) -> bool {
+        self.writes() > 0 || marker != Some(self.marker())
+    }
 }
 
 /// Whether every key of the concepts, actions and names of `snapshot` is
@@ -766,10 +776,8 @@ pub fn first_live_holder(rows: &[(String, String)]) -> Option<&(String, String)>
 }
 
 /// The refusal while a session is held: a live holder's graph still carries
-/// the old keys and would flush them back (or mint a duplicate). It comes
-/// before the plan and also when nothing would change, because the run
-/// records the marker, and a store that records the clean value is not
-/// checked again.
+/// the old keys and would flush them back (or mint a duplicate). Only a run
+/// that changes something is refused ([`RekeyPlan::changes_store`]).
 pub fn live_lease_err(session: &str, holder: &str) -> crate::types::StoreError {
     crate::types::StoreError::Capability(format!(
         "cannot re-key this store to the current canonical-key rule (#148, #301, #374) \

@@ -20,20 +20,18 @@ impl<D: Dialect> PgStore<D> {
         // #171. `FOR UPDATE` on the marker row, when there is one, so a
         // concurrent forced re-key cannot withdraw it between this read and
         // the skip; without a row the concept scan below locks every concept.
-        if !force {
-            let marker: Option<String> =
-                sqlx::query_scalar("SELECT value FROM store_meta WHERE key = $1 FOR UPDATE")
-                    .bind(REKEY_MARKER_KEY)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(backend)?;
-            if marker.as_deref() == Some(REKEY_MARKER_VALUE) {
-                tx.rollback().await.map_err(backend)?;
-                return Ok(RekeyPlan {
-                    skipped: true,
-                    ..RekeyPlan::default()
-                });
-            }
+        let marker: Option<String> =
+            sqlx::query_scalar("SELECT value FROM store_meta WHERE key = $1 FOR UPDATE")
+                .bind(REKEY_MARKER_KEY)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(backend)?;
+        if !force && marker.as_deref() == Some(REKEY_MARKER_VALUE) {
+            tx.rollback().await.map_err(backend)?;
+            return Ok(RekeyPlan {
+                skipped: true,
+                ..RekeyPlan::default()
+            });
         }
         let rows: Vec<(uuid::Uuid, String, String, String, String)> = sqlx::query_as(
             "SELECT id, session_id, content, canonical_key, concept_type FROM concepts \
@@ -75,8 +73,12 @@ impl<D: Dialect> PgStore<D> {
                 name,
             })
             .collect();
-        // Before any change, and the marker is one: the holder may be an old
-        // process, and what it writes later is in keys no later run looks for.
+        let plan = plan_rekey(&rows, &synonyms, &names);
+        if !plan.changes_store(marker.as_deref()) {
+            tx.rollback().await.map_err(backend)?;
+            return Ok(plan);
+        }
+        // Before any change, the marker included.
         let live: Vec<(String, String)> = sqlx::query_as(
             "SELECT session_id, holder FROM session_leases WHERE expires_at > now()",
         )
@@ -86,7 +88,6 @@ impl<D: Dialect> PgStore<D> {
         if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
             return Err(live_lease_err(session, holder));
         }
-        let plan = plan_rekey(&rows, &synonyms, &names);
         // Every changed row parks on its placeholder first, then takes its
         // new key. A row that is already there (set aside by an earlier run)
         // or that ends there (set aside by this one) skips that pass.

@@ -40,22 +40,23 @@ impl SqliteStore {
 async fn rekey_in(conn: &mut SqliteConnection, force: bool) -> Result<RekeyPlan, StoreError> {
     // #171: read under the same `BEGIN IMMEDIATE` as the re-key, so two
     // provisions cannot both see "not done" and both scan.
-    if !force {
-        let marker: Option<String> =
-            sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
-                .bind(REKEY_MARKER_KEY)
-                .fetch_optional(&mut *conn)
-                .await
-                .map_err(|e| db_err("rekey: read store_meta marker", e))?;
-        if marker.as_deref() == Some(REKEY_MARKER_VALUE) {
-            return Ok(RekeyPlan {
-                skipped: true,
-                ..RekeyPlan::default()
-            });
-        }
+    let marker: Option<String> = sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
+        .bind(REKEY_MARKER_KEY)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(|e| db_err("rekey: read store_meta marker", e))?;
+    if !force && marker.as_deref() == Some(REKEY_MARKER_VALUE) {
+        return Ok(RekeyPlan {
+            skipped: true,
+            ..RekeyPlan::default()
+        });
     }
-    let plan = plan_and_apply(&mut *conn).await?;
-    record_marker(&mut *conn, &plan).await?;
+    let plan = read_plan(&mut *conn).await?;
+    if plan.changes_store(marker.as_deref()) {
+        refuse_while_held(&mut *conn).await?;
+        apply(&mut *conn, &plan).await?;
+        record_marker(&mut *conn, &plan).await?;
+    }
     Ok(plan)
 }
 
@@ -98,7 +99,7 @@ async fn update_one(
     Ok(())
 }
 
-async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreError> {
+async fn read_plan(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreError> {
     let rows: Vec<(String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, session_id, content, canonical_key, concept_type FROM concepts ORDER BY id",
     )
@@ -138,8 +139,11 @@ async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreE
             name,
         })
         .collect();
-    // Before any change, and the marker is one: the holder may be an old
-    // process, and what it writes later is in keys no later run looks for.
+    Ok(plan_rekey(&rows, &synonyms, &names))
+}
+
+/// Before any change, the marker included ([`RekeyPlan::changes_store`]).
+async fn refuse_while_held(conn: &mut SqliteConnection) -> Result<(), StoreError> {
     let live: Vec<(String, String)> = sqlx::query_as(
         "SELECT session_id, holder FROM session_leases \
          WHERE expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')",
@@ -150,7 +154,10 @@ async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreE
     if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
         return Err(crate::store::rekey::live_lease_err(session, holder));
     }
-    let plan = plan_rekey(&rows, &synonyms, &names);
+    Ok(())
+}
+
+async fn apply(conn: &mut SqliteConnection, plan: &RekeyPlan) -> Result<(), StoreError> {
     // Every changed row parks on its placeholder first, then takes its new
     // key. A row that is already there (set aside by an earlier run) or
     // that ends there (set aside by this one) skips that pass.
@@ -198,5 +205,5 @@ async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreE
             .await?;
         }
     }
-    Ok(plan)
+    Ok(())
 }

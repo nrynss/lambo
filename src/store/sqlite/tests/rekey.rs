@@ -464,6 +464,40 @@ async fn a_held_store_with_nothing_to_rekey_gets_no_marker() {
     }
 }
 
+/// #374: one collision keeps the marker open for good. While the store is
+/// held, a run that changes neither a row nor the marker reports it and
+/// succeeds, and one that has a row to write is refused.
+#[tokio::test]
+async fn a_held_store_refuses_a_run_only_when_it_changes_something() {
+    let (store, _) = legacy_store(&["release it", "release it."]).await;
+    let first = store.rekey_canonical_keys(false).await.unwrap();
+    assert_eq!(first.collisions.len(), 1, "{first:?}");
+    hold(&store, "new-writer", "+60 seconds").await;
+    let before = keys(&store).await;
+    for force in [false, true] {
+        let plan = store.rekey_canonical_keys(force).await.unwrap();
+        assert_eq!(plan.collisions, first.collisions);
+        assert_eq!(keys(&store).await, before);
+        assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_OPEN));
+    }
+    sqlx::query(
+        "UPDATE concepts SET content = 'renew it.', canonical_key = 'it. renew' \
+         WHERE content = 'release it.'",
+    )
+    .execute(store.pool())
+    .await
+    .unwrap();
+    store.rekey_canonical_keys(false).await.unwrap_err();
+    assert!(keys(&store).await.iter().any(|(_, k)| k == "it. renew"));
+
+    // Nothing to report and the clean marker recorded: nothing changes.
+    let (clean, _) = legacy_store(&["update users"]).await;
+    clean.rekey_canonical_keys(false).await.unwrap();
+    hold(&clean, "new-writer", "+60 seconds").await;
+    let plan = clean.rekey_canonical_keys(true).await.unwrap();
+    assert_eq!(plan, Default::default());
+}
+
 /// #374: nor does the schema step record the rule in a store that is held
 /// and holds no concept yet: its writer may be an older one that has
 /// flushed nothing.
