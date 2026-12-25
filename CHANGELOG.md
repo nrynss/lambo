@@ -179,7 +179,7 @@
     suggestions, and so does recall's check for repeats, which includes the
     guard.
   - On the 547 labelled pairs of the evaluation set the guard passed 70 and
-    now passes 68; the two it newly refuses are rewordings
+    now passes 69; the one it newly refuses is a rewording
     (`evidence/issue-374-tokens/`).
 
 - **Two actions that differ only in direction are no longer one concept

@@ -352,8 +352,8 @@
         "dev": {
           "auc_top1": 0.6874,
           "distinct_top1_values": {
-            "answerable": 40,
-            "no_answer": 47
+            "answerable": 44,
+            "no_answer": 50
           },
           "gate_alpha": 0.1,
           "gate_pass_answerable": 0.9091,
@@ -446,8 +446,8 @@
         "dev": {
           "auc_top1": 0.7101,
           "distinct_top1_values": {
-            "answerable": 34,
-            "no_answer": 41
+            "answerable": 37,
+            "no_answer": 45
           },
           "gate_alpha": 0.1,
           "gate_pass_answerable": 0.9091,
@@ -540,7 +540,7 @@
         "dev": {
           "auc_top1": 0.6592,
           "distinct_top1_values": {
-            "answerable": 57,
+            "answerable": 61,
             "no_answer": 59
           },
           "gate_alpha": 0.1,
@@ -548,7 +548,7 @@
           "gate_pass_no_answer": 0.6757,
           "gate_tau_from_dev": 0.7847,
           "median_top1_answerable": 0.8597,
-          "median_top1_no_answer": 0.8257
+          "median_top1_no_answer": 0.8256
         }
       },
       "recall_weights": {
@@ -634,15 +634,15 @@
         "dev": {
           "auc_top1": 0.6926,
           "distinct_top1_values": {
-            "answerable": 40,
-            "no_answer": 42
+            "answerable": 42,
+            "no_answer": 46
           },
           "gate_alpha": 0.1,
           "gate_pass_answerable": 0.9091,
           "gate_pass_no_answer": 0.7027,
-          "gate_tau_from_dev": 0.7304,
+          "gate_tau_from_dev": 0.7303,
           "median_top1_answerable": 0.8554,
-          "median_top1_no_answer": 0.7847
+          "median_top1_no_answer": 0.7846
         }
       },
       "recall_weights": {
@@ -728,13 +728,13 @@
         "dev": {
           "auc_top1": 0.6799,
           "distinct_top1_values": {
-            "answerable": 49,
+            "answerable": 52,
             "no_answer": 56
           },
           "gate_alpha": 0.1,
           "gate_pass_answerable": 0.9091,
           "gate_pass_no_answer": 0.7027,
-          "gate_tau_from_dev": 0.7537,
+          "gate_tau_from_dev": 0.7536,
           "median_top1_answerable": 0.8597,
           "median_top1_no_answer": 0.801
         }

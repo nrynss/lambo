@@ -6,9 +6,9 @@
     "paraphrase": {
       "pairs": 118,
       "same_before": 51,
-      "same_after": 49,
+      "same_after": 50,
       "merge_before": 47,
-      "merge_after": 45
+      "merge_after": 46
     },
     "related_distinct": {
       "pairs": 309,
@@ -32,15 +32,6 @@
       "family": "rewording",
       "split": "held_out",
       "cosine": 0.9294,
-      "same_before": true,
-      "same_after": false
-    },
-    {
-      "id": "p-fnd-02-terse",
-      "label": "paraphrase",
-      "family": "terse",
-      "split": "dev",
-      "cosine": 0.8756,
       "same_before": true,
       "same_after": false
     }

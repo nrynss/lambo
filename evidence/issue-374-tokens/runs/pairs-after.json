@@ -483,14 +483,14 @@
       "p90": 0.45740947226347967,
       "p99": 0.5235568463398362
     },
-    "embed_secs": 37.4,
+    "embed_secs": 36.7,
     "embed_texts": 346,
     "max": 0.9932901279016689,
     "p50": 0.8371326004551711,
     "p90": 0.9719619450731173,
     "p99": 0.9892149550614179,
     "pairs": 173,
-    "prepare_secs": 1.1,
+    "prepare_secs": 1.2,
     "threshold_rules_met": true,
     "within_canary_timeout": true
   },

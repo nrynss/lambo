@@ -39,10 +39,11 @@ After the change `max` is ahead of `rrf` on `held_out` (0.896 against 0.888), wh
 - `DEFAULT_RRF_K` is 3. Before the change `k` was flat from 1 to 3 on `dev` (0.853, 0.851, 0.854). After it `k = 1` gives 0.869 and `k = 2` 0.865 against 0.855 for `k = 3`, a difference of 0.014. That was measured on `dev` only.
 - BM25 scores are higher: under `max` the median top score of an answerable query goes from 6.16 to 7.45 on `dev`, and of a no-answer query from 4.06 to 4.82. Whatever reads a keyword score on an absolute scale moves with it, such as the provisional `confidence` (`KEYWORD_HALF_SCORE` is 5) and a top-score gate fitted before the change. Under `max` the split-conformal gate refitted on `dev` passes fewer no-answer queries on `dev` (0.622 to 0.568) and the same share on `held_out` (0.656).
 
-**The guard.** It passed 70 of the 547 pairs and now passes 68. No pair it refused is passed now (`newly_allowed` is empty; `tests/eval_set.rs` checks the same against frozen answers). Both pairs it newly refuses are paraphrases with a cosine above 0.85, so two merges that were right are no longer made: 47 of 118 paraphrase pairs would merge before and 45 after. The wrong merges on this set are unchanged at 9 of 309 related-but-distinct pairs: the set holds no pair that differs only in a comparison, so what the change prevents is shown by the unit tests (`src/graph/canonical/guard_tests.rs`, `src/graph/hybrid/tests/guards.rs`) and not here.
+**The guard.** It passed 70 of the 547 pairs and now passes 69. No pair it refused is passed now (`newly_allowed` is empty; `tests/eval_set.rs` checks the same against frozen answers). The pair it newly refuses is a paraphrase with a cosine of 0.93, so one merge that was right is no longer made: 47 of 118 paraphrase pairs would merge before and 46 after. The wrong merges on this set are unchanged at 9 of 309 related-but-distinct pairs: the set holds no pair that differs only in a comparison, so what the change prevents is shown by the unit tests (`src/graph/canonical/guard_tests.rs`, `src/graph/hybrid/tests/guards.rs`) and not here.
 
-- `p-emb-04-para`: one side writes `a >512-token embed`, the other `an embed longer than 512 tokens`. A comparison against the same comparison in words is refused. This follows from counting the comparison as part of the identifier.
-- `p-fnd-02-terse`: one side writes `=> 0.077`, an arrow for "gives", the other `a dedup rate of 0.077`. The rule keeps an arrow before a number as a mark of its own, so that it is never taken for `>` or `>=`; the cost is that a rewording without the arrow no longer merges. Leaving arrows out of the signature would keep this merge and still refuse `=>5` against `>=5`.
+The pair is `p-emb-04-para`: one side writes `a >512-token embed`, the other `an embed longer than 512 tokens`. A comparison against the same comparison in words is refused. This follows from counting the comparison as part of the identifier.
+
+The first form of the change also kept an arrow before a number as a mark of its own, and with it the guard passed 68: it refused a second paraphrase, `p-fnd-02-terse` on `dev`, where one side writes `=> 0.077`, an arrow for "gives", and the other `a dedup rate of 0.077`. Arrows were taken out after that count had been read, so in this one respect the guard was fitted to this set.
 
 ## Results
 
@@ -147,7 +148,7 @@ Top score of answerable against no-answer queries, held_out:
 
 | label | pairs | passed the guard, before | after | would merge at 0.85, before | after |
 |---|---|---|---|---|---|
-| paraphrase | 118 | 51 | 49 | 47 | 45 |
+| paraphrase | 118 | 51 | 50 | 47 | 46 |
 | related_distinct | 309 | 19 | 19 | 9 | 9 |
 | unrelated | 120 | 0 | 0 | 0 | 0 |
 
@@ -156,7 +157,6 @@ Pairs whose answer changed:
 | pair | label | family | split | cosine | before | after |
 |---|---|---|---|---|---|---|
 | `p-emb-04-para` | paraphrase | rewording | held_out | 0.9294 | same | differ |
-| `p-fnd-02-terse` | paraphrase | terse | dev | 0.8756 | same | differ |
 
 ## Files
 
