@@ -353,6 +353,14 @@
   depends on never moves down (`depended_pillar_never_down`). The models now
   have 2,514 theorems in 65 files.
 
+- Formal models: the handle table of recall feedback (#380) is stated before
+  the Rust, in the planned model `formal/LamboProofs/Feedback/Planned.lean`.
+  Feedback is accepted only for the caller's own live handle, inside its
+  lifetime, and for a hit that recall showed (`accepted_was_shown`); when no
+  handle is drawn twice there is at most one accepted feedback per handle
+  (`one_accepted_per_handle`); and a refusal leaves the table as it was
+  (`refusal_keeps_state`). The models now have 2,526 theorems in 66 files.
+
 ## 0.17.0 (2026-12-23)
 
 ### Highlights

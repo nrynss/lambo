@@ -60,6 +60,7 @@ import LamboProofs.Tiered.Machine
 import LamboProofs.Tiered.Runs
 import LamboProofs.Tiered.History
 import LamboProofs.Discovery
+import LamboProofs.Feedback.Planned
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
@@ -967,6 +968,10 @@ open Lambo
 #print axioms Lambo.Discovery.fixed_no_erased_listed
 #print axioms Lambo.Discovery.one_read_at_a_time
 
+-- Recall feedback, the handle table (#380): the planned rule, not in the Rust yet
+#print axioms Lambo.Feedback.accepted_was_shown
+#print axioms Lambo.Feedback.one_accepted_per_handle
+#print axioms Lambo.Feedback.refusal_keeps_state
 -- Statement identity (#375, #385, #402, #403): the rule the Rust follows
 #print axioms Lambo.Statement.same_order
 #print axioms Lambo.Statement.label_same_iff

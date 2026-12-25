@@ -980,3 +980,16 @@ rust = [
   "src/store/sqlite/schema.rs#KeyIndex",
   "src/store/sqlite/schema.rs#key_index_is_labels_only",
 ]
+
+# The handle table planned for #380. It models no Rust of today: there is no
+# src/feedback.rs yet. The place every call passes, where the table is to be
+# consulted, is listed, so that the change that brings it to the Rust flags
+# this file, which then becomes Feedback/Spec.lean and Feedback/Proofs.lean
+# with an entry for src/feedback.rs.
+[[model]]
+lean = "formal/LamboProofs/Feedback/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:52484235f0ab7adf514ec1b4cd98ae7f282152339406b14bfe3092969686642b"
+rust = [
+  "src/mcp/server.rs#call_tool",
+]

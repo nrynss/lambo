@@ -61,6 +61,7 @@ import LamboProofs.Tiered.Machine
 import LamboProofs.Tiered.Runs
 import LamboProofs.Tiered.History
 import LamboProofs.Discovery
+import LamboProofs.Feedback.Planned
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
