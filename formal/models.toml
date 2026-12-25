@@ -168,8 +168,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "939bf4ab"
-read_digest = "v2:sha256:0618ee71d126eacb329af1354a74c7ed3490990d0629f83e986be6905a130738"
+read_against = "8fbb9e2b"
+read_digest = "v2:sha256:4026ba7b0e0b22dcc62998140d0cd75da71fa1292cfb708e8260305c5372b106"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -319,8 +319,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Canonical.lean"
-read_against = "3c671e36"
-read_digest = "v2:sha256:da48114be652f0620290f6a8970a354b3eb9a8aa2353c6f92a0657744aa8f53d"
+read_against = "8fbb9e2b"
+read_digest = "v2:sha256:865e346aa8a16e0ae33e2f3085890dac93b5febccc1d1f2eb7ad8415162b2bbb"
 rust = [
   "src/graph/canonical.rs",
   "src/graph/graph/names.rs#name_key",
@@ -854,8 +854,8 @@ rust = [
 # Statement/Planned.lean; neither has an entry. Planned.lean has its own, below.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "8dd637a6"
-read_digest = "v2:sha256:2dc861f4c7fcb2f5f9eb264434651c93da9df62c5b7531e0c0575b9f026ff01d"
+read_against = "8fbb9e2b"
+read_digest = "v2:sha256:512121f7e161d06e1ae204d102d6446bb6be348508c28975fb2ab02689318711"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",

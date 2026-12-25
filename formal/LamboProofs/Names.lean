@@ -39,7 +39,7 @@ retired aliases and the id-shaped spellings `name_key` refuses are not
 modelled; normalization is `Canonical.lean`'s. Nor is how a concept text on
 the write path reaches a name (`Graph::name_for_text`, which also follows the
 text's legacy synonym) and the word-order rule it then meets
-(`Graph::name_accepts`, #375): that is `Statement/Spec.lean`. It answers the
+(`Graph::name_accepts`, #375, #402): that is `Statement/Spec.lean`. It answers the
 name's target or a refusal, never another concept, so the write path does
 not rebind a name either. A reference is asked as a label and reaches a name
 in any word order; only its key leg reads the order.
