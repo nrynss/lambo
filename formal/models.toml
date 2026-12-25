@@ -164,8 +164,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "0748d40d"
-read_digest = "v2:sha256:35c726447ec700eede85c25d7e7838faafae990357b08659f37e2e9625727124"
+read_against = "43a813de"
+read_digest = "v2:sha256:1f0dbc6d1fe715afdf6694657577368d3f8918bdf62fc3c65cd1697365620818"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -184,11 +184,12 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "8819f5a9"
-read_digest = "v2:sha256:db827f1acb6952d4dd66d3c2009c9488b30ca14f2d0869afc27095bbc255f8ce"
+read_against = "43a813de"
+read_digest = "v2:sha256:cbcf74754428771a827ec596e8a0a824a5ca341fe07e9beab9939f2a2389c174"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
+  "src/surface/resolve.rs#concepts_by_text",
 ]
 
 # The SQL adapters' lease upserts are listed because the header models the
@@ -931,7 +932,7 @@ rust = [
 # ref cannot name; the SQLite preflight items that pin its name, columns and
 # predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL is
 # not seen here. Left out: `ReferenceRefusalKind` (the model has the refusal,
-# not its text) and the stores' callers of `plan_rekey_from`.
+# not its text) and the stores' callers of `plan_rekey`.
 # For the stored key of an action (#385) it reads the whole of
 # src/graph/stored_key.rs, the one reader of a stored key, and the prefix of a
 # repository-scoped path's key, which an action's key must differ from; the
@@ -947,8 +948,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "0748d40d"
-read_digest = "v2:sha256:9b8f33f45e055c51bd49ee6266508cef657454db6bc2f3e62162fae746601361"
+read_against = "43a813de"
+read_digest = "v2:sha256:569942bf92f1c99ad33c7052ae1d4c16a0670a740867b94f90224668dc296124"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
@@ -957,6 +958,10 @@ rust = [
   "src/graph/canonical.rs#text_key",
   "src/graph/canonical.rs#ordered_stems",
   "src/graph/canonical.rs#canonical_key",
+  "src/graph/canonical.rs#untrimmed_ordered_stems",
+  "src/graph/canonical.rs#untrimmed_key_tokens",
+  "src/graph/canonical.rs#untrimmed_canonical_key",
+  "src/graph/canonical.rs#normal_form",
   "src/graph/canonical.rs#outer",
   "src/graph/canonical.rs#outer_rounds",
   "src/graph/canonical.rs#outer_candidate",
@@ -968,13 +973,14 @@ rust = [
   "src/graph/derive.rs#reject_empty_key",
   "src/graph/resource.rs#scoped_key_unchecked",
   "src/store/rekey.rs#plan_rekey",
-  "src/store/rekey.rs#plan_rekey_from",
   "src/store/rekey.rs#plan_session",
   "src/store/rekey.rs#KeyRow",
   "src/store/rekey.rs#Held",
   "src/store/rekey.rs#NameRow",
   "src/store/rekey.rs#Blocked",
   "src/store/rekey.rs#placeholder_key",
+  "src/store/rekey.rs#placeholder_owner",
+  "src/store/rekey.rs#PLACEHOLDER",
   "src/graph/canonical.rs#written",
   "src/graph/canonical.rs#is_separator",
   "src/graph/canonical.rs#is_label",

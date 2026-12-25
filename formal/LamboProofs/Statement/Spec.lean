@@ -66,9 +66,8 @@ Rust: every place that decides identity by key or by a durable name.
   `src/memory/writes.rs`);
 * the cross-layer dedupe (`HitIdentity`, `merge`, `src/recall/layered.rs`), the type guard of
   `canon alias-preview --similar` (`detect_similar`, `src/canon/similar.rs`);
-* the re-key of `lambo provision`, `plan_rekey`, `plan_rekey_from` (which adds only what a later
-  run does with synonym rows) and `plan_session` with `Held::same` (`same` on rows),
-  `placeholder_key` and `NameRow` (`src/store/rekey.rs`): names take the key their spelling
+* the re-key of `lambo provision`, `plan_rekey` and `plan_session` with `Held::same` (`same` on
+  rows), `placeholder_key` and `NameRow` (`src/store/rekey.rs`): names take the key their spelling
   has now (`planNames`, or the session is blocked, `nameBlocked`), plain rows move by rounds
   (`newlyRefused`), of two rows that stay and are one concept the later is set aside (`setAside`,
   `planRows`), and an action key gets its order half again (`storedAfter`, or is reported,
@@ -174,10 +173,10 @@ hold for the Rust past the bound (`x` and 32 `;` is `x`, and with 33 it is not);
 are parameters (`PathTests`), and every result but `outer_bare_path` holds for any two; a scoped
 path's key skips `outer`; the search rule of #374 (`normalize_tokens`) only ranks and is not modelled. Of the
 re-key: the rows are given in id order; a name's stored key is taken to be the new key or an old
-form of its spelling; synonym rows, the marker and the attach gate are not modelled. A text's
-synonym row is an input: `a.key`
-is the key the row's target text gives, and the row itself is not modelled, nor is the import of
-legacy rows (`upgrade`). Not modelled either: that a refusal of one text refuses its whole call; what a
+form of its spelling; the list of synonym rows whose text reaches no label, the marker, the attach
+gate and the load check that refuses a session with a taken placeholder (`placeholderTaken`) are
+not modelled. A text's synonym row is an input: `a.key` is the key the row's target text gives, and
+the row itself is not modelled, nor is the import of legacy rows (`upgrade`). Not modelled either: that a refusal of one text refuses its whole call; what a
 name's refusal tells the caller besides the target (`stored_as`, `own_words`); the
 rule that one text listed under two types in a call is one concept or the call is refused
 (`ReferenceRefusalKind::TypedTwice`), and that a call's label texts are asked again once all of it
