@@ -103,12 +103,16 @@ impl<D: Dialect> PgStore<D> {
             sqlx::query(stmt).execute(pool).await.map_err(backend)?;
         }
         self.assert_live_schema_width(pool).await?;
-        // #374: a store with nothing to re-key follows the current rule.
+        // #374: a store with nothing to re-key follows the current rule. One
+        // with a lease row was in use, perhaps by an older process that has
+        // flushed nothing yet, and is left to the re-key, which refuses
+        // while it is held.
         sqlx::query(
             "INSERT INTO store_meta (key, value) SELECT CAST($1 AS TEXT), CAST($2 AS TEXT) \
              WHERE NOT EXISTS (SELECT 1 FROM concepts) \
                AND NOT EXISTS (SELECT 1 FROM concept_names) \
                AND NOT EXISTS (SELECT 1 FROM synonyms) \
+               AND NOT EXISTS (SELECT 1 FROM session_leases) \
              ON CONFLICT (key) DO NOTHING",
         )
         .bind(crate::store::rekey::REKEY_MARKER_KEY)

@@ -734,10 +734,13 @@ pub fn first_live_holder(rows: &[(String, String)]) -> Option<&(String, String)>
 }
 
 /// The refusal while a session is held: a live holder's graph still carries
-/// the old keys and would flush them back (or mint a duplicate).
-pub fn live_lease_err(session: &str, holder: &str, pending: usize) -> crate::types::StoreError {
+/// the old keys and would flush them back (or mint a duplicate). It comes
+/// before the plan and also when nothing would change, because the run
+/// records the marker, and a store that records the clean value is not
+/// checked again.
+pub fn live_lease_err(session: &str, holder: &str) -> crate::types::StoreError {
     crate::types::StoreError::Capability(format!(
-        "cannot re-key {pending} row(s) to the current canonical-key rule (#148, #301, #374) \
+        "cannot re-key this store to the current canonical-key rule (#148, #301, #374) \
          while session {session:?} is held by {holder:?}: a running holder keeps the old \
          keys in memory. Stop every holder on this store, then rerun `lambo provision`"
     ))

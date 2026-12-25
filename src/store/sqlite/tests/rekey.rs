@@ -474,6 +474,63 @@ async fn a_refused_rekey_records_no_marker_and_an_empty_one_does() {
     );
 }
 
+async fn hold(store: &SqliteStore, holder: &str, seconds: &str) {
+    sqlx::query(
+        "INSERT INTO session_leases (session_id, holder, acquired_at, expires_at) \
+         VALUES ('rekey', ?, strftime('%Y-%m-%dT%H:%M:%fZ','now'), \
+                 strftime('%Y-%m-%dT%H:%M:%fZ','now', ?)) \
+         ON CONFLICT (session_id) DO UPDATE SET expires_at = excluded.expires_at",
+    )
+    .bind(holder)
+    .bind(seconds)
+    .execute(store.pool())
+    .await
+    .unwrap();
+}
+
+/// #374: a held session refuses the re-key also when every key already
+/// follows the rule. The marker is a change too: the holder may be an older
+/// process, which goes on writing keys of its own rule, and a store that
+/// records a clean re-key is never looked at again.
+#[tokio::test]
+async fn a_held_store_with_nothing_to_rekey_gets_no_marker() {
+    for (recorded, force) in [
+        (None, false),
+        (Some("301-empty-stems-dropped"), false),
+        (Some(REKEY_MARKER_OPEN), false),
+        (Some(REKEY_MARKER_OPEN), true),
+    ] {
+        let (store, _) = legacy_store(&["update users"]).await;
+        set_marker(&store, recorded).await;
+        hold(&store, "old-writer", "+60 seconds").await;
+        let err = store.rekey_canonical_keys(force).await.unwrap_err();
+        assert!(matches!(err, StoreError::Capability(_)), "{err:?}");
+        for part in ["old-writer", "lambo provision"] {
+            assert!(err.to_string().contains(part), "{err}");
+        }
+        assert_eq!(marker(&store).await.as_deref(), recorded);
+        hold(&store, "old-writer", "-1 seconds").await;
+        let plan = store.rekey_canonical_keys(force).await.unwrap();
+        assert_eq!(plan, Default::default(), "nothing but the marker to write");
+        assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_VALUE));
+    }
+}
+
+/// #374: nor does the schema step record the rule in a store that is held
+/// and holds no concept yet: its writer may be an older one that has
+/// flushed nothing.
+#[tokio::test]
+async fn a_held_empty_store_gets_no_marker_from_the_schema_step() {
+    let store = test_store();
+    store.init_schema().await.unwrap();
+    set_marker(&store, None).await;
+    hold(&store, "old-writer", "+60 seconds").await;
+    store.init_schema().await.unwrap();
+    assert_eq!(marker(&store).await, None);
+    store.rekey_canonical_keys(false).await.unwrap_err();
+    assert_eq!(marker(&store).await, None);
+}
+
 /// #171: a marker recorded under another key rule is not this rule's, so
 /// provision re-keys and records the current value.
 #[tokio::test]

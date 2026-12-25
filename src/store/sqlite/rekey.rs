@@ -40,19 +40,16 @@ impl SqliteStore {
 async fn rekey_in(conn: &mut SqliteConnection, force: bool) -> Result<RekeyPlan, StoreError> {
     // #171: read under the same `BEGIN IMMEDIATE` as the re-key, so two
     // provisions cannot both see "not done" and both scan.
-    if !force {
-        let marker: Option<String> =
-            sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
-                .bind(REKEY_MARKER_KEY)
-                .fetch_optional(&mut *conn)
-                .await
-                .map_err(|e| db_err("rekey: read store_meta marker", e))?;
-        if marker.as_deref() == Some(REKEY_MARKER_VALUE) {
-            return Ok(RekeyPlan {
-                skipped: true,
-                ..RekeyPlan::default()
-            });
-        }
+    let marker: Option<String> = sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
+        .bind(REKEY_MARKER_KEY)
+        .fetch_optional(&mut *conn)
+        .await
+        .map_err(|e| db_err("rekey: read store_meta marker", e))?;
+    if !force && marker.as_deref() == Some(REKEY_MARKER_VALUE) {
+        return Ok(RekeyPlan {
+            skipped: true,
+            ..RekeyPlan::default()
+        });
     }
     let plan = plan_and_apply(&mut *conn).await?;
     record_marker(&mut *conn, &plan).await?;
@@ -138,10 +135,8 @@ async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreE
             name,
         })
         .collect();
-    let plan = plan_rekey(&rows, &synonyms, &names);
-    if plan.writes() == 0 {
-        return Ok(plan);
-    }
+    // Before any change, and the marker is one: the holder may be an old
+    // process, and what it writes later is in keys no later run looks for.
     let live: Vec<(String, String)> = sqlx::query_as(
         "SELECT session_id, holder FROM session_leases \
          WHERE expires_at > strftime('%Y-%m-%dT%H:%M:%fZ','now')",
@@ -150,12 +145,9 @@ async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreE
     .await
     .map_err(|e| db_err("rekey: read live leases", e))?;
     if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
-        return Err(crate::store::rekey::live_lease_err(
-            session,
-            holder,
-            plan.writes(),
-        ));
+        return Err(crate::store::rekey::live_lease_err(session, holder));
     }
+    let plan = plan_rekey(&rows, &synonyms, &names);
     // Every changed row parks on its placeholder first, then takes its new
     // key. A row that is already there (set aside by an earlier run) or
     // that ends there (set aside by this one) skips that pass.

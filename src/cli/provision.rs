@@ -37,8 +37,8 @@ use crate::store::{GraphStore, StoreKind};
 /// After the schema, every durable kind re-keys the concepts, durable names
 /// and synonym rows an older rule keyed (identifier tokens stemmed before
 /// #148, empty stems kept before #301, outside marks read before #374); see
-/// [`crate::store::rekey`]. Refused while a session is held; a rerun is a
-/// no-op. Since #374 a store is refused at attach until this has run. Once a
+/// [`crate::store::rekey`]. Refused while a session is held, also when
+/// there is nothing to re-key; a rerun is a no-op. Since #374 a store is refused at attach until this has run. Once a
 /// re-key has finished with nothing left behind, the store records it and
 /// later runs skip the scan (#171); `force_rekey` (`--rekey`) runs it anyway.
 /// A run that reports something records that too, and every later run
