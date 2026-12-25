@@ -526,7 +526,7 @@ impl GraphStore for Shared {
 const AGENT: &str = "agent-a";
 
 /// The serve under test, running in the background.
-struct PinnedServe {
+pub(super) struct PinnedServe {
     registry: Arc<SessionRegistry>,
     early: EarlyShutdown,
     task: tokio::task::JoinHandle<Result<(), LamboError>>,
@@ -535,7 +535,7 @@ struct PinnedServe {
 impl PinnedServe {
     /// Start `serve_pinned` over `store` for `sessions` on a loopback port
     /// the kernel picks, with `opts` adjusted by `tweak`.
-    async fn start(
+    pub(super) async fn start(
         store: &Arc<MemoryStore>,
         sessions: &[&str],
         tweak: impl FnOnce(&mut ServeOptions),
@@ -575,7 +575,7 @@ impl PinnedServe {
     }
 
     /// Shut the serve down as a SIGTERM would, and return its outcome.
-    async fn stop(self) -> Result<(), LamboError> {
+    pub(super) async fn stop(self) -> Result<(), LamboError> {
         self.early.simulate_signal();
         tokio::time::timeout(Duration::from_secs(30), self.task)
             .await
@@ -583,7 +583,7 @@ impl PinnedServe {
             .expect("the serve task does not panic")
     }
 
-    fn attached(&self, id: &str) -> Option<Arc<AttachedSession>> {
+    pub(super) fn attached(&self, id: &str) -> Option<Arc<AttachedSession>> {
         self.registry
             .attached()
             .into_iter()
@@ -702,7 +702,7 @@ async fn a_detached_session_s_handle_is_gone_before_it_is_attached_again() {
 }
 
 /// The HTTP address the serve bound, from its listening line.
-async fn bound_addr(logs: &crate::test_util::CapturedLogs) -> SocketAddr {
+pub(super) async fn bound_addr(logs: &crate::test_util::CapturedLogs) -> SocketAddr {
     let mut found = None;
     until(Duration::from_secs(10), "the listening line", || {
         found = logs

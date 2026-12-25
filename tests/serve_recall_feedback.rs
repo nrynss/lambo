@@ -33,6 +33,17 @@ struct Serve {
 
 impl Serve {
     fn spawn(cfg: &Path, agent: &str, runtime: &RuntimeDir, feedback: Option<&Path>) -> Self {
+        Self::spawn_logging(cfg, agent, runtime, feedback, Stdio::inherit())
+    }
+
+    /// [`Serve::spawn`], with the process log, which is stderr, sent to `log`.
+    fn spawn_logging(
+        cfg: &Path,
+        agent: &str,
+        runtime: &RuntimeDir,
+        feedback: Option<&Path>,
+        log: Stdio,
+    ) -> Self {
         let mut command = common::lambo_command();
         command.env(RUNTIME_DIR_VAR, runtime.path()).args([
             "--config",
@@ -52,7 +63,7 @@ impl Serve {
             command
                 .stdin(Stdio::piped())
                 .stdout(Stdio::piped())
-                .stderr(Stdio::inherit())
+                .stderr(log)
                 .spawn()
                 .unwrap_or_else(|e| panic!("spawn {agent}: {e}")),
         );
@@ -406,14 +417,29 @@ fn restart_refuses_old_handles() {
 
 /// A second client reaches the holder through the proxy. Its handles are the
 /// holder's: issued there, answered there, and owned by the agent id it
-/// sent. The proxy's own `--feedback` path is never opened.
+/// sent. The proxy's own `--feedback` path is never opened, and the proxy says
+/// so once; the holder does not.
 #[test]
 fn a_proxied_client_uses_the_holders_handles() {
     let (dir, cfg) = scratch("proxy");
     let runtime = RuntimeDir::new();
     let (holder_file, proxy_file) = (dir.join("holder.jsonl"), dir.join("proxy.jsonl"));
-    let mut a = Serve::spawn(&cfg, "agent-a", &runtime, Some(&holder_file));
-    let mut b = Serve::spawn(&cfg, "agent-b", &runtime, Some(&proxy_file));
+    let (holder_log, proxy_log) = (dir.join("holder.log"), dir.join("proxy.log"));
+    let log_to = |path: &Path| Stdio::from(std::fs::File::create(path).expect("log file"));
+    let mut a = Serve::spawn_logging(
+        &cfg,
+        "agent-a",
+        &runtime,
+        Some(&holder_file),
+        log_to(&holder_log),
+    );
+    let mut b = Serve::spawn_logging(
+        &cfg,
+        "agent-b",
+        &runtime,
+        Some(&proxy_file),
+        log_to(&proxy_log),
+    );
 
     a.write(
         "lambo_derive",
@@ -458,6 +484,20 @@ fn a_proxied_client_uses_the_holders_handles() {
     a.stop();
 
     assert!(!proxy_file.exists(), "the proxy opened its own event file");
+    let warned = |log: &Path| -> Vec<String> {
+        let said = std::fs::read_to_string(log).expect("process log");
+        said.lines()
+            .filter(|l| l.contains("--feedback is ignored"))
+            .map(str::to_string)
+            .collect()
+    };
+    let said = warned(&proxy_log);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0].contains("WARN") && said[0].contains(proxy_file.to_str().unwrap()),
+        "{said:?}"
+    );
+    assert_eq!(warned(&holder_log), [""; 0], "the holder ignores nothing");
     let lines = lines_of(&holder_file);
     let kinds: Vec<&str> = lines.iter().map(|l| l["kind"].as_str().unwrap()).collect();
     assert_eq!(kinds, ["exposure", "feedback_refused", "feedback"]);
@@ -465,4 +505,64 @@ fn a_proxied_client_uses_the_holders_handles() {
     assert_eq!(lines[1]["reason"], json!("foreign"));
     assert_eq!(lines[2]["carried_by"], json!("lambo_record_action"));
     assert_eq!(lines[2]["agent_id"], json!("agent-b"));
+}
+
+/// An event file whose open never returns (a FIFO nobody reads) delays no
+/// call. The shutdown waits for its writer as long as for the ledger's, then
+/// gives up and says which file and which counter it is about.
+#[test]
+fn a_stuck_event_file_delays_nothing_and_is_named_at_the_shutdown() {
+    let (dir, cfg) = scratch("stuck");
+    let runtime = RuntimeDir::new();
+    let (fifo, log) = (dir.join("feedback.fifo"), dir.join("serve.log"));
+    let made = Command::new("mkfifo").arg(&fifo).status();
+    if !made.is_ok_and(|status| status.success()) {
+        eprintln!("skipped: no FIFO can be made here");
+        return;
+    }
+    let mut s = Serve::spawn_logging(
+        &cfg,
+        "agent-a",
+        &runtime,
+        Some(&fifo),
+        Stdio::from(std::fs::File::create(&log).expect("log file")),
+    );
+    let recalled = s.call(
+        "lambo_recall",
+        json!({"agent_id": "agent-a", "query": "retry queue"}),
+    );
+    let handle = &recalled["result"]["structuredContent"]["recall_id"];
+    let out = s.write(
+        "lambo_derive",
+        with_feedback(
+            derive("agent-a", "the retry queue drains oldest first"),
+            json!({"recall_id": handle, "effect": "none"}),
+        ),
+    );
+    assert_eq!(
+        out["result"]["structuredContent"]["feedback"],
+        json!({"status": "accepted"}),
+        "{out}"
+    );
+    s.stop();
+
+    let said = std::fs::read_to_string(&log).expect("process log");
+    let about = |what: &str| -> &str {
+        let mut lines = said.lines().filter(|l| l.contains(what));
+        let line = lines.next().unwrap_or_else(|| panic!("{what}: {said}"));
+        assert_eq!(lines.next(), None, "once: {said}");
+        line
+    };
+    let gave_up = about("writer did not drain within the shutdown budget");
+    assert!(
+        gave_up.contains("recall feedback event file:")
+            && gave_up.contains("feedback_dropped_lines"),
+        "{gave_up}"
+    );
+    let closed = about("recall feedback event file closed");
+    assert!(
+        closed.contains("written=0") && closed.contains("dropped=2"),
+        "{closed}"
+    );
+    assert!(!said.contains("ledger_dropped_lines"), "{said}");
 }

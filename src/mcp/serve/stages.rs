@@ -47,7 +47,8 @@ pub(crate) enum Stage {
     BackgroundTasks,
     /// 6: `Hub::release`.
     EndpointRelease,
-    /// 7: `close_ledger`.
+    /// 7: `close_logs`: the call ledger and the recall feedback event file
+    /// (#380) drain side by side. The name in the log is still `ledger_close`.
     LedgerClose,
 }
 
