@@ -329,6 +329,22 @@ pub(crate) fn text_match(g: &Graph, node: NodeId, created: bool) -> crate::types
         _ => (ConceptType::Entity, ""),
     };
     crate::types::TextMatch::new((!created).then_some(node), concept_type, content)
+        .reached(written_as(g, content) == Some(node))
+}
+
+/// The one concept a label write of `content` is, without a repo scope, if
+/// it is one: the durable name's target, else the match. `canonicalize`
+/// answers the same, but builds this refusal when there are two.
+fn written_as(g: &Graph, content: &str) -> Option<NodeId> {
+    if let Some(name) = g.name_for_text(content) {
+        return Some(name.node_id);
+    }
+    let key = crate::graph::canonical::text_key(content, g);
+    let order = crate::graph::canonical::ordered_stems(content);
+    match g.match_concept(ConceptType::Entity, &key, &order, &Default::default()) {
+        crate::graph::ConceptMatch::One(node) => Some(node),
+        _ => None,
+    }
 }
 
 /// The refusal of a label text that matches both `label` and `statement`

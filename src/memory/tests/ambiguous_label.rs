@@ -719,6 +719,67 @@ async fn every_way_out_the_refusal_gives_works() {
     }
 }
 
+/// A full node id in `depends_on` cites its concept even when its text would
+/// be ambiguous: the id is never judged as text, at the ack or the commit,
+/// with or without a scope.
+#[tokio::test]
+async fn a_full_id_whose_text_matches_two_concepts_still_cites_its_node() {
+    for r in RIGS {
+        let mem = rig(r, "ambiguous-id-text").await;
+        let evidence = stored(&mem, "evidence", Logic).await;
+        let id = evidence.to_string();
+        let mut parts: Vec<&str> = id.split('-').collect();
+        parts.reverse();
+        stored(&mem, &parts.join(" "), Entity).await;
+        stored(&mem, &id, Logic).await;
+        let by_id = [id.as_str()];
+        for scope in SCOPES {
+            let cites = act(scope, "cites it", &[], &[], &by_id);
+            let out = mem.record_action_as(&agent(), &cites).unwrap();
+            assert!(
+                edge(&mem, out.action_node, evidence, EdgeType::Dependency),
+                "{r:?}: {scope:?}"
+            );
+            mem.record_action_async_as(&agent(), &cites)
+                .await
+                .unwrap_or_else(|e| panic!("{r:?}: {scope:?}: {e}"));
+        }
+        mem.close().await.unwrap();
+    }
+}
+
+/// A legacy synonym row on the label's own text gives it another key, so its
+/// spelling is not offered: written, it would be a new concept.
+#[tokio::test]
+async fn a_label_whose_spelling_a_synonym_row_redirects_is_not_offered_by_it() {
+    for r in RIGS {
+        let mem = rig(r, "ambiguous-row-spelling").await;
+        let label = stored(&mem, LABEL, Entity).await;
+        let logic = stored(&mem, TEXT, Logic).await;
+        mem.graph.write().declare_synonym(LABEL, "another label");
+        let err = derive(&mem, &[(TEXT, Entity)], &[]).await.unwrap_err();
+        assert_eq!(sides(&err), both(label, logic), "{r:?}");
+        let err = err.to_string();
+        assert!(!err.contains("write it as"), "{err}");
+        assert!(
+            err.contains("to mean the label, use its durable name if it has one;"),
+            "{err}"
+        );
+        let out = derive(&mem, &[(LABEL, Entity)], &[]).await.unwrap();
+        assert_eq!(
+            out.matched,
+            vec![],
+            "{r:?}: the spelling is another concept"
+        );
+        assert!(mem.declare_name("table-layout", label).unwrap());
+        let out = derive(&mem, &[("table-layout", Entity)], &[])
+            .await
+            .unwrap();
+        assert_eq!(out.matched, vec![label], "{r:?}");
+        mem.close().await.unwrap();
+    }
+}
+
 /// The edges that touch `node`, for a before-and-after comparison.
 fn edges_of(mem: &Memory, node: NodeId) -> Vec<Edge> {
     let mut edges: Vec<Edge> = mem

@@ -815,13 +815,13 @@ pub(crate) fn unresolved_ids<'a>(
         if !is_hyphenated_id(d) {
             continue;
         }
-        let by_id = parse_full_id(d).is_some_and(|id| graph.node(id).is_some());
+        // An id that names a node is never read as text, so its text is not
+        // judged: it could be ambiguous (#403).
+        if parse_full_id(d).is_some_and(|id| graph.node(id).is_some()) {
+            continue;
+        }
         // `depends_on` text is a label (#375).
-        let by_text = matches!(
-            canonicalize(d, ConceptType::Entity, graph)?,
-            CanonicalizeResult::Matched { .. }
-        );
-        if !by_id && !by_text {
+        if let CanonicalizeResult::Unmatched { .. } = canonicalize(d, ConceptType::Entity, graph)? {
             out.push(d);
         }
     }
@@ -865,6 +865,14 @@ fn resolve_dependency(
     let refuse = |kind| {
         crate::surface::resolve::refusal(ReferenceField::ActionDependsOn, Some(action), entry, kind)
     };
+    // `node`, if the ack resolved the entry to it too.
+    let pinned = |node| match expected {
+        Some(accepted) if accepted != Some(node) => Err(refuse(ReferenceRefusalKind::Changed {
+            accepted,
+            now: Some(node),
+        })),
+        _ => Ok((node, Some(node))),
+    };
     // A `depends_on` entry can be given as a full node id, so its ambiguity
     // is the citation's refusal, with both ids, not the one for a text the
     // write creates.
@@ -900,15 +908,18 @@ fn resolve_dependency(
             entry,
             repo_scope,
         )?;
-        if let Some(accepted) = expected
-            && accepted != Some(node)
-        {
-            return Err(refuse(ReferenceRefusalKind::Changed {
-                accepted,
-                now: Some(node),
-            }));
+        return pinned(node);
+    }
+    // An id that names a concept cites it, whatever its text would match: the
+    // text is not judged, since it could be ambiguous (#403).
+    if is_hyphenated_id(entry) {
+        match parse_full_id(entry).map(|id| (id, graph.node(id))) {
+            Some((id, Some(Node::Concept(_)))) => return pinned(id),
+            Some((_, Some(Node::Interaction(_)))) => {
+                return Err(refuse(ReferenceRefusalKind::NotAConcept))
+            }
+            _ => {}
         }
-        return Ok((node, Some(node)));
     }
     // #129 (review M1): under a repo scope, entry text is inferred. An
     // existing (or, earlier in this action, planned) scoped path is that
@@ -936,20 +947,11 @@ fn resolve_dependency(
             }
         },
     };
-    let mut pin = if is_hyphenated_id(entry) {
-        match parse_full_id(entry).map(|id| (id, graph.node(id))) {
-            Some((id, Some(Node::Concept(_)))) => Some(id),
-            Some((_, Some(Node::Interaction(_)))) => {
-                return Err(refuse(ReferenceRefusalKind::NotAConcept))
-            }
-            _ => None,
-        }
-    } else if is_short_id_shaped(entry)
+    let mut pin = if is_short_id_shaped(entry)
         && !matches!(
             canonicalize_resource(entry, graph, text_kind, repo_scope).map_err(ambiguous)?,
             CanonicalizeResult::Matched { .. }
-        )
-    {
+        ) {
         match short_id_matches(graph, entry).as_slice() {
             [] => None,
             [one] => Some(*one),
