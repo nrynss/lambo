@@ -256,9 +256,9 @@ AUDIT_PER_CLASS = 20
 AUDIT_CLASSES = ("answerable", "no_answer")
 
 
-def audit_sheet(queries: list[dict], corpus: list[dict], instructions: str, per_class: int = AUDIT_PER_CLASS) -> dict:
-    """`per_class` agreed questions of each class, drawn with the seed, in a
-    seeded order, with the corpus and without any model label."""
+def audit_draw(queries: list[dict], per_class: int = AUDIT_PER_CLASS) -> list[str]:
+    """The ids of `per_class` agreed questions of each class, drawn with the
+    seed, in a seeded order."""
     drawn = []
     for cls in AUDIT_CLASSES:
         ids = sorted(q["id"] for q in queries if q["kind"] == cls)
@@ -266,6 +266,12 @@ def audit_sheet(queries: list[dict], corpus: list[dict], instructions: str, per_
             raise Problem(f"only {len(ids)} agreed {cls} questions, {per_class} are needed")
         drawn += random.Random(f"{cb.SEED}:audit:{cls}").sample(ids, per_class)
     random.Random(f"{cb.SEED}:audit:order").shuffle(drawn)
+    return drawn
+
+
+def audit_sheet(queries: list[dict], corpus: list[dict], instructions: str, per_class: int = AUDIT_PER_CLASS) -> dict:
+    """The drawn questions with the corpus and without any model label."""
+    drawn = audit_draw(queries, per_class)
     text = {q["id"]: q["query"] for q in queries}
     concepts = sorted(corpus, key=lambda c: c["id"])
     random.Random(f"{cb.SEED}:audit:corpus").shuffle(concepts)
@@ -285,14 +291,19 @@ def wilson(errors: int, n: int) -> list[float] | None:
     return [max(0.0, (mid - half) / (1 + z * z / n)), min(1.0, (mid + half) / (1 + z * z / n))]
 
 
-def audit_score(filled: dict, queries: list[dict], corpus: list[dict]) -> dict:
-    """The owner's class of each audited question against the agreed one."""
+def audit_score(filled: dict, queries: list[dict], corpus: list[dict], per_class: int = AUDIT_PER_CLASS) -> dict:
+    """The owner's class of each audited question against the agreed one. The
+    sheet must hold the questions that were drawn, each once and no other: an
+    error rate over a part of them is not that of the sample."""
     kind = {q["id"]: q["kind"] for q in queries}
     known = {c["id"] for c in corpus}
     rows = filled.get("questions", [])
-    if any(r.get("id") not in kind or kind[r["id"]] not in AUDIT_CLASSES for r in rows) \
-            or len({r["id"] for r in rows}) != len(rows):
-        raise Problem("the sheet holds a question that is not an agreed question of the slice, or a repeat")
+    drawn = set(audit_draw(queries, per_class))
+    found = drawn & {r.get("id") for r in rows}
+    if len(found) != len(drawn) or len(rows) != len(drawn):
+        raise Problem(f"{len(drawn) - len(found)} of the {len(drawn)} drawn questions are missing and "
+                      f"{len(rows) - len(found)} rows are not of the draw or are repeats: score the whole sheet "
+                      "that audit-sheet wrote")
     blank = sum(not (isinstance(r.get("answers"), list) and isinstance(r.get("helps"), list)) for r in rows)
     if blank:
         raise Problem(f"{blank} of {len(rows)} questions are not filled in")
@@ -351,7 +362,7 @@ def main(argv: list[str] | None = None, target: int = TARGET, per_class: int = A
                 print(f"audit sheet: {len(made['questions'])} questions and {len(corpus)} concepts in "
                       f"{work / 'audit' / 'sheet.json'}")
                 return 0
-            result = audit_score(load(work / "audit" / "sheet.json"), queries, corpus)
+            result = audit_score(load(work / "audit" / "sheet.json"), queries, corpus, per_class)
             dump(work / "audit" / "result.json", result)
             print(f"audit: {result['audited']} questions; "
                   + "; ".join(f"{c}: {v['wrong']} of {v['audited']} wrong" for c, v in result["classes"].items())
@@ -375,7 +386,7 @@ def main(argv: list[str] | None = None, target: int = TARGET, per_class: int = A
             k = x["calibration_kappa"]
             print(f"after batch {x['batch']}: {x['questions']} questions; agreed no-answer "
                   + ", ".join(f"{s} {n}" for s, n in x["agreed_no_answer"].items())
-                  + f"; calibration kappa {'n/a' if k is None else format(k, '.3f')}")
+                  + f"; calibration kappa {'n/a' if k is None else format(float(k), '.3f')}")
         if a.step == "status":
             print(f"{done} batches labelled. {todo}")
             return 0

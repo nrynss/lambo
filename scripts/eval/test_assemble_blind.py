@@ -380,6 +380,33 @@ class Audit(unittest.TestCase):
         path.write_text(json.dumps(sheet), encoding="utf-8")
         self.assertIn("not in the corpus", s.run("audit-score")[1])
 
+    def test_only_the_whole_drawn_sample_is_scored(self):
+        s = self.frozen()
+        s.run("audit-sheet")
+        path, result = s.work / "audit" / "sheet.json", s.work / "audit" / "result.json"
+        sheet = json.loads(path.read_text(encoding="utf-8"))
+        for q in sheet["questions"]:
+            q["answers"], q["helps"] = [], []
+        drawn = [q["id"] for q in sheet["questions"]]
+        kind = {q["id"]: q["kind"] for q in json.loads((s.blind / "queries.json").read_text(encoding="utf-8"))}
+        other = next(i for i in kind if i not in drawn and kind[i] == kind[drawn[0]])
+        rows = sheet["questions"]
+        for edited, message in [
+            (rows[1:], "1 of the 4 drawn questions are missing and 0 rows are not of the draw"),
+            ([dict(rows[0], id=other), *rows[1:]], "1 of the 4 drawn questions are missing and 1 rows are not of the draw"),
+            ([*rows, dict(rows[0], id=other)], "0 of the 4 drawn questions are missing and 1 rows are not of the draw"),
+            ([*rows, rows[0]], "0 of the 4 drawn questions are missing and 1 rows are not of the draw"),
+            ([], "4 of the 4 drawn questions are missing and 0 rows are not of the draw"),
+        ]:
+            path.write_text(json.dumps(dict(sheet, questions=edited)), encoding="utf-8")
+            code, out = s.run("audit-score")
+            self.assertEqual(code, 2, out)
+            self.assertIn(message, out)
+            self.assertFalse(leaks(out, s))
+            self.assertFalse(result.exists())
+        path.write_text(json.dumps(dict(sheet, questions=rows[::-1])), encoding="utf-8")
+        self.assertEqual(s.run("audit-score")[0], 0)
+
     def test_wilson_interval(self):
         lo, hi = ab.wilson(0, 20)
         self.assertEqual(lo, 0.0)
