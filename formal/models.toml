@@ -1051,17 +1051,15 @@ rust = [
   "src/store/sqlite/schema.rs#key_index_is_labels_only",
 ]
 
-# The handle table planned for #380. It models no Rust of today: there is no
-# src/feedback.rs yet. The place every call passes, where the table is to be
-# consulted, is listed, so that the change that brings it to the Rust flags
-# this file, which then becomes Feedback/Spec.lean and Feedback/Proofs.lean
-# with an entry for src/feedback.rs.
+# The handle table of recall feedback (#380): the whole module, which is the
+# table, the judgement and the parsing in front of it. Its tests
+# (src/feedback/tests.rs) are left out. Nothing calls the module yet.
 [[model]]
-lean = "formal/LamboProofs/Feedback/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:52484235f0ab7adf514ec1b4cd98ae7f282152339406b14bfe3092969686642b"
+lean = "formal/LamboProofs/Feedback/Spec.lean"
+read_against = "13c569a2"
+read_digest = "v2:sha256:ec89bed2df1f376e515921b92751ad7de31a75042222c528404ff0e4fbb306b3"
 rust = [
-  "src/mcp/server.rs#call_tool",
+  "src/feedback.rs",
 ]
 
 # The rule planned for #386: today's loop and its caller, the key it asks the

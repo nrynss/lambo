@@ -42,7 +42,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Drain/Proofs/Replay.lean` | 44 | 37 | 0 | 0 | 0 | 0 |
 | `Drain/Proofs/Worker.lean` | 25 | 20 | 0 | 0 | 0 | 0 |
 | `Expand.lean` | 25 | 20 | 2 | 2 | 0 | 0 |
-| `Feedback/Planned.lean` | 12 | 9 | 0 | 0 | 0 | 0 |
+| `Feedback/Proofs.lean` | 12 | 9 | 0 | 0 | 0 | 0 |
 | `Fit.lean` | 73 | 54 | 4 | 4 | 0 | 0 |
 | `Flush/Errors.lean` | 49 | 29 | 0 | 0 | 0 | 0 |
 | `Flush/Loop.lean` | 100 | 59 | 5 | 5 | 0 | 0 |
@@ -84,7 +84,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
 | **Total** | 2604 | 1564 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1521, simp 37, example 6, anchor 296, ledger 216, rust 281, audit 923.
+Other references, theorems with at least one: named 1521, simp 37, example 6, anchor 296, ledger 216, rust 283, audit 923.
 
 ## `BatchQueue/Pure.lean`
 
