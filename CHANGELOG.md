@@ -118,6 +118,11 @@
     `stored_key::tie_form`; and a check that a durable name's key is no other
     concept's key must compare the name with `stored_key::lookup_key`. A key of
     an action is about twice as long as its text's canonical key.
+- **Breaking (library API):** `graph::canonical::normalize_tokens` is now the
+  rule for search terms: it drops the punctuation at the edges of each word
+  (#374). It returned the words of the canonical key, and it still compiles
+  where that was meant. Use the new `graph::canonical::key_tokens` for anything
+  compared with a stored key.
 - No schema change, no migration, and nothing stored changes.
 
 ### Fixed
@@ -128,12 +133,13 @@
   `embedder.`, unstemmed, and the query `embedder` gave it no keyword credit;
   `leases` did not find `renew the writer lease.` either. The keyword index
   and the query now drop the punctuation at the edges of each word (a final
-  `.` `,` `;` `:` `!` `?`, a leading `,` or `;`, and quotes, backticks,
-  brackets and dashes on either side) before the word is tested as a stopword
-  and stemmed.
+  `.` `,` `;` `:` `!` `?`, a leading `,` or `;`, and quotes, backticks, dashes
+  and round, square or curly brackets on either side) before the word is tested
+  as a stopword and stemmed.
   - What a name carries stays: `C#`, `#198`, `<5`, `50%`, `.env`, `./x`,
     `::1`, `v0.5.0`, `src/main.rs` and `2001:db8::/32` are still one term each
-    and match only themselves.
+    and match only themselves. So do other marks: `**lease**`, `（lease）`,
+    `「lease」` and `lease．` are still not found by the word `lease`.
   - Nothing stored changes and there is no migration step: the index is built
     in memory from the stored text when a session loads. Canonical keys, order
     sequences, action keys and name keys are derived as before (the library's

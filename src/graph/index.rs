@@ -612,6 +612,19 @@ mod tests {
         );
     }
 
+    /// #374: only the listed marks are dropped. Markdown's `*`, the
+    /// full-width round brackets and full stop, and the corner brackets stay
+    /// on the word, so the bare word is another term. The docs name them.
+    #[test]
+    fn marks_outside_the_lists_stay_on_a_search_term() {
+        let bare = normalize_tokens("lease");
+        for word in ["**lease**", "（lease）", "「lease」", "lease．"] {
+            let terms = normalize_tokens(word);
+            assert_eq!(terms.len(), 1, "{word:?}: {terms:?}");
+            assert_ne!(terms, bare, "{word:?}");
+        }
+    }
+
     /// #374 through the index: a query word finds a document whose word
     /// carries edge punctuation, in its stemmed form too, and a query with
     /// edge punctuation finds the bare word.

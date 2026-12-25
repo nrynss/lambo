@@ -223,7 +223,7 @@ fn split_camel_case(s: &str) -> String {
 /// camelCase split comes before lowercasing, which would erase the boundary
 /// (module docs, ordering note). NO sort, NO synonym
 /// lookup, NO join (those are [`canonical_key`]'s job). Pure — no `Graph`
-/// dependency, so recall's keyword index can tokenize without a graph.
+/// dependency.
 ///
 /// ## Why NFC
 ///
@@ -333,6 +333,11 @@ const SEARCH_TRAIL: &[char] = &[
 /// stay whole, and `main.rs.` is `main.rs`. A word that is only marks
 /// (`—`, `...`) gives no term. An opening bracket at the end of a word and a
 /// closing one at its start stay: `foo()` is the term `foo(` on both sides.
+/// A mark in neither list stays too, so the query `lease` does not match
+/// Markdown's `**lease**`, the full-width `（lease）` and `lease．`, or
+/// `「lease」`.
+///
+/// Pure, with no `Graph` dependency, so the index can tokenize without one.
 ///
 /// This rule only ranks. It may be loose where the key may not: two texts
 /// with the same terms are still two concepts unless their keys and word
@@ -426,10 +431,6 @@ pub fn identifier_tokens(folded: &str) -> Vec<&str> {
 ///   an arrow: `a<5`, `Vec<5>` and `<5e3` all give `<` with `5`.
 /// * Invisible characters ([`is_invisible`]) between the operator and the
 ///   number count as whitespace.
-pub fn number_comparisons(content: &str) -> Vec<(String, String)> {
-    let chars: Vec<char> = content.nfc().collect();
-    let mut out = Vec::new();
-    let mut i = 0;
 ///
 /// **Not covered**, and answered as before #374:
 ///
@@ -439,6 +440,10 @@ pub fn number_comparisons(content: &str) -> Vec<(String, String)> {
 /// * A comparison in words is not read. `at most 5` and `at least 5` name the
 ///   same identifiers, and `<= 5` and `at most 5` do not, because only one
 ///   side has a comparison.
+pub fn number_comparisons(content: &str) -> Vec<(String, String)> {
+    let chars: Vec<char> = content.nfc().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
     while i < chars.len() {
         if !chars[i].is_ascii_digit() {
             i += 1;
@@ -482,7 +487,8 @@ pub fn number_comparisons(content: &str) -> Vec<(String, String)> {
 /// their [`number_comparisons`] are equal too (#374). Two texts that differ
 /// in a version, hash, path, port or issue number, or in the comparison
 /// before a number (`<5` against `>5`), are different facts however close
-/// their vectors (#148, #178, #193).
+/// their vectors (#148, #178, #193). [`number_comparisons`] says which
+/// comparisons it does not read (`<$5`, `>=v18`, `at most 5`).
 pub fn same_identifiers(a: &str, b: &str) -> bool {
     if number_comparisons(a) != number_comparisons(b) {
         return false;
