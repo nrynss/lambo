@@ -459,3 +459,66 @@ async fn a_marker_from_another_key_rule_re_keys() {
         Some(crate::store::rekey::REKEY_MARKER_VALUE)
     );
 }
+
+/// #385: `provision` and `provision --rekey` leave action keys as they are,
+/// and still re-key a legacy row beside them: one that would take an
+/// action's canonical key in the action's own word order is reported and
+/// kept, and one in another word order is re-keyed.
+#[tokio::test]
+async fn provision_leaves_action_keys_unchanged() {
+    use crate::graph::canonical::ordered_stems;
+    use crate::graph::stored_key::action_key;
+    let same_order = "release 2122de39e47e";
+    let reversed = "2122de39e47e release";
+    let (store, sid) = legacy_store(&[same_order, "update users"]).await;
+    let ts = Timestamp::new(1_752_000_000, 0).unwrap();
+    let origin = NodeId::new();
+    let mut rows = vec![plant_interaction(&sid, origin, None, ts)];
+    let mut want = Vec::new();
+    for text in ["Released 2122de39e47e", reversed] {
+        let key = action_key(&canonical_key(text, |_| None), &ordered_stems(text));
+        let mut m = plant_concept(&sid, NodeId::new(), origin, text, ConceptType::Resource, ts);
+        if let Mutation::UpsertNode {
+            node: NodeKind::Concept(c),
+        } = &mut m
+        {
+            c.canonical_key = key.clone();
+        }
+        rows.push(m);
+        want.push((text.to_string(), key));
+    }
+    store
+        .flush(
+            &MutationBatch {
+                mutation_epoch: 1,
+                gc_mark: Default::default(),
+                mutations: rows,
+            },
+            None,
+        )
+        .await
+        .unwrap();
+    let actions = |all: Vec<(String, String)>| -> Vec<(String, String)> {
+        all.into_iter()
+            .filter(|(_, key)| key.starts_with("Action:v1:"))
+            .collect()
+    };
+    want.sort();
+    assert_eq!(actions(keys(&store).await), want);
+
+    for force in [false, true, true] {
+        let plan = store.rekey_canonical_keys(force).await.unwrap();
+        assert!(
+            plan.changes
+                .iter()
+                .all(|c| !c.old_key.starts_with("Action:v1:")),
+            "{plan:?}"
+        );
+        // The legacy row in an action's word order keeps its old key.
+        assert_eq!(plan.collisions.len(), 1, "{plan:?}");
+        assert_eq!(actions(keys(&store).await), want, "force: {force}");
+    }
+    let after = keys(&store).await;
+    let legacy = after.iter().find(|(c, _)| c == same_order).unwrap();
+    assert_eq!(legacy.1, legacy_canonical_key(same_order, |_| None));
+}

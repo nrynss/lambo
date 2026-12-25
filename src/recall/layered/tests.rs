@@ -27,6 +27,8 @@ struct H {
     /// The identity's type. A label (`Entity`) unless [`H::statement`] says
     /// otherwise, so a test's made-up key dedupes whatever the content.
     kind: ConceptType,
+    /// #385: the hit is an action, a `Resource` that keeps its word order.
+    action: bool,
 }
 
 /// A hit found by keyword and vector legs, with its content as canonical key.
@@ -42,6 +44,7 @@ fn kw(content: &str) -> H {
         contradicts: Vec::new(),
         superseded_by: None,
         kind: ConceptType::Entity,
+        action: false,
     }
 }
 
@@ -80,6 +83,12 @@ impl H {
     /// against a copy whose content has the same word order.
     fn statement(mut self) -> Self {
         self.kind = ConceptType::Logic;
+        self
+    }
+    /// #385: the hit is an action.
+    fn action(mut self) -> Self {
+        self.kind = ConceptType::Resource;
+        self.action = true;
         self
     }
     fn status(mut self, s: CanonizationStatus) -> Self {
@@ -150,6 +159,7 @@ fn recall(tier: usize, hits: &[H], extra: &[&str]) -> TierRecall {
             canonical_key: h.key.clone(),
             embedding: h.embedding.clone(),
             concept_type: Some(h.kind),
+            action: h.action,
             order: Some(crate::graph::canonical::ordered_stems(&h.content)),
         });
         out_hits.push(hit);
@@ -963,6 +973,45 @@ fn a_reordered_statement_in_another_layer_stays_its_own_hit() {
     let r = run(&lists, params(10));
     assert_eq!(order(&r), ["lambo/schema user", "general/user schema"]);
     assert_eq!(r.hits[0].also.len(), 1, "the team label");
+}
+
+/// #385: two actions that differ only in direction are two hits across
+/// layers, though they are `Resource`s with one lookup key; a layer's copy
+/// of an action in its own word order still joins it. An action stored
+/// before #385, a plain `Resource` label, joins an action only in the
+/// action's word order.
+#[test]
+fn a_reversed_action_in_another_layer_stays_its_own_hit() {
+    const THERE: &str = "moved lease from store to graph";
+    const BACK: &str = "moved lease from graph to store";
+    const RESTATED: &str = "Moved the lease from store to graph";
+    let key = crate::graph::canonical::canonical_key(THERE, |_| None);
+    let act = |content: &str| kw(content).key(&key).action();
+    let lists = [
+        primary(&[act(THERE)]),
+        layer(1, "general", 0.5, &[act(BACK), act(RESTATED)]),
+    ];
+    let r = run(&lists, params(10));
+    assert_eq!(
+        order(&r),
+        [format!("lambo/{THERE}"), format!("general/{BACK}")]
+    );
+    assert_eq!(r.hits[0].also.len(), 1, "the copy in the same word order");
+    assert!(r.hits[1].also.is_empty());
+
+    let old = |content: &str| {
+        let mut h = kw(content).key(&key);
+        h.kind = ConceptType::Resource;
+        h
+    };
+    for (copy, joins) in [(THERE, true), (BACK, false)] {
+        let lists = [
+            primary(&[act(THERE)]),
+            layer(1, "general", 0.5, &[old(copy)]),
+        ];
+        let r = run(&lists, params(10));
+        assert_eq!(r.hits.len(), if joins { 1 } else { 2 }, "{copy}");
+    }
 }
 
 /// #375: the copies `top_k` cut are matched by key too, in the walk and

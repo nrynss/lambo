@@ -741,6 +741,86 @@ async fn check_keyword_candidates_on_planted_concept(store: &CockroachStore) {
     assert!(matches!(err, StoreError::SessionNotFound(_)));
 }
 
+/// #385: two actions in reversed word orders are two rows under two keys,
+/// a second row with one action key is refused by the unique index, and the
+/// keyword leg reads an action by its text, never by its key's prefix.
+async fn check_actions_keep_their_keys_and_are_read_by_their_text(store: &CockroachStore) {
+    use crate::graph::canonical::{canonical_key, ordered_stems};
+    use crate::graph::stored_key::action_key;
+    let sid = SessionId::from(format!("conformance-action-{}", Uuid::new_v4()));
+    let i1 = NodeId::new();
+    let ts = Timestamp::now();
+    let row = |id: NodeId, content: &str| {
+        let mut m = plant_concept(&sid, id, i1, content, ts, None);
+        if let Mutation::UpsertNode {
+            node: Node::Concept(c),
+        } = &mut m
+        {
+            c.concept_type = ConceptType::Resource;
+            c.canonical_key =
+                action_key(&canonical_key(content, |_| None), &ordered_stems(content));
+        }
+        m
+    };
+    let batch = |mutations| MutationBatch {
+        mutation_epoch: 0,
+        gc_mark: Default::default(),
+        mutations,
+    };
+    let (there, back) = (NodeId::new(), NodeId::new());
+    store
+        .flush(
+            &batch(vec![
+                plant_interaction(&sid, i1, ts),
+                row(there, "moved lease from store to graph"),
+                row(back, "moved lease from graph to store"),
+            ]),
+            None,
+        )
+        .await
+        .expect("two reversed actions");
+    store
+        .flush(
+            &batch(vec![row(
+                NodeId::new(),
+                "Moved the lease from store to graph",
+            )]),
+            None,
+        )
+        .await
+        .expect_err("a second row with the first action's key");
+    for token in ["action", "v1"] {
+        let hits = store
+            .keyword_candidates(&sid, &[token.into()], 5)
+            .await
+            .unwrap();
+        assert!(hits.is_empty(), "{token}: {hits:?}");
+    }
+    let hits = store
+        .keyword_candidates(&sid, &["graph".into()], 5)
+        .await
+        .unwrap();
+    let mut found: Vec<NodeId> = hits.iter().map(|h| h.item).collect();
+    found.sort_by_key(|id| id.0);
+    let mut both = vec![there, back];
+    both.sort_by_key(|id| id.0);
+    assert_eq!(found, both);
+    let snap = store.load_session(&sid).await.unwrap();
+    let mut keys: Vec<&str> = snap
+        .concepts
+        .iter()
+        .map(|c| c.canonical_key.as_str())
+        .collect();
+    keys.sort_unstable();
+    assert_eq!(
+        keys,
+        [
+            "Action:v1:from graph leas move store\tmove leas from graph store",
+            "Action:v1:from graph leas move store\tmove leas from store graph",
+        ]
+    );
+}
+
 async fn check_keyword_mixed_case_ranks_like_memory_store(store: &CockroachStore) {
     // Regression (P3 review R1): the SQL predicate lowercases content/key, so the
     // score must fold case too. A mixed-case concept ("Register User") matched by
@@ -1851,6 +1931,7 @@ async fn conformance_suite() {
     check_vector_candidates_are_session_scoped(&store).await;
     check_vector_explain_is_global_topk(&store).await;
     check_keyword_candidates_on_planted_concept(&store).await;
+    check_actions_keep_their_keys_and_are_read_by_their_text(&store).await;
     check_keyword_mixed_case_ranks_like_memory_store(&store).await;
     check_legal_demote_flush_partial_index(&store).await;
     check_chunk_group_id_survives_flush_load(&store).await;

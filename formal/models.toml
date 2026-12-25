@@ -60,8 +60,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Order.lean"
-read_against = "f167e6f0"
-read_digest = "v2:sha256:efd8204329063add6af1e83d2a9da13b3dffb078a43ef351855da664fa0a48da"
+read_against = "50fc193a"
+read_digest = "v2:sha256:2fbac8dd786c6d5520ffda6a6e13f697c1e9740bf2787a6c234d8f076e6fa197"
 rust = [
   "src/types/mod.rs#tie_break_by_key",
   "src/daemon/score.rs#rescore",
@@ -133,8 +133,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Gc.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:fd3c8c69b67484af3b4f52fdf120c5eb5bdd1e92cd3b3e13ecbcfcd8d7f32b76"
+read_against = "50fc193a"
+read_digest = "v2:sha256:037e52e8a4d60636aeebce5675a033f233285eeea9c4b5e1b6b77be822ccf421"
 rust = [
   "src/daemon/gc.rs",
   "src/graph/graph/transitions.rs#bump_gc_survived",
@@ -148,8 +148,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "9a98ff3d"
-read_digest = "v2:sha256:247f9e75a57750474ef11439673d90bdec77f72daa7de526b9f652e0dc254844"
+read_against = "37d4e74e"
+read_digest = "v2:sha256:d08047231a697ad59468ee2aa8c180e052a519ab0dda6a6db9d65e8a4cc48fde"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -168,8 +168,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "3cedfd9b"
-read_digest = "v2:sha256:c8cbdf9a46db3961f40416ba06c73446654e1827272b8793f2b9a72e66322f54"
+read_against = "9f97d057"
+read_digest = "v2:sha256:9d2cbf3d5b796b070cc769b816c033b1f5ae14078d39875dcc24a3d5d1b282de"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -265,8 +265,8 @@ rust = [
 # The store applying a re-embed's batch (#322).
 [[model]]
 lean = "formal/LamboProofs/Contract/Store.lean"
-read_against = "50674088"
-read_digest = "v2:sha256:87d89f923c97573d3d73a6581ab7dda15bf106c70a525f1daab238987a4fbff2"
+read_against = "50fc193a"
+read_digest = "v2:sha256:b521afe6edffb3a2a08ea2792ceebffe46ff60e805b09493c0e504b8a3407ad9"
 rust = [
   "src/store/memory.rs#MemoryStore::flush",
   "src/store/batch.rs#plan_flush",
@@ -319,8 +319,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Canonical.lean"
-read_against = "8fbb9e2b"
-read_digest = "v2:sha256:865e346aa8a16e0ae33e2f3085890dac93b5febccc1d1f2eb7ad8415162b2bbb"
+read_against = "50fc193a"
+read_digest = "v2:sha256:7a202b81a562efdc4adb66f68b733732aa70f0409626b3919422ffe0b8807b56"
 rust = [
   "src/graph/canonical.rs",
   "src/graph/graph/names.rs#name_key",
@@ -447,8 +447,8 @@ rust = [
 # Contradiction dating, over conflict.rs's write-time attribution.
 [[model]]
 lean = "formal/LamboProofs/Conflict/Contradiction.lean"
-read_against = "50674088"
-read_digest = "v2:sha256:5cc744a71f2eec0a9bc6aa2c1eab70a4f830d7e815d9ec035037f74d20bf7663"
+read_against = "29d50d7e"
+read_digest = "v2:sha256:e2508378814d86af3cca943b917e6a58a2371cbb04b0ca0e516c57ad0569a35a"
 rust = [
   "src/daemon/contradiction.rs",
   "src/daemon/conflict.rs#WriterTimeline",
@@ -784,8 +784,8 @@ rust = [
 # The tier's stateless functions.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Pure.lean"
-read_against = "e9b647cf"
-read_digest = "v2:sha256:639a71b296825d04dd002bfbbddb11133b8e8710a8327dec61aaf0e89d46a4af"
+read_against = "29d50d7e"
+read_digest = "v2:sha256:f1c275cd428eec38af969e3da2fce78daed59286f4f6182cdb0476c61e4200a2"
 rust = [
   "src/store/tiered/project.rs",
   "src/store/tiered/mod.rs#next_version",
@@ -801,8 +801,8 @@ rust = [
 # Left out: the files issue #273 proposes splitting tiered/mod.rs into.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Machine.lean"
-read_against = "0f306231"
-read_digest = "v2:sha256:c3db6d07575bd06011b292cefcc9795513474accf928865f78bff805d69f8a26"
+read_against = "29d50d7e"
+read_digest = "v2:sha256:5b468420f096bd29a1333146dcb4388b1c85e7cb8b3bf617934cfe6e2e208f7a"
 rust = [
   "src/store/tiered/mod.rs",
   "src/store/tiered/project.rs",
@@ -814,8 +814,8 @@ rust = [
 # Runs of the state machine, from the tier's tests.
 [[model]]
 lean = "formal/LamboProofs/Tiered/Runs.lean"
-read_against = "f5de8e0c"
-read_digest = "v2:sha256:869a10d70df450d1d723b3642d9c71f89a9f8dc214a387a5d048471b0650f7e6"
+read_against = "29d50d7e"
+read_digest = "v2:sha256:ce92b688b6c7e8bdf49a01bb9ef6a58d961bd0942d66b72cf79b00b7b3b45cad"
 rust = [
   "src/store/tiered/mod.rs",
   "src/store/tiered/project.rs",
@@ -849,14 +849,19 @@ rust = [
 # predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL is
 # not seen here. Left out: `ReferenceRefusalKind` (the model has the refusal,
 # not its text) and the stores' callers of `plan_rekey`.
+# For the stored key of an action (#385) it reads the whole of
+# src/graph/stored_key.rs, the one reader of a stored key, and the prefix of a
+# repository-scoped path's key, which an action's key must differ from; the
+# stores' labels-only unique index it states as `IndexOk`, for which the
+# SQLite preflight items stand as above.
 # Statement/Proofs.lean proves this file's propositions and
-# Statement/Examples.lean is concrete cases over it and over
-# Statement/Planned.lean; neither has an entry. Planned.lean has its own, below.
+# Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "3cedfd9b"
-read_digest = "v2:sha256:eeb6925e5de5e0f31c1ea262ccbf07b15e3339e7e41f45bbf159458b68d3c525"
+read_against = "b07f18ef"
+read_digest = "v2:sha256:4377fb2c218d4fb61008241a5e8485ebd34c5b6b759eb138c352a4b00f1b0b9b"
 rust = [
+  "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
   "src/graph/canonical.rs#name_leg",
@@ -877,6 +882,12 @@ rust = [
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
+  "src/graph/stored_key.rs",
+  "src/graph/resource.rs#RESOURCE_KEY_PREFIX",
+  "src/graph/resource.rs#canonicalize_action",
+  "src/graph/resource.rs#is_path_like",
+  "src/graph/resource.rs#is_bare_path",
+  "src/graph/resource.rs#is_path_hub",
   "src/graph/resource.rs#legacy_non_resource",
   "src/graph/resource.rs#infer_identity",
   "src/graph/resource.rs#infer_from",
@@ -908,6 +919,9 @@ rust = [
   "src/graph/hybrid.rs#derive_planned",
   "src/graph/hybrid.rs#resolve_concept",
   "src/graph/action.rs#resolve",
+  "src/graph/action.rs#resolve_action",
+  "src/graph/action.rs#own_action",
+  "src/graph/action.rs#OwnAction",
   "src/graph/action.rs#resolve_dependency",
   "src/graph/action.rs#unresolved_ids",
   "src/graph/action.rs#Call",
@@ -919,24 +933,6 @@ rust = [
   "src/store/rekey.rs#plan_rekey",
   "src/store/rekey.rs#KeyRow",
   "src/store/rekey.rs#Held",
-  "src/store/sqlite/schema.rs#KEY_INDEX",
-  "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
-  "src/store/sqlite/schema.rs#KeyIndex",
-  "src/store/sqlite/schema.rs#key_index_is_labels_only",
-]
-
-# The stored key planned for an action (#385), which the Rust does not have
-# yet. It reads two things of its own: the prefix of a repository-scoped path's key,
-# which an action's key must differ from, and the stores' labels-only unique
-# index, which it states as `IndexOk`. For the index the SQLite preflight items
-# stand, as in Statement/Spec.lean's entry above. The rest it reads through
-# Statement/Spec.lean, whose entry covers it.
-[[model]]
-lean = "formal/LamboProofs/Statement/Planned.lean"
-read_against = "51ee1c5e"
-read_digest = "v2:sha256:a2d3f9f69aef66d5672294f8f754ce7663593df89ede00f5ee8a7da1628a556c"
-rust = [
-  "src/graph/resource.rs#RESOURCE_KEY_PREFIX",
   "src/store/sqlite/schema.rs#KEY_INDEX",
   "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
   "src/store/sqlite/schema.rs#KeyIndex",

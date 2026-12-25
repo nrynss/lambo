@@ -554,3 +554,68 @@ async fn a_statement_in_another_word_order_never_merges() {
     assert!(out.merge_guarded.is_empty());
     graph.read().assert_invariants().unwrap();
 }
+
+/// #385: a text near a stored action that has the action's words in another
+/// word order never merges into it by similarity, whatever type the text
+/// declares, a `resource` included: the action is not a label. The same
+/// words in the action's order are the action before any vector is asked.
+#[tokio::test]
+async fn a_text_in_another_word_order_never_merges_into_an_action() {
+    use crate::graph::action::{record_action, Action};
+    const THERE: &str = "moved lease from store to graph";
+    const BACK: &str = "moved lease from graph to store";
+    let (graph, interaction, _) = seeded(&[]).await;
+    let there = record_action(
+        &mut graph.write(),
+        interaction,
+        &crate::types::AgentId::from("agent-a"),
+        &Action {
+            repo_scope: None,
+            event_time: None,
+            action: THERE,
+            produces: &[],
+            modifies: &[],
+            depends_on: &[],
+        },
+    )
+    .unwrap()
+    .action_node;
+    {
+        let g = graph.read();
+        for kind in [
+            ConceptType::Resource,
+            ConceptType::Entity,
+            ConceptType::Logic,
+        ] {
+            assert_eq!(
+                merge_guard(&g, BACK, kind, &PinnedCitations::default(), there),
+                Some(MergeGuard::WordOrder),
+                "{kind:?}"
+            );
+            assert_eq!(
+                merge_guard(
+                    &g,
+                    "Moved the lease from store to graph",
+                    kind,
+                    &PinnedCitations::default(),
+                    there
+                ),
+                None,
+                "{kind:?}"
+            );
+        }
+    }
+    let out = derive_one(
+        &graph,
+        interaction,
+        BACK,
+        vec![hit(there, 0.99)],
+        &PinnedCitations::default(),
+    )
+    .await;
+    assert_eq!(out.created.len(), 1);
+    assert!(out.semantic_merged.is_empty());
+    assert!(!semantic(&graph, there, out.created[0]));
+    assert_eq!(out.merge_guarded.word_order, 1);
+    graph.read().assert_invariants().unwrap();
+}

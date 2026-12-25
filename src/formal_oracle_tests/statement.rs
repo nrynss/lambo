@@ -1,8 +1,12 @@
-//! `formal/oracle/Statement.json`: Lean `Statement.orderF`, `same` and
-//! `accepts` (`formal/LamboProofs/Statement/Spec.lean`, #375, #402), with the
+//! `formal/oracle/Statement.json`: Lean `Statement.orderF`, `same`,
+//! `accepts`, `actionKey` and `readKey`
+//! (`formal/LamboProofs/Statement/Spec.lean`, #375, #385, #402), with the
 //! `Canonical` model's tables `stop0` and `stem0`, against `ordered_stems`,
-//! `same_concept` (`src/graph/canonical.rs`) and `Graph::name_accepts`
-//! (`src/graph/graph/names.rs`).
+//! `same_concept` (`src/graph/canonical.rs`), `Graph::name_accepts`
+//! (`src/graph/graph/names.rs`), `action_key` and `StoredKey::of`
+//! (`src/graph/stored_key.rs`). The model's kind `action` is
+//! `TextKind::Action` for a text, and for a stored concept a Resource under
+//! its action key.
 //!
 //! As in the `Canonical` replay, the stemmer is not reimplemented in Lean:
 //! every input stems only words of `tables.stem0`, and this test first
@@ -16,22 +20,24 @@ use rust_stemmers::{Algorithm, Stemmer};
 use serde::Deserialize;
 
 use super::{precondition, vectors, Vectors};
-use crate::graph::canonical::{canonical_key, ordered_stems, same_concept};
+use crate::graph::canonical::{canonical_key, ordered_stems, same_concept, TextKind};
+use crate::graph::stored_key::{action_key, StoredKey};
 use crate::test_util::citations::{concept_with_id, graph};
 use crate::types::{Concept, ConceptName, ConceptType, Node, NodeId};
 
 /// The model this module replays (`formal/oracle/Statement.json`).
 pub(super) const MODEL: &str = "Statement";
 
-fn kind(name: &str) -> ConceptType {
-    match name {
+fn kind(name: &str) -> TextKind {
+    TextKind::Concept(match name {
         "entity" => ConceptType::Entity,
         "logic" => ConceptType::Logic,
         "constraint" => ConceptType::Constraint,
         "resource" => ConceptType::Resource,
         "observation" => ConceptType::Observation,
+        "action" => return TextKind::Action,
         other => panic!("Statement: unknown kind {other:?}"),
-    }
+    })
 }
 
 #[derive(Deserialize)]
@@ -52,14 +58,19 @@ struct Accepts {
     text: String,
 }
 
-/// A stored concept with `content`, keyed as the model keys it (no synonym).
-fn stored(content: &str, concept_type: ConceptType) -> (crate::graph::Graph, Concept) {
+/// A stored concept with `content`, keyed as the model keys it (no
+/// synonym). An action is the row the model's `toRow` gives: a Resource
+/// under its action key.
+fn stored(content: &str, kind: TextKind) -> (crate::graph::Graph, Concept) {
     let (mut g, i) = graph("oracle-statement");
-    let id = concept_with_id(&mut g, i, NodeId::new(), content, concept_type);
-    let c = match g.node(id) {
+    let id = concept_with_id(&mut g, i, NodeId::new(), content, kind.concept_type());
+    let mut c = match g.node(id) {
         Some(Node::Concept(c)) => c.clone(),
         _ => unreachable!("just inserted"),
     };
+    if kind == TextKind::Action {
+        c.canonical_key = action_key(&c.canonical_key, &ordered_stems(content));
+    }
     (g, c)
 }
 
@@ -89,7 +100,7 @@ pub(super) fn replay() {
     });
 
     v.replay("Lambo.Statement.accepts", |c: &Accepts| {
-        let (mut g, target) = stored(&c.target, ConceptType::Logic);
+        let (mut g, target) = stored(&c.target, ConceptType::Logic.into());
         if c.row {
             g.declare_synonym(c.text.trim(), &c.target);
         }
@@ -104,4 +115,16 @@ pub(super) fn replay() {
         };
         g.name_accepts(kind(&c.kind), &ordered_stems(&c.text), &entry)
     });
+
+    v.replay("Lambo.Statement.actionKey", |s: &String| {
+        action_key(&canonical_key(s, |_| None), &ordered_stems(s))
+    });
+
+    v.replay(
+        "Lambo.Statement.readKey",
+        |k: &String| match StoredKey::of(k) {
+            StoredKey::Action { key, order } => Some((key.to_string(), order.to_string())),
+            StoredKey::Text(_) | StoredKey::Scoped(_) => None,
+        },
+    );
 }

@@ -450,10 +450,15 @@ fn resolve_synonym<'a>(
         key = *next;
     }
     let candidates = by_key.get(key).map(Vec::as_slice).unwrap_or_default();
-    let rulings: Vec<_> = candidates
+    let mut rulings: Vec<_> = candidates
         .iter()
         .filter(|c| c.concept_type != ConceptType::Observation)
         .collect();
+    // An action (#385) is the target only when no other concept is: rows are
+    // older than action keys.
+    if rulings.iter().any(|c| !c.is_action()) {
+        rulings.retain(|c| !c.is_action());
+    }
     match (rulings.as_slice(), candidates) {
         ([only], _) => Ok(only.id.0),
         ([], [only]) => Ok(only.id.0),
@@ -700,7 +705,8 @@ pub(super) fn build_validated(
         .collect();
     let mut by_key: HashMap<&str, Vec<&Concept>> = HashMap::new();
     for c in &source.concepts {
-        by_key.entry(c.canonical_key.as_str()).or_default().push(c);
+        // #385: an action is found under the canonical key of its text.
+        by_key.entry(c.lookup_key()).or_default().push(c);
     }
     let aliases: BTreeMap<&str, &str> = source
         .synonyms

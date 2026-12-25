@@ -16,9 +16,15 @@
 //! old rules derives from its content (through the session's synonyms):
 //! [`legacy_canonical_key`] (before #148, empty stems kept) or
 //! [`unfiltered_canonical_key`] (from #148 up to #301). Anything else
-//! (a repository-scoped Resource key, a key a current build wrote) is left
-//! alone, so a rerun finds nothing to do. Already-merged concepts stay merged:
-//! the surviving concept keeps the content its first write gave it.
+//! (a repository-scoped Resource key, an action key (#385), a key a current
+//! build wrote) is left alone, so a rerun finds nothing to do. An action
+//! still holds the canonical key of its text against the rows that move
+//! ([`crate::graph::stored_key::lookup_key`]), as a statement. That holds for
+//! the rules above, which are all older than action keys. A later change to
+//! the tokenizer or the stemmer must re-key actions too: a load compares the
+//! order half of an action key with the content, so a session whose actions
+//! keep the old order half would not load. Already-merged concepts stay
+//! merged: the surviving concept keeps the content its first write gave it.
 //!
 //! A row whose new key would make it the same concept as another concept in
 //! the session (possible only when a current build wrote that concept before
@@ -45,8 +51,9 @@
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 use crate::graph::canonical::{
-    canonical_key, is_label, legacy_canonical_key, ordered_stems, unfiltered_canonical_key,
+    canonical_key, legacy_canonical_key, ordered_stems, unfiltered_canonical_key,
 };
+use crate::graph::stored_key::{is_stored_label, lookup_key};
 use crate::types::ConceptType;
 
 /// One stored concept, as the re-key reads it. `id` is the adapter's id text.
@@ -57,9 +64,9 @@ pub struct KeyRow {
     pub content: String,
     pub canonical_key: String,
     /// The concept's type: an `Observation` is exempt from the
-    /// one-concept-per-key rule, and two labels (`Entity`, `Resource`)
-    /// collide on the key alone where two statements also need one word
-    /// order (#375).
+    /// one-concept-per-key rule, and two labels (an `Entity`, or a
+    /// `Resource` whose key is not an action key) collide on the key alone
+    /// where any other pair also needs one word order (#375, #385).
     pub concept_type: ConceptType,
 }
 
@@ -80,7 +87,7 @@ struct Held {
 impl Held {
     fn of(row: &KeyRow) -> Self {
         Held {
-            label: is_label(row.concept_type),
+            label: is_stored_label(row.concept_type, &row.canonical_key),
             order: ordered_stems(&row.content),
         }
     }
@@ -244,7 +251,8 @@ pub fn plan_rekey(
         let mut held: HashMap<(&str, &str), Vec<&Held>> = HashMap::new();
         for r in rows.iter().filter(|r| !r.observation()) {
             if !candidates.contains_key(&r.id) || refused.contains(&r.id) {
-                held.entry((&r.session_id, &r.canonical_key))
+                // #385: an action holds the canonical key of its text.
+                held.entry((&r.session_id, lookup_key(&r.canonical_key)))
                     .or_default()
                     .push(&orders[r.id.as_str()]);
             }
@@ -743,6 +751,45 @@ mod tests {
         ] {
             let plan = plan_rekey(&typed(same_order(), a, b), &none(), &[]);
             assert_eq!(plan.changes.len(), 2, "{a:?} {b:?}: {plan:?}");
+        }
+    }
+
+    /// #385: the re-key never moves an action key, which no older rule
+    /// wrote, and an action holds the canonical key of its text by word
+    /// order: a legacy row may take that key in another word order and is
+    /// refused it in the action's own.
+    #[test]
+    fn an_action_keeps_its_key_and_holds_its_lookup_key_by_word_order() {
+        use crate::graph::stored_key::action_key;
+        let action_text = "2122de39e47e build";
+        let new_key = canonical_key(action_text, |_| None);
+        let mut action = row(
+            "act",
+            action_text,
+            &action_key(&new_key, &ordered_stems(action_text)),
+        );
+        action.concept_type = ConceptType::Resource;
+        let plan = plan_rekey(std::slice::from_ref(&action), &none(), &[]);
+        assert!(plan.changes.is_empty() && plan.is_clean(), "{plan:?}");
+
+        for (legacy_text, taken) in [("build 2122de39e47e", true), (action_text, false)] {
+            let mut legacy = row(
+                "old",
+                legacy_text,
+                &legacy_canonical_key(legacy_text, |_| None),
+            );
+            legacy.concept_type = ConceptType::Resource;
+            assert_ne!(legacy.canonical_key, new_key);
+            let plan = plan_rekey(&[action.clone(), legacy], &none(), &[]);
+            if taken {
+                assert_eq!(plan.changes.len(), 1, "{plan:?}");
+                assert_eq!(plan.changes[0].id, "old");
+                assert_eq!(plan.changes[0].new_key, new_key);
+                assert!(plan.is_clean());
+            } else {
+                assert!(plan.changes.is_empty(), "{plan:?}");
+                assert_eq!(plan.collisions, vec!["old".to_string()]);
+            }
         }
     }
 

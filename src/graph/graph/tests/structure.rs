@@ -823,3 +823,182 @@ fn insert_interaction_refuses_an_id_that_names_a_concept() {
     assert_eq!(g.node_count(), nodes);
     g.assert_invariants().unwrap();
 }
+
+/// An action row for `content`: a `Resource` under its action key (#385).
+fn action(id: u64, origin: NodeId, content: &str) -> Concept {
+    use crate::graph::canonical::{canonical_key, ordered_stems};
+    let mut c = concept(id, origin, content);
+    c.concept_type = crate::types::ConceptType::Resource;
+    c.canonical_key = crate::graph::stored_key::action_key(
+        &canonical_key(content, |_| None),
+        &ordered_stems(content),
+    );
+    c
+}
+
+const THERE: &str = "moved lease from store to graph";
+const BACK: &str = "moved lease from graph to store";
+
+/// #385 at the insert gate: two actions in reversed word orders both go in
+/// under their own keys and are found under the canonical key of their
+/// text. A second concept in the word order of a stored action is refused,
+/// whether it comes under an action key or under the plain key a build
+/// before #385 would write, and the refusal names both ids. The plain row
+/// for the reverse of the only stored action is taken: that is an action
+/// stored before #385 beside a new one.
+#[test]
+fn insert_concept_takes_reversed_actions_and_refuses_a_second_in_one_word_order() {
+    use crate::graph::canonical::canonical_key;
+    let mut g = Graph::new(sid());
+    let i1 = interaction(1, None, 0);
+    let iid = i1.id;
+    g.insert_interaction(i1).unwrap();
+    let there = action(1, iid, THERE);
+    let back = action(2, iid, BACK);
+    assert_ne!(there.canonical_key, back.canonical_key);
+    g.insert_concept(there.clone(), iid).unwrap();
+    g.insert_concept(back.clone(), iid).unwrap();
+    g.assert_invariants().unwrap();
+    let key = canonical_key(THERE, |_| None);
+    let mut held = g.concepts_by_key(&key).to_vec();
+    held.sort_by_key(|id| id.0);
+    assert_eq!(held, vec![there.id, back.id]);
+
+    // The same action again under another id, in other case and stopwords.
+    let again = action(3, iid, "Moved the lease from store to graph");
+    assert_eq!(again.canonical_key, there.canonical_key);
+    let err = g.insert_concept(again, iid).unwrap_err().to_string();
+    assert!(err.contains("collides"), "{err}");
+    assert!(err.contains(&there.id.to_string()), "{err}");
+    assert!(
+        !err.contains('\t'),
+        "the key is shown without its order half: {err}"
+    );
+    // What a build before #385 would write for it: a plain-key Resource.
+    let mut plain = concept(4, iid, THERE);
+    plain.concept_type = crate::types::ConceptType::Resource;
+    plain.canonical_key = key.clone();
+    let err = g
+        .insert_concept(plain.clone(), iid)
+        .unwrap_err()
+        .to_string();
+    assert!(err.contains("collides"), "{err}");
+    assert!(err.contains(&plain.id.to_string()), "{err}");
+    assert!(err.contains(&there.id.to_string()), "{err}");
+    assert_eq!(g.node_count(), 3, "a refusal leaves the graph unchanged");
+
+    // An action stored before #385 beside the reverse stored after it.
+    let mut g = Graph::new(sid());
+    g.insert_interaction(interaction(1, None, 0)).unwrap();
+    g.insert_concept(plain, iid).unwrap();
+    g.insert_concept(back, iid).unwrap();
+    g.assert_invariants().unwrap();
+    // Re-upserting an action under its own id is not a collision.
+    g.insert_concept(action(2, iid, BACK), iid).unwrap();
+    assert_eq!(g.node_count(), 3);
+}
+
+/// #385 (a): an action key is on a `Resource`, and its order half is the
+/// word order of the row's content, at the insert gate and at load; the
+/// refusal names the concept. The canonical half is not compared: a legacy
+/// synonym row may have given it, and the session still loads, and the
+/// action can still be written, when the row is gone. The prefix without a
+/// tab is an ordinary text key.
+#[test]
+fn an_action_key_that_disagrees_with_its_content_is_refused_at_insert_and_at_load() {
+    use crate::graph::stored_key::action_key;
+    let base = || {
+        let mut g = Graph::new(sid());
+        let i1 = interaction(1, None, 0);
+        let iid = i1.id;
+        g.insert_interaction(i1).unwrap();
+        (g, iid)
+    };
+    let (_, iid) = base();
+    let good = action(1, iid, THERE);
+    let mut not_a_resource = good.clone();
+    not_a_resource.concept_type = crate::types::ConceptType::Logic;
+    let mut wrong_order = good.clone();
+    wrong_order.canonical_key = action(9, iid, BACK).canonical_key;
+    for (bad, why) in [
+        (&not_a_resource, "only a Resource holds one"),
+        (&wrong_order, "word order is not that of its content"),
+    ] {
+        let (mut g, iid) = base();
+        let err = g.insert_concept(bad.clone(), iid).unwrap_err().to_string();
+        assert!(err.contains(why), "{err}");
+        assert!(err.contains(&bad.id.to_string()), "{err}");
+        assert_eq!(g.node_count(), 1, "{why}");
+
+        // The same row arriving from a store.
+        g.insert_concept(good.clone(), iid).unwrap();
+        let mut snap = g.snapshot();
+        snap.concepts[0] = bad.clone();
+        let err = Graph::from_snapshot(snap).unwrap_err().to_string();
+        assert!(err.contains(why), "{err}");
+        assert!(err.contains(&bad.id.to_string()), "{err}");
+    }
+
+    // A synonym row on the content: the canonical half is the row's target.
+    let (mut g, iid) = base();
+    g.declare_synonym(THERE, "lease relocation");
+    let mut through_row = good.clone();
+    through_row.canonical_key = action_key(
+        &crate::graph::canonical::canonical_key("lease relocation", |_| None),
+        &crate::graph::canonical::ordered_stems(THERE),
+    );
+    g.insert_concept(through_row.clone(), iid).unwrap();
+    g.assert_invariants().unwrap();
+    let mut snap = g.snapshot();
+    Graph::from_snapshot(snap.clone()).unwrap();
+    // The row is gone (one declared through the library is never stored).
+    snap.synonyms.clear();
+    let mut without_row = Graph::from_snapshot(snap).unwrap();
+    without_row.insert_concept(through_row, iid).unwrap();
+
+    // The prefix alone is text: an Entity may hold it.
+    let (mut g, iid) = base();
+    let mut text = concept(5, iid, "Action:v1:notes");
+    text.canonical_key = "Action:v1:notes".into();
+    g.insert_concept(text, iid).unwrap();
+    g.assert_invariants().unwrap();
+}
+
+/// #385 (a) at load: a store that a build before #385 wrote to after the
+/// upgrade can hold an action and a plain-key `Resource` with the same text.
+/// The stores' unique index reads the raw keys and takes both; the load
+/// check refuses them and names both ids. Two rows with one action key are
+/// refused the same way.
+#[test]
+fn the_load_check_names_both_ids_of_an_action_and_its_plain_key_duplicate() {
+    let mut g = Graph::new(sid());
+    let i1 = interaction(1, None, 0);
+    let iid = i1.id;
+    g.insert_interaction(i1).unwrap();
+    let there = action(1, iid, THERE);
+    g.insert_concept(there.clone(), iid).unwrap();
+    g.insert_concept(action(2, iid, BACK), iid).unwrap();
+    let clean = g.snapshot();
+    Graph::from_snapshot(clean.clone()).expect("two reversed actions load");
+
+    let mut plain = concept(4, iid, THERE);
+    plain.concept_type = crate::types::ConceptType::Resource;
+    plain.canonical_key = crate::graph::canonical::canonical_key(THERE, |_| None);
+    let mut twin = action(5, iid, THERE);
+    twin.content = "Moved the lease from store to graph".into();
+    // Only a plain key beside an action key is an older build's doing.
+    for (dup, older_build) in [(plain, true), (twin, false)] {
+        let mut snap = clean.clone();
+        snap.concepts.push(dup.clone());
+        let err = Graph::from_snapshot(snap).unwrap_err().to_string();
+        assert!(err.contains("have the same word order"), "{err}");
+        assert!(err.contains(&there.id.to_string()), "{err}");
+        assert!(err.contains(&dup.id.to_string()), "{err}");
+        assert_eq!(
+            err.contains("lambo 0.17.0 or earlier"),
+            older_build,
+            "{err}"
+        );
+        assert!(!err.contains('\t'), "{err}");
+    }
+}

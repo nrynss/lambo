@@ -7,12 +7,13 @@
 //! included), keys by `str::cmp`, ids by member number. A member `n` is the
 //! origin interaction when `n = 0`, otherwise the id pair `(2, n)`: a concept
 //! when it has a key, an id in no graph when it has none. Keys never carry
-//! the scoped prefix, so `tie_form` is the identity on them (checked).
+//! the scoped prefix or the action prefix, so `tie_form` is the identity on
+//! them (checked).
 
 use serde::Deserialize;
 
 use super::{cmp_table, precondition, vectors, Vectors};
-use crate::graph::resource::tie_form;
+use crate::graph::stored_key::tie_form;
 use crate::graph::Graph;
 use crate::recall::assemble::formal_oracle::{rank_cmp, rank_members};
 use crate::test_util::props;

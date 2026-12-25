@@ -4,6 +4,50 @@
 
 ### Upgrading from 0.17.0
 
+- **Two actions that differ only in direction are now two concepts (#385).**
+  The `action` text of `lambo_record_action` is matched to a stored concept
+  only in that concept's own word order, where it was matched on its canonical
+  key alone. A new action is stored under a key that carries its word order.
+  What this changes for a store and its clients:
+  - Let queued writes finish, stop every writer, back up, and upgrade every
+    process on the store together, readers included. There is no schema change
+    and no migration step, and `lambo provision` leaves action keys alone.
+  - Roll back only by restoring the backup. Nothing fences an older build out
+    of an upgraded store: it reads an action key as an ordinary key, does not
+    find the action, and can write the same action again under the plain key.
+    After that the session does not load on this version, and the error names
+    both concepts and the cause.
+  - An action recorded by 0.17.0 or earlier keeps its key and stays a label.
+    The same text in the same word order is still that action, so the upgrade
+    duplicates nothing, and its reverse is a new action. A `produces`,
+    `modifies` or `depends_on` text or a content reference with its words in
+    any order still reaches the old one, so a reference by text to the new
+    reverse action matches both and is refused; cite it by id. Actions that an
+    earlier version merged stay merged.
+  - An action whose text reaches a durable name in another word order than the
+    named concept's is now refused, where it was recorded as that concept. One
+    queued by 0.17.0 settles `failed`, and the writes behind it apply.
+  - The load check also covers action keys: each is on a `resource`, and its
+    order half is the word order of its row's content. A row that disagrees
+    stops the session from loading, and the error names the concept. No write
+    of this version makes one.
+  - Under `repo_scope`, an action text that is a path and holds whitespace,
+    such as `/etc/app.conf now listens on 0.0.0.0:443`, is now a sentence like
+    any other action and is no longer scoped to the repository. It used to take
+    its path's scoped key, which drops a trailing `:443`, so it merged with the
+    same sentence ending `:80`. One stored that way is still matched by its own
+    text, as long as no other concept is that text. An action text that is a path with no whitespace is still the
+    repository's path. Without `repo_scope` every action text is a sentence, so
+    `migrate/from-store-to-graph` and `migrate/from-graph-to-store` are two
+    actions.
+  - `names migrate` and `session split` give a legacy synonym row to the
+    concept it was written for when an action holds the same words in another
+    order. Rows are older than action keys.
+  - Not run: the PostgreSQL and CockroachDB changes (the keyword search and
+    tie order over action keys, and the name-collision check) against a live
+    database. Their SQL for reading a key is run on SQLite, with `instr` and
+    `char` for `strpos` and `chr`, against the Rust, and the live conformance
+    test that covers actions is ignored without a DSN.
 - **Some writes that succeeded are now refused (#403).** A label text that
   matches both a stored label in another word order and a stored statement in
   its own, such as the entity `user schema` when memory holds the entity
@@ -23,8 +67,9 @@
     lease` matched that ruling and is now refused. Write the ruling as it is
     written, or word the statement differently and cite the ruling by id or
     name in `depends_on` or `against`. As an
-    `entity` or `resource`, as a `lambo_record_action` text and as a reference,
-    `writer lease` still reaches the ruling.
+    `entity` or `resource`, as a `produces`, `modifies` or `depends_on` text of
+    `lambo_record_action` and as a reference, `writer lease` still reaches the
+    ruling. As an action text it is refused too (#385, above).
   - The same holds for the text of a legacy synonym row that leads to a named
     concept, imported by `names migrate` or not, and for the source text of the
     library's `Memory::declare_synonym`, which binds a name: as a statement it
@@ -46,9 +91,76 @@
   takes the text's order sequence and the name, and no longer the text.
   A derive of the source text of `Memory::declare_synonym` as a `Logic`,
   `Constraint` or `Observation` returns that refusal where it matched.
+- **Breaking (library API):** for #385.
+  - `graph::stored_key` is new and is the one reader of a stored
+    `canonical_key`: `StoredKey`, `action_key`, `lookup_key`, `tie_form`,
+    `keyword_key`, `KeySql`, and `Concept::lookup_key`, `is_action`, `is_label`
+    and `text_kind`. `graph::resource::tie_form`, `TIE_FORM_SQL`,
+    `keyword_matches_key` and `KEYWORD_KEY_GUARD_SQL` are removed; use
+    `stored_key::tie_form`, `KeySql::tie_form`, `stored_key::keyword_key` and
+    `KeySql::keyword_key`.
+  - `graph::canonical::TextKind` (`Concept(ConceptType)`, `Action`) is new.
+    `is_label`, `canonicalize`, `Graph::match_concept`, `Graph::name_accepts`
+    and `Graph::name_order_refusal` take `impl Into<TextKind>` where they took
+    a `ConceptType`; a `ConceptType` still converts. `same_concept` compares a
+    stored concept by its lookup key and treats an action as a sentence.
+  - `ReferenceField` has a new variant, `ActionText` (wire name `action`), the
+    field of a `NameOrder` refusal of an action text. `TextMatch::is_action`
+    is new.
+  - `Graph::insert_concept` and `Graph::from_snapshot` refuse a concept whose
+    action key disagrees with its content.
+  - A custom `GraphStore` must store and return `canonical_key` byte for byte,
+    the tab in an action key included, and keep its unique index on the raw
+    key of `Entity` and `Resource` rows. Its keyword leg must match a token
+    against `stored_key::keyword_key` of the key (the canonical half of an
+    action key, nothing of a scoped key) and never against the raw key, or a
+    search for `action` or `v1` returns every action; its ties must order by
+    `stored_key::tie_form`; and a check that a durable name's key is no other
+    concept's key must compare the name with `stored_key::lookup_key`. A key of
+    an action is about twice as long as its text's canonical key.
 - No schema change, no migration, and nothing stored changes.
 
 ### Fixed
+
+- **Two actions that differ only in direction are no longer one concept
+  (#385).** `lambo record-action --action "moved lease from store to graph"`
+  and then `--action "moved lease from graph to store"` reported success twice
+  and stored one `resource`: the second call's `produces`, `modifies` and
+  `depends_on` edges were recorded on the first action, and the second action
+  was lost without an error. The `action` text is now a sentence. It is a
+  stored concept only in that concept's own word order, through a durable name
+  too, and two actions that differ only in direction are two `resource`
+  concepts, each with its own edges and each found by a recall of its text.
+  - The same action again, in other case or with other stopwords or word
+    endings, is still the stored action and creates nothing.
+  - `produces`, `modifies` and `depends_on` texts, and a `parent_of` end the
+    call does not declare, are still labels and match in any word order, so
+    two such texts that differ only in direction are still one concept. Word
+    them differently.
+  - An action is reached by a later text only in its own word order, whatever
+    type the text declares, and by a retract or a reference by text the same
+    way. A text near it in another word order never merges into it by
+    similarity, is not suggested as its duplicate, and is not folded into it
+    across layers.
+  - An action whose text reaches a durable name and is not written in the
+    named concept's word order is refused, at the ack and when applied:
+    `reference refused: action text ... reaches the durable name ..., which
+    belongs to concept ..., and is not written in that concept's word order, so
+    it is not taken as the same statement`. It says to write the action as the
+    named concept is written, when that text would be taken, or to reword it
+    and cite the named concept in the reworded action's `depends_on` or
+    `against`.
+  - A `produces`, `modifies` or `depends_on` text can match a label in another
+    word order and an action in its own, stored or the one the call creates.
+    It is refused as matching both (#403), and the message names the action
+    and says how to mean it: by its full node id in `depends_on`, by its
+    durable name, as `logic` in a derive, or, for the call's own action, by
+    leaving the entry out.
+  - A search for `action` or `v1` does not match every action: the keyword leg
+    reads an action by its content and the canonical half of its key, in the
+    memory store and in SQL, and ties order by that half.
+  - No message, `inspect`, `saints` or web view shows the stored key with its
+    tab and order half; each shows the canonical key of the action's text.
 
 - **A durable name no longer folds a reversed statement into its own (#402).**
   With the logic `the store depends on the embedder` named
@@ -76,8 +188,10 @@
     written `A` after the first word, which 0.17.0 took when the name was the
     statement's words in order.
   - Unchanged: an `entity` or `resource` text, an undeclared `parent_of` end,
-    the texts of `lambo_record_action`, and every reference (`depends_on`,
-    `against`, `retract`, `inspect`) reach a name in any word order. A name
+    the `produces`, `modifies` and `depends_on` texts of
+    `lambo_record_action`, and every reference (`depends_on`, `against`,
+    `retract`, `inspect`) reach a name in any word order. The `action` text
+    does not (#385, above). A name
     whose target is gone still refuses as retired, and a name still holds its
     key alone.
   - The check runs when the call is accepted and again when it is applied, in
@@ -86,7 +200,7 @@
     the queue.
 - **A label write no longer changes its target when a second match appears
   (#403).** A label text (`entity`, `resource`, or text whose type is inferred:
-  an undeclared `parent_of` end, and the action, `produces`, `modifies` and
+  an undeclared `parent_of` end, and the `produces`, `modifies` and
   `depends_on` text of `lambo_record_action`) can match two concepts, a label
   with its words in another order and a statement in its own word order. The
   statement used to win, so a text that had been the stored label became the
@@ -104,11 +218,12 @@
     entity and `user schema` as a logic is refused. One spelling listed under
     two types is one concept or the call is refused; before, the second entry
     was dropped without a word.
-  - A match can still move in five cases, none of them refused, listed under
+  - A match can still move in six cases, none of them refused, listed under
     *Where a match can still move* in the MCP reference: an observation of the
     text's own call, a legacy synonym row beside a later name, inferred text
     that is an unscoped `resource` under `repo_scope` once a scoped path exists,
-    an 8-hex `depends_on` entry of an action once a concept has that text, and
+    a path-like action text stored under a scoped key once the same text is
+    stored outside that scope (#385), an 8-hex `depends_on` entry of an action once a concept has that text, and
     the removal of a concept.
   - Not changed here: the durable-name rule (#402) and action keys (#385).
 - **A refused action no longer shows an id for a path it would have created.**
@@ -178,23 +293,33 @@
     (`formal/oracle/Statement.json`): the Rust replay binds the text itself as
     the name and, in half the cases, adds a synonym row from the text to the
     target, and neither may change the answer.
-- Formal models: the stored key planned for an action (#385) is stated before
-  the Rust, in a file of its own (`formal/LamboProofs/Statement/Planned.lean`),
-  which docs anchors cannot cite.
+- Formal models: the stored key of an action (#385) was stated before the
+  Rust, in `formal/LamboProofs/Statement/Planned.lean`, and is now part of the
+  model the Rust follows. Its definitions are in `Statement/Spec.lean` and its
+  results are `Spec` propositions with the statements they had, proved in
+  `Statement/Proofs.lean`, so docs anchors can cite them; `Planned.lean` is
+  gone. Two examples are renamed with their statements unchanged, so the old
+  names are gone: `issue385_planned` is `issue385`, and
+  `load_check_misses_index` is `uniq_alone_misses_index`, since the Rust's load
+  check now refuses those rows. New oracle vectors replay `actionKey`,
+  `readKey`, and `same` and `accepts` for an action
+  (`formal/oracle/Statement.json`).
   - An action's text is a sentence, and its stored key carries its word
     order. Two action keys are equal exactly when the canonical keys and the
     word orders are (`actionKey_iff`), and none is another concept's key
     (`actionKey_apart`). Actions stored before the change keep their key and are
     still matched in their own order (`old_action_rows`).
-  - Found: the load check alone does not imply the stores' unique index once
-    keys carry the word order (`load_check_misses_index`). It does when each
+  - Found: one concept per key and word order (`Uniq`) alone does not imply
+    the stores' unique index once keys carry the word order
+    (`uniq_alone_misses_index`). It does when each
     action key carries the order of its own content, which every key a write
-    makes does (`index_of_load`, `toRow_actionRowsOk`).
+    makes does (`index_of_load`, `toRow_actionRowsOk`), and the Rust's load
+    check and insert gate now require it.
   - Found: the order rule still merges statements that differ only in
     stopwords and word endings, such as `402 blocks 385` and `402 is blocked on
     385`, and a number and its negative (`order_rule_merges`).
 
-  The models now have 2,483 theorems in 63 files.
+  The models now have 2,483 theorems in 62 files.
 
 ## 0.17.0 (2026-12-23)
 
@@ -259,7 +384,8 @@
   writes made since it are lost.
 - **No concept's text is rewritten.** Every existing store loads as it is once
   provisioned. Statements that an earlier version merged are not separated: the
-  second text was never stored. Derive it again if you need it. The steps are
+  second text was never stored as a concept (it is kept only as the text of
+  its call, in `interactions`). Derive it again if you need it. The steps are
   in the migration guide, under "Statements and word order".
 - **Agents that cite by text.** Cite a stored statement by its id or durable
   name. A `depends_on` or `against` text with a stored Logic's or Constraint's

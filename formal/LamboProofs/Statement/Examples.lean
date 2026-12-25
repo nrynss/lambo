@@ -1,17 +1,17 @@
 /-
-# Statement identity: worked cases and findings (#375, #402, #403)
+# Statement identity: worked cases and findings (#375, #385, #402, #403)
 
 Concrete cases, checked by `decide`, of the rule in `Statement/Spec.lean`, which the Rust
-implements, and of the stored key planned for an action, in `Statement/Planned.lean` (#385).
-**Every theorem in this file is a finding about one of the two**: the issues' pairs under the first,
+implements. **Every theorem in this file is a finding about that rule**: the issues' pairs,
 what the order rule still merges or newly splits, what follows from `same` not being an equivalence
-relation across kinds, where a match can still move, what the name rule costs, and what the planned
-key changes. A docs page may not cite this file.
+relation across kinds, where a match can still move, what the name rule costs, and what the stored
+key of an action does. A docs page may not cite this file.
 
 The stopwords are the real `STOPWORDS` (`Canonical.stop0`). The stemmer is `Canonical.stem0`
 with a few more Snowball English stems, written by hand; the cases depend only on which words
 share a stem, never on the stem's spelling, and `src/graph/canonical/statement_tests.rs` asserts
-`ordered_stems` on the texts of #375's cases. No Rust test covers the texts the planned cases add.
+`ordered_stems` on the texts of #375's cases, and `src/graph/stored_key.rs` asserts the two action
+keys of `issue385`.
 
 ## Results
 
@@ -25,8 +25,8 @@ share a stem, never on the stem's spelling, and `src/graph/canonical/statement_t
 * `order_rule_merges`: what the order rule still merges.
 * `order_rule_splits`: what it newly splits, where the key alone merged, and what that does to a
   reference and to a repeated Observation.
-* `label_text_merges_reversed`: reversed sentences that both arrive as labels still merge, two
-  `record_action` action texts among them, and a content reference reaches a reversed sentence
+* `label_text_merges_reversed`: reversed sentences that both arrive as labels still merge, as two
+  `produces` texts of `record_action` do, and a content reference reaches a reversed sentence
   stored as a label.
 * `named_reorder_refused`: a sentence that reaches a durable name in a word order that is not its
   target's is refused, where before #375 it was folded into the target; the target's own words
@@ -61,18 +61,18 @@ share a stem, never on the stem's spelling, and `src/graph/canonical/statement_t
 * `order_rule_change_breaks_uniq`: `Uniq` depends on the order function, so a tokenizer change
   can break it without any key changing, and no re-key round notices.
 
-Under the planned key of an action, which the Rust does not have yet (`Planned.lean`):
-* `issue385_planned`, `old_action_rows`: the two reversed actions are two concepts with two stored
-  keys; an action stored before the change is still matched in its own order, and its reverse is a
+The stored key of an action (#385):
+* `issue385`, `old_action_rows`: the two reversed actions are two concepts with two stored
+  keys; an action stored before #385 is still matched in its own order, and its reverse is a
   new action.
-* `load_check_misses_index`: rows that pass the load check and break the unique index, when an
-  action's stored key does not carry its content's word order.
+* `uniq_alone_misses_index`: rows that pass `LoadOk` and break the unique index, when an
+  action's stored key does not carry its content's word order. The load check refuses them by
+  its other part (`ActionRowsOk`).
 
-Boundary: each case is one concrete input; the general statements are in the specification, or, for the
-planned key, in `Planned.lean`.
+Boundary: each case is one concrete input; the general statements are in the specification.
 -/
 
-import LamboProofs.Statement.Planned
+import LamboProofs.Statement.Proofs
 
 namespace Lambo.Statement
 
@@ -205,13 +205,12 @@ def look1 (named : Text → Option (Name Nat)) (g : List (Concept Nat Text Strin
     (a : Item Text String) : Answer Nat :=
   lookup ord1 named ⟨g, []⟩ a.key a
 
-/-- **Reversed sentences that both arrive as labels still merge.** The commonest case is the
-action text of `record_action`, always a sentence and always stored as a Resource: a second action
-that differs only in direction is folded into the first, its edges are written on the opposite
-action, and the call reports success, as before #375. `produces` and `modifies` texts are Resources too,
-`depends_on` text and an undeclared `parent_of` end are Entities, so two reversed sentences given
-only there are also one concept. And a content reference to the reverse of a sentence stored as a
-label resolves to it, as it does not when the sentence is a Logic. -/
+/-- **Reversed sentences that both arrive as labels still merge.** The `produces` and `modifies`
+texts of `record_action` are Resources, its `depends_on` text and an undeclared `parent_of` end are
+Entities, so two reversed sentences given only there are one concept: the second is folded into the
+first, and the call reports success, as before #375. Until #385 the commonest case was the action
+text itself, which is a sentence now (`issue385`). And a content reference to the reverse of a
+sentence stored as a label resolves to it, as it does not when the sentence is a Logic. -/
 theorem label_text_merges_reversed :
     look1 noName [stored 1 .resource "moved lease from store to graph"]
         (item .resource "moved lease from graph to store") = .matched 1 ∧
@@ -617,9 +616,7 @@ theorem name_beside_row_moves_label :
       lookRow named g .logic "register_user" "create_user" = .refused 2 := by
   decide
 
-/-! ## Planned: the stored key of an action (#385)
-
-The Rust does not do this yet; what it does today is above. -/
+/-! ## The stored key of an action (#385) -/
 
 /-- `IndexOk` over concrete rows is decidable. -/
 instance {ι τ : Type} [DecidableEq ι] [DecidableEq τ] (rows : List (Concept ι Text τ)) :
@@ -627,13 +624,12 @@ instance {ι τ : Type} [DecidableEq ι] [DecidableEq τ] (rows : List (Concept 
   unfold IndexOk
   infer_instance
 
-/-- **#385 under the planned key.** The lookup is today's; what is planned is the kind `action` and
-its stored key. The issue's two action texts
-are two concepts, so the edges each call writes start at its own action; the first text repeated,
-in other case and with other stopwords, is the first action. Their rows have different stored keys, pass the load check and
-satisfy the unique index. An action text that spells a ruling's durable name in another order than
-the ruling's own words is refused, where today it becomes the ruling. -/
-theorem issue385_planned :
+/-- **#385.** The issue's two action texts are two concepts, so the edges each call writes start
+at its own action; the first text repeated, in other case and with other stopwords, is the first
+action. Their rows have different stored keys, pass `LoadOk` and satisfy the unique index. An
+action text that spells a ruling's durable name in another order than the ruling's own words is
+refused, where before #385 it became the ruling. -/
+theorem issue385 :
     let there := "moved lease from store to graph"
     let back := "moved lease from graph to store"
     let g := [stored 1 .action there, stored 2 .action back]
@@ -648,9 +644,9 @@ theorem issue385_planned :
         (item .action "the embedder depends on the store") = .refused 1 := by
   decide +kernel
 
-/-- **Actions stored before the change keep their plain key**, and count as labels. Repeating one in
-its own order is still that action. Its reverse is a new action, and the two pass the load check
-and the unique index together. Citing the new action by its text then finds both and is refused,
+/-- **Actions stored before #385 keep their plain key**, and count as labels. Repeating one in
+its own order is still that action. Its reverse is a new action, and the two pass `LoadOk` and
+the unique index together. Citing the new action by its text then finds both and is refused,
 because a label answers in any order; the old action's text still finds the old one alone. -/
 theorem old_action_rows :
     let there := "moved lease from store to graph"
@@ -662,13 +658,16 @@ theorem old_action_rows :
       ref1 g back = .ambiguous [1, 3] ∧ ref1 g there = .concept 1 := by
   decide +kernel
 
-/-- **The load check alone does not give the unique index.** Two rows with one action key, whose
-contents are the two directions, pass the load check: it reads each word order from the content,
+/-- **`LoadOk` alone does not give the unique index.** Two rows with one action key, whose
+contents are the two directions, pass `LoadOk`: it reads each word order from the content,
 finds two, and takes them for two statements. The index reads the key and refuses the second row.
-What is wrong is the second row's key, whose order half is not its content's (`ActionRowsOk`). The
+What is wrong is the second row's key, whose order half is not its content's, which is why the load
+check also asks `ActionRowsOk` and refuses these rows. The
 writes of one build make no such row (`toRow_actionRowsOk`); a tokenizer change (#374) can leave one,
-whose key was written under the old order. -/
-theorem load_check_misses_index :
+whose key was written under the old order, and the session then does not load. `index_of_load` also
+asks that no word of an order sequence is empty or holds a separator, which is true of `orderF` when
+no stem holds one (`NoSepA`). -/
+theorem uniq_alone_misses_index :
     let key := actionKey (keyF stop0 stem1 "moved lease from store to graph".toList)
       (ord1 "moved lease from store to graph")
     let row := fun i s => ({ kind := .resource, key := key, content := s, id := i } :

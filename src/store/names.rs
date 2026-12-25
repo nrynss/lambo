@@ -83,7 +83,7 @@ pub(crate) fn validate_snapshot(snapshot: &GraphSnapshot) -> Result<(), StoreErr
             || snapshot
                 .concepts
                 .iter()
-                .any(|c| c.canonical_key == name.name_key && c.id != name.node_id)
+                .any(|c| c.lookup_key() == name.name_key && c.id != name.node_id)
         {
             return Err(StoreError::Invariant(
                 "invalid or conflicting concept name in snapshot".into(),

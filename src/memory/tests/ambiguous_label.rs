@@ -275,9 +275,11 @@ async fn both_history_orders_refuse_and_still_do_after_a_restart_on_sqlite() {
 
 /// Every field that takes a label text refuses it, with and without a
 /// repository scope: a declared `Entity` or `Resource`, an undeclared
-/// `parent_of` end, and `record_action`'s action, `produces` and `modifies`.
+/// `parent_of` end, and `record_action`'s `produces` and `modifies`.
 /// An action's `depends_on` is refused as an ambiguous citation, which a
-/// full node id resolves. Nothing is written by any of them.
+/// full node id resolves. Nothing is written by any of them. The action's
+/// own text is a sentence (#385): it is the statement, and never refused
+/// as ambiguous.
 #[tokio::test]
 async fn every_field_that_takes_a_label_text_refuses_it() {
     for r in RIGS {
@@ -311,7 +313,6 @@ async fn every_field_that_takes_a_label_text_refuses_it() {
             }
 
             let actions = [
-                act(scope, TEXT, &[], &[], &[]),
                 act(scope, "ran the migration", &[RESPELLED], &[], &[]),
                 act(scope, "ran the migration", &[], &[TEXT], &[]),
             ];
@@ -343,6 +344,14 @@ async fn every_field_that_takes_a_label_text_refuses_it() {
                 .expect_err("refused before a receipt exists");
             assert_eq!(mem.graph.read().snapshot(), before, "{what}");
 
+            // #385: the action's own text is a sentence, so it is the
+            // statement in its word order and creates nothing.
+            for text in [TEXT, RESPELLED] {
+                let out = mem
+                    .record_action_as(&agent(), &act(scope, text, &[], &[], &[]))
+                    .unwrap();
+                assert_eq!((out.action_node, out.created.len()), (logic, 0), "{what}");
+            }
             // A full id selects either, and the label's own spelling is the
             // label in every field.
             for target in [label, logic] {
@@ -520,10 +529,9 @@ async fn one_text_under_two_types_is_one_concept_or_the_call_is_refused() {
                 .await
                 .expect_err("refused before a receipt exists");
         }
-        // `record_action`: the action creates the label and `produces`
-        // names the statement, or the other way round.
+        // `record_action`: one of `produces`, `modifies` and `depends_on`
+        // creates the label and another names the statement.
         for action in [
-            act(None, LABEL, &[RESPELLED], &[], &[]),
             act(None, "ran the migration", &[TEXT], &[], &[LABEL]),
             act(None, "ran the migration", &[LABEL], &[TEXT], &[]),
         ] {
@@ -542,7 +550,6 @@ async fn one_text_under_two_types_is_one_concept_or_the_call_is_refused() {
         // the action itself creates, keeps its own field: it can be an id.
         for action in [
             act(None, "ran the migration", &[LABEL], &[], &[TEXT]),
-            act(None, LABEL, &[], &[], &[RESPELLED]),
             act(None, "ran the migration", &[], &[], &[TEXT, LABEL]),
         ] {
             let err = mem.record_action_as(&agent(), &action).unwrap_err();
@@ -660,7 +667,7 @@ async fn every_way_out_the_refusal_gives_works() {
         let label = stored(&mem, words, Entity).await;
         stored(&mem, reordered, Logic).await;
         let err = mem
-            .record_action_as(&agent(), &act(None, reordered, &[], &[], &[]))
+            .record_action_as(&agent(), &act(None, "ran it", &[reordered], &[], &[]))
             .unwrap_err()
             .to_string();
         let short = &label.0.simple().to_string()[..8];
@@ -707,7 +714,7 @@ async fn every_way_out_the_refusal_gives_works() {
         let mem = rig(r, "ambiguous-ways-out-long-new").await;
         stored(&mem, reordered, Logic).await;
         let err = mem
-            .record_action_as(&agent(), &act(None, words, &[reordered], &[], &[]))
+            .record_action_as(&agent(), &act(None, "ran it", &[words], &[reordered], &[]))
             .unwrap_err()
             .to_string();
         assert!(!err.contains("write it as \""), "{err}");

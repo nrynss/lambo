@@ -46,7 +46,8 @@ pub(crate) fn canonical_memories_from_graph(g: &crate::graph::Graph) -> Vec<Cano
         .filter(|c| c.canonization_status == CanonizationStatus::Canonical)
         .map(|c| CanonicalMemory {
             node_id: c.id,
-            canonical_key: c.canonical_key.clone(),
+            // What a person reads: an action's key without its order half.
+            canonical_key: c.lookup_key().to_string(),
             content: c.content.clone(),
             concept_type: c.concept_type,
             blast_radius: radii.get(&c.id).copied().unwrap_or(0),

@@ -1943,11 +1943,11 @@ pub fn tie_break_by_key(
     b: &NodeId,
 ) -> std::cmp::Ordering {
     match (a_key, b_key) {
-        // #129: scoped keys compare in their tie form, which lowercases the
-        // ASCII prefix, so they do not all sort ahead of legacy keys.
-        (Some(a_key), Some(b_key)) => {
-            crate::graph::resource::tie_form(a_key).cmp(&crate::graph::resource::tie_form(b_key))
-        }
+        // #129, #385: keys compare in their tie form. A scoped key's ASCII
+        // prefix is lowercased, so scoped keys do not all sort ahead of
+        // legacy keys, and an action key is its canonical half.
+        (Some(a_key), Some(b_key)) => crate::graph::stored_key::tie_form(a_key)
+            .cmp(&crate::graph::stored_key::tie_form(b_key)),
         (Some(_), None) => std::cmp::Ordering::Less,
         (None, Some(_)) => std::cmp::Ordering::Greater,
         (None, None) => std::cmp::Ordering::Equal,

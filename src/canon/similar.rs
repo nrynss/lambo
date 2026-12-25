@@ -43,12 +43,14 @@
 //! * **Same concept type**, unless the folded texts are identical or the
 //!   two are the same concept by canonical key: the same
 //!   text stored once as an `Entity` and once as an `Observation` is the
-//!   duplicate this exists to find. By key, two labels (`Entity`,
-//!   `Resource`) are the same concept, and any other pair only in one word
-//!   order (#375, `crate::graph::canonical::same_concept`).
-//! * **Word order** (#375): two statements of one type (`Logic`,
-//!   `Constraint` or `Observation`) with one canonical key and different
-//!   word orders are two claims, and are never suggested.
+//!   duplicate this exists to find. By key, two labels (an `Entity`, or a
+//!   `Resource` that is not an action) are the same concept, and any other
+//!   pair only in one word order (#375,
+//!   `crate::graph::canonical::same_concept`).
+//! * **Word order** (#375, #385): two concepts of one type that are not
+//!   both labels (`Logic`, `Constraint`, `Observation`, or a `Resource` that
+//!   is an action), with one canonical key and different word orders, are
+//!   two claims, and are never suggested.
 //! * **No `Contradicts` edge** either way between the two (#19, #181): a
 //!   contradiction is two different claims, however alike they read.
 //! * **Canonical concepts** are left out unless
@@ -72,9 +74,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 pub use crate::graph::canonical::fold;
-use crate::graph::canonical::{
-    canonical_key, digit_runs, identifier_tokens, is_label, ordered_stems,
-};
+use crate::graph::canonical::{canonical_key, digit_runs, identifier_tokens, ordered_stems};
 use crate::graph::Graph;
 use crate::types::{CanonizationStatus, ConceptType, EdgeType, Node, NodeId};
 
@@ -290,6 +290,9 @@ struct Entry<'g> {
     key: String,
     shingles: Vec<u64>,
     concept_type: ConceptType,
+    /// Whether the concept is a label ([`crate::types::Concept::is_label`]):
+    /// an action is a `Resource` and is not one (#385).
+    label: bool,
     status: CanonizationStatus,
     created_at: crate::time::Timestamp,
     embedding: Option<&'g [f32]>,
@@ -409,6 +412,7 @@ pub fn detect_similar(g: &Graph, params: &SimilarParams) -> SimilarReport {
                 key: canonical_key(&c.content, |_| None),
                 folded,
                 concept_type: c.concept_type,
+                label: c.is_label(),
                 status: c.canonization_status,
                 created_at: c.created_at,
                 embedding: c.embedding.as_deref().filter(|v| !v.is_empty()),
@@ -500,17 +504,17 @@ pub fn detect_similar(g: &Graph, params: &SimilarParams) -> SimilarReport {
         // in one word order (`same_concept`; the key here is the one
         // without synonyms).
         let same = ea.key == eb.key
-            && ((is_label(ea.concept_type) && is_label(eb.concept_type))
-                || ordered_stems(ea.content) == ordered_stems(eb.content));
+            && ((ea.label && eb.label) || ordered_stems(ea.content) == ordered_stems(eb.content));
         if ea.concept_type != eb.concept_type && ea.folded != eb.folded && !same {
             guarded.type_differs += 1;
             continue;
         }
-        // The same words in another order, both statements of one type:
-        // `the store depends on the embedder` and its reverse are two
-        // claims, however alike they read and embed.
+        // The same words in another order, of one type and not both
+        // labels: `the store depends on the embedder` and its reverse are
+        // two claims, however alike they read and embed, and so are two
+        // actions that differ only in direction (#385).
         if ea.concept_type == eb.concept_type
-            && !is_label(ea.concept_type)
+            && !(ea.label && eb.label)
             && ea.key == eb.key
             && !same
         {

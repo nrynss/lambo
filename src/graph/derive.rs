@@ -985,7 +985,7 @@ fn reject_repeated_observation(
     let key = planned.key.as_str();
     let mut observations = graph
         .concepts()
-        .filter(|c| c.concept_type == ConceptType::Observation && c.canonical_key == key);
+        .filter(|c| c.concept_type == ConceptType::Observation && c.lookup_key() == key);
     let exists = if planned.named {
         observations.next().is_some()
     } else {

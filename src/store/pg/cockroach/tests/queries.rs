@@ -334,6 +334,29 @@ fn keyword_score_folds_case_like_memory_store() {
     assert_eq!(score_keyword_hits("", "", &["a".into()]), 0);
 }
 
+/// #385: an action is scored by its content and the canonical half of its
+/// key, never by the `Action:v1:` prefix, as the SQL predicate selects it
+/// (`KeySql::keyword_key`) and as MemoryStore scores it.
+#[test]
+fn keyword_score_reads_an_action_key_by_its_canonical_half() {
+    let key = "Action:v1:from graph leas move store\tmove leas from store graph";
+    let content = "Moved lease from store to graph";
+    for token in ["action", "v1", "action:v1", "\t"] {
+        assert_eq!(
+            score_keyword_hits(content, key, &[token.into()]),
+            0,
+            "{token}"
+        );
+    }
+    // A stem only the key holds counts once, not once per half.
+    assert_eq!(score_keyword_hits(content, key, &["leas".into()]), 1);
+    assert_eq!(
+        score_keyword_hits("x", key, &["leas".into(), "graph".into()]),
+        2
+    );
+    assert_eq!(score_keyword_hits("x", key, &["move leas from".into()]), 0);
+}
+
 #[test]
 fn normalize_tokens_matches_memory_store() {
     let tokens = vec!["  Schema ".to_string(), "".to_string(), "  ".to_string()];

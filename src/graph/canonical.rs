@@ -420,30 +420,70 @@ pub fn ordered_stems(content: &str) -> Vec<String> {
         .collect()
 }
 
-/// Whether a concept type is a label (#375): `Entity` and `Resource` name a
-/// thing, and two labels are one concept on the canonical key alone. `Logic`,
-/// `Constraint` and `Observation` are sentences, which also need equal word
-/// order ([`same_concept`]). Lean: `Statement.Kind.isLabel`.
-pub fn is_label(t: ConceptType) -> bool {
-    match t {
-        ConceptType::Entity | ConceptType::Resource => true,
-        ConceptType::Logic | ConceptType::Constraint | ConceptType::Observation => false,
+/// What a text a write matches is declared as (#385): a concept type, or
+/// the `action` text of a `record_action`, which is a sentence stored as a
+/// `Resource`. Every lookup that takes a `ConceptType` takes this, so a
+/// caller with a type passes it as before. Lean: `Statement.Kind`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum TextKind {
+    /// A text declared with a concept type, or one whose type is inferred.
+    Concept(ConceptType),
+    /// The `action` text of a `record_action`.
+    Action,
+}
+
+impl From<ConceptType> for TextKind {
+    fn from(t: ConceptType) -> Self {
+        TextKind::Concept(t)
     }
 }
 
-/// Whether a text of type `kind`, with canonical key `key` and order
+impl TextKind {
+    /// The type a concept created for the text is stored with.
+    pub fn concept_type(self) -> ConceptType {
+        match self {
+            TextKind::Concept(t) => t,
+            TextKind::Action => ConceptType::Resource,
+        }
+    }
+}
+
+/// Whether a text of this kind is a label (#375): `Entity` and `Resource`
+/// name a thing, and two labels are one concept on the canonical key alone.
+/// `Logic`, `Constraint` and `Observation` are sentences, which also need
+/// equal word order ([`same_concept`]), and so is an action's text
+/// ([`TextKind::Action`], #385). This is about a text being written; whether
+/// a **stored** concept is a label also depends on its key
+/// ([`Concept::is_label`]). Lean: `Statement.Kind.isLabel`.
+pub fn is_label(kind: impl Into<TextKind>) -> bool {
+    match kind.into() {
+        TextKind::Concept(ConceptType::Entity | ConceptType::Resource) => true,
+        TextKind::Concept(
+            ConceptType::Logic | ConceptType::Constraint | ConceptType::Observation,
+        )
+        | TextKind::Action => false,
+    }
+}
+
+/// Whether a text of kind `kind`, with canonical key `key` and order
 /// sequence `order` ([`ordered_stems`] of the text), is the same concept as
-/// `stored` (#375): the keys are equal and, unless both are labels
-/// ([`is_label`]), the order sequences are equal too. The stored concept's
-/// sequence is computed from its content here and is never stored.
+/// `stored` (#375): `key` is the key `stored` is looked up under
+/// ([`Concept::lookup_key`]) and, unless both are labels ([`is_label`],
+/// [`Concept::is_label`]), the order sequences are equal too. The stored
+/// concept's sequence is computed from its content here.
 ///
 /// Not an equivalence relation across types: a label is the same concept as
 /// a label in another order and as a sentence in its own order, and those
 /// two are not the same concept as each other. Lean: `Statement.same`,
 /// `Statement.same_order`, `Statement.label_same_iff`.
-pub fn same_concept(kind: ConceptType, key: &str, order: &[String], stored: &Concept) -> bool {
-    key == stored.canonical_key
-        && ((is_label(kind) && is_label(stored.concept_type))
+pub fn same_concept(
+    kind: impl Into<TextKind>,
+    key: &str,
+    order: &[String],
+    stored: &Concept,
+) -> bool {
+    key == stored.lookup_key()
+        && ((is_label(kind) && stored.is_label())
             || order == ordered_stems(&stored.content).as_slice())
 }
 
@@ -491,9 +531,15 @@ pub fn canonical_key(content: &str, synonyms: impl Fn(&str) -> Option<&str>) -> 
 /// Outcome of step 5 — matching a derived key against the graph.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CanonicalizeResult {
-    /// A concept in the graph already carries this canonical key.
+    /// The text is this stored concept. `key` is the key the concept is
+    /// looked up under ([`Concept::lookup_key`]): the text's canonical key,
+    /// or the key of the durable name's target.
     Matched { key: String, node: NodeId },
-    /// No concept carries the key; the caller decides hybrid step 6.
+    /// The text is no stored concept; the caller decides hybrid step 6.
+    /// `key` is the `canonical_key` a concept created for it is stored
+    /// with: the text's canonical key, or for an action's text
+    /// ([`TextKind::Action`]) its action key
+    /// ([`crate::graph::stored_key::action_key`], #385).
     Unmatched { key: String },
 }
 
@@ -540,7 +586,7 @@ pub enum CanonicalizeResult {
 /// call itself created.
 pub fn canonicalize(
     content: &str,
-    kind: ConceptType,
+    kind: impl Into<TextKind>,
     graph: &Graph,
 ) -> Result<CanonicalizeResult, LamboError> {
     canonicalize_in_call(content, kind, &HashSet::new(), graph)
@@ -554,10 +600,11 @@ pub fn canonicalize(
 /// references and retract have created nothing and use [`canonicalize`].
 pub(crate) fn canonicalize_in_call(
     content: &str,
-    kind: ConceptType,
+    kind: impl Into<TextKind>,
     created_this_call: &HashSet<NodeId>,
     graph: &Graph,
 ) -> Result<CanonicalizeResult, LamboError> {
+    let kind = kind.into();
     if let Some(named) = name_leg(content, kind, graph)? {
         return Ok(named);
     }
@@ -565,6 +612,10 @@ pub(crate) fn canonicalize_in_call(
     let order = ordered_stems(content);
     match graph.match_concept(kind, &key, &order, created_this_call) {
         ConceptMatch::One(node) => Ok(CanonicalizeResult::Matched { key, node }),
+        // #385: a new action is stored under a key that carries its order.
+        ConceptMatch::None if kind == TextKind::Action => Ok(CanonicalizeResult::Unmatched {
+            key: crate::graph::stored_key::action_key(&key, &order),
+        }),
         ConceptMatch::None => Ok(CanonicalizeResult::Unmatched { key }),
         ConceptMatch::Ambiguous { label, statement } => {
             let side = |node| {
@@ -581,15 +632,16 @@ pub(crate) fn canonicalize_in_call(
 
 /// The durable-name leg of [`canonicalize`]: `Some(Matched)` when `content`
 /// reaches a name that takes it, `None` when it reaches no name, and the
-/// typed refusal otherwise. The matched key is the **target's** canonical
-/// key. Reads the graph alone and depends only on the name's target, so an
+/// typed refusal otherwise. The matched key is the **target's** lookup key
+/// ([`Concept::lookup_key`]). Reads the graph alone and depends only on the name's target, so an
 /// ack and its commit agree whatever the call creates (Lean
 /// `Statement.named_answer_stable`).
 pub(crate) fn name_leg(
     content: &str,
-    kind: ConceptType,
+    kind: impl Into<TextKind>,
     graph: &Graph,
 ) -> Result<Option<CanonicalizeResult>, LamboError> {
+    let kind = kind.into();
     let Some(entry) = graph.name_for_text(content) else {
         return Ok(None);
     };
@@ -606,7 +658,7 @@ pub(crate) fn name_leg(
         return Err(graph.name_order_refusal(kind, content, entry));
     }
     Ok(Some(CanonicalizeResult::Matched {
-        key: target.canonical_key.clone(),
+        key: target.lookup_key().to_string(),
         node: entry.node_id,
     }))
 }

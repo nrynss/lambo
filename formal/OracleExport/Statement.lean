@@ -1,8 +1,9 @@
 /-
 # Oracle vectors for `Statement/Spec.lean`
 
-The order sequence, the same-concept test and the acceptance rule of a
-durable name (#375, #402), with the concrete tables of the `Canonical` oracle:
+The order sequence, the same-concept test, the acceptance rule of a
+durable name and the stored key of an action (#375, #385, #402), with the
+concrete tables of the `Canonical` oracle:
 `Canonical.stop0` (the real `STOPWORDS`) and `Canonical.stem0` (a lookup table
 that agrees with Snowball English on its words, identity elsewhere). As
 there, the stemmer is Rust logic the model leaves abstract, so every input
@@ -21,7 +22,13 @@ sequence differs from `normalize_tokens`.
   has no spelling for it, and no synonym row. The Rust side binds the text
   itself as the name, and for the cases marked `row` declares a synonym row
   from the text to the target's content: each was accepted until #402 and
-  must change nothing.
+  must change nothing;
+* `actionKey` against `action_key`, on a text's canonical key and order
+  sequence, and `readKey` against `StoredKey::of`, on action keys, plain
+  keys, the action prefix with no tab after it and a scoped key.
+
+The kind `action` is `TextKind::Action` for a text, and for a stored
+concept a Resource under its action key (`toRow`).
 
 Not covered: `matchText` (`Graph::match_concept`), `nameOf`
 (`Graph::name_for_text`), the load check and the re-key round, which the unit
@@ -92,7 +99,7 @@ def known (g : Gen String) : Gen String := do
 
 def kinds : List (String × Kind) :=
   [("entity", .entity), ("logic", .logic), ("constraint", .constraint),
-   ("resource", .resource), ("observation", .observation)]
+   ("resource", .resource), ("observation", .observation), ("action", .action)]
 
 instance : Inhabited (String × Kind) := ⟨("entity", .entity)⟩
 
@@ -140,6 +147,26 @@ def AcceptCase.json (c : AcceptCase) : Json :=
       ("text", toJson c.text)])
     (toJson (accepts ord g (item c.kind.2 c.text) ⟨1⟩))
 
+/-- The stored key of an action whose text is `s`. -/
+def actionKeyOf (s : String) : String :=
+  String.ofList (actionKey (keyF stop0 stem0 s.toList) (orderF stop0 stem0 s.toList))
+
+/-- A stored key to read back: an action key, a canonical key, the action
+prefix before a canonical key (no tab, so no action key), or a scoped key. -/
+def genStoredKey : Gen String := do
+  let s ← known (do join (← genPieces))
+  let key := String.ofList (keyF stop0 stem0 s.toList)
+  match ← below 6 with
+  | 0 | 1 | 2 => return actionKeyOf s
+  | 3 => return key
+  | 4 => return String.ofList actionPrefix ++ key
+  | _ => return String.ofList scopedPrefix ++ key
+
+def readKeyJson (k : String) : Json :=
+  match readKey k.toList with
+  | some (key, order) => toJson [String.ofList key, String.ofList order]
+  | none => Json.null
+
 /-- Every vocabulary word the model stems here: the `Canonical` oracle's, and
 `a`, which the order sequence keeps when it is written `A` after the first
 word. -/
@@ -154,12 +181,17 @@ def vectors : Vectors := run seed do
   let texts ← many 300 (known (do join (← genPieces)))
   let sames ← many 300 genSame
   let accepts ← many 300 genAccept
+  let keyed ← many 200 (known (do join (← genPieces)))
+  let storedKeys ← many 200 genStoredKey
+  let fixedKeys := ["Action:v1:", "Action:v1:\t", "Action:v1:a\tb\tc", "action:v1:a\tb",
+    "RepoResource:v1:[\"r\",\"a\\tb\"]", "a\tb", ""]
   return {
     model := "Statement", file := some "Statement/Spec.lean", seed
     notes := [
       "stop: Canonical.stop0 (STOPWORDS). stem: Canonical.stem0 (Canonical.stemTable, identity elsewhere). Every non-identifier token of every input is a stemTable word, a function word of the Canonical oracle's vocabulary or `a`, so stem0 is the real stemmer on these inputs (the Rust test checks rust-stemmers against tables.stem0).",
       "Inputs are ASCII plus U+00A0, U+2003, U+3000 and U+0085, which the invisible strip and NFC leave alone and which ASCII lowercasing covers.",
-      "same: each text is keyed by Canonical.keyF with no synonym; ord is orderF of the content. Kinds are entity, logic, constraint, resource, observation.",
+      "same: each text is keyed by Canonical.keyF with no synonym; ord is orderF of the content. Kinds are entity, logic, constraint, resource, observation, and action: for a text TextKind::Action, for a stored concept a Resource under its action key.",
+      "actionKey: the action key of a text, from its Canonical.keyF key (no synonym) and its orderF sequence. readKey: null, or the canonical half and the order half of a key of the action form.",
       "accepts: g holds the target as a Logic with id 1, keyed by Canonical.keyF, and the name is bound to id 1. The model reads neither the name's spelling nor a synonym row. `row` is an instruction to the Rust test and no input of the model: the test binds the text itself as the name, and where `row` is true it declares a synonym row from the text to the target's content."
     ]
     tables := [
@@ -171,7 +203,11 @@ def vectors : Vectors := run seed do
       { lean := "Lambo.Statement.same", rust := "graph::canonical::same_concept",
         cases := sames.map SameCase.json },
       { lean := "Lambo.Statement.accepts", rust := "graph::graph::names::Graph::name_accepts",
-        cases := accepts.map AcceptCase.json }
+        cases := accepts.map AcceptCase.json },
+      { lean := "Lambo.Statement.actionKey", rust := "graph::stored_key::action_key",
+        cases := (fixed ++ keyed).map fun s => case (toJson s) (toJson (actionKeyOf s)) },
+      { lean := "Lambo.Statement.readKey", rust := "graph::stored_key::StoredKey::of",
+        cases := (fixedKeys ++ storedKeys).map fun k => case (toJson k) (readKeyJson k) }
     ]
   }
 

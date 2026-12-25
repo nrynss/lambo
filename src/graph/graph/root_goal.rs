@@ -66,7 +66,7 @@ impl Graph {
                     Node::Concept(c)
                         if texts
                             .iter()
-                            .any(|t| c.content == *t || c.canonical_key == *t) =>
+                            .any(|t| c.content == *t || c.lookup_key() == *t) =>
                     {
                         Some(*id)
                     }

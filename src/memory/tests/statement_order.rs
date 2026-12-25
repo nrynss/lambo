@@ -131,7 +131,7 @@ pub(super) fn with_key_of(mem: &Memory, text: &str) -> Vec<NodeId> {
     mem.graph
         .read()
         .concepts()
-        .filter(|c| c.canonical_key == key)
+        .filter(|c| c.lookup_key() == key)
         .map(|c| c.id)
         .collect()
 }
@@ -1183,8 +1183,18 @@ async fn a_synonym_onto_a_named_statement_is_refused_as_a_sentence_and_reached_a
                 modifies: &[],
                 depends_on: &[],
             };
-            let out = mem.record_action_as(&agent(), &action).unwrap();
-            assert_eq!(out.action_node, target, "{what}: action text is a label");
+            // #385: an action's text is a sentence, refused as one.
+            let err = mem.record_action_as(&agent(), &action).unwrap_err();
+            assert!(
+                matches!(
+                    refusal_kind(&err, ReferenceField::ActionText),
+                    ReferenceRefusalKind::NameOrder { .. }
+                ),
+                "{what}: {err}"
+            );
+            mem.record_action_async_as(&agent(), &action)
+                .await
+                .expect_err("refused before a receipt exists");
             assert!(with_content(&mem, "register_user").is_empty(), "{what}");
             mem.graph.read().assert_invariants().unwrap();
             mem.close().await.unwrap();
@@ -1662,13 +1672,13 @@ async fn a_refused_synchronous_write_leaves_no_interaction() {
     }
 }
 
-/// Two `record_action` calls whose texts differ only in direction are one
-/// `Resource`: action text is a label, matched on the key alone.
-///
-/// A known loss, pinned here and tracked in #385: the second action's edges
-/// are written on the first action's concept.
+/// Two `record_action` calls whose texts differ only in direction are two
+/// `Resource` concepts, each with its own edges (#385): action text is a
+/// sentence. Until #385 it was a label, the two were one Resource, and the
+/// second action's edge was written on the first action's concept. The
+/// rest of #385 is in `memory::tests::action_order`.
 #[tokio::test]
-async fn two_actions_that_differ_only_in_direction_are_one_resource_known_loss() {
+async fn two_actions_that_differ_only_in_direction_are_two_resources() {
     for r in RIGS {
         let mem = rig(r, "order-actions").await;
         let act = |text: &'static str, produces: &'static [&'static str]| Action {
@@ -1691,13 +1701,24 @@ async fn two_actions_that_differ_only_in_direction_are_one_resource_known_loss()
                 &act("moved lease from graph to store", &["lease in store"]),
             )
             .unwrap();
-        assert_eq!(first.action_node, second.action_node, "{r:?}");
-        assert_eq!(kind_of(&mem, first.action_node), Resource);
-        let produced = with_content(&mem, "lease in store")[0];
-        assert!(
-            edge(&mem, first.action_node, produced, EdgeType::Causal),
-            "{r:?}: the second action's edge is on the first action"
-        );
+        assert_ne!(first.action_node, second.action_node, "{r:?}");
+        for out in [&first, &second] {
+            assert_eq!(kind_of(&mem, out.action_node), Resource);
+            assert_eq!(out.created[0], out.action_node, "{r:?}: a new action");
+        }
+        let in_graph = with_content(&mem, "lease in graph")[0];
+        let in_store = with_content(&mem, "lease in store")[0];
+        for (action, own, other) in [
+            (first.action_node, in_graph, in_store),
+            (second.action_node, in_store, in_graph),
+        ] {
+            assert!(edge(&mem, action, own, EdgeType::Causal), "{r:?}");
+            assert!(
+                !edge(&mem, action, other, EdgeType::Causal),
+                "{r:?}: no edge of the other action"
+            );
+        }
+        mem.graph.read().assert_invariants().unwrap();
         mem.close().await.unwrap();
     }
 }

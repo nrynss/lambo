@@ -243,7 +243,7 @@ impl MemoryStore {
                         if snap
                             .names
                             .iter()
-                            .any(|n| n.name_key == c.canonical_key && n.node_id != c.id)
+                            .any(|n| n.name_key == c.lookup_key() && n.node_id != c.id)
                         {
                             return Err(StoreError::Invariant(
                                 "concept key is reserved by a durable name".into(),
@@ -300,7 +300,7 @@ impl MemoryStore {
                 if snap
                     .concepts
                     .iter()
-                    .any(|c| c.canonical_key == name.name_key && c.id != name.node_id)
+                    .any(|c| c.lookup_key() == name.name_key && c.id != name.node_id)
                 {
                     return Err(StoreError::Invariant(
                         "concept name collides with an existing concept key".into(),
@@ -1072,9 +1072,10 @@ impl GraphStore for MemoryStore {
             .filter_map(|c| {
                 let content = c.content.to_lowercase();
                 // #129: a scoped key is a fixed prefix and a JSON tuple; its
-                // content (the path) is what the leg matches.
-                let key = crate::graph::resource::keyword_matches_key(&c.canonical_key)
-                    .then(|| c.canonical_key.to_lowercase());
+                // content (the path) is what the leg matches. #385: an
+                // action key is matched in its canonical half only.
+                let key =
+                    crate::graph::stored_key::keyword_key(&c.canonical_key).map(str::to_lowercase);
                 let hits = tokens_l
                     .iter()
                     .filter(|t| {

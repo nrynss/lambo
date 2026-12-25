@@ -28,6 +28,7 @@ use std::sync::atomic::AtomicUsize;
 use std::time::Duration;
 
 mod access;
+mod action_order;
 mod against;
 mod ambiguous_label;
 mod attach;

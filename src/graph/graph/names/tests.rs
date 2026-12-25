@@ -156,6 +156,58 @@ fn migration_imports_surviving_unicode_spellings_without_new_concepts() {
     assert_eq!(g.snapshot(), before);
 }
 
+/// Rows are older than action keys (#385), so an action with the target's
+/// words in another order does not make a row ambiguous. Alone under the
+/// key, it is the target, as any concept there was.
+#[test]
+fn an_action_beside_a_legacy_rows_target_does_not_block_the_import() {
+    use crate::graph::canonical::{canonical_key, ordered_stems};
+    use crate::graph::stored_key::action_key;
+    for beside in [true, false] {
+        let (mut g, i) = graph("name-import-action");
+        let entity = beside.then(|| concept(&mut g, i, "user schema", ConceptType::Entity));
+        let text = "schema user";
+        let action = concept(&mut g, i, "an action", ConceptType::Resource);
+        let mut c = match g.node(action) {
+            Some(Node::Concept(c)) => c.clone(),
+            _ => unreachable!(),
+        };
+        c.content = text.into();
+        c.canonical_key = action_key(&canonical_key(text, |_| None), &ordered_stems(text));
+        g.insert_concept(c, i).unwrap();
+        g.declare_synonym("us", text);
+        assert_eq!(upgrade(&mut g, &[]).unwrap().names_migrated, 1);
+        assert_eq!(g.name_target("us"), Some(entity.unwrap_or(action)));
+    }
+}
+
+/// An Observation does not settle what a legacy row names, beside an action
+/// as beside any other concept: the row is refused as ambiguous, and nothing
+/// is bound.
+#[test]
+fn an_action_and_an_observation_under_a_legacy_row_are_refused() {
+    use crate::graph::canonical::{canonical_key, ordered_stems};
+    use crate::graph::stored_key::action_key;
+    let text = "schema user";
+    let (key, order) = (canonical_key(text, |_| None), ordered_stems(text));
+    for canonical in [action_key(&key, &order), key.clone()] {
+        let (mut g, i) = graph("name-import-observation");
+        concept(&mut g, i, "user schema", ConceptType::Observation);
+        let other = concept(&mut g, i, "another concept", ConceptType::Resource);
+        let mut c = match g.node(other) {
+            Some(Node::Concept(c)) => c.clone(),
+            _ => unreachable!(),
+        };
+        c.content = text.into();
+        c.canonical_key = canonical;
+        g.insert_concept(c, i).unwrap();
+        g.declare_synonym("us", text);
+        let before = g.snapshot();
+        upgrade(&mut g, &[]).unwrap_err();
+        assert_eq!(g.snapshot(), before);
+    }
+}
+
 #[test]
 fn ambiguous_legacy_spellings_fail_atomically() {
     let (mut g, i) = graph("name-import-conflict");

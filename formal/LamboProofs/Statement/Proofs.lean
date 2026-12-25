@@ -891,4 +891,206 @@ theorem orderF_eq_tokensF : Spec.orderF_eq_tokensF := by
   rw [keepOrder_eq_filter stop (written s) h]
   rfl
 
+/-! ## The stored key of an action (#385) -/
+
+section ActionKey
+
+open Lambo.Canonical (joinSp isSep Good NoSep canonicalKeyF stemOrKeep dropEmpty)
+
+/-- Joined words hold no tab when no word holds a separator. -/
+theorem joinSp_noTab : ∀ L : List Token, (∀ t ∈ L, ∀ c ∈ t, isSep c = false) → '\t' ∉ joinSp L
+  | [], _ => by simp [Lambo.Canonical.joinWith]
+  | [t], h => by
+    intro hc
+    have := h t (by simp) _ (by simpa [Lambo.Canonical.joinWith] using hc)
+    exact absurd this (by decide)
+  | t :: u :: us, h => by
+    intro hc
+    simp only [joinSp, Lambo.Canonical.joinWith, List.mem_append, List.mem_cons] at hc
+    rcases hc with hc | hc | hc
+    · exact absurd (h t (by simp) _ hc) (by decide)
+    · exact absurd hc (by decide)
+    · exact joinSp_noTab (u :: us) (fun v hv => h v (List.mem_cons_of_mem _ hv)) hc
+
+/-- A canonical key holds no tab. -/
+theorem canonicalKeyF_noTab {stop : Token → Bool} {stem : Token → Token} (hn : NoSep stop stem)
+    (syn : Text → Option Text) (s : Text) : '\t' ∉ canonicalKeyF stop stem syn s := by
+  apply joinSp_noTab
+  intro t ht
+  exact (Lambo.Canonical.tokensF_good hn t ((Lambo.Canonical.sort_perm _).mem_iff.mp ht)).2
+
+theorem cutTab_noTab : ∀ k : Text, '\t' ∉ k → cutTab k = none
+  | [], _ => rfl
+  | c :: cs, h => by
+    have hc : c ≠ '\t' := fun e => h (by simp [e])
+    simp [cutTab, hc, cutTab_noTab cs (fun e => h (List.mem_cons_of_mem _ e))]
+
+theorem cutTab_append : ∀ (k o : Text), '\t' ∉ k → cutTab (k ++ '\t' :: o) = some (k, o)
+  | [], _, _ => by simp [cutTab]
+  | c :: cs, o, h => by
+    have hc : c ≠ '\t' := fun e => h (by simp [e])
+    simp [cutTab, hc, cutTab_append cs o (fun e => h (List.mem_cons_of_mem _ e))]
+
+/-- An action's stored key reads back as the canonical key and the words it was made from. -/
+theorem readKey_actionKey {k : Text} (o : List Token) (h : '\t' ∉ k) :
+    readKey (actionKey k o) = some (k, joinSp o) := by
+  have hp : actionPrefix.isPrefixOf (actionPrefix ++ (k ++ '\t' :: joinSp o)) = true :=
+    List.isPrefixOf_iff_prefix.mpr (List.prefix_append ..)
+  simp only [readKey, actionKey, hp, ↓reduceIte, List.drop_left]
+  exact cutTab_append k _ h
+
+theorem readKey_noTab {k : Text} (h : '\t' ∉ k) : readKey k = none := by
+  unfold readKey
+  split
+  · exact cutTab_noTab _ (fun e => h (List.mem_of_mem_drop e))
+  · rfl
+
+theorem readKey_scoped (rest : Text) : readKey (scopedPrefix ++ rest) = none := by
+  have : actionPrefix.isPrefixOf (scopedPrefix ++ rest) = false := by
+    simp [actionPrefix, scopedPrefix, List.isPrefixOf]
+  simp [readKey, this]
+
+/-- The words kept for order are words of the text, lowercased; one that is a stopword was
+written `A`. -/
+theorem mem_keepOrder {stop : Token → Bool} {t : Token} :
+    ∀ {l : List Token}, t ∈ keepOrder stop l →
+      ∃ w ∈ l, t = lower w ∧ (stop (lower w) = false ∨ w = ['A'])
+  | [], h => by cases h
+  | w :: ws, h => by
+    simp only [keepOrder, List.mem_map, List.mem_append, List.mem_filter, List.mem_singleton,
+      Bool.not_eq_true', Bool.or_eq_true, beq_iff_eq] at h
+    obtain ⟨v, hv, rfl⟩ := h
+    rcases hv with ⟨rfl, hs⟩ | ⟨hv, hs⟩
+    · exact ⟨v, List.mem_cons_self .., rfl, .inl hs⟩
+    · exact ⟨v, List.mem_cons_of_mem _ hv, rfl, hs⟩
+
+/-- Every stem of the order sequence is nonempty and holds no separator. -/
+theorem orderF_good {stop : Token → Bool} {stem : Token → Token} (hn : NoSepA stop stem)
+    (s : Text) : ∀ t ∈ orderF stop stem s, Good t := by
+  intro t ht
+  simp only [orderF, dropEmpty, List.mem_filter, List.mem_map, Bool.not_eq_true',
+    List.isEmpty_eq_false_iff] at ht
+  obtain ⟨⟨v, hv, rfl⟩, hne⟩ := ht
+  refine ⟨hne, ?_⟩
+  obtain ⟨w, hw, rfl, hs⟩ := mem_keepOrder hv
+  have ⟨hg, hu⟩ := Lambo.Canonical.lowered_word (Lambo.Canonical.words_good _ w hw)
+  unfold stemOrKeep
+  split
+  · exact hg.2
+  · rename_i hid
+    rcases hs with hs | rfl
+    · exact hn.1 _ ⟨hg, hu, hs, by simpa using hid⟩
+    · exact hn.2
+
+/-- Action keys whose canonical keys hold no tab and whose words are words are equal only when both
+halves are. -/
+theorem actionKey_inj {k k' : Text} {o o' : List Token} (hk : '\t' ∉ k) (hk' : '\t' ∉ k')
+    (ho : ∀ t ∈ o, Good t) (ho' : ∀ t ∈ o', Good t) (h : actionKey k o = actionKey k' o') :
+    k = k' ∧ o = o' := by
+  have hr := readKey_actionKey o hk
+  rw [h, readKey_actionKey o' hk'] at hr
+  simp only [Option.some.injEq, Prod.mk.injEq] at hr
+  exact ⟨hr.1.symm, (Lambo.Canonical.joinWith_inj (by decide) ho' ho hr.2).symm⟩
+
+theorem actionKey_iff : Spec.actionKey_iff := by
+  intro stop stem syn syn' s t hn
+  constructor
+  · exact actionKey_inj (canonicalKeyF_noTab hn.1 syn s) (canonicalKeyF_noTab hn.1 syn' t)
+      (orderF_good hn s) (orderF_good hn t)
+  · rintro ⟨h1, h2⟩
+    rw [h1, h2]
+
+theorem actionKey_apart : Spec.actionKey_apart := by
+  intro stop stem syn key s rest order hn
+  constructor
+  · intro h
+    exact canonicalKeyF_noTab hn syn s (h ▸ by simp [actionKey])
+  · intro h
+    simp [actionKey, actionPrefix, scopedPrefix] at h
+
+theorem write_keyOk : Spec.write_keyOk := by
+  intro ι τ stop stem syn s rest c hn h
+  unfold KeyOk
+  rcases h with h | ⟨hk, h⟩
+  · have := canonicalKeyF_noTab hn syn s
+    rw [h]
+    split
+    · exact this
+    · exact readKey_noTab this
+  · simp only [hk, ↓reduceIte, h]
+    exact readKey_scoped rest
+
+omit [DecidableEq ι] in
+/-- A row whose key does not have the action form is read as it is. -/
+theorem ofRow_plain {r : Concept ι Text τ} (h : readKey r.key = none) : ofRow r = r := by
+  unfold ofRow
+  split
+  · rename_i hr
+    rw [h] at hr
+    cases hr
+  · rfl
+
+omit [DecidableEq ι] in
+/-- A Resource whose key has the action form is read as an action under its canonical key. -/
+theorem ofRow_action {r : Concept ι Text τ} {k o : Text} (hk : r.kind = .resource)
+    (h : readKey r.key = some (k, o)) : ofRow r = { r with kind := .action, key := k } := by
+  unfold ofRow
+  rw [hk, h]
+
+theorem ofRow_toRow : Spec.ofRow_toRow := by
+  intro ι τ ord c h
+  obtain ⟨⟨kind, key, content⟩, id⟩ := c
+  unfold KeyOk at h
+  by_cases hk : kind = .action
+  · subst hk
+    exact ofRow_action rfl (readKey_actionKey (ord content) (by simpa using h))
+  · simp only [hk, ↓reduceIte] at h
+    simp only [toRow, hk, ↓reduceIte]
+    exact ofRow_plain h
+
+theorem toRow_actionRowsOk : Spec.toRow_actionRowsOk := by
+  intro ι τ ord g hg r hr k o hread
+  obtain ⟨c, hc, rfl⟩ := List.mem_map.mp hr
+  have h := hg c hc
+  unfold KeyOk at h
+  by_cases hk : c.kind = .action
+  · simp only [hk, ↓reduceIte] at h
+    simp only [toRow, hk, ↓reduceIte, readKey_actionKey _ h, Option.some.injEq,
+      Prod.mk.injEq] at hread ⊢
+    exact ⟨trivial, hread.2.symm⟩
+  · simp only [hk, ↓reduceIte] at h
+    simp only [toRow, hk, ↓reduceIte, h] at hread
+    cases hread
+
+theorem index_of_load : Spec.index_of_load := by
+  intro ι τ _ ord rows hord hload hrows r hr s hs hlr hls hkey
+  have elig : ∀ x : Concept ι Text τ, x.kind.isLabel = true →
+      eligible ([] : List ι) (ofRow x) = true := by
+    intro x hx
+    rw [eligible_iff]
+    refine .inl ?_
+    unfold ofRow
+    split
+    · simp
+    · exact label_not_obs hx
+  have join := hload _ (List.mem_map.mpr ⟨r, hr, rfl⟩) _ (List.mem_map.mpr ⟨s, hs, rfl⟩)
+    (elig r hlr) (elig s hls)
+  cases hread : readKey r.key with
+  | none =>
+    rw [ofRow_plain hread, ofRow_plain (hkey ▸ hread)] at join
+    exact join ((same_iff ord _ _).mpr ⟨hkey, .inl ⟨hlr, hls⟩⟩)
+  | some p =>
+    obtain ⟨k, o⟩ := p
+    obtain ⟨kr, or⟩ := hrows r hr k o hread
+    obtain ⟨ks, os⟩ := hrows s hs k o (hkey ▸ hread)
+    have hordrs : ord r.content = ord s.content :=
+      Lambo.Canonical.joinWith_inj (by decide) (hord _) (hord _) (or.symm.trans os)
+    rw [ofRow_action kr hread, ofRow_action ks (hkey ▸ hread)] at join
+    have h := join ((same_iff ord _ _).mpr ⟨rfl, .inr hordrs⟩)
+    obtain ⟨⟨_, _, _⟩, _⟩ := r
+    obtain ⟨⟨_, _, _⟩, _⟩ := s
+    simp_all
+
+end ActionKey
+
 end Lambo.Statement

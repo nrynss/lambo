@@ -204,7 +204,9 @@ pub(crate) fn index_doc(
     Some(IndexDoc {
         session_id: concept.session_id.0.clone(),
         node_id: concept.id.0.to_string(),
-        canonical_key: concept.canonical_key.clone(),
+        // Only ties read it. An action key's order half adds nothing to them
+        // and could pass the engine's limit on a keyword's length (#385).
+        canonical_key: concept.lookup_key().to_string(),
         content: concept.content.clone(),
         concept_type: serde_json::to_value(concept.concept_type)
             .ok()
@@ -262,6 +264,30 @@ mod tests {
                 embedding_source: None,
             }),
         }
+    }
+
+    /// #385: the key only breaks ties, so the index holds an action's
+    /// canonical half. Its stored key is twice as long and could pass the
+    /// engine's 32,766-byte limit on a keyword.
+    #[test]
+    fn an_actions_document_holds_the_canonical_half_of_its_key() {
+        let sid = SessionId::new("s");
+        let text = "moved lease from store to graph";
+        let Mutation::UpsertNode {
+            node: Node::Concept(mut c),
+        } = concept(&sid, NodeId::new(), Some(vec![1.0, 0.0]))
+        else {
+            unreachable!()
+        };
+        c.concept_type = ConceptType::Resource;
+        c.content = text.into();
+        let key = crate::graph::canonical::canonical_key(text, |_| None);
+        c.canonical_key = crate::graph::stored_key::action_key(
+            &key,
+            &crate::graph::canonical::ordered_stems(text),
+        );
+        let doc = index_doc(&c, &contract(None), None).expect("a document");
+        assert_eq!(doc.canonical_key, key);
     }
 
     #[test]
