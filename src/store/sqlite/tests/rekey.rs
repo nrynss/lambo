@@ -4,9 +4,7 @@
 
 use super::*;
 use crate::graph::canonical::{canonical_key, legacy_canonical_key};
-use crate::store::rekey::{
-    placeholder_key, Blocked, REKEY_MARKER_KEY, REKEY_MARKER_OPEN, REKEY_MARKER_VALUE,
-};
+use crate::store::rekey::{REKEY_MARKER_KEY, REKEY_MARKER_OPEN, REKEY_MARKER_VALUE};
 
 async fn set_marker(store: &SqliteStore, value: Option<&str>) {
     sqlx::query("DELETE FROM store_meta WHERE key = ?")
@@ -542,6 +540,7 @@ mod outer_marks {
     };
     use crate::graph::stored_key::action_key;
     use crate::memory::Memory;
+    use crate::store::rekey::{placeholder_key, Blocked};
     use crate::types::{LamboError, MatchStrategy};
     use std::sync::Arc;
     use ConceptType::{Entity, Logic};
