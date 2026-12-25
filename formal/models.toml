@@ -457,6 +457,19 @@ rust = [
   "src/graph/graph.rs#record_edge",
 ]
 
+# The rule planned for #305, which the Rust does not follow yet. It reads the
+# Rust through Detect.lean and Contradiction.lean, whose entries cover it; the
+# two functions it is to change are listed, so that the change that brings the
+# rule to the Rust flags this file, which then moves into those two.
+[[model]]
+lean = "formal/LamboProofs/Conflict/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:ee88365eec642dadc9bd745343cccb07e9478ecb79e2e30b61439c79c271c575"
+rust = [
+  "src/daemon/conflict.rs#conflict_at_with",
+  "src/daemon/contradiction.rs#contradiction_at_with",
+]
+
 # The hot list itself.
 [[model]]
 lean = "formal/LamboProofs/Hotlist/List.lean"

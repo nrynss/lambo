@@ -26,6 +26,7 @@ import LamboProofs.Policy.Support
 import LamboProofs.Policy.Score
 import LamboProofs.Conflict.Detect
 import LamboProofs.Conflict.Contradiction
+import LamboProofs.Conflict.Planned
 import LamboProofs.Hotlist.List
 import LamboProofs.Hotlist.Recall
 import LamboProofs.Hotlist.Cycle
@@ -404,6 +405,16 @@ open Lambo
 #print axioms Lambo.Conflict.conflictAtFixed_perm_secondsAgo
 #print axioms Lambo.Conflict.issue_297_fixed
 #print axioms Lambo.Conflict.second_resend_drops_first_resender
+-- Writes stamped ahead of the clock (#305): the planned rule, not in the Rust yet
+#print axioms Lambo.Conflict.qualifiesBy_iff
+#print axioms Lambo.Conflict.future_excludedBy
+#print axioms Lambo.Conflict.conflictAtBy_isSome_iff
+#print axioms Lambo.Conflict.conflictAtBy_of_fixed
+#print axioms Lambo.Conflict.conflictAtBy_eq_of_honest
+#print axioms Lambo.Conflict.admissibleB_iff
+#print axioms Lambo.Conflict.new_only_if_ahead
+#print axioms Lambo.Conflict.contradictionAtB_of_old
+#print axioms Lambo.Conflict.contradictionAtB_sound
 -- #362: the time library's limits (jiff's).
 #print axioms Lambo.Conflict.windowStart_durationOf
 #print axioms Lambo.Conflict.conflictAtFixed_lo_irrelevant

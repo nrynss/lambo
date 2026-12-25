@@ -27,6 +27,7 @@ import LamboProofs.Policy.Support
 import LamboProofs.Policy.Score
 import LamboProofs.Conflict.Detect
 import LamboProofs.Conflict.Contradiction
+import LamboProofs.Conflict.Planned
 import LamboProofs.Hotlist.List
 import LamboProofs.Hotlist.Recall
 import LamboProofs.Hotlist.Cycle

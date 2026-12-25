@@ -321,6 +321,17 @@
 
   The models now have 2,483 theorems in 62 files.
 
+- Formal models: the rule #305 is to bring is stated before the Rust, in the
+  planned layer `formal/LamboProofs/Conflict/Planned.lean`, which no docs
+  anchor may cite. A write stamped ahead of the clock: in the conflict window
+  the write that counts is the edge's latest one that has happened by `now`,
+  so a re-send from a fast clock no longer hides a write inside the window
+  (`qualifiesBy_iff`), and no conflict that fires today is lost
+  (`conflictAtBy_of_fixed`); a concept whose origin is stamped after a
+  contradiction's own write can be contradicted, unless the contradiction is
+  backdated (`admissibleB_iff`, `fires_of_old`, `new_only_if_ahead`). The
+  models now have 2,497 theorems in 63 files.
+
 ## 0.17.0 (2026-12-23)
 
 ### Highlights
