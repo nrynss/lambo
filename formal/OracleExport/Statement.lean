@@ -2,7 +2,7 @@
 # Oracle vectors for `Statement/Spec.lean`
 
 The order sequence, the same-concept test and the acceptance rule of a
-durable name (#375), with the concrete tables of the `Canonical` oracle:
+durable name (#375, #402), with the concrete tables of the `Canonical` oracle:
 `Canonical.stop0` (the real `STOPWORDS`) and `Canonical.stem0` (a lookup table
 that agrees with Snowball English on its words, identity elsewhere). As
 there, the stemmer is Rust logic the model leaves abstract, so every input
@@ -17,17 +17,17 @@ sequence differs from `normalize_tokens`.
 * `same` against `same_concept`, each text keyed by `Canonical.keyF` (no
   synonym), the order sequence `orderF` of the content;
 * `accepts` against `Graph::name_accepts`: a graph holding the name's target
-  as a Logic with id 1, the name's order sequence `orderF` of its spelling,
-  and `leads`, which the model takes as a parameter, given both ways. The
-  Rust side makes `leads` true by declaring a synonym row from the text to
-  the target's content, which `row_leads_to` follows to the target, and
-  false by declaring none.
+  as a Logic with id 1. The model reads nothing else of the name, so a case
+  has no spelling for it, and no synonym row. The Rust side binds the text
+  itself as the name, and for the cases marked `row` declares a synonym row
+  from the text to the target's content: each was accepted until #402 and
+  must change nothing.
 
-Not covered: `find` (`Graph::match_concept`), `nameOf`
-(`Graph::name_for_text`), `rowLeads` (`row_leads_to`) beyond the two cases
-above, the load check and the re-key round, which the unit tests in
-`src/graph/canonical/statement_tests.rs`, `src/graph/graph/names/tests.rs`
-and `src/store/rekey.rs` exercise on the model's examples.
+Not covered: `matchText` (`Graph::match_concept`), `nameOf`
+(`Graph::name_for_text`), the load check and the re-key round, which the unit
+tests in `src/graph/canonical/statement_tests.rs`,
+`src/graph/graph/names/tests.rs` and `src/store/rekey.rs` exercise on the
+model's examples.
 -/
 import LamboProofs.Statement.Spec
 import OracleExport.Canonical
@@ -125,22 +125,20 @@ def SameCase.json (c : SameCase) : Json :=
 structure AcceptCase where
   kind : String × Kind
   text : String
-  name : String
   target : String
-  leads : Bool
+  row : Bool
 
 def genAccept : Gen AcceptCase := do
   let ps ← if ← chance 1 8 then genPieces else genSeveral
   return { kind := ← pick kinds, text := ← known (join ps),
-           name := ← known (genRelated ps), target := ← known (genRelated ps),
-           leads := ← chance 1 5 }
+           target := ← known (genRelated ps), row := ← chance 1 2 }
 
 def AcceptCase.json (c : AcceptCase) : Json :=
   let g : List (Concept Nat Text String) := [{ toItem := item .logic c.target, id := 1 }]
   case
-    (Json.mkObj [("kind", toJson c.kind.1), ("leads", toJson c.leads), ("name", toJson c.name),
-      ("target", toJson c.target), ("text", toJson c.text)])
-    (toJson (accepts ord g (fun _ => c.leads) (item c.kind.2 c.text) ⟨1, ord c.name⟩))
+    (Json.mkObj [("kind", toJson c.kind.1), ("row", toJson c.row), ("target", toJson c.target),
+      ("text", toJson c.text)])
+    (toJson (accepts ord g (item c.kind.2 c.text) ⟨1⟩))
 
 /-- Every vocabulary word the model stems here: the `Canonical` oracle's, and
 `a`, which the order sequence keeps when it is written `A` after the first
@@ -162,7 +160,7 @@ def vectors : Vectors := run seed do
       "stop: Canonical.stop0 (STOPWORDS). stem: Canonical.stem0 (Canonical.stemTable, identity elsewhere). Every non-identifier token of every input is a stemTable word, a function word of the Canonical oracle's vocabulary or `a`, so stem0 is the real stemmer on these inputs (the Rust test checks rust-stemmers against tables.stem0).",
       "Inputs are ASCII plus U+00A0, U+2003, U+3000 and U+0085, which the invisible strip and NFC leave alone and which ASCII lowercasing covers.",
       "same: each text is keyed by Canonical.keyF with no synonym; ord is orderF of the content. Kinds are entity, logic, constraint, resource, observation.",
-      "accepts: g holds the target as a Logic with id 1, keyed by Canonical.keyF; the name is bound to id 1 with order orderF of its spelling; leads is the model's parameter, the constant function of the input's `leads`. The Rust test makes it true with a synonym row from the text to the target's content and checks row_leads_to gives the flag."
+      "accepts: g holds the target as a Logic with id 1, keyed by Canonical.keyF, and the name is bound to id 1. The model reads neither the name's spelling nor a synonym row. `row` is an instruction to the Rust test and no input of the model: the test binds the text itself as the name, and where `row` is true it declares a synonym row from the text to the target's content."
     ]
     tables := [
       ("stem0", toJson (stemmed.map fun w => #[w, String.ofList (stem0 w.toList)]))

@@ -795,8 +795,12 @@ async fn h1_override_relabel_is_durable_before_the_first_hybrid_write() {
     assert_eq!(snapshot.embedding, Some(live));
 }
 
+/// `Memory::declare_synonym` binds a durable name. Its text is the named
+/// concept as a label; as a sentence it is refused, because the name's own
+/// words no longer make a statement the target (#402), and nothing is
+/// written for it.
 #[tokio::test]
-async fn declared_synonyms_merge_on_derive() {
+async fn a_declared_synonym_merges_a_label_and_refuses_a_sentence() {
     let store: Arc<dyn GraphStore> = Arc::new(MemoryStore::new());
     let mem = memory_on(store, "synonyms").await;
 
@@ -806,7 +810,7 @@ async fn declared_synonyms_merge_on_derive() {
         .unwrap();
     mem.declare_synonym("register_user", "create_user").unwrap();
     let second = mem
-        .derive(&[("register_user", ConceptType::Logic)], &ParentOf::none())
+        .derive(&[("register_user", ConceptType::Entity)], &ParentOf::none())
         .await
         .unwrap();
 
@@ -816,6 +820,29 @@ async fn declared_synonyms_merge_on_derive() {
         "the synonym must match, not create"
     );
     assert_eq!(second.matched, first.created);
+
+    let before = mem.graph().read().snapshot();
+    let err = mem
+        .derive(&[("register_user", ConceptType::Logic)], &ParentOf::none())
+        .await
+        .unwrap_err();
+    match &err {
+        LamboError::Reference(r) => assert!(
+            matches!(
+                &r.kind,
+                crate::types::ReferenceRefusalKind::NameOrder { target, .. }
+                    if target.node == first.created[0]
+            ),
+            "{err}"
+        ),
+        other => panic!("{other}"),
+    }
+    assert_eq!(mem.graph().read().snapshot(), before);
+    let again = mem
+        .derive(&[("Create user", ConceptType::Logic)], &ParentOf::none())
+        .await
+        .unwrap();
+    assert_eq!(again.matched, first.created);
 
     mem.close().await.unwrap();
 }

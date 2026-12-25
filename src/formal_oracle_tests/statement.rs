@@ -1,23 +1,22 @@
 //! `formal/oracle/Statement.json`: Lean `Statement.orderF`, `same` and
-//! `accepts` (`formal/LamboProofs/Statement/Spec.lean`, #375), with the
+//! `accepts` (`formal/LamboProofs/Statement/Spec.lean`, #375, #402), with the
 //! `Canonical` model's tables `stop0` and `stem0`, against `ordered_stems`,
 //! `same_concept` (`src/graph/canonical.rs`) and `Graph::name_accepts`
 //! (`src/graph/graph/names.rs`).
 //!
 //! As in the `Canonical` replay, the stemmer is not reimplemented in Lean:
 //! every input stems only words of `tables.stem0`, and this test first
-//! checks the real stemmer against that table. `accepts` takes whether the
-//! text's synonym row leads to the name's target as a parameter (`leads`);
-//! the replay makes it true with a row from the text to the target's
-//! content and false with no row, and checks `row_leads_to` gives the flag
-//! before it compares.
+//! checks the real stemmer against that table. `accepts` reads the name's
+//! target and nothing else of the name, so a case has no spelling for it:
+//! the replay binds the text itself as the name, which the rule must not
+//! read, and half of the cases give the text a synonym row to the target's
+//! content, which it must not follow.
 
 use rust_stemmers::{Algorithm, Stemmer};
 use serde::Deserialize;
 
 use super::{precondition, vectors, Vectors};
 use crate::graph::canonical::{canonical_key, ordered_stems, same_concept};
-use crate::graph::names::row_leads_to;
 use crate::test_util::citations::{concept_with_id, graph};
 use crate::types::{Concept, ConceptName, ConceptType, Node, NodeId};
 
@@ -48,8 +47,7 @@ struct Same {
 #[serde(deny_unknown_fields)]
 struct Accepts {
     kind: String,
-    leads: bool,
-    name: String,
+    row: bool,
     target: String,
     text: String,
 }
@@ -92,27 +90,18 @@ pub(super) fn replay() {
 
     v.replay("Lambo.Statement.accepts", |c: &Accepts| {
         let (mut g, target) = stored(&c.target, ConceptType::Logic);
-        if c.leads {
+        if c.row {
             g.declare_synonym(c.text.trim(), &c.target);
         }
-        precondition(
-            "Statement",
-            row_leads_to(&g, &c.text, target.id) == c.leads,
-            || {
-                format!(
-                    "row_leads_to is not {} for text {:?} and target {:?}",
-                    c.leads, c.text, c.target
-                )
-            },
-        );
         // The entry as the registry holds it; `name_accepts` reads its
-        // spelling and its target, so it need not be registered.
+        // target alone, so it need not be registered. Its spelling is the
+        // text's own, which before #402 was accepted.
         let entry = ConceptName {
             session_id: g.session_id().clone(),
-            name: c.name.trim().to_string(),
-            name_key: canonical_key(&c.name, |_| None),
+            name: c.text.trim().to_string(),
+            name_key: canonical_key(&c.text, |_| None),
             node_id: target.id,
         };
-        g.name_accepts(kind(&c.kind), &ordered_stems(&c.text), &entry, &c.text)
+        g.name_accepts(kind(&c.kind), &ordered_stems(&c.text), &entry)
     });
 }

@@ -1,36 +1,25 @@
 /-
-# Statement identity: the planned write rule (#385, #402)
+# Statement identity: the planned stored key of an action (#385)
 
-**Not in the Rust yet, and not citable from the docs.** The rule that is to replace `lookup`'s name
-leg on the write path, and the stored key of an action, over the definitions of `Spec.lean` that the
-Rust follows today (`orderF`, `same`, `accepts`, `matchText`, `lookup`). Each result is stated in
-full beside its proof, as in a history layer. When the Rust of an issue lands, its definitions move
-to `Spec.lean`, and each of its results becomes a `Spec` proposition there, proved in `Proofs.lean`.
-The part of #403 has done so: a label that matches two concepts is refused (`Spec.label_ambiguous_iff`,
-`Spec.match_stays`).
+**Not in the Rust yet, and not citable from the docs.** The stored key of an action, over the
+definitions of `Spec.lean` that the Rust follows today (`orderF`, `same`, `matchText`, `lookup`).
+Each result is stated in full beside its proof, as in a history layer. When the Rust of #385 lands,
+its definitions move to `Spec.lean`, and each of its results becomes a `Spec` proposition there,
+proved in `Proofs.lean`. The parts of #403 and #402 have done so: a label that matches two concepts
+is refused (`Spec.label_ambiguous_iff`, `Spec.match_stays`), and a sentence that reaches a durable
+name is its target only in the target's own word order (`Spec.sentence_own_order`,
+`Spec.refused_iff`).
 
-It rests on two decisions of the owner of 2026-12-24: a sentence that reaches a durable name is
-accepted only in the target's own word order, which replaces the decision of 2026-12-22
-(`Spec.lean`); and an action keeps its type, Resource, and carries its word order in its stored key.
-It also takes the plan's answers to two questions the owner has not ruled on by themselves: a label
-still reaches a durable name in any order (`ownOrder` and `nameOrder_iff` say so), and a
-`depends_on` text or an undeclared `parent_of` end is still asked as a label.
+It rests on a decision of the owner of 2026-12-24: an action keeps its type, Resource, and carries
+its word order in its stored key. It also takes the plan's answer to a question the owner has not
+ruled on by itself: a `depends_on` text or an undeclared `parent_of` end is still asked as a label.
 
 ## Results
 
-* `judge_match_stays`: `match_stays` holds for the planned rule as well. A text that is a
-  stored concept stays that concept, or is refused as ambiguous, whatever concepts and names are
-  added later, as long as the text's key does not change, with the same two exceptions.
-* `sentence_own_order`: a sentence is only ever a concept in its own word order, with no exception
-  for names or synonym rows. `nameOrder_iff`: exactly what a name refuses.
-* `refusal_writes_nothing`; `planned_only_refuses`: the rule changes the name leg alone. A text
-  that reaches no name is answered as `lookup` answers it, so it is ambiguous exactly when it is
-  today (`label_ambiguous_iff`); for a text of a given kind the rule creates what `lookup`'s
-  match-or-create does and matches nothing that `lookup` does not, so `Uniq` and `NamesOk` are
-  kept. An action's text changes kind, from `resource` to `action`, so there the two differ
-  further: its reverse is matched today and is created under the plan.
-* An action is a sentence (`Kind.action`), so all of the above and every result about `same` hold
-  for it. `actionKey_iff`, `actionKey_apart`: its stored key determines its canonical key and word
+* An action is a sentence (`Kind.action`), so every result of `Spec.lean` about `same` and about a
+  sentence holds for it: its reverse, matched today, is a new concept, and an action text that
+  reaches a durable name is the name's target only in the target's word order.
+  `actionKey_iff`, `actionKey_apart`: its stored key determines its canonical key and word
   order, and is no other concept's key. `write_keyOk`, `ofRow_toRow`: it reads back as the same
   action.
 * `index_of_load`: rows that pass the load check satisfy the stores' unique index, provided each
@@ -56,255 +45,10 @@ open Lambo.Canonical (Text Token joinSp isSep Good NoSep canonicalKeyF stemOrKee
 
 variable {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω]
 
-/-! ## A sentence reaches a name only in the target's own word order (#402)
-
-`judge` is to replace `lookup` on the write path. A citation goes on looking a concept up as it does
-now. -/
-
-/-- The planned `Graph::name_accepts` (#402): a label that reaches the durable name `n` is its
-target in any order, as now; a sentence only in the word order of the target's own content. The
-name's spelling and the text's synonym row no longer count, which are the first and third rules of
-`accepts`. -/
-def ownOrder (ord : τ → ω) (g : List (Concept ι κ τ)) (a : Item κ τ) (n : Name ι ω) : Bool :=
-  a.kind.isLabel ||
-    g.any (fun d => decide (d.id = n.target) && decide (ord d.content = ord a.content))
-
-/-- The planned `canonicalize`: `lookup` with `ownOrder` in the place of `accepts`. A durable name
-decides first; a text that reaches none is answered by `matchText`, as now. `refused` is the
-planned `NameOrder`. -/
-def judge (ord : τ → ω) (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) :
-    Answer ι :=
-  match nameOf named raw a with
-  | some n => if ownOrder ord s.g a n then .matched n.target else .refused n.target
-  | none => matchText ord s.call s.g a
-
-/-- The planned match-or-create: `matchOrCreate` over `judge`. Both refusals leave the graph and
-the call as they were; in the Rust either refuses the whole call. -/
-def writeText (ord : τ → ω) (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ)
-    (a : Item κ τ) (fresh : ι) : St ι κ τ × Option ι :=
-  match judge ord named s raw a with
-  | .unmatched =>
-    ({ g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call }, some fresh)
-  | .matched i => (s, some i)
-  | .refused _ => (s, none)
-  | .ambiguous _ => (s, none)
-
-omit [DecidableEq κ] in
-theorem ownOrder_iff (ord : τ → ω) (g : List (Concept ι κ τ)) (a : Item κ τ) (n : Name ι ω) :
-    ownOrder ord g a n = true ↔
-      a.kind.isLabel = true ∨ ∃ d ∈ g, d.id = n.target ∧ ord d.content = ord a.content := by
-  simp [ownOrder]
-
-/-- A text that reaches no name is answered as `lookup` answers it. -/
-theorem judge_noName {ord : τ → ω} {named : κ → Option (Name ι ω)} {s : St ι κ τ} {raw : κ}
-    {a : Item κ τ} (hn : nameOf named raw a = none) :
-    judge ord named s raw a = matchText ord s.call s.g a := by
-  simp [judge, hn]
-
-/-- `match_stays` for the planned rule. When a text is a stored concept, then after any
-concepts are stored and any durable names declared, with none removed, it is still that concept, or
-it is refused as ambiguous and the refusal lists that concept, with the two exceptions of
-`match_stays`: an Observation of the text's own call, and a name declared on the words of a
-text whose legacy synonym row gives it another key. -/
-theorem judge_match_stays :
-  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named named' : κ → Option (Name ι ω)) (s s' : St ι κ τ) (raw : κ) (a : Item κ τ) (i : ι),
-    (∀ c ∈ s.g, c ∈ s'.g) →
-    (nameOf named raw a = none → ∀ c ∈ s.g, c.id = i → c.kind = .observation → i ∈ s'.call) →
-    (∀ k n, named k = some n → named' k = some n) →
-    NamesOk named' s'.g →
-    raw = a.key ∨ named' raw = named raw →
-    judge ord named s raw a = .matched i →
-    judge ord named' s' raw a = .matched i ∨
-      ∃ ids, judge ord named' s' raw a = .ambiguous ids ∧ i ∈ ids := by
-  intro ι κ τ ω _ _ _ ord named named' s s' raw a i hg hcall hnames hok hraw h
-  cases hn : nameOf named raw a with
-  | some n =>
-    -- A name decided: it still does, and its target still has the text's order.
-    have hn' : nameOf named' raw a = some n := by
-      rcases Option.or_eq_some_iff.mp hn with h1 | ⟨h1, h2⟩
-      · simp [nameOf, hnames _ _ h1]
-      · rcases hraw with hr | hr
-        · rw [hr, h2] at h1; cases h1
-        · simp [nameOf, hr, h1, hnames _ _ h2]
-    left
-    unfold judge at h ⊢
-    rw [hn] at h
-    rw [hn']
-    dsimp only at h ⊢
-    split at h
-    · rename_i hacc
-      cases h
-      have : ownOrder ord s'.g a n = true := by
-        rw [ownOrder_iff] at hacc ⊢
-        exact hacc.imp id (fun ⟨d, hd, ht⟩ => ⟨d, hg d hd, ht⟩)
-      simp [this]
-    · cases h
-  | none =>
-    rw [judge_noName hn] at h
-    obtain ⟨c, hc, hi⟩ := matchText_matched.mp h
-    have hcm := mem_cands.mp (hc ▸ List.mem_singleton.mpr rfl : c ∈ cands ord s.call s.g a)
-    have he : eligible s'.call c = true := by
-      rw [eligible_iff]
-      by_cases ho : c.kind = .observation
-      · exact .inr (hi ▸ hcall hn c hcm.1 hi ho)
-      · exact .inl ho
-    have hsame := (same_iff ord a c.toItem).mp hcm.2.2
-    have hraw' : named' raw = none ∨ raw = a.key := by
-      rcases hraw with hr | hr
-      · exact .inr hr
-      · exact .inl (hr.trans (nameOf_none.mp hn).1)
-    cases hn' : nameOf named' raw a with
-    | some n =>
-      -- A name declared since holds the text's key, so its target is the concept matched.
-      have hkey : named' a.key = some n := by
-        rcases Option.or_eq_some_iff.mp hn' with h1 | h1
-        · rcases hraw' with hr | hr
-          · rw [hr] at h1; cases h1
-          · rw [← hr]; exact h1
-        · exact h1.2
-      have ht : c.id = n.target := hok c (hg c hcm.1) n (hsame.1 ▸ hkey)
-      left
-      unfold judge
-      rw [hn']
-      have : ownOrder ord s'.g a n = true := by
-        rw [ownOrder_iff]
-        rcases hsame.2 with hl | ho
-        · exact .inl hl.1
-        · exact .inr ⟨c, hg c hcm.1, ht, ho.symm⟩
-      simp [this, ← ht, hi]
-    | none =>
-      rw [judge_noName hn', ← hi]
-      exact matchText_of_mem (mem_cands.mpr ⟨hg c hcm.1, he, hcm.2.2⟩)
-
-/-- Under the planned rule a sentence is only ever a concept in its own word order, a durable name
-or a synonym row notwithstanding. `sentence_fold` without its exceptions (#402); for an action's
-text it is #385's rule. -/
-theorem sentence_own_order :
-  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (i : ι),
-    a.kind.isLabel = false →
-    judge ord named s raw a = .matched i →
-    ∃ c ∈ s.g, c.id = i ∧ ord c.content = ord a.content := by
-  intro ι κ τ ω _ _ _ ord named s raw a i hl h
-  cases hn : nameOf named raw a with
-  | some n =>
-    unfold judge at h
-    rw [hn] at h
-    dsimp only at h
-    split at h
-    · rename_i hacc
-      cases h
-      rcases (ownOrder_iff ord s.g a n).mp hacc with h | h
-      · rw [hl] at h; cases h
-      · exact h
-    · cases h
-  | none =>
-    rw [judge_noName hn] at h
-    obtain ⟨c, hc, hi⟩ := matchText_matched.mp h
-    have hcm := mem_cands.mp (hc ▸ List.mem_singleton.mpr rfl : c ∈ cands ord s.call s.g a)
-    exact ⟨c, hcm.1, hi, (same_order ord a c.toItem hcm.2.2 (.inl hl)).symm⟩
-
-/-- What the planned `NameOrder` refuses, exactly: a sentence that reaches a durable name and is
-not in the word order of the name's target. A label is never refused by it, nor is a restatement of
-the target in the target's order. -/
-theorem nameOrder_iff :
-  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (t : ι),
-    judge ord named s raw a = .refused t ↔
-      ∃ n, nameOf named raw a = some n ∧ n.target = t ∧ a.kind.isLabel = false ∧
-        ∀ d ∈ s.g, d.id = t → ord d.content ≠ ord a.content := by
-  intro ι κ τ ω _ _ _ ord named s raw a t
-  unfold judge
-  cases hn : nameOf named raw a with
-  | none =>
-    dsimp only
-    constructor
-    · intro h
-      unfold matchText at h
-      split at h <;> cases h
-    · rintro ⟨n, h, _⟩; cases h
-  | some n =>
-    dsimp only
-    by_cases hacc : ownOrder ord s.g a n = true
-    · simp only [hacc, ↓reduceIte]
-      constructor
-      · intro h; cases h
-      · rintro ⟨m, hm, ht, hl, hd⟩
-        cases hm
-        rcases (ownOrder_iff ord s.g a n).mp hacc with h | ⟨d, hdg, hdt, hdo⟩
-        · rw [hl] at h; cases h
-        · exact absurd hdo (hd d hdg (hdt.trans ht))
-    · have hno := fun x => hacc ((ownOrder_iff ord s.g a n).mpr x)
-      simp only [hacc, Bool.false_eq_true, ↓reduceIte]
-      constructor
-      · intro h
-        cases h
-        exact ⟨n, rfl, rfl, by simpa using fun h => hno (.inl h),
-          fun d hdg hdt hdo => hno (.inr ⟨d, hdg, hdt, hdo⟩)⟩
-      · rintro ⟨m, hm, ht, _⟩
-        cases hm
-        rw [ht]
-
-/-- Under the planned rule a text refused for either reason writes nothing: no concept is created,
-none is matched, and the call's set does not change. -/
-theorem refusal_writes_nothing :
-  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option (Name ι ω)) (s : St ι κ τ) (raw : κ) (a : Item κ τ) (fresh : ι),
-    ((∃ t, judge ord named s raw a = .refused t) ∨
-      ∃ ids, judge ord named s raw a = .ambiguous ids) →
-    writeText ord named s raw a fresh = (s, none) := by
-  intro ι κ τ ω _ _ _ ord named s raw a fresh h
-  rcases h with ⟨t, h⟩ | ⟨ids, h⟩ <;> simp [writeText, h]
-
-/-- What the planned rule changes in `lookup`, for a text of a given kind: only that some texts a
-name accepts today are refused. A text that reaches no name is answered as now. It creates a
-concept exactly when `lookup` finds none, so what it writes is what match-or-create writes, and the
-load check and the names' keys are kept as before (`create_uniq`, `create_names_ok`); and when it
-matches, it is the concept `lookup` answers, whatever the text's synonym row. It does not compare
-an action's text with what is done today, because that text is looked up as a `resource` now and as
-an `action` under the plan. -/
-theorem planned_only_refuses :
-  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (named : κ → Option (Name ι ω)) (row : Option (Row ι κ)) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
-    (fresh : ι),
-    (nameOf named raw a = none → judge ord named s raw a = lookup ord named row s raw a) ∧
-      (writeText ord named s raw a fresh).1 = (matchOrCreate ord named row s raw a fresh).1 ∧
-      ∀ i, judge ord named s raw a = .matched i → lookup ord named row s raw a = .matched i := by
-  intro ι κ τ ω _ _ _ ord named row s raw a fresh
-  cases hn : nameOf named raw a with
-  | some n =>
-    have hj : judge ord named s raw a = .matched n.target ∨
-        judge ord named s raw a = .refused n.target := by
-      unfold judge; rw [hn]; dsimp only; split <;> simp
-    have hk : lookup ord named row s raw a = .matched n.target ∨
-        lookup ord named row s raw a = .refused n.target := by
-      unfold lookup; rw [hn]; dsimp only; split <;> simp
-    refine ⟨fun h => (by cases h), ?_, ?_⟩
-    · rcases hj with hj | hj <;> rcases hk with hk | hk <;> simp [writeText, matchOrCreate, hj, hk]
-    · intro i hi
-      unfold judge at hi
-      rw [hn] at hi
-      dsimp only at hi
-      split at hi
-      · rename_i hacc
-        cases hi
-        have : accepts ord s.g (rowLeads named s.g row a) a n = true :=
-          (accepts_iff ord s.g _ a n).mpr
-            (((ownOrder_iff ord s.g a n).mp hacc).imp id (fun h => .inr (.inl h)))
-        simp [lookup, hn, this]
-      · cases hi
-  | none =>
-    have he : judge ord named s raw a = lookup ord named row s raw a := by
-      rw [judge_noName hn, lookup_noName hn]
-    refine ⟨fun _ => he, ?_, fun i hi => he ▸ hi⟩
-    simp only [writeText, matchOrCreate, he]
-    cases lookup ord named row s raw a <;> rfl
-
 /-! ## The stored key of an action (#385)
 
-In memory an action is a concept of kind `action` under its canonical key, so every rule above, and
-every one of `Spec.lean`, treats it as a sentence. A store has no such type: it holds a Resource
+In memory an action is a concept of kind `action` under its canonical key, so every rule of
+`Spec.lean` treats it as a sentence. A store has no such type: it holds a Resource
 whose key carries the word order. -/
 
 /-- The start of an action's stored key. -/

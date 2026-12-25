@@ -4,7 +4,8 @@
 //!
 //! Every case runs on three rigs: `Canonical`, `Hybrid` on a store with
 //! vector search, and `Hybrid` on one without. The graph-level rules (the
-//! name rule's three acceptance legs, synonym rows, the dry run) are in
+//! name rule, which since #402 takes a sentence only in its target's word
+//! order, synonym rows, the dry run) are in
 //! `graph::derive::statement_tests`.
 
 use super::citations::GatedEmbedder;
@@ -160,6 +161,7 @@ fn name_order(err: &LamboError) -> (String, NodeId, Option<NodeId>) {
                     name,
                     target,
                     stored_as,
+                    ..
                 } => (name.clone(), target.node, *stored_as),
                 other => panic!("expected NameOrder, got {other:?}"),
             }
@@ -453,16 +455,15 @@ async fn a_later_observation_by_strategy() {
 
 /// Named Observations. O1 is named by its own words, O2's name has other
 /// words, O3's name is its words in another order. Derived as Observations:
-/// the reverse of O1; O2's name's own words; a restatement of O3 in O3's
-/// order.
+/// the reverse of O1; O2's name's own words; the reverse of O3, which is its
+/// name's word order; a restatement of O3 in O3's order.
 ///
-/// `Canonical` refuses all three with nothing written: the first by the name
-/// rule, the other two as repeats (they pass the name rule, the third by
-/// its second leg). `Hybrid` refuses the reverse of O1 at the ack and folds
-/// the other two into the stored Observations, as today.
-///
-/// The gap, pinned as known: the reverse of O3 has its name's own word
-/// order, so `Hybrid` folds it into O3; `Canonical` refuses it as a repeat.
+/// The first three are refused by the name rule at the ack, in every rig,
+/// with nothing written: none is in its target's word order (#402; before
+/// it the name's own words passed the rule, so `Canonical` refused them as
+/// repeats and `Hybrid` folded them into the Observation). The restatement
+/// passes the name rule: `Canonical` refuses it as a repeat, and `Hybrid`
+/// folds it into O3, as before.
 #[tokio::test]
 async fn named_observations_by_strategy() {
     const O1: &str = "queue drains before close";
@@ -485,40 +486,41 @@ async fn named_observations_by_strategy() {
                     .await
             }
         };
-        // The reverse of O1: refused by the name rule, in both strategies.
-        let err = ack(O1_REVERSED).await.unwrap_err();
-        let (_, target, stored_as) = name_order(&err);
-        assert_eq!((target, stored_as), (o1, None), "{r:?}");
-
-        for (text, target) in [(O2_NAME, o2), (RESTATED, o3), (REVERSED, o3)] {
-            match r {
-                Rig::Canonical => {
-                    let err = ack(text).await.unwrap_err();
-                    assert!(
-                        matches!(&err, LamboError::Store(e) if e.is_input_refusal()),
-                        "{text:?}: a repeat, {err}"
-                    );
-                }
-                Rig::Hybrid | Rig::HybridNoVectors => {
-                    let answer = settle(&mem, ack(text).await.unwrap().receipt).await;
-                    assert_eq!(answer.tag(), "applied", "{r:?} {text:?}");
-                    let g = mem.graph.read();
-                    assert_eq!(
-                        g.concepts().count(),
-                        3,
-                        "{r:?} {text:?}: folded into the named Observation"
-                    );
-                    let derives = g
-                        .edges()
-                        .filter(|e| e.edge_type == EdgeType::Derives && e.target == target)
-                        .count();
-                    assert!(derives >= 2, "{r:?} {text:?}: re-derived onto it");
-                }
-            }
+        for (text, to) in [(O1_REVERSED, o1), (O2_NAME, o2), (REVERSED, o3)] {
+            let err = ack(text).await.unwrap_err();
+            let (_, target, stored_as) = name_order(&err);
+            assert_eq!((target, stored_as), (to, None), "{r:?} {text:?}");
+            let sync = derive(&mem, &[(text, Observation)], &[]).await.unwrap_err();
+            assert_eq!(name_order(&sync).1, to, "{r:?} {text:?}");
         }
-        if r == Rig::Canonical {
-            assert_eq!(mem.graph.read().snapshot(), before, "nothing was written");
-            assert_eq!(mem.pipeline().counters().accepted(), accepted);
+        assert_eq!(mem.graph.read().snapshot(), before, "nothing was written");
+        assert_eq!(mem.pipeline().counters().accepted(), accepted);
+
+        match r {
+            Rig::Canonical => {
+                let err = ack(RESTATED).await.unwrap_err();
+                assert!(
+                    matches!(&err, LamboError::Store(e) if e.is_input_refusal()),
+                    "a repeat, {err}"
+                );
+                assert_eq!(mem.graph.read().snapshot(), before, "nothing was written");
+                assert_eq!(mem.pipeline().counters().accepted(), accepted);
+            }
+            Rig::Hybrid | Rig::HybridNoVectors => {
+                let answer = settle(&mem, ack(RESTATED).await.unwrap().receipt).await;
+                assert_eq!(answer.tag(), "applied", "{r:?}");
+                let g = mem.graph.read();
+                assert_eq!(
+                    g.concepts().count(),
+                    3,
+                    "{r:?}: folded into the named Observation"
+                );
+                let derives = g
+                    .edges()
+                    .filter(|e| e.edge_type == EdgeType::Derives && e.target == o3)
+                    .count();
+                assert!(derives >= 2, "{r:?}: re-derived onto it");
+            }
         }
         mem.close().await.unwrap();
     }
@@ -535,8 +537,13 @@ async fn a_stored_observation_matched_by_name_is_not_matched_by_its_text() {
     for r in RIGS {
         let mem = rig(r, "order-call-set").await;
         let o = named(&mem, O, Observation, NAME).await;
-        // The name's own words reach O; O's own content, as a Logic, is new.
-        let out = derive(&mem, &[(NAME, Logic), (O, Logic)], &[])
+        // The name's own words, as a label, reach O (as a sentence they are
+        // refused, #402); O's own content, as a Logic, is new.
+        let err = derive(&mem, &[(NAME, Logic), (O, Logic)], &[])
+            .await
+            .unwrap_err();
+        assert_eq!(name_order(&err).1, o, "{r:?}");
+        let out = derive(&mem, &[(NAME, Entity), (O, Logic)], &[])
             .await
             .unwrap();
         assert_eq!(out.matched, vec![o], "{r:?}: the name's words are O");
@@ -548,7 +555,7 @@ async fn a_stored_observation_matched_by_name_is_not_matched_by_its_text() {
         // Separately, as a `parent_of` end beside the name's words.
         let mem2 = rig(r, "order-call-set-end").await;
         let o = named(&mem2, O, Observation, NAME).await;
-        let out = derive(&mem2, &[(NAME, Logic)], &[("compaction doc", O)])
+        let out = derive(&mem2, &[(NAME, Entity)], &[("compaction doc", O)])
             .await
             .unwrap();
         assert_eq!(out.created.len(), 2, "{r:?}: the doc and a new end");
@@ -571,7 +578,8 @@ async fn a_stored_observation_matched_by_name_is_not_matched_by_its_text() {
 /// asynchronous ack, in every rig: `ReferenceField::Name` with `NameOrder`
 /// holding the name, the target and `stored_as: None`. Nothing is written:
 /// no node, edge, name, interaction or queued job. The same when the name's
-/// target has other text.
+/// target has other text, for the name's own words too (#402), and when the
+/// name is the reverse of its statement (the issue's two commands).
 #[tokio::test]
 async fn a_sentence_that_reaches_a_name_in_another_order_is_refused_before_anything_is_written() {
     const LEASE: &str = "writes go through the lease holder";
@@ -579,6 +587,9 @@ async fn a_sentence_that_reaches_a_name_in_another_order_is_refused_before_anyth
         let mem = rig(r, "order-name-refused").await;
         let ruling = named(&mem, STORE, Logic, OWN_WORDS).await;
         let lease = named(&mem, LEASE, Logic, "writer-lease").await;
+        // #402: a name spelled in the reverse order of its statement.
+        const RETRY: &str = "retry before failover";
+        let retry = named(&mem, RETRY, Logic, "failover-before-retry").await;
         let before = mem.graph.read().snapshot();
         let accepted = mem.pipeline().counters().accepted();
         for (text, target, name) in [
@@ -586,6 +597,10 @@ async fn a_sentence_that_reaches_a_name_in_another_order_is_refused_before_anyth
             // A harmless reordering of a name on a concept with other text:
             // a cost of the rule, and the message does not call it reversed.
             ("lease of the writer", lease, "writer-lease"),
+            // The name's own words, which the name took before #402.
+            ("writer-lease", lease, "writer-lease"),
+            ("Writer lease", lease, "writer-lease"),
+            ("failover before retry", retry, "failover-before-retry"),
         ] {
             for kind in [Logic, Constraint, Observation] {
                 let sync = derive(&mem, &[(text, kind)], &[]).await.unwrap_err();
@@ -601,6 +616,7 @@ async fn a_sentence_that_reaches_a_name_in_another_order_is_refused_before_anyth
                     assert!(message.contains("nothing was written"), "{message}");
                     assert!(!message.contains("reversed"), "{message}");
                     assert!(message.contains("cannot be stored"), "{message}");
+                    assert!(!message.contains("word order of the name"), "{message}");
                 }
                 assert_eq!(
                     mem.graph.read().snapshot(),
@@ -615,10 +631,13 @@ async fn a_sentence_that_reaches_a_name_in_another_order_is_refused_before_anyth
 }
 
 /// What the name rule never refuses, each matching the target and creating
-/// nothing for that text: the name's own words; the target's own content; a
-/// restatement of the target in its order; the reversed text declared as an
-/// Entity and as a Resource; the reversed text as an undeclared `parent_of`
-/// end.
+/// nothing for that text: the target's own content; a restatement of the
+/// target in its order, which the name's words are here; the reversed text
+/// declared as an Entity and as a Resource; the reversed text as an
+/// undeclared `parent_of` end. The name's words are taken because they are
+/// the target's order, not because they are the name's: on a target with
+/// other text they are refused
+/// (`a_sentence_that_reaches_a_name_in_another_order_is_refused_before_anything_is_written`).
 #[tokio::test]
 async fn texts_the_name_rule_takes_are_the_target_and_create_nothing() {
     for r in RIGS {
@@ -969,21 +988,23 @@ async fn retract_refuses_a_named_text_that_is_another_concepts_content() {
     }
 }
 
-/// The acceptance rules on the `Memory` surface, where the ack and the
-/// background commit are two reads of the graph. Rows `lease rule` and
-/// `RULE LEASE` lead onto one ruling and are imported, so the name is one
-/// spelling and the other is accepted by its row (rule 3). One call that
-/// declares the reversed statement and then `RULE LEASE`, and the same two
-/// swapped, is accepted at the ack and applies, sync and async, in every
-/// rig: one new concept and one match. Requiring the row's only candidate
-/// would have split the two orders.
+/// The name rule on the `Memory` surface, where the ack and the background
+/// commit are two reads of the graph. Rows `lease rule` and `RULE LEASE`
+/// lead onto one ruling and are imported, so the name is one spelling and
+/// the other has only its row. One call that declares the reversed
+/// statement and then a row's spelling as a Logic, and the same two
+/// swapped, is refused whole at the ack, sync and async, in every rig, for
+/// either spelling, with nothing written: no row vouches for a sentence
+/// (#402). The reverse alone is still a new concept, and each spelling is
+/// still the ruling as a label.
 #[tokio::test]
 async fn a_row_spelling_and_the_reverse_in_one_call_agree_at_the_ack_and_the_commit() {
     for r in RIGS {
         for swapped in [false, true] {
-            for asynchronous in [false, true] {
-                let what = format!("{r:?}/swapped={swapped}/async={asynchronous}");
-                let mem = rig(r, &format!("order-rows-{swapped}-{asynchronous}")).await;
+            for spelling in ["lease rule", "RULE LEASE"] {
+                let what = format!("{r:?}/swapped={swapped}/{spelling}");
+                let first = spelling == "lease rule";
+                let mem = rig(r, &format!("order-rows-{swapped}-{first}")).await;
                 let ruling = stored(&mem, STORE, Logic).await;
                 {
                     let mut g = mem.graph.write();
@@ -992,19 +1013,29 @@ async fn a_row_spelling_and_the_reverse_in_one_call_agree_at_the_ack_and_the_com
                     let report = crate::graph::names::upgrade(&mut g, &[]).unwrap();
                     assert_eq!(report.names_migrated, 1, "{what}");
                 }
+                let before = mem.graph.read().snapshot();
+                let accepted = mem.pipeline().counters().accepted();
                 let concepts = if swapped {
-                    [("RULE LEASE", Logic), (REVERSED, Logic)]
+                    [(spelling, Logic), (REVERSED, Logic)]
                 } else {
-                    [(REVERSED, Logic), ("RULE LEASE", Logic)]
+                    [(REVERSED, Logic), (spelling, Logic)]
                 };
-                if asynchronous {
-                    let answer = derive_async(&mem, &concepts, &[]).await.unwrap();
-                    assert_eq!(answer.tag(), "applied", "{what}: {}", answer.describe());
-                } else {
-                    let out = derive(&mem, &concepts, &[]).await.unwrap();
-                    assert_eq!(out.created.len(), 1, "{what}");
-                    assert_eq!(out.matched, vec![ruling], "{what}");
+                let sync = derive(&mem, &concepts, &[]).await.unwrap_err();
+                let ack = mem
+                    .derive_async_as(&agent(), &concepts, &ParentOf::none(), None)
+                    .await
+                    .unwrap_err();
+                for err in [&sync, &ack] {
+                    let (_, target, stored_as) = name_order(err);
+                    assert_eq!((target, stored_as), (ruling, None), "{what}");
                 }
+                assert_eq!(mem.graph.read().snapshot(), before, "{what}");
+                assert_eq!(mem.pipeline().counters().accepted(), accepted, "{what}");
+
+                // The reverse alone is a new concept; the spelling is the
+                // ruling as a label, and still refused as a sentence.
+                let answer = derive_async(&mem, &[(REVERSED, Logic)], &[]).await.unwrap();
+                assert_eq!(answer.tag(), "applied", "{what}: {}", answer.describe());
                 let reverse = with_content(&mem, REVERSED);
                 assert_eq!(reverse.len(), 1, "{what}");
                 assert_eq!(
@@ -1012,11 +1043,12 @@ async fn a_row_spelling_and_the_reverse_in_one_call_agree_at_the_ack_and_the_com
                     sorted(vec![ruling, reverse[0]]),
                     "{what}"
                 );
-                assert!(with_content(&mem, "RULE LEASE").is_empty(), "{what}");
-                // Still accepted afterwards, with the reverse stored.
-                let out = derive(&mem, &[("RULE LEASE", Logic)], &[]).await.unwrap();
+                let out = derive(&mem, &[(spelling, Entity)], &[]).await.unwrap();
                 assert!(out.created.is_empty(), "{what}");
                 assert_eq!(out.matched, vec![ruling], "{what}");
+                let err = derive(&mem, &[(spelling, Logic)], &[]).await.unwrap_err();
+                assert_eq!(name_order(&err).1, ruling, "{what}");
+                assert!(with_content(&mem, spelling).is_empty(), "{what}");
                 mem.graph.read().assert_invariants().unwrap();
                 mem.close().await.unwrap();
             }
@@ -1024,14 +1056,14 @@ async fn a_row_spelling_and_the_reverse_in_one_call_agree_at_the_ack_and_the_com
     }
 }
 
-/// Only the first spelling of a name counts for a sentence's word order.
-/// `declare_name` with a second spelling reports no change and
-/// `declare_synonym` accepts it without saying so; neither stores it and
-/// there is no synonym row, so the Logic `RULE LEASE` is refused, at the
-/// synchronous call and at the ack. The first spelling as a Logic, and the
-/// second as a label, still reach the target.
+/// No spelling of a name counts for a sentence's word order (#402; before
+/// it the first spelling did). `declare_name` with a second spelling
+/// reports no change and `declare_synonym` accepts it without saying so;
+/// neither stores it. The Logic `RULE LEASE` and the Logic `lease rule` are
+/// both refused, at the synchronous call and at the ack. Either spelling as
+/// a label, and the ruling's own words, still reach the target.
 #[tokio::test]
-async fn a_second_spelling_of_a_name_does_not_count_for_word_order() {
+async fn no_spelling_of_a_name_counts_for_word_order() {
     for r in RIGS {
         let mem = rig(r, "order-second-spelling").await;
         let ruling = named(&mem, STORE, Logic, "lease rule").await;
@@ -1043,27 +1075,31 @@ async fn a_second_spelling_of_a_name_does_not_count_for_word_order() {
             "{r:?}: the first spelling is the one kept"
         );
         let before = mem.graph.read().snapshot();
-        let sync = derive(&mem, &[("RULE LEASE", Logic)], &[])
-            .await
-            .unwrap_err();
-        let ack = mem
-            .derive_async_as(&agent(), &[("RULE LEASE", Logic)], &ParentOf::none(), None)
-            .await
-            .unwrap_err();
-        for err in [sync, ack] {
-            let (name, target, stored_as) = name_order(&err);
-            assert_eq!(
-                (name.as_str(), target, stored_as),
-                ("\"lease rule\"", ruling, None),
-                "{r:?}"
-            );
+        for (text, kind) in [
+            ("RULE LEASE", Logic),
+            ("lease rule", Logic),
+            ("Lease rules", Constraint),
+        ] {
+            let sync = derive(&mem, &[(text, kind)], &[]).await.unwrap_err();
+            let ack = mem
+                .derive_async_as(&agent(), &[(text, kind)], &ParentOf::none(), None)
+                .await
+                .unwrap_err();
+            for err in [sync, ack] {
+                let (name, target, stored_as) = name_order(&err);
+                assert_eq!(
+                    (name.as_str(), target, stored_as),
+                    ("\"lease rule\"", ruling, None),
+                    "{r:?} {text}"
+                );
+            }
         }
         assert_eq!(mem.graph.read().snapshot(), before, "{r:?}");
         for (text, kind) in [
-            ("lease rule", Logic),
-            ("Lease rules", Constraint),
+            ("lease rule", Entity),
             ("RULE LEASE", Entity),
             ("RULE LEASE", Resource),
+            (RESTATED, Logic),
         ] {
             let out = derive(&mem, &[(text, kind)], &[]).await.unwrap();
             assert!(out.created.is_empty(), "{r:?}: {text} {kind:?}");
@@ -1073,13 +1109,15 @@ async fn a_second_spelling_of_a_name_does_not_count_for_word_order() {
     }
 }
 
-/// A legacy synonym row onto a named statement, through the asynchronous
-/// ack and its commit: the row's text reaches the name by the row's key and
-/// is accepted by rule 3, as a derive and as `record_action`'s action and
-/// `depends_on` text. Nothing is created for that text. The same when the
-/// name's target has other text, which used to end in an invariant error.
+/// A legacy synonym row onto a named statement: the row's text reaches the
+/// name by the row's key. Declared as a sentence it is refused at the ack,
+/// sync and async, with the typed refusal and nothing written (#402; the
+/// row made it the target before). As a label it is the target: declared
+/// `entity`, and as `record_action`'s action and `depends_on` text. Nothing
+/// is created for that text. The same when the name's target has other
+/// text, which before #375 ended in an invariant error.
 #[tokio::test]
-async fn a_synonym_onto_a_named_statement_is_accepted_at_the_ack_and_applies() {
+async fn a_synonym_onto_a_named_statement_is_refused_as_a_sentence_and_reached_as_a_label() {
     for r in RIGS {
         for target_text in ["create_user", "signup ruling"] {
             let what = format!("{r:?}/{target_text}");
@@ -1088,13 +1126,33 @@ async fn a_synonym_onto_a_named_statement_is_accepted_at_the_ack_and_applies() {
             mem.graph
                 .write()
                 .declare_synonym("register_user", "create_user");
-            for kind in [Logic, Observation] {
-                let answer = derive_async(&mem, &[("register_user", kind)], &[])
+            let before = mem.graph.read().snapshot();
+            let accepted = mem.pipeline().counters().accepted();
+            for kind in [Logic, Constraint, Observation] {
+                let sync = derive(&mem, &[("register_user", kind)], &[])
                     .await
-                    .unwrap();
-                assert_eq!(answer.tag(), "applied", "{what}: {}", answer.describe());
+                    .unwrap_err();
+                let ack = mem
+                    .derive_async_as(
+                        &agent(),
+                        &[("register_user", kind)],
+                        &ParentOf::none(),
+                        None,
+                    )
+                    .await
+                    .unwrap_err();
+                for err in [&sync, &ack] {
+                    let (_, to, stored_as) = name_order(err);
+                    assert_eq!((to, stored_as), (target, None), "{what} {kind:?}");
+                }
             }
-            let out = derive(&mem, &[("register_user", Constraint)], &[])
+            assert_eq!(mem.graph.read().snapshot(), before, "{what}");
+            assert_eq!(mem.pipeline().counters().accepted(), accepted, "{what}");
+            let answer = derive_async(&mem, &[("register_user", Entity)], &[])
+                .await
+                .unwrap();
+            assert_eq!(answer.tag(), "applied", "{what}: {}", answer.describe());
+            let out = derive(&mem, &[("register_user", Resource)], &[])
                 .await
                 .unwrap();
             assert_eq!(
@@ -1370,7 +1428,9 @@ async fn hybrid_without_vector_search_refuses_at_the_ack_with_no_receipt() {
 /// text a sentence that reaches the name in another order: the commit
 /// refuses it with the same typed refusal and the receipt settles `failed`,
 /// with nothing written for it, in the session and at a replay, where the
-/// intents queued behind it still apply.
+/// intents queued behind it still apply. One of the queued texts is the
+/// name's own words on a ruling in other words, which a build before #402
+/// accepted at its ack and would have applied: it settles `failed` too.
 #[tokio::test]
 async fn a_refused_text_settles_failed_at_the_commit_and_does_not_stop_a_replay() {
     let inner = Arc::new(MemoryStore::new());
@@ -1412,9 +1472,16 @@ async fn a_refused_text_settles_failed_at_the_commit_and_does_not_stop_a_replay(
         // Accepted at the ack: no name holds its key yet, so it is a second
         // concept. Refused at the commit, once the name is bound.
         [(REVERSED, Logic), ("beside the refused text", Entity)],
-        // Accepted at the ack: the name's own words. Its target is then
-        // removed, so the commit refuses it as retired.
-        [("lease ttl", Logic), ("beside the retired name", Entity)],
+        // Accepted at the ack as a new concept, and what a build before
+        // #402 queued and applied: the words of a name that is then bound
+        // to a ruling in other words. Refused at the commit.
+        [
+            ("embedder ruling", Logic),
+            ("beside the old rule's text", Entity),
+        ],
+        // Accepted at the ack: a label with the name's words. Its target is
+        // then removed, so the commit refuses it as retired.
+        [("lease ttl", Entity), ("beside the retired name", Entity)],
         [("a later fact", Entity), ("and another", Entity)],
     ] {
         let s = mem1
@@ -1427,11 +1494,12 @@ async fn a_refused_text_settles_failed_at_the_commit_and_does_not_stop_a_replay(
     // between its ack and its commit.
     wait_entered(&entered).await;
     assert!(mem1.declare_name(OWN_WORDS, ruling).unwrap());
+    assert!(mem1.declare_name("embedder ruling", ruling).unwrap());
     mem1.retract("the lease expires after a minute", DryRun::No)
         .await
         .unwrap();
     mem1.close().await.unwrap();
-    assert_eq!(mem1.pipeline().counters().deferred(), 3);
+    assert_eq!(mem1.pipeline().counters().deferred(), 4);
     drop(tx);
 
     let mem2 = memory_with(
@@ -1460,11 +1528,23 @@ async fn a_refused_text_settles_failed_at_the_commit_and_does_not_stop_a_replay(
         tokio::time::sleep(Duration::from_millis(5)).await;
     };
     let tags: Vec<&str> = answers.iter().map(ReceiptAnswer::tag).collect();
-    assert_eq!(tags, ["failed", "failed", "applied_after_restart"]);
-    let shown = answers[0].describe();
-    assert!(shown.contains("reaches the durable name"), "{shown}");
+    assert_eq!(
+        tags,
+        ["failed", "failed", "failed", "applied_after_restart"]
+    );
+    for (answer, name) in [(&answers[0], OWN_WORDS), (&answers[1], "embedder ruling")] {
+        let shown = answer.describe();
+        assert!(shown.contains("reaches the durable name"), "{shown}");
+        assert!(shown.contains(name), "{shown}");
+        assert!(shown.contains("nothing was written"), "{shown}");
+    }
     assert_eq!(with_key_of(&mem2, STORE), vec![ruling]);
-    for unwritten in ["beside the refused text", "beside the retired name"] {
+    assert!(with_key_of(&mem2, "embedder ruling").is_empty());
+    for unwritten in [
+        "beside the refused text",
+        "beside the old rule's text",
+        "beside the retired name",
+    ] {
         assert!(with_content(&mem2, unwritten).is_empty(), "{unwritten}");
     }
     assert_eq!(with_content(&mem2, "a later fact").len(), 1);

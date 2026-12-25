@@ -33,14 +33,23 @@ fn names_normalize_survive_restart_and_remain_reserved_after_collection() {
     assert!(!g.declare_name("RULE cafe\u{301} LEASE", target).unwrap());
     let mut g = Graph::from_snapshot(g.snapshot()).unwrap();
     assert_eq!(g.name_target("cafe\u{301} lease rule"), Some(target));
+    // The name's words reach the target as a label; as a sentence they are
+    // not in the target's word order and are refused (#402).
     assert_eq!(
-        crate::graph::canonical::canonicalize("Caf\u{e9} lease rule", ConceptType::Constraint, &g)
+        crate::graph::canonical::canonicalize("Caf\u{e9} lease rule", ConceptType::Entity, &g)
             .unwrap(),
         crate::graph::canonical::CanonicalizeResult::Matched {
             key: crate::graph::canonical::canonical_key("the writer keeps its lease", |_| None),
             node: target
         }
     );
+    match crate::graph::canonical::canonicalize("Caf\u{e9} lease rule", ConceptType::Constraint, &g)
+    {
+        Err(LamboError::Reference(r)) => {
+            assert!(matches!(r.kind, ReferenceRefusalKind::NameOrder { .. }))
+        }
+        other => panic!("{other:?}"),
+    }
     g.remove_node(target).unwrap();
     let mut g = Graph::from_snapshot(g.snapshot()).unwrap();
     let other = concept(&mut g, i, "some other constraint", ConceptType::Constraint);
@@ -421,13 +430,13 @@ fn a_name_created_after_ack_cannot_redirect_new_action_text() {
 }
 
 // ---------------------------------------------------------------------------
-// #375: the durable name a text reaches and the word-order rule
-// (`Graph::name_for_text`, `Graph::name_accepts`, `row_leads_to`). The cases
-// are `formal/LamboProofs/Statement/Examples.lean`'s.
+// #375, #402: the durable name a text reaches and the word-order rule
+// (`Graph::name_for_text`, `Graph::name_accepts`). The cases are
+// `formal/LamboProofs/Statement/Examples.lean`'s.
 // ---------------------------------------------------------------------------
 
 use crate::graph::canonical::ordered_stems;
-use crate::types::ReferenceRefusal;
+use crate::types::{OwnWords, ReferenceRefusal};
 use ConceptType::{Constraint, Entity, Logic, Observation, Resource};
 
 const FORWARD: &str = "the store depends on the embedder";
@@ -452,7 +461,7 @@ fn asked(g: &Graph, kind: ConceptType, text: &str) -> Option<(NodeId, bool)> {
     let entry = g.name_for_text(text)?;
     Some((
         entry.node_id,
-        g.name_accepts(kind, &ordered_stems(text), entry, text),
+        g.name_accepts(kind, &ordered_stems(text), entry),
     ))
 }
 
@@ -464,9 +473,17 @@ fn refusal_of(g: &Graph, kind: ConceptType, text: &str) -> ReferenceRefusal {
     }
 }
 
-/// `named_reorder_refused`: a sentence that reaches a name in a word order
-/// that is neither the name's nor the target's is refused; the name's own
-/// words, the target's own order and a label in any order are the target.
+/// Whether the refusal of `text` offers the target's own words.
+fn own_words(g: &Graph, kind: ConceptType, text: &str) -> OwnWords {
+    match refusal_of(g, kind, text).kind {
+        ReferenceRefusalKind::NameOrder { own_words, .. } => own_words,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// `named_reorder_refused`: a sentence that reaches a name is its target
+/// only in the word order of the target's own content; a label is in any
+/// order. Since #402 the name's own words are refused as a sentence too.
 #[test]
 fn a_name_refuses_a_sentence_in_another_word_order() {
     let (mut g, i) = graph("name-order");
@@ -476,9 +493,9 @@ fn a_name_refuses_a_sentence_in_another_word_order() {
     for kind in [Logic, Constraint, Observation] {
         assert_eq!(asked(&g, kind, REVERSE), Some((t, false)), "{kind:?}");
     }
-    // Never refused: the name's own words, the target's own content, a
-    // restatement in the same order with other case, articles and endings,
-    // and the reversed text as a label.
+    // Never refused: the target's own content, a restatement in the same
+    // order with other case, articles and endings (the name's spelling is
+    // one here), and the reversed text as a label.
     for (kind, text) in [
         (Logic, "store-depends-embedder"),
         (Constraint, "Store Depends Embedder"),
@@ -493,19 +510,28 @@ fn a_name_refuses_a_sentence_in_another_word_order() {
     // A text with another key reaches no name.
     assert_eq!(asked(&g, Logic, "the store depends on the index"), None);
 
-    // The same with a name whose target has other text.
+    // A name whose target has other text: no sentence with the name's key
+    // is the target, the name's own words included (#402). A label is.
     let (mut g, i) = graph("name-order-other-text");
     let t = concept(&mut g, i, "embedder ruling", Logic);
     g.declare_name("store-depends-embedder", t).unwrap();
-    assert_eq!(asked(&g, Logic, REVERSE), Some((t, false)));
-    assert_eq!(asked(&g, Observation, REVERSE), Some((t, false)));
-    assert_eq!(asked(&g, Logic, FORWARD), Some((t, true)), "rule 1");
+    for kind in [Logic, Constraint, Observation] {
+        assert_eq!(asked(&g, kind, REVERSE), Some((t, false)), "{kind:?}");
+        assert_eq!(asked(&g, kind, FORWARD), Some((t, false)), "{kind:?}");
+        assert_eq!(
+            asked(&g, kind, "store-depends-embedder"),
+            Some((t, false)),
+            "{kind:?}: the name's own words"
+        );
+    }
     assert_eq!(asked(&g, Entity, REVERSE), Some((t, true)), "a label");
+    // The target's own text reaches no name, and is matched by its text.
+    assert_eq!(asked(&g, Logic, "embedder ruling"), None);
 }
 
 /// The refusal: a `Name` reference refusal of kind `NameOrder` that holds
-/// the registered spelling and the target, and says the text cannot be
-/// stored while the name holds its key.
+/// the registered spelling and the target, says the text cannot be stored
+/// while the name holds its key, and gives only ways out that work.
 #[test]
 fn the_name_order_refusal_names_the_name_and_its_target() {
     let (mut g, i) = graph("name-order-refusal");
@@ -523,27 +549,39 @@ fn the_name_order_refusal_names_the_name_and_its_target() {
             name,
             target,
             stored_as,
+            own_words,
         } => {
             assert_eq!(name, "\"Writer-Lease\"", "the registered spelling");
             assert_eq!(target.node, t);
             assert_eq!(target.content, "\"one holder at a time\"");
             assert_eq!(*stored_as, None);
+            assert_eq!(*own_words, OwnWords::Shown);
         }
         other => panic!("{other:?}"),
     }
-    let msg = r.to_string();
-    assert!(
-        msg.starts_with("concept text \"lease of the writer\" reaches the durable name"),
-        "{msg}"
+    let short = &t.0.simple().to_string()[..8];
+    assert_eq!(
+        r.to_string(),
+        format!(
+            "concept text \"lease of the writer\" reaches the durable name \"Writer-Lease\", \
+             which belongs to concept {short} \"one holder at a time\", and is not written in \
+             that concept's word order, so it is not taken as the same statement; to restate \
+             that concept, write it as \"one holder at a time\"; to rest on that concept or \
+             contradict it, cite it by that id in depends_on or against; to say something \
+             else, reword it; it cannot be stored as a separate concept while the name holds \
+             its key; nothing was written"
+        )
     );
-    assert!(msg.contains("\"Writer-Lease\""), "{msg}");
-    assert!(msg.contains(&t.0.simple().to_string()[..8]), "{msg}");
-    assert!(
-        msg.contains("cannot be stored as a separate concept"),
-        "{msg}"
+    // The way out it gives works: the target's words are the target.
+    assert_eq!(
+        g.match_concept(
+            Logic,
+            &crate::graph::canonical::text_key("one holder at a time", &g),
+            &ordered_stems("one holder at a time"),
+            &Default::default()
+        ),
+        crate::graph::ConceptMatch::One(t)
     );
-    assert!(msg.ends_with("; nothing was written"), "{msg}");
-    assert!(!msg.to_lowercase().contains("revers"), "{msg}");
     // A replay settles a reference refusal as failed, not as an outage.
     assert!(matches!(
         g.name_order_refusal(
@@ -555,44 +593,119 @@ fn the_name_order_refusal_names_the_name_and_its_target() {
     ));
 }
 
-/// `named_refusal_costs`, the capital `A`: refused when the name's order
-/// differs too, accepted when the name is the statement's words in order.
+/// The refusal offers the target's own words only where sending them is
+/// the target: never text that was cut or escaped for display, never for a
+/// text declared `Observation`, never when the target is an `Observation`
+/// the name's key does not reach, and never when a legacy synonym row gives
+/// the target's text another key.
 #[test]
-fn a_restatement_that_differs_in_a_capital_a_follows_the_names_order() {
-    for (name, accepted) in [("lease-store-holds", false), ("store-holds-lease", true)] {
+fn the_refusal_offers_the_targets_words_only_where_they_reach_it() {
+    // Cut for display: the words are not shown as text to send.
+    let long = format!("one holder at a time {}", "and no other ".repeat(10));
+    let (mut g, i) = graph("own-words-cut");
+    let t = concept(&mut g, i, &long, Logic);
+    g.declare_name("writer-lease", t).unwrap();
+    assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::Inspect);
+    let msg = refusal_of(&g, Logic, "lease writer").to_string();
+    assert!(
+        msg.contains(
+            "to restate that concept, write it exactly as that concept is written (inspect \
+             that id for the full text); "
+        ),
+        "{msg}"
+    );
+    assert!(!msg.contains("write it as "), "{msg}");
+
+    // Escaped for display.
+    let (mut g, i) = graph("own-words-escaped");
+    let t = concept(&mut g, i, "one \"holder\" at a time", Constraint);
+    g.declare_name("writer-lease", t).unwrap();
+    assert_eq!(own_words(&g, Constraint, "lease writer"), OwnWords::Inspect);
+
+    // Declared Observation: `Canonical` refuses a repeat of the target.
+    let (mut g, i) = graph("own-words-observation");
+    let t = concept(&mut g, i, "one holder at a time", Observation);
+    g.declare_name("writer-lease", t).unwrap();
+    assert_eq!(own_words(&g, Observation, "lease writer"), OwnWords::No);
+    // An Observation target under another key than the name's: no text
+    // matches a stored Observation, so its words would be a new concept.
+    assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::No);
+    let msg = refusal_of(&g, Logic, "lease writer").to_string();
+    assert!(!msg.contains("restate"), "{msg}");
+    assert!(
+        msg.contains("; to rest on that concept or contradict it, cite it by that id"),
+        "{msg}"
+    );
+    // An Observation target named by its own words is reached through the
+    // name, in its own order.
+    let (mut g, i) = graph("own-words-observation-named");
+    let t = concept(&mut g, i, FORWARD, Observation);
+    g.declare_name("store-depends-embedder", t).unwrap();
+    assert_eq!(asked(&g, Logic, FORWARD), Some((t, true)));
+    assert_eq!(own_words(&g, Logic, REVERSE), OwnWords::Shown);
+
+    // A legacy synonym row on the target's own text gives that text another
+    // key, so writing it is not the target.
+    let (mut g, i) = graph("own-words-row");
+    let t = concept(&mut g, i, "one holder at a time", Logic);
+    g.declare_name("writer-lease", t).unwrap();
+    assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::Shown);
+    g.declare_synonym("one holder at a time", "signup ruling");
+    assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::No);
+}
+
+/// `strict_name_costs`, the capital `A`: a restatement that differs in a
+/// capital `A` after the first word has another order sequence than the
+/// target, so it is refused whatever the name spells. Before #402 the name
+/// `store-holds-lease` accepted it.
+#[test]
+fn a_restatement_that_differs_in_a_capital_a_is_refused_whatever_the_name() {
+    for name in ["lease-store-holds", "store-holds-lease"] {
         let (mut g, i) = graph("name-order-article");
         let t = concept(&mut g, i, "STORE HOLDS A LEASE", Logic);
         g.declare_name(name, t).unwrap();
         assert_eq!(
             asked(&g, Logic, "store holds a lease"),
-            Some((t, accepted)),
+            Some((t, false)),
             "{name}"
         );
         assert_eq!(asked(&g, Logic, "STORE HOLDS A LEASE"), Some((t, true)));
     }
 }
 
-/// `name_in_reverse_order_folds`, pinned as known gaps: a name spelled in
-/// the reverse order of its statement accepts the reversed sentence, and so
-/// does a synonym row that leads to the statement, whatever the row spells.
+/// `issue402` (#402; before it, the known gaps of
+/// `name_in_reverse_order_folds`): a name spelled in the reverse order of
+/// its statement refuses the reversed sentence, and so does a synonym row
+/// that leads to the statement, whatever the row spells.
 #[test]
-fn known_gaps_a_reversed_name_or_a_row_still_folds_the_reverse() {
+fn a_reversed_name_or_a_row_refuses_the_reverse() {
     let (mut g, i) = graph("name-order-gap");
     let t = concept(&mut g, i, FORWARD, Logic);
     g.declare_name("embedder-depends-store", t).unwrap();
-    assert_eq!(asked(&g, Logic, REVERSE), Some((t, true)));
+    for kind in [Logic, Constraint, Observation] {
+        assert_eq!(asked(&g, kind, REVERSE), Some((t, false)), "{kind:?}");
+        // The same order still is the target.
+        assert_eq!(asked(&g, kind, FORWARD), Some((t, true)), "{kind:?}");
+    }
+    assert_eq!(asked(&g, Entity, REVERSE), Some((t, true)), "a label");
+    // An unrelated name changes nothing: the reverse reaches no name.
+    let (mut g, i) = graph("name-order-unrelated");
+    let t = concept(&mut g, i, FORWARD, Logic);
+    g.declare_name("retry-policy", t).unwrap();
+    assert_eq!(asked(&g, Logic, REVERSE), None);
 
     let (mut g, i) = graph("name-order-gap-row");
     let t = concept(&mut g, i, FORWARD, Logic);
     g.declare_name("store-depends-embedder", t).unwrap();
     assert_eq!(asked(&g, Logic, REVERSE), Some((t, false)));
     g.declare_synonym(REVERSE, FORWARD);
-    assert_eq!(asked(&g, Logic, REVERSE), Some((t, true)));
+    for kind in [Logic, Constraint, Observation] {
+        assert_eq!(asked(&g, kind, REVERSE), Some((t, false)), "{kind:?}");
+    }
 
-    // Rule 3 reads the row's key, never the words of its target: with
-    // `X replaces Y` naming one statement and a row from `Y replaces X` onto
-    // the opposite statement, the text is the name's target, whether or not
-    // the opposite statement is stored.
+    // A row's key no longer vouches either: with `X replaces Y` naming one
+    // statement and a row from `Y replaces X` onto the opposite statement,
+    // the text is refused, whether or not the opposite statement is stored.
     for opposite_stored in [false, true] {
         let (mut g, i) = graph("name-order-gap-key");
         let t = concept(&mut g, i, REVERSE, Logic);
@@ -608,17 +721,23 @@ fn known_gaps_a_reversed_name_or_a_row_still_folds_the_reverse() {
         }
         g.declare_name("X replaces Y", t).unwrap();
         g.declare_synonym("Y replaces X", FORWARD);
-        assert_eq!(
-            asked(&g, Logic, "Y replaces X"),
-            Some((t, true)),
-            "{opposite_stored}"
-        );
+        for kind in [Logic, Constraint, Observation] {
+            assert_eq!(
+                asked(&g, kind, "Y replaces X"),
+                Some((t, false)),
+                "{opposite_stored} {kind:?}"
+            );
+        }
+        // The name's own words as a sentence are refused as well.
+        assert_eq!(asked(&g, Logic, "X replaces Y"), Some((t, false)));
+        assert_eq!(asked(&g, Logic, REVERSE), None, "matched by its text");
     }
 }
 
 /// `synonym_onto_name`: the registry is asked with the synonym's key too,
-/// and the row is what accepts the text. `name_target` still does not
-/// follow synonyms.
+/// so a sentence that is a synonym of a named statement gets the typed
+/// refusal, and a label is the target. `name_target` still does not follow
+/// synonyms.
 #[test]
 fn a_synonym_of_a_named_statement_reaches_the_name() {
     for target_text in ["create_user", "signup ruling"] {
@@ -632,15 +751,15 @@ fn a_synonym_of_a_named_statement_reaches_the_name() {
             .name_for_text(" register_user ")
             .expect("through the synonym");
         assert_eq!((entry.node_id, entry.name.as_str()), (t, "create-user"));
-        // Its words are neither the name's nor the target's: rule 3.
-        assert!(row_leads_to(&g, "register_user", t));
-        for kind in [Logic, Constraint, Observation, Entity] {
+        // Its words are not the target's: the row no longer vouches (#402).
+        for kind in [Logic, Constraint, Observation] {
             assert_eq!(
                 asked(&g, kind, "register_user"),
-                Some((t, true)),
+                Some((t, false)),
                 "{target_text:?} {kind:?}"
             );
         }
+        assert_eq!(asked(&g, Entity, "register_user"), Some((t, true)));
         // The synonym-free key is asked first.
         assert_eq!(g.name_for_text("user create").map(|n| n.node_id), Some(t));
         // With the target gone the entry still answers, for the typed
@@ -652,10 +771,11 @@ fn a_synonym_of_a_named_statement_reaches_the_name() {
     }
 }
 
-/// `second_row_spelling`: a row excuses a text whose synonym-free key
-/// already reached the name, whatever else holds the row's key.
+/// `strict_name_costs`, the rows (before #402, `second_row_spelling`): a
+/// legacy row's text is refused as a sentence, whatever the row leads to,
+/// and the import of rows is unchanged.
 #[test]
-fn a_second_row_spelling_matches_whatever_else_holds_the_rows_key() {
+fn a_row_spelling_is_refused_as_a_sentence_and_the_import_is_unchanged() {
     let key = crate::graph::canonical::canonical_key(FORWARD, |_| None);
     let (mut g, i) = graph("name-second-row");
     let t = concept(&mut g, i, FORWARD, Logic);
@@ -664,15 +784,15 @@ fn a_second_row_spelling_matches_whatever_else_holds_the_rows_key() {
     assert_eq!(upgrade(&mut g, &[]).unwrap().names_migrated, 1);
     assert_eq!(g.synonyms().count(), 2, "the import removes no row");
     for text in ["lease rule", "RULE LEASE"] {
-        assert_eq!(asked(&g, Logic, text), Some((t, true)), "{text}");
+        assert_eq!(asked(&g, Logic, text), Some((t, false)), "{text}");
+        assert_eq!(asked(&g, Entity, text), Some((t, true)), "{text}");
     }
-    // An unrelated write must not turn the match into a refusal: the
-    // reversed Logic, which #375 lets be stored, and an Observation with the
-    // target's key. The row then has several candidates.
+    // What else holds the row's key changes nothing.
     planted(&mut g, i, REVERSE, &key, Logic);
-    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, true)));
+    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, false)));
     planted(&mut g, i, FORWARD, &key, Observation);
-    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, true)));
+    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, false)));
+    assert_eq!(asked(&g, Logic, FORWARD), None, "matched by its text");
     g.assert_invariants().unwrap();
     // `upgrade` still has to choose, so an unnamed row onto that key is
     // ambiguous and the import changes nothing.
@@ -684,56 +804,54 @@ fn a_second_row_spelling_matches_whatever_else_holds_the_rows_key() {
 }
 
 /// A surviving row beside an assigned name, with a target key that is a
-/// canonical key, a lost target, another concept, or no row at all.
+/// canonical key, a lost target, another concept, or no row at all: the
+/// row's text is refused as a sentence in each.
 #[test]
-fn a_row_leads_by_its_key_and_never_by_its_target_text() {
+fn no_row_vouches_for_a_sentence_whatever_it_holds() {
     let key = crate::graph::canonical::canonical_key(FORWARD, |_| None);
     // The row holds the target's canonical key, whose words are sorted.
     let (mut g, i) = graph("name-row-key");
     let t = concept(&mut g, i, FORWARD, Logic);
     g.declare_synonym("lease rule", &key);
-    upgrade(&mut g, &[]).unwrap();
-    assert_eq!(asked(&g, Logic, "lease rule"), Some((t, true)));
+    assert_eq!(upgrade(&mut g, &[]).unwrap().names_migrated, 1);
+    assert_eq!(asked(&g, Logic, "lease rule"), Some((t, false)));
+    assert_eq!(asked(&g, Entity, "lease rule"), Some((t, true)));
 
-    // The row names a target that is gone, beside an assigned name: the
-    // name's own words still match (rule 1), and a second spelling whose
-    // row leads nowhere is refused.
+    // The row names a target that is gone, beside an assigned name.
     let (mut g, i) = graph("name-row-lost");
     let t = concept(&mut g, i, FORWARD, Logic);
     g.declare_synonym("lease rule", "lost target");
     g.declare_synonym("RULE LEASE", "lost target");
     g.declare_name("lease rule", t).unwrap();
     assert_eq!(upgrade(&mut g, &[]).unwrap().names_migrated, 0);
-    assert_eq!(asked(&g, Logic, "lease rule"), Some((t, true)));
-    assert!(!row_leads_to(&g, "RULE LEASE", t));
+    assert_eq!(asked(&g, Logic, "lease rule"), Some((t, false)));
     assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, false)));
 
-    // A row that leads to another concept does not excuse the text.
+    // A row that leads to another concept.
     let (mut g, i) = graph("name-row-elsewhere");
     let t = concept(&mut g, i, FORWARD, Logic);
-    let other = concept(&mut g, i, "signup ruling", Logic);
+    concept(&mut g, i, "signup ruling", Logic);
     g.declare_name("lease rule", t).unwrap();
     g.declare_synonym("RULE LEASE", "signup ruling");
-    assert!(row_leads_to(&g, "RULE LEASE", other));
     assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, false)));
 
-    // `second_spelling_without_row`: a second spelling declared for the
-    // name stores nothing, so only the first spelling counts for order.
+    // A second spelling declared for the name stores nothing; neither
+    // spelling is the target as a sentence, both are as a label.
     let (mut g, i) = graph("name-second-spelling");
     let t = concept(&mut g, i, FORWARD, Logic);
     assert!(g.declare_name("lease rule", t).unwrap());
     assert!(!g.declare_name("RULE LEASE", t).unwrap());
-    assert!(!row_leads_to(&g, "RULE LEASE", t), "no row");
-    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, false)));
-    assert_eq!(asked(&g, Logic, "lease rule"), Some((t, true)));
-    assert_eq!(asked(&g, Entity, "RULE LEASE"), Some((t, true)));
+    for text in ["lease rule", "RULE LEASE"] {
+        assert_eq!(asked(&g, Logic, text), Some((t, false)), "{text}");
+        assert_eq!(asked(&g, Entity, text), Some((t, true)), "{text}");
+    }
 }
 
 /// A row held verbatim: the target's stored key does not normalize to
 /// itself and the row holds that key. The same for a retired alias of the
-/// target under the row's key.
+/// target under the row's key. Neither row vouches for a sentence.
 #[test]
-fn a_row_leads_through_a_verbatim_key_and_a_retired_alias() {
+fn a_verbatim_row_or_a_retired_alias_does_not_vouch_for_a_sentence() {
     let stored = "stored key";
     assert_ne!(
         crate::graph::canonical::canonical_key(stored, |_| None),
@@ -743,14 +861,8 @@ fn a_row_leads_through_a_verbatim_key_and_a_retired_alias() {
     let (mut g, i) = graph("name-row-verbatim");
     let t = planted(&mut g, i, FORWARD, stored, Logic);
     g.declare_name("lease rule", t).unwrap();
-    assert_eq!(
-        asked(&g, Logic, "RULE LEASE"),
-        Some((t, false)),
-        "no row yet"
-    );
     g.declare_synonym("RULE LEASE", stored);
-    assert!(row_leads_to(&g, "RULE LEASE", t));
-    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, true)));
+    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, false)));
 
     let (mut g, i) = graph("name-row-retired");
     let t = concept(&mut g, i, FORWARD, Logic);
@@ -758,23 +870,17 @@ fn a_row_leads_through_a_verbatim_key_and_a_retired_alias() {
     upgrade(&mut g, &[(alias, t)]).unwrap();
     assert!(g.retired_alias(alias).is_some());
     g.declare_name("lease rule", t).unwrap();
-    assert_eq!(
-        asked(&g, Logic, "RULE LEASE"),
-        Some((t, false)),
-        "no row yet"
-    );
     g.declare_synonym("RULE LEASE", stored);
-    assert!(row_leads_to(&g, "RULE LEASE", t));
-    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, true)));
-    // The alias's own id is not what the row leads to.
-    assert!(!row_leads_to(&g, "RULE LEASE", alias));
+    assert_eq!(asked(&g, Logic, "RULE LEASE"), Some((t, false)));
+    assert_eq!(asked(&g, Entity, "RULE LEASE"), Some((t, true)));
 }
 
 /// A row onto a Logic named by its own words, before any import, where the
-/// row holds the Logic's canonical key and that key's word order differs
-/// from the name's and the statement's: the row's text matches.
+/// row holds the Logic's canonical key: the row's text reaches the name and
+/// is refused as a sentence. A row that chains through another row reaches
+/// no name.
 #[test]
-fn a_row_holding_a_sorted_key_leads_to_a_statement_named_by_its_own_words() {
+fn a_row_holding_a_sorted_key_reaches_the_name_and_is_refused() {
     let key = crate::graph::canonical::canonical_key(FORWARD, |_| None);
     assert_eq!(crate::graph::canonical::canonical_key(&key, |_| None), key);
     assert_ne!(ordered_stems(&key), ordered_stems(FORWARD));
@@ -782,12 +888,11 @@ fn a_row_holding_a_sorted_key_leads_to_a_statement_named_by_its_own_words() {
     let t = concept(&mut g, i, FORWARD, Logic);
     g.declare_name("store-depends-embedder", t).unwrap();
     g.declare_synonym("lease rule", &key);
-    assert_eq!(asked(&g, Logic, "lease rule"), Some((t, true)));
-    // One hop only: a row that chains through another row leads where its
-    // own target text does, which is nowhere.
+    assert_eq!(asked(&g, Logic, "lease rule"), Some((t, false)));
+    assert_eq!(asked(&g, Entity, "lease rule"), Some((t, true)));
+    // One hop only.
     g.declare_synonym("chained rule", "lease rule");
     assert_eq!(g.name_for_text("chained rule").map(|n| n.node_id), None);
-    assert!(!row_leads_to(&g, "chained rule", t));
 }
 
 /// The legacy-row cost: a stored statement's own text is refused when a
@@ -803,7 +908,6 @@ fn a_stored_statement_keyed_apart_by_a_row_is_refused_with_stored_as() {
         let other = concept(&mut g, i, "signup ruling", Logic);
         g.declare_name("user-register", other).unwrap();
         g.assert_invariants().unwrap();
-        assert!(row_leads_to(&g, "register_user", first));
         assert_eq!(asked(&g, kind, "register_user"), Some((other, false)));
         let r = refusal_of(&g, kind, "register_user");
         match &r.kind {
