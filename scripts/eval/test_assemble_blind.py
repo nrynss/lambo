@@ -221,10 +221,12 @@ class StopAndFreeze(unittest.TestCase):
         code, out = s.freeze()
         self.assertEqual(code, 0, out)
         self.assertIn("batches 3 to 3 were labelled after the stop and are left out", out)
-        self.assertIn("frozen: 8 questions in 2 batches; short sides ['calibration', 'evaluation']; "
+        self.assertIn("frozen: 8 questions in 2 batches; short sides none; "
                       "check_blind (groups, corpus, queries, labels, agreement, manifest): 0 problems", out)
         self.assertFalse(leaks(out, s))
-        self.assertEqual(cb.check(s.blind, s.root)[0], [])
+        self.assertEqual(cb.check(s.blind, s.root, target=2)[0], [])
+        # Against the protocol's 100 the same slice stopped too early.
+        self.assertTrue(any("only when all 8 batches are labelled" in p for p in cb.check(s.blind, s.root)[0]))
         queries = json.loads((s.blind / "queries.json").read_text(encoding="utf-8"))
         self.assertEqual({q["batch"] for q in queries}, {1, 2})
         self.assertEqual(sorted(q["kind"] for q in queries), ["answerable"] * 4 + ["no_answer"] * 4)
@@ -235,9 +237,8 @@ class StopAndFreeze(unittest.TestCase):
         answered = {r["query"] for r in a["labels"] if r["answers"]}
         self.assertEqual(answered, {q["id"] for q in queries if q["issue"] in TEXT})
         m = json.loads((s.blind / "manifest.json").read_text(encoding="utf-8"))
-        # The test stops at 2 a side; the manifest still measures against the protocol's 100.
         self.assertEqual((m["protocol_revision"], m["seed"], m["batches_labelled"], m["short_sides"]),
-                         (3, cb.SEED, 2, ["calibration", "evaluation"]))
+                         (3, cb.SEED, 2, []))
         self.assertEqual(m["labellers"], {"a": {"model": "model-one", "family": "F"},
                                           "b": {"model": "model-two", "family": "F"}})
         self.assertEqual(m["sessions"], {"standing_context": ["AGENTS.md of this repository"],

@@ -59,7 +59,7 @@ import agreement  # noqa: E402
 import check_blind as cb  # noqa: E402
 
 PER_TASK = cb.BATCHES
-TARGET = 100
+TARGET = cb.TARGET
 KAPPA_FLOOR = 0.6
 PROTOCOL_REVISION = 3
 SLOTS = ("a", "b")
@@ -234,12 +234,12 @@ def frozen(pool: dict, corpus: list[dict], models: dict, rows: dict, prog: dict,
 
 
 def freeze(blind: Path, pool: dict, corpus, models, rows, prog, keep, writer: str, family: str,
-           standing: list[str], date: str, notes: list[str] = (), resamples: int = 2000) -> dict:
+           standing: list[str], date: str, notes: list[str] = (), target: int = TARGET) -> dict:
     queries, a, b = frozen(pool, corpus, models, rows, prog, keep)
     dump(blind / "queries.json", queries)
     dump(blind / "labels-a.json", a)
     dump(blind / "labels-b.json", b)
-    dump(blind / "agreement.json", agreement.agreement(queries, a, b, resamples=resamples))
+    dump(blind / "agreement.json", agreement.agreement(queries, a, b))
     counts = cb.kind_counts(queries)
     manifest = {
         "protocol_revision": PROTOCOL_REVISION, "seed": cb.SEED, "dates": {"frozen": date},
@@ -249,7 +249,7 @@ def freeze(blind: Path, pool: dict, corpus, models, rows, prog, keep, writer: st
         "audit": cb.NOT_AUDITED,
         "batches_labelled": keep, "questions": len(queries), "removed_before_labelling": pool["removed"],
         "counts": counts,
-        "short_sides": [s for s in sorted(cb.SIDES) if counts[s]["no_answer"] < TARGET],
+        "short_sides": [s for s in sorted(cb.SIDES) if counts[s]["no_answer"] < target],
         "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in sorted(blind.iterdir())
                    if p.is_file() and p.name not in ("manifest.json", "reads.md")}}
     dump(blind / "manifest.json", manifest)
@@ -390,8 +390,8 @@ def main(argv: list[str] | None = None, target: int = TARGET, per_class: int = A
         if done > keep:
             print(f"batches {keep + 1} to {done} were labelled after the stop and are left out")
         m = freeze(blind, pool, corpus, models, rows, prog, keep, a.writer_model, a.family,
-                   a.standing_context, a.date, a.note)
-        bad, ran = cb.check(blind, root)
+                   a.standing_context, a.date, a.note, target)
+        bad, ran = cb.check(blind, root, target=target)
         print(f"frozen: {m['questions']} questions in {keep} batches; short sides {m['short_sides'] or 'none'}; "
               f"check_blind ({', '.join(ran)}): {len(bad)} problems")
         return 1 if bad else 0

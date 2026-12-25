@@ -14,8 +14,8 @@ and the manifest. Each check names the fault it is there to catch.
   source of that group, dated after 2026-10-27; nothing that has the form of
   a home path, an address, a key or a handle; no text shared with the v0 set.
 - `queries.json`: the fields; every question on its group's side, so no
-  group is on both sides; no repeated question; the same search for private
-  forms; no text shared with v0.
+  group is on both sides; no repeated question; no task with two questions in
+  one batch; the same search for private forms; no text shared with v0.
 - `labels-a.json`, `labels-b.json`: one entry for every question from each
   labeller, naming known concepts; two different labeller ids; every `kind`
   in `queries.json` is what the labels give, never a typed one.
@@ -24,13 +24,17 @@ and the manifest. Each check names the fault it is there to catch.
 - `manifest.json`, which must be there once labels are: the seed, the
   labeller ids, what the sessions' standing context held, and the SHA-256 of
   every file; the counts, the number of questions and the number of batches
-  are those of the questions; at least 100 agreed no-answer questions on each
-  side, unless the manifest says which side is short.
+  are those of the questions; no more questions missing from a batch than the
+  manifest says were removed. The stop rule: the last batch is the first after
+  which both sides have 100 agreed no-answer questions, or it is batch 8 and
+  the manifest says which side is short.
 
 It cannot tell whether a text names a person, an employer or a machine: a name
 has no form to search for. Nor can it check what the files do not hold: the
-order in which the work was done, the writer's model id, what a session read,
-the questions removed before labelling, or that no score was computed.
+order in which the work was done, what a session read, which of a task's
+questions came first, the questions removed before labelling, or that no score
+was computed. The writer's model id and the labellers' family are only what the
+manifest says: an invented one passes.
 """
 from __future__ import annotations
 
@@ -53,6 +57,7 @@ KINDS = {"decision", "constraint", "observation", "action"}
 QUERY_KINDS = {"answerable", "no_answer", "partial", "disputed", "cross_side"}
 SIDES = {"calibration", "evaluation"}
 BATCHES = 8
+TARGET = 100  # agreed no-answer questions a side needs (PROTOCOL.md section 8)
 # What the manifest says of the audit while no file of the slice holds one.
 NOT_AUDITED = "model labels, not audited"
 REPO_URL = re.compile(r"^https://github\.com/nrynss/lambo/(pull|issues)/(\d+)$")
@@ -204,7 +209,9 @@ def check_queries(queries: list[dict], groups: list[dict], v0: set[str], seed: s
         bad.append("two questions have the same text after trimming and lower-casing")
     want = ordered_ids(sorted(set(texts)), "bq", 4, seed)
     sides: dict[str, set[str]] = {}
+    slots: dict[tuple, int] = {}
     for q in rows:
+        slots[(q["issue"], q["batch"])] = slots.get((q["issue"], q["batch"]), 0) + 1
         qid, g = q["id"], by_id.get(q["group"])
         if qid != want[q["query"]]:
             bad.append(f"{qid}: the id for this text is {want[q['query']]}")
@@ -225,6 +232,8 @@ def check_queries(queries: list[dict], groups: list[dict], v0: set[str], seed: s
         elif q["issue"] not in g["issues"]:
             bad.append(f"{qid}: issue {q['issue']} is not in group {g['id']}")
     bad += [f"{g}: questions on both sides" for g, s in sorted(sides.items()) if len(s) > 1]
+    bad += [f"issue {i}: {n} questions in batch {b}, but a batch holds one question of each task"
+            for (i, b), n in slots.items() if n > 1]
     return bad
 
 
@@ -302,8 +311,29 @@ def check_agreement(found: dict, queries: list[dict], a: dict, b: dict) -> list[
     return [f"agreement.json: {len(diff)} values are not what the labels give, the first at {diff[0]}"] if diff else []
 
 
+def check_stop(queries: list[dict], batches: list[int], short: list[str], target: int) -> list[str]:
+    """The stop rule of PROTOCOL.md section 8, from the kinds."""
+    def count(side: str, last: int) -> int:
+        return sum(q["side"] == side and q["kind"] == "no_answer" and q["batch"] <= last for q in queries)
+
+    bad = []
+    met = next((n for n in batches if all(count(s, n) >= target for s in SIDES)), None)
+    if met is not None and met != batches[-1]:
+        bad.append(f"the stop rule was met after batch {met}, but batches up to {batches[-1]} are here")
+    for side in sorted(SIDES):
+        n = count(side, batches[-1]) if batches else 0
+        if n < target and side not in short:
+            bad.append(f"{side}: {n} agreed no-answer questions, under {target}, and the manifest does not say so")
+        if n < target and len(batches) < BATCHES:
+            bad.append(f"{side}: {n} agreed no-answer questions after {len(batches)} batches, under {target}: a side "
+                       f"may be short only when all {BATCHES} batches are labelled")
+        if n >= target and side in short:
+            bad.append(f"{side}: the manifest calls it short, but it has {n}")
+    return bad
+
+
 def check_manifest(manifest: dict, blind: Path, queries: list[dict], a: dict, b: dict,
-                   seed: str = SEED) -> list[str]:
+                   seed: str = SEED, target: int = TARGET) -> list[str]:
     bad = []
     if manifest.get("seed") != seed:
         bad.append(f"manifest: seed {manifest.get('seed')!r}")
@@ -338,18 +368,22 @@ def check_manifest(manifest: dict, blind: Path, queries: list[dict], a: dict, b:
     if manifest.get("audit") != NOT_AUDITED:
         bad.append(f"manifest: audit is {manifest.get('audit')!r}, but no file here holds an audit, so it must be "
                    f"{NOT_AUDITED!r}")
-    short = manifest.get("short_sides", [])
-    for side in sorted(SIDES):
-        n = sum(q["side"] == side and q["kind"] == "no_answer" for q in queries)
-        if n < 100 and side not in short:
-            bad.append(f"{side}: {n} agreed no-answer questions, under 100, and the manifest does not say so")
-        if n >= 100 and side in short:
-            bad.append(f"{side}: the manifest calls it short, but it has {n}")
+    removed = manifest.get("removed_before_labelling")
+    if not (isinstance(removed, dict) and all(type(n) is int and n >= 0 for n in removed.values())):
+        bad.append("manifest: removed_before_labelling must count the questions removed")
+    else:
+        slots = {(q["issue"], q["batch"]) for q in queries if q["batch"] in batches}
+        missing = len({i for i, _ in slots}) * len(batches) - len(slots)
+        if missing > sum(removed.values()):
+            bad.append(f"{missing} questions are missing from a batch, but the manifest says "
+                       f"{sum(removed.values())} were removed")
+    bad += check_stop(queries, batches, manifest.get("short_sides", []), target)
     return bad
 
 
-def check(blind: Path, root: Path = ROOT, seed: str = SEED) -> tuple[list[str], list[str]]:
-    """(problems, the checks that ran)."""
+def check(blind: Path, root: Path = ROOT, seed: str = SEED, target: int = TARGET) -> tuple[list[str], list[str]]:
+    """(problems, the checks that ran). `target` is the protocol's 100; only
+    the tests, whose slices are small, pass another."""
     def load(name):
         p = blind / name
         return json.loads(p.read_text(encoding="utf-8")) if p.exists() else None
@@ -385,7 +419,7 @@ def check(blind: Path, root: Path = ROOT, seed: str = SEED) -> tuple[list[str], 
         if queries is None or a is None or b is None:
             bad.append("a manifest needs the questions and both label files")
         else:
-            bad += check_manifest(manifest, blind, queries, a, b, seed)
+            bad += check_manifest(manifest, blind, queries, a, b, seed, target)
     return bad, ran
 
 

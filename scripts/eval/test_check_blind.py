@@ -34,8 +34,8 @@ TEXTS = {"cal": "The press is cleaned every night.", "eva": "Orders over 500 she
 
 
 def slice_():
-    """Three groups, three concepts, four questions, two labellers."""
-    groups = [{"id": f"issue-{CAL}", "issues": [CAL], "pulls": [9001], "side": "calibration", "corpus": True,
+    """Three groups, three concepts, five questions of one batch, two labellers."""
+    groups = [{"id": f"issue-{CAL}", "issues": [CAL, CAL + 5000], "pulls": [9001], "side": "calibration", "corpus": True,
                "concepts": 1},
               {"id": f"issue-{EVA}", "issues": [EVA, EVA + 5000], "pulls": [], "side": "evaluation",
                "corpus": True, "concepts": 2},
@@ -52,20 +52,21 @@ def slice_():
         {"id": cid[TEXTS["eva2"]], "group": f"issue-{EVA}", "side": "evaluation", "kind": "observation",
          "text": TEXTS["eva2"], "source": {"file": "CHANGELOG.md", "commit": "0123abc"},
          "source_date": "2026-10-28"}]
-    asked = [("When is the press cleaned?", CAL, "calibration"), ("Which press prints 800 sheets?", EVA, "evaluation"),
-             ("Who approves a discount?", HELD, "evaluation"), ("How are prices reloaded?", HELD, "evaluation")]
+    asked = [("When is the press cleaned?", CAL, CAL), ("Which press prints 800 sheets?", EVA, EVA),
+             ("Who approves a discount?", HELD, HELD), ("How are prices reloaded?", EVA, EVA + 5000),
+             ("Which ink does the press use?", CAL, CAL + 5000)]
     qid = cb.ordered_ids(sorted(t for t, _, _ in asked), "bq", 4)
-    queries = [{"id": qid[t], "group": f"issue-{n}", "side": side, "issue": n, "batch": 1, "query": t, "kind": None}
-               for t, n, side in asked]
+    queries = [{"id": qid[t], "group": f"issue-{g}", "side": cb.verdict(f"issue-{g}")[0], "issue": n, "batch": 1,
+                "query": t, "kind": None} for t, g, n in asked]
     by = {q["query"]: q["id"] for q in queries}
     c, e, e2 = (cid[TEXTS[k]] for k in ("cal", "eva", "eva2"))
 
     def labels(model, rows):
         return {"labeller": model, "labels": [{"query": by[t], "answers": a, "helps": h} for t, a, h in rows]}
     a = labels("model-one", [(asked[0][0], [c], []), (asked[1][0], [e], []), (asked[2][0], [], []),
-                             (asked[3][0], [e2], [])])
+                             (asked[3][0], [e2], []), (asked[4][0], [], [])])
     b = labels("model-two", [(asked[0][0], [c], []), (asked[1][0], [e], [e2]), (asked[2][0], [], []),
-                             (asked[3][0], [], [e2])])
+                             (asked[3][0], [], [e2]), (asked[4][0], [], [])])
     return groups, corpus, queries, a, b
 
 
@@ -102,6 +103,25 @@ def labelled():
     return groups, corpus, queries, a, b
 
 
+def batches(last, skip=()):
+    """The labelled slice with `last` batches. Batches 2 on hold one question
+    of each of the five tasks, but for the (issue, batch) pairs in `skip`, and
+    no labeller finds anything for it. So after batch n calibration has
+    2n - 1 agreed no-answer questions and evaluation 3n - 2."""
+    groups, corpus, queries, a, b = labelled()
+    text = {q["id"]: q["query"] for q in queries}
+    queries += [dict(q, batch=n, kind="no_answer", query=f"What of matter {q['issue']} in round {n}?")
+                for n in range(2, last + 1) for q in queries[:5] if (q["issue"], n) not in skip]
+    ids = cb.ordered_ids(sorted(q["query"] for q in queries), "bq", 4)
+    for q in queries:
+        q["id"] = ids[q["query"]]
+    for f in (a, b):
+        for r in f["labels"]:
+            r["query"] = ids[text[r["query"]]]
+        f["labels"] += [{"query": q["id"], "answers": [], "helps": []} for q in queries if q["batch"] > 1]
+    return groups, corpus, queries, a, b
+
+
 def freeze(d, parts, report=None, drop=(), **extra):
     """The labelled slice `parts` with its agreement report and its manifest,
     whose hashes are taken last. `report` edits the report before that,
@@ -113,20 +133,32 @@ def freeze(d, parts, report=None, drop=(), **extra):
     (blind / "agreement.json").write_text(json.dumps(r), encoding="utf-8")
     m = {"seed": cb.SEED, "protocol_revision": 1, "writer": {"model": "model-w"},
          "labellers": {"a": {"model": "model-one", "family": "F"}, "b": {"model": "model-two", "family": "F"}},
-         "short_sides": ["calibration", "evaluation"],
+         "short_sides": [], "removed_before_labelling": {"private": 0, "repeated": 0},
          "sessions": {"standing_context": ["AGENTS.md of this repository"]},
-         "audit": "model labels, not audited", "questions": 4, "batches_labelled": 1,
-         "counts": {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 0, "partial": 0},
+         "audit": "model labels, not audited", "questions": 5, "batches_labelled": 1,
+         "counts": {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 1, "partial": 0},
                     "evaluation": {"answerable": 1, "cross_side": 0, "disputed": 1, "no_answer": 1, "partial": 0}},
          "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in blind.iterdir()}, **extra}
     (blind / "manifest.json").write_text(json.dumps({k: v for k, v in m.items() if k not in drop}), encoding="utf-8")
     return root, blind
 
 
-def frozen_problems(parts, **kw):
+def frozen_problems(parts, target=1, **kw):
+    """What the check says of `parts` frozen; one agreed no-answer question a
+    side is enough here."""
     with tempfile.TemporaryDirectory() as d:
         root, blind = freeze(d, parts, **kw)
-        return cb.check(blind, root)[0]
+        return cb.check(blind, root, target=target)[0]
+
+
+def stopped(last, target, short=(), skip=(), removed=0, edit=None):
+    """`frozen_problems` of a slice of `last` batches, its manifest right."""
+    parts = batches(last, skip)
+    if edit:
+        edit(parts[2])
+    return frozen_problems(parts, target, questions=len(parts[2]), batches_labelled=last,
+                           counts=cb.kind_counts(parts[2]), short_sides=list(short),
+                           removed_before_labelling={"private": removed, "repeated": 0})
 
 
 class GroupsAndCorpus(unittest.TestCase):
@@ -242,7 +274,7 @@ class Questions(unittest.TestCase):
 
     def test_a_group_on_both_sides_is_caught(self):
         groups, corpus, queries, *_ = slice_()
-        moved = next(q for q in queries if q["issue"] == HELD)
+        moved = next(q for q in queries if q["issue"] == EVA)
         moved["side"] = "calibration"
         bad, _ = problems(groups, corpus, queries)
         self.assertTrue(any("questions on both sides" in p for p in bad), bad)
@@ -268,11 +300,12 @@ class LabelsAndManifest(unittest.TestCase):
         self.assertEqual(kinds, {"When is the press cleaned?": "answerable",
                                  "Which press prints 800 sheets?": "answerable",
                                  "Who approves a discount?": "no_answer",
-                                 "How are prices reloaded?": "disputed"})
+                                 "How are prices reloaded?": "disputed",
+                                 "Which ink does the press use?": "no_answer"})
         parts = (groups, corpus, queries, a, b)
         self.assertEqual(frozen_problems(parts), [])
         queries[3]["kind"] = "no_answer"
-        counts = {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 0, "partial": 0},
+        counts = {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 1, "partial": 0},
                   "evaluation": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 2, "partial": 0}}
         bad = frozen_problems(parts, counts=counts)
         self.assertEqual(len(bad), 1)
@@ -306,24 +339,45 @@ class LabelsAndManifest(unittest.TestCase):
     def test_a_file_changed_after_the_freeze_is_caught(self):
         with tempfile.TemporaryDirectory() as d:
             root, blind = freeze(d, labelled())
-            self.assertEqual(cb.check(blind, root), ([], ["groups", "corpus", "queries", "labels", "agreement",
+            self.assertEqual(cb.check(blind, root, target=1), ([], ["groups", "corpus", "queries", "labels", "agreement",
                                                                 "manifest"]))
             (blind / "reads.md").write_text("a read\n", encoding="utf-8")
-            self.assertEqual(cb.check(blind, root)[0], [])
+            self.assertEqual(cb.check(blind, root, target=1)[0], [])
             p = blind / "labels-b.json"
             p.write_text(p.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-            self.assertEqual(cb.check(blind, root)[0], ["manifest: labels-b.json was changed after the freeze"])
+            self.assertEqual(cb.check(blind, root, target=1)[0], ["manifest: labels-b.json was changed after the freeze"])
 
-    def test_a_short_side_must_be_declared_and_the_models_named(self):
-        with tempfile.TemporaryDirectory() as d:
-            root, blind = freeze(d, labelled(), short_sides=["calibration"])
-            bad, _ = cb.check(blind, root)
-            self.assertEqual(bad, ["evaluation: 1 agreed no-answer questions, under 100, and the manifest "
-                                   "does not say so"])
+    def test_the_stop_rule_ends_the_slice(self):
+        self.assertEqual(stopped(3, 4), [])                                # 5 and 7 after batch 3, 3 and 4 before
+        self.assertEqual(stopped(4, 4), ["the stop rule was met after batch 3, but batches up to 4 are here"])
+        self.assertEqual(stopped(2, 4, short=["calibration"]),
+                         ["calibration: 3 agreed no-answer questions after 2 batches, under 4: a side may be short "
+                          "only when all 8 batches are labelled"])
+
+    def test_a_short_side_must_be_declared_and_only_after_the_last_batch(self):
+        self.assertEqual(stopped(8, 16, short=["calibration"]), [])        # 15 and 22 after batch 8
+        self.assertEqual(stopped(8, 16),
+                         ["calibration: 15 agreed no-answer questions, under 16, and the manifest does not say so"])
+        self.assertEqual(stopped(8, 16, short=["calibration", "evaluation"]),
+                         ["evaluation: the manifest calls it short, but it has 22"])
+
+    def test_a_batch_holds_one_question_of_each_task(self):
+        def move(queries):
+            next(q for q in queries if (q["issue"], q["batch"]) == (HELD, 3))["batch"] = 1
+        self.assertEqual(stopped(3, 4, edit=move),
+                         [f"issue {HELD}: 2 questions in batch 1, but a batch holds one question of each task",
+                          "1 questions are missing from a batch, but the manifest says 0 were removed"])
+        self.assertEqual(stopped(3, 4, skip=[(HELD, 2)], removed=1), [])
+        self.assertEqual(stopped(3, 4, skip=[(HELD, 2)]),
+                         ["1 questions are missing from a batch, but the manifest says 0 were removed"])
+        bad = frozen_problems(labelled(), drop=["removed_before_labelling"])
+        self.assertEqual(bad, ["manifest: removed_before_labelling must count the questions removed"])
+
+    def test_the_models_must_be_named(self):
         with tempfile.TemporaryDirectory() as d:
             root, blind = freeze(d, labelled(), writer={},
                                         labellers={"a": {"model": "model-one"}, "b": {"model": "x", "family": "F"}})
-            bad, _ = cb.check(blind, root)
+            bad, _ = cb.check(blind, root, target=1)
             self.assertEqual(len([p for p in bad if "labellers." in p]), 2, bad)
             self.assertTrue(any("writer.model" in p for p in bad), bad)
 
@@ -333,29 +387,29 @@ class LabelsAndManifest(unittest.TestCase):
                              ({"standing_context": [""]}, False)]:
             with tempfile.TemporaryDirectory() as d:
                 root, blind = freeze(d, labelled(), sessions=sessions)
-                bad, _ = cb.check(blind, root)
+                bad, _ = cb.check(blind, root, target=1)
                 self.assertEqual(not any("sessions.standing_context" in p for p in bad), ok, (sessions, bad))
 
     def test_wrong_counts_are_caught(self):
-        swapped = {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 0, "partial": 0},
+        swapped = {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 1, "partial": 0},
                    "evaluation": {"answerable": 2, "cross_side": 0, "disputed": 0, "no_answer": 1, "partial": 0}}
         for bad in (frozen_problems(labelled(), counts=swapped), frozen_problems(labelled(), drop=["counts"])):
             self.assertEqual(len(bad), 1, bad)
             self.assertIn("manifest: counts are not the kinds in queries.json", bad[0])
 
     def test_a_wrong_number_of_questions_is_caught(self):
-        self.assertEqual(frozen_problems(labelled(), questions=5),
-                         ["manifest: says 5 questions, queries.json has 4"])
+        self.assertEqual(frozen_problems(labelled(), questions=6),
+                         ["manifest: says 6 questions, queries.json has 5"])
         self.assertEqual(frozen_problems(labelled(), drop=["questions"]),
-                         ["manifest: says None questions, queries.json has 4"])
+                         ["manifest: says None questions, queries.json has 5"])
 
     def test_a_wrong_number_of_batches_is_caught(self):
         self.assertEqual(frozen_problems(labelled(), batches_labelled=2),
                          ["manifest: says 2 batches were labelled, queries.json has 1"])
         parts = labelled()
         parts[2][0]["batch"] = 3
-        self.assertEqual(frozen_problems(parts, batches_labelled=2),
-                         ["queries.json holds batches [1, 3], but batches are labelled in order from 1"])
+        self.assertIn("queries.json holds batches [1, 3], but batches are labelled in order from 1",
+                      frozen_problems(parts, batches_labelled=2))
 
     def test_an_audit_no_file_holds_is_caught(self):
         for bad in (frozen_problems(labelled(), audit="audited by the owner"),
@@ -367,10 +421,10 @@ class LabelsAndManifest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             root, blind = freeze(d, labelled())
             (blind / "manifest.json").unlink()
-            self.assertEqual(cb.check(blind, root)[0],
+            self.assertEqual(cb.check(blind, root, target=1)[0],
                              ["there are labels but no manifest.json: the freeze commits both together"])
             (blind / "agreement.json").unlink()
-            self.assertEqual(cb.check(blind, root)[0],
+            self.assertEqual(cb.check(blind, root, target=1)[0],
                              [f"there are labels but no {n}: the freeze commits both together"
                               for n in ("agreement.json", "manifest.json")])
 
