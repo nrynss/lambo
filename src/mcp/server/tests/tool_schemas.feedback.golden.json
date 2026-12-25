@@ -124,7 +124,7 @@
               "type": "string"
             },
             "pick": {
-              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on, not an id inside the warning.",
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on or, when that hit was cut, the id that the recall_id line lists as warned; not an id inside the warning.",
               "type": [
                 "string",
                 "null"
@@ -288,7 +288,7 @@
               "type": "string"
             },
             "pick": {
-              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on, not an id inside the warning.",
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on or, when that hit was cut, the id that the recall_id line lists as warned; not an id inside the warning.",
               "type": [
                 "string",
                 "null"
@@ -471,7 +471,7 @@
               "type": "string"
             },
             "pick": {
-              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on, not an id inside the warning.",
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on or, when that hit was cut, the id that the recall_id line lists as warned; not an id inside the warning.",
               "type": [
                 "string",
                 "null"

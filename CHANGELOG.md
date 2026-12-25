@@ -217,7 +217,8 @@
     object: the `recall_id`, an `effect` (`changed_plan`, `confirmed_plan`,
     `avoided_error`, `misleading`, `none`, `unsure`) and, for most effects, a
     `pick`: the id of one hit that recall showed. For a warning, that is the
-    hit it was printed on, not an id inside the warning.
+    hit it was printed on or, when that hit was cut, the id that the
+    `recall_id` line lists as warned; not an id inside the warning.
   - Feedback never fails, delays or changes the call that carries it. The
     call's result gains `feedback`: `accepted`, `duplicate`, or `refused` with
     a reason. A call that is itself refused still says so, in its error

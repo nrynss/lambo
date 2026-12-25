@@ -837,10 +837,16 @@ async fn pick_of_a_warned_cut_hit_is_accepted() {
         )
     );
 
+    // The warning stands on no hit, so the instructions send the agent to that
+    // line, and the id it finds there is the pick.
+    let info = r.s.get_info().instructions.expect("instructions");
+    assert!(info.contains(PICK_FOR_A_WARNING), "{info}");
+    let line = said.iter().find(|t| t.starts_with("recall_id: ")).unwrap();
+    let listed = line.split("warned, not shown: ").nth(1).unwrap();
     let picked = answer(
         &r.s,
         "the warning stopped an edit",
-        json!({"recall_id": handle, "pick": short(&ids[2]), "effect": "avoided_error"}),
+        json!({"recall_id": handle, "pick": listed.trim_end_matches(')'), "effect": "avoided_error"}),
     )
     .await;
     assert_eq!(verdict(&picked), json!({"status": "accepted"}));
@@ -911,6 +917,26 @@ async fn pick_of_a_silent_cut_hit_is_refused() {
     r.s.mem.close().await.expect("close");
 }
 
+/// What the instructions and the refusal of a pick say to pick for a warning.
+const PICK_FOR_A_WARNING: &str = "for a warning, pick the hit it was printed on or, when that \
+     hit was cut, the id that the recall_id line lists as warned";
+
+/// The refusal of a pick that names two hits does not send the caller away
+/// from an id that can be picked: one id in two sessions names one hit where
+/// the two are one hit and its merged copy.
+#[test]
+fn the_refusals_of_a_pick_say_what_can_be_picked() {
+    let text = crate::mcp::server::feedback::refusal_text;
+    let ambiguous = text(crate::feedback::Refusal::AmbiguousPick);
+    assert!(
+        ambiguous.contains("send the full node id. A node id that stands under two hits cannot be"),
+        "{ambiguous}"
+    );
+    assert!(!ambiguous.contains("session"), "{ambiguous}");
+    let not_shown = text(crate::feedback::Refusal::NotShown);
+    assert!(not_shown.contains(PICK_FOR_A_WARNING), "{not_shown}");
+}
+
 /// An id printed inside a warning is not the pick, whether the warning is in
 /// the hit's block or in a line of its own: the refusal says to pick the hit
 /// the warning was printed on, and that pick is accepted.
@@ -966,7 +992,7 @@ async fn an_id_inside_a_warning_is_not_the_pick() {
         let line = texts(&refused).pop().unwrap();
         assert!(
             line.contains("not the id of a hit that recall showed")
-                && line.contains("for a warning, pick the hit it was printed on"),
+                && line.contains(PICK_FOR_A_WARNING),
             "{line}"
         );
     }

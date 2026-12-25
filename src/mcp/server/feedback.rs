@@ -235,7 +235,7 @@ impl Carried {
 
 /// The text line of a refused feedback. It names the reason and what to do,
 /// and nothing of what was sent.
-fn refusal_text(reason: Refusal) -> String {
+pub(super) fn refusal_text(reason: Refusal) -> String {
     let hint = match reason {
         Refusal::Malformed => {
             "send one object with recall_id and effect, and pick where the effect takes one, \
@@ -251,11 +251,11 @@ fn refusal_text(reason: Refusal) -> String {
         Refusal::Expired => "that recall is too old to take feedback",
         Refusal::NotShown => {
             "pick is not the id of a hit that recall showed; for a warning, pick the hit it was \
-             printed on"
+             printed on or, when that hit was cut, the id that the recall_id line lists as warned"
         }
         Refusal::AmbiguousPick => {
-            "pick names more than one id that recall showed; send the full node id. Where two \
-             sessions show the same node id, it cannot be picked"
+            "pick names more than one id that recall showed; send the full node id. A node id that \
+             stands under two hits cannot be picked"
         }
     };
     format!(
@@ -497,11 +497,12 @@ const INSTRUCTIONS: &str = " Recall feedback (experimental) is on: every lambo_r
      lambo_recall, lambo_derive or lambo_record_action you make anyway; the first answer stands. \
      If a hit mattered, send feedback = {\"recall_id\": \"<that recall_id>\", \"effect\": \
      \"<effect>\", \"pick\": \"<the id of the hit>\"} with effect changed_plan, \
-     confirmed_plan, avoided_error or misleading; for a warning, pick the hit it was printed on. \
-     If nothing shown was of use, send feedback = {\"recall_id\": \"<that recall_id>\", \
-     \"effect\": \"none\"}, without pick. If you cannot tell, the effect is unsure, with or \
-     without pick. It is recorded for an experiment and changes no result. A recall_id is not a \
-     concept id: never put it in depends_on.";
+     confirmed_plan, avoided_error or misleading; for a warning, pick the hit it was printed on \
+     or, when that hit was cut, the id that the recall_id line lists as warned. If nothing shown \
+     was of use, send feedback = {\"recall_id\": \"<that recall_id>\", \"effect\": \"none\"}, \
+     without pick. If you cannot tell, the effect is unsure, with or without pick. It is \
+     recorded for an experiment and changes no result. A recall_id is not a concept id: never \
+     put it in depends_on.";
 
 const RECALL_DESCRIPTION: &str = " Recall feedback (experimental) is on: the result carries \
      a recall_id, as a text block of its own and in the structured result. intent (optional) says \
@@ -558,7 +559,8 @@ fn feedback_schema() -> Value {
             "pick": {
                 "description": "The id of the hit the effect is about, as that recall showed \
                      it: the 8 hex characters, or the full node id. For a warning, the hit it \
-                     was printed on, not an id inside the warning.",
+                     was printed on or, when that hit was cut, the id that the recall_id line \
+                     lists as warned; not an id inside the warning.",
                 "type": ["string", "null"],
             },
         },

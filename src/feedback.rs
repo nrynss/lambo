@@ -634,7 +634,8 @@ words! {
         Expired => "expired",
         /// The pick is not the id of a hit that was shown. An id inside the
         /// text of a warning is none: the pick is the hit the warning was
-        /// printed on.
+        /// printed on or, when that hit was cut, the id the handle's text
+        /// block lists as warned.
         NotShown => "not_shown",
         /// The pick names two shown ids or more: they share its 8 characters,
         /// or one id stands under two hits, as a hit's own or as `also <id>`.
