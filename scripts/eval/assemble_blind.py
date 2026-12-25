@@ -60,7 +60,7 @@ import check_blind as cb  # noqa: E402
 
 PER_TASK = cb.BATCHES
 TARGET = cb.TARGET
-PROTOCOL_REVISION = 3
+PROTOCOL_REVISION = 4
 SLOTS = ("a", "b")
 
 

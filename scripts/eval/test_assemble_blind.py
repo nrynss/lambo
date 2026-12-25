@@ -238,7 +238,7 @@ class StopAndFreeze(unittest.TestCase):
         self.assertEqual(answered, {q["id"] for q in queries if q["issue"] in TEXT})
         m = json.loads((s.blind / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual((m["protocol_revision"], m["seed"], m["batches_labelled"], m["short_sides"]),
-                         (3, cb.SEED, 2, []))
+                         (4, cb.SEED, 2, []))
         self.assertEqual(m["labellers"], {"a": {"model": "model-one", "family": "F"},
                                           "b": {"model": "model-two", "family": "F"}})
         self.assertEqual(m["sessions"], {"standing_context": ["AGENTS.md of this repository"],

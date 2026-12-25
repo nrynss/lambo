@@ -1,6 +1,6 @@
 # The blind slice: protocol (#190)
 
-Protocol revision 3, 2026-12-25. Revision 1 was written before any concept, question or label of the slice existed, and committed together with the corpus. Revision 2 was written before any label existed and before any question was committed or read by anyone working on the slice, but while the questions were being written. Revision 3 was written after the freeze: it corrects statements about the slice and changes no rule. Section 13 says what each revision changed, what the git history shows of the order of the work, and what rests on the operator's word. A labeller or a question writer who reads only the part addressed to them can work from it.
+Protocol revision 4, 2026-12-25. Revision 1 was written before any concept, question or label of the slice existed, and committed together with the corpus. Revision 2 was written before any label existed and before any question was committed or read by anyone working on the slice, but while the questions were being written. Revisions 3 and 4 were written after the freeze: they correct statements about the slice and record a weakness of it, and change no rule by which it was made. Section 13 says what each revision changed, what the git history shows of the order of the work, and what rests on the operator's word. A labeller or a question writer who reads only the part addressed to them can work from it.
 
 ## 1. What the slice is for
 
@@ -109,7 +109,7 @@ The rule looks at labels only. No score exists when it is applied.
 
 `scripts/eval/agreement.py` computes, for each side and for the whole: the table of classes; raw agreement; agreement on `no_answer`, on `answerable` and on `partial` separately; Cohen's kappa; for questions both call answerable, the overlap of their answer sets; a 95% interval for each, from resampling whole groups, since questions about one subject are not independent; and the list of every dispute. Its output is committed with the labels. Agreement per class is read beside kappa, because kappa misleads when one class holds most of the questions, as `no_answer` may here.
 
-**Disputes are kept and reported, never dropped in silence** and never settled by a third model or by the person running the work. Dropping them would leave only the easy questions. A measurement on this slice gives its main number on agreed questions, and beside it the same number twice more: with every disputed question counted as `no_answer`, and with every disputed question counted as `answerable`. If the three numbers do not lead to the same conclusion, there is no conclusion. Counts of `partial`, `disputed` and `cross_side` questions are given for each side.
+**Disputes are kept and reported, never dropped in silence** and never settled by a third model or by the person running the work. Dropping them would leave only the easy questions. A measurement on this slice gives its main number on agreed questions, and beside it the same number twice more: with every disputed question counted as `no_answer`, and with every disputed question counted as `answerable`. If the three numbers do not lead to the same conclusion, there is no conclusion. Section 11 asks for one number more, without the questions that do not stand alone. Counts of `partial`, `disputed` and `cross_side` questions are given for each side.
 
 If kappa on the calibration side is below 0.6 after a batch, the instructions in section 6 are at fault. They are revised under a new protocol revision, the batches labelled so far become development data and are marked so, and labelling starts again on batches not yet labelled, by labellers that have not seen the old labels. Agreement on the evaluation side is reported and is never used to choose, drop or reorder items.
 
@@ -138,6 +138,19 @@ A number from the evaluation side is independent only if all of these hold.
 
 **A known weakness, not a rule that holds.** The sessions of the writers and the labellers held standing agent rules that state facts about the project (section 10). A writer may have asked about what those rules brought to mind, and a labeller may have leaned on them in spite of the instruction. Both would bend the slice towards what the rules cover, and neither can be seen in the files. A report that quotes a number from this slice names this weakness beside "model labels, not audited".
 
+**A second known weakness: 20 questions do not stand alone.** Section 5 asks for questions that someone who has not seen the task can understand, and nothing checked that before the labelling. After the freeze all 602 were read for it, by a criterion that was written down first. A question is listed when a reader who knows the project and has read the corpus, but has not seen the issue, cannot tell what it is about, because it points at something that it neither names nor describes: a pronoun or a demonstrative with nothing in the question to refer to, a definite phrase ("the X") for a thing that only the issue introduces, or a comparison whose other side is missing. A question that is only broad, or that uses a name the reader may have to look up, is not listed. In doubt, a question is listed when two readings about different parts of the project are both natural.
+
+| Kind | Calibration | Evaluation |
+|---|---|---|
+| `no_answer` | 1 of 124: `bq-0088` | 8 of 138: `bq-0029`, `bq-0075`, `bq-0255`, `bq-0347`, `bq-0406`, `bq-0464`, `bq-0485`, `bq-0521` |
+| `answerable` | 0 of 12 | 1 of 26: `bq-0230` |
+| `partial` | 1 of 46: `bq-0048` | 3 of 78: `bq-0153`, `bq-0222`, `bq-0530` |
+| `disputed` | 1 of 12: `bq-0418` | 2 of 32: `bq-0152`, `bq-0214` |
+| `cross_side` | 1 of 79: `bq-0027` | 2 of 55: `bq-0040`, `bq-0356` |
+| All | 4 of 273 | 16 of 329 |
+
+A labeller saw only a question's id and text, so for these a `no_answer` may mean that nobody could tell what was asked, and not that the corpus lacks the answer. The files stay as they were frozen and no question is dropped: a measurement gives its main number with these questions in it and, beside it, the same number without them. Without them 123 agreed `no_answer` questions are left on the calibration side and 130 on the evaluation side, so both sides still have the 100 of section 8. The read was made by one model, `claude-opus-5-6`, which also worked on the scripts that check the slice, and no second reader has repeated it. Eleven more were close calls and are not listed: `bq-0098`, `bq-0116`, `bq-0124`, `bq-0131`, `bq-0144`, `bq-0250`, `bq-0348`, `bq-0359`, `bq-0411`, `bq-0457` and `bq-0535`. With those left out as well, 121 and 127 would remain. `reads.md` logs the read. A later slice should have its questions read for this before they are labelled.
+
 After a constant has been chosen with knowledge of an evaluation-side result, that side is development data for that constant, and `reads.md` says so. The owner's check in section 10 adds a seventh point: the labels do not rest on models alone.
 
 ## 12. The files
@@ -150,7 +163,7 @@ After a constant has been chosen with knowledge of an evaluation-side result, th
 - `manifest.json`: the protocol revision the slice was labelled under, the seed, the dates, the model ids of section 10, `sessions.standing_context` as section 10 describes it, the number of batches labelled, the counts of each kind on each side, and the SHA-256 of every other file here.
 - `reads.md`: the log of section 11.
 
-`scripts/eval/check_blind.py` checks what can be checked from the files: the schema, the hash rule for every group, that no group is on both sides, and that no text is shared with v0. From the questions and the labels it computes again every kind, the agreement report, and the manifest's counts, number of questions and number of batches, and it refuses a difference. Of the hygiene rules in sections 3 and 5 it covers only what has a form to search for: home and temporary paths, e-mail and IP addresses, account handles, and known kinds of key. **It cannot detect the name of a person, an employer or a machine.** That no text holds one rests on whoever read the texts, and no file here shows that reading.
+`scripts/eval/check_blind.py` checks what can be checked from the files: the schema, the hash rule for every group, that no group is on both sides, and that no text is shared with v0. From the questions and the labels it computes again every kind, the agreement report, and the manifest's counts, number of questions and number of batches, and it refuses a difference. It also applies the stop rule of section 8 to the kinds, and the kappa rule of section 9 to the labels of every batch. Of the hygiene rules in sections 3 and 5 it covers only what has a form to search for: home and temporary paths, e-mail and IP addresses, account handles, and known kinds of key. **It cannot detect the name of a person, an employer or a machine.** That no text holds one rests on whoever read the texts, and no file here shows that reading.
 
 ## 13. Changing this protocol
 
@@ -168,4 +181,6 @@ A change gets a new revision number at the top and its own commit, and says what
 
 *The checker.* Section 12 said that `check_blind.py` checks the hygiene rules of section 3. It searches for patterns, and a name has none, so it cannot detect the name of a person, an employer or a machine. The step that removes questions before labelling (section 5) uses the same search, so the 0 private questions in the manifest's `removed_before_labelling` means only that no pattern was found. Section 12 now says what is searched for, and what else the checker computes since this revision.
 
-The manifest keeps `protocol_revision` at 2, because the slice was labelled and frozen under revision 2. Its hash of this file is the hash of revision 3, and a note in it says so.
+The manifest keeps `protocol_revision` at 2, because the slice was labelled and frozen under revision 2. Its hash of this file is the hash of the newest revision, and a note in it says which that is.
+
+**Revision 4, 2026-12-25.** Written after the freeze, when a review of the pull request pointed out that some questions name nothing that says what they are about. Section 11 now lists the questions that do not stand alone, with the criterion and the counts, and asks a measurement to give its number without them too; section 9 points to it. Section 12 now also names the stop rule and the kappa rule among the things the checker applies, which it did not do when the slice was frozen. No rule by which the slice was made, no class, concept, group, side, question, label or kind changed, and the text given to writers and labellers (sections 5 to 7) is the same as in revision 2.
