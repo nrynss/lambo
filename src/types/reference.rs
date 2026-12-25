@@ -127,6 +127,24 @@ impl TextMatch {
     }
 }
 
+/// Whether the text of a durable name's target, sent with the type of the
+/// refused text, would be that target
+/// ([`ReferenceRefusalKind::NameOrder`]).
+#[non_exhaustive]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OwnWords {
+    /// It would not, or the refused text is declared `Observation`, which
+    /// the `Canonical` strategy can refuse as a repeat: the refusal does
+    /// not offer it.
+    No,
+    /// It would, and the target's content as the refusal shows it, without
+    /// its quotes, is that text.
+    Shown,
+    /// It would, but the content shown was cut or escaped for display, so
+    /// the text has to be read from the concept.
+    Inspect,
+}
+
 /// Why a reference was refused.
 #[non_exhaustive]
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,11 +154,12 @@ pub enum ReferenceRefusalKind {
     /// Another identity already owns this normalized name or concept key.
     NameTaken { target: NodeId },
     /// A concept text declared as a sentence (`Logic`, `Constraint` or
-    /// `Observation`) reaches a durable name in a word order that is neither
-    /// the name's nor its target's, and no synonym row of the text leads to
-    /// the target (#375). It is not folded into the target, and it cannot be
-    /// created while the name holds its key. The refusal's `reference` is
-    /// the refused text, not a name declaration.
+    /// `Observation`) reaches a durable name and is not written in the word
+    /// order of the name's target (#375, #402). The name's own spelling and
+    /// a legacy synonym row of the text do not vouch for it. It is not
+    /// folded into the target, and it cannot be created while the name
+    /// holds its key. The refusal's `reference` is the refused text, not a
+    /// name declaration.
     NameOrder {
         /// The name as first registered, shortened and escaped for display.
         name: String,
@@ -150,6 +169,8 @@ pub enum ReferenceRefusalKind {
         /// the text's canonical key and word order. `Some` only when a
         /// legacy synonym row keys the text apart from the name.
         stored_as: Option<NodeId>,
+        /// Whether the caller can restate `target` by sending its text.
+        own_words: OwnWords,
     },
     /// No concept in this session answers to it.
     Missing,
@@ -347,13 +368,28 @@ impl fmt::Display for ReferenceRefusal {
             ReferenceRefusalKind::NameTaken { target } => write!(f, "{field} {r}{on} already belongs to concept {target}; names cannot be retargeted or shadow existing concepts; use a reviewed repair for historical aliases"),
             // The text is a concept's content, not a name declaration, so
             // this one does not open with the field.
-            ReferenceRefusalKind::NameOrder { name, target, stored_as } => {
+            ReferenceRefusalKind::NameOrder { name, target, stored_as, own_words } => {
+                // The text is a derive concept's content, so an id in its
+                // place would be taken as text: the id is for `depends_on`
+                // and `against`, and the target's words only when they are
+                // the target and are shown whole.
+                let restate = match own_words {
+                    OwnWords::No => String::new(),
+                    OwnWords::Shown => {
+                        format!("to restate that concept, write it as {}; ", target.content)
+                    }
+                    OwnWords::Inspect => "to restate that concept, write it exactly as that \
+                                          concept is written (inspect that id for the full \
+                                          text); "
+                        .to_string(),
+                };
                 write!(
                     f,
                     "concept text {r}{on} reaches the durable name {name}, which belongs to \
-                     concept {}, but its word order is neither the name's nor that concept's, \
-                     so it is not taken as the same statement; write it in the word order of \
-                     the name or of that concept, or reword it",
+                     concept {}, and is not written in that concept's word order, so it is \
+                     not taken as the same statement; {restate}to rest on that concept or \
+                     contradict it, cite it by that id in depends_on or against; to say \
+                     something else, reword it",
                     candidate(target)
                 )?;
                 match stored_as {
@@ -655,11 +691,19 @@ mod tests {
                 name: "\"writer-lease\"".into(),
                 target: named.clone(),
                 stored_as: None,
+                own_words: OwnWords::Shown,
+            },
+            ReferenceRefusalKind::NameOrder {
+                name: "\"writer-lease\"".into(),
+                target: named.clone(),
+                stored_as: None,
+                own_words: OwnWords::Inspect,
             },
             ReferenceRefusalKind::NameOrder {
                 name: "\"writer-lease\"".into(),
                 target: named,
                 stored_as: Some(node),
+                own_words: OwnWords::No,
             },
         ];
         for kind in kinds {

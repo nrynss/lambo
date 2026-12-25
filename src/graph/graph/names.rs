@@ -7,10 +7,10 @@ use std::collections::{BTreeMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 use super::{invariant, Graph};
-use crate::graph::canonical::{canonical_key, is_label, ordered_stems, same_concept};
+use crate::graph::canonical::{canonical_key, is_label, ordered_stems, same_concept, text_key};
 use crate::types::{
-    ConceptName, ConceptType, EdgeType, LamboError, Mutation, Node, NodeId, ReferenceField,
-    ReferenceRefusalKind, RetiredAlias,
+    ConceptName, ConceptType, EdgeType, LamboError, Mutation, Node, NodeId, OwnWords,
+    ReferenceField, ReferenceRefusalKind, RetiredAlias,
 };
 
 /// A declaration refusal is a fact about input, so a replay settles it
@@ -45,53 +45,11 @@ pub fn name_key(name: &str) -> Result<String, LamboError> {
 /// Whether a concept key is under a legacy synonym row: it is the canonical
 /// key of the row's target text (`row_key`) or the target text itself
 /// (`row_target`). Some historical rows hold a canonical key and others raw
-/// target text, and stemming is not idempotent, so both forms count. The one
-/// test [`upgrade`] and [`row_leads_to`] share for a single candidate.
+/// target text, and stemming is not idempotent, so both forms count. Only
+/// the import [`upgrade`] asks: since #402 no write follows a row to a
+/// name's target.
 fn under_row(concept_key: &str, row_key: &str, row_target: &str) -> bool {
     concept_key == row_key || concept_key == row_target
-}
-
-/// The third acceptance rule of a durable name (#375): `content` has a
-/// legacy synonym row (looked up as the write path does, by the trimmed
-/// text) and the row leads to `target`. `false` without a row.
-///
-/// A row leads to `target` when the names entry under the row's key is
-/// bound to it, or `target` is **among** the row's candidates, the ones
-/// [`upgrade`] collects: its canonical key is under the row
-/// ([`under_row`]), or it is the target of a retired alias whose concept's
-/// key was. Among them, not the only one. `upgrade` refuses a row with two
-/// candidates because it has to choose a target; here the name has chosen
-/// it, so another holder of the key leaves nothing to decide, and #375
-/// itself lets a reversed statement hold that key. Requiring the only one
-/// would turn a text that matched into a refused one when an unrelated
-/// concept is stored (Lean `Statement.rowLeads`, `second_row_spelling`).
-///
-/// The row is read by its key alone. The word order of its target text is
-/// never compared: a legacy row may hold a sorted canonical key, or name a
-/// target that is gone. One hop, as [`canonical_key`] reads the table: a row
-/// that chains through another row leads only where its own target text
-/// does. No scan of the graph: the target's own node, then the retired
-/// aliases.
-pub(crate) fn row_leads_to(graph: &Graph, content: &str, target: NodeId) -> bool {
-    let Some(row_target) = graph.synonym(content.trim()) else {
-        return false;
-    };
-    let row_key = canonical_key(row_target, |_| None);
-    if graph
-        .names
-        .get(&row_key)
-        .is_some_and(|n| n.node_id == target)
-    {
-        return true;
-    }
-    if let Some(Node::Concept(c)) = graph.node(target)
-        && under_row(&c.canonical_key, &row_key, row_target)
-    {
-        return true;
-    }
-    graph
-        .retired_aliases()
-        .any(|a| a.target == target && under_row(&a.concept.canonical_key, &row_key, row_target))
 }
 
 impl Graph {
@@ -101,7 +59,7 @@ impl Graph {
     /// inspect use this and do not follow synonyms. The write path asks
     /// through [`Graph::name_for_text`], which also follows the text's
     /// synonym, and then applies the word-order rule
-    /// ([`Graph::name_accepts`], #375).
+    /// ([`Graph::name_accepts`], #375, #402).
     pub fn name_target(&self, name: &str) -> Option<NodeId> {
         self.names
             .get(&canonical_key(name, |_| None))
@@ -113,15 +71,14 @@ impl Graph {
     /// [`Graph::name_target`] finds it; and if there is none and the text
     /// has a legacy synonym, the entry under the key the synonym gives.
     ///
-    /// The second question is what lets a synonym of a named statement
-    /// reach the name's target. Asked with the synonym-free key alone, such
-    /// a text finds neither the name nor a concept in its word order, is
-    /// created, and [`Graph::insert_concept`] refuses it with a plain
-    /// invariant error, because the name holds its key: an error that stops
-    /// a replay. The entry is returned, not only its target, because
-    /// [`Graph::name_accepts`] reads the registered spelling. The binding
-    /// may outlive its target. Lean: `Statement.nameOf`,
-    /// `Statement.synonym_onto_name`.
+    /// The second question is what gives a synonym of a named statement a
+    /// typed answer. Asked with the synonym-free key alone, such a text
+    /// finds neither the name nor a concept in its word order, is created,
+    /// and [`Graph::insert_concept`] refuses it with a plain invariant
+    /// error, because the name holds its key: an error that stops a replay.
+    /// Asked with both, a label is the name's target and a sentence gets the
+    /// typed refusal ([`Graph::name_accepts`]). The binding may outlive its
+    /// target. Lean: `Statement.nameOf`, `Statement.synonym_onto_name`.
     pub fn name_for_text(&self, content: &str) -> Option<&ConceptName> {
         if let Some(entry) = self.names.get(&canonical_key(content, |_| None)) {
             return Some(entry);
@@ -131,20 +88,18 @@ impl Graph {
     }
 
     /// Whether a text that reaches the durable name `entry`
-    /// ([`Graph::name_for_text`]) is the name's target (#375, owner's
-    /// decision of 2026-12-22). `order` is [`ordered_stems`] of `content`.
+    /// ([`Graph::name_for_text`]) is the name's target (#375; #402, owner's
+    /// decision of 2026-12-24). `order` is [`ordered_stems`] of the text.
     ///
     /// A label (`Entity`, `Resource`) always is, in any word order, as
     /// before; an undeclared `parent_of` end, a content reference and a
     /// retract target are asked as labels. A sentence (`Logic`,
-    /// `Constraint`, `Observation`) is when one of three rules holds:
-    ///
-    /// 1. its order sequence is the name's, read from the registered
-    ///    spelling ([`ConceptName::name`]): the name's own words;
-    /// 2. its order sequence is the target's content's: a restatement of
-    ///    the target in the target's order;
-    /// 3. it has a legacy synonym row and the row leads to the target
-    ///    (`row_leads_to`), asked only when the first two fail.
+    /// `Constraint`, `Observation`) is only when its order sequence is that
+    /// of the target's own content: a restatement of the target in the
+    /// target's word order. Neither the name's spelling nor a legacy synonym
+    /// row of the text vouches for it, as each did before #402: a name or a
+    /// row spelled in the reverse order folded the opposite statement into
+    /// the target.
     ///
     /// Any other sentence is refused by the caller with
     /// [`ReferenceRefusalKind::NameOrder`] ([`Graph::name_order_refusal`]):
@@ -153,28 +108,18 @@ impl Graph {
     /// name's target and on nothing else the graph holds or a call creates,
     /// so an ack and its commit agree. Lean: `Statement.accepts`,
     /// `Statement.named_match`, `Statement.refused_iff`,
-    /// `Statement.named_answer_stable`.
-    pub fn name_accepts(
-        &self,
-        kind: ConceptType,
-        order: &[String],
-        entry: &ConceptName,
-        content: &str,
-    ) -> bool {
-        if is_label(kind) || order == ordered_stems(&entry.name).as_slice() {
-            return true;
-        }
-        if let Some(Node::Concept(target)) = self.node(entry.node_id)
-            && order == ordered_stems(&target.content).as_slice()
-        {
-            return true;
-        }
-        row_leads_to(self, content, entry.node_id)
+    /// `Statement.sentence_own_order`, `Statement.named_answer_stable`.
+    pub fn name_accepts(&self, kind: ConceptType, order: &[String], entry: &ConceptName) -> bool {
+        is_label(kind)
+            || matches!(
+                self.node(entry.node_id),
+                Some(Node::Concept(target)) if order == ordered_stems(&target.content).as_slice()
+            )
     }
 
     /// The refusal of a sentence `content`, declared as `kind`, that reaches
     /// the durable name `entry` and that [`Graph::name_accepts`] does not
-    /// accept (#375): [`ReferenceField::Name`] with
+    /// accept (#375, #402): [`ReferenceField::Name`] with
     /// [`ReferenceRefusalKind::NameOrder`], whose reference is the refused
     /// text. A typed reference refusal, so a replayed intent that meets it
     /// settles `failed`.
@@ -185,6 +130,16 @@ impl Graph {
     /// synonym row keys the text apart from the name; the message then says
     /// where the text is stored and does not claim it cannot be. A scan,
     /// which is fine on the refusal path.
+    ///
+    /// `own_words` says whether the target's own text, sent with this type,
+    /// would be the target. The lookup's two legs are asked, without its
+    /// refusals: the name that text reaches is bound to the target, or it
+    /// reaches none and the target is the concept with its key and word
+    /// order. It would not be when the name's key is not the target's and
+    /// the target is an `Observation`, which no text matches, or when that
+    /// text has a synonym row of its own. A text declared `Observation` is
+    /// never offered it: the `Canonical` strategy refuses one as a repeat
+    /// whenever an Observation holds the target's key.
     pub fn name_order_refusal(
         &self,
         kind: ConceptType,
@@ -200,14 +155,36 @@ impl Graph {
             .filter(|c| c.id != entry.node_id && same_concept(kind, &key, &order, c))
             .map(|c| c.id)
             .min_by_key(|id| id.0);
+        let target = crate::surface::resolve::candidate(self, entry.node_id);
+        let own_words = match self.node(entry.node_id) {
+            Some(Node::Concept(t)) if kind != ConceptType::Observation => {
+                let reaches = match self.name_for_text(&t.content) {
+                    Some(own) => own.node_id == t.id,
+                    None => {
+                        let key = text_key(&t.content, self);
+                        let order = ordered_stems(&t.content);
+                        self.match_exact(&key, &order, &HashSet::new()) == Some(t.id)
+                    }
+                };
+                if !reaches {
+                    OwnWords::No
+                } else if target.content == format!("\"{}\"", t.content) {
+                    OwnWords::Shown
+                } else {
+                    OwnWords::Inspect
+                }
+            }
+            _ => OwnWords::No,
+        };
         crate::surface::resolve::refusal(
             ReferenceField::Name,
             None,
             content,
             ReferenceRefusalKind::NameOrder {
                 name: crate::types::shown(&entry.name),
-                target: crate::surface::resolve::candidate(self, entry.node_id),
+                target,
                 stored_as,
+                own_words,
             },
         )
     }

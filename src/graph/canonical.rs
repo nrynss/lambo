@@ -499,15 +499,15 @@ pub enum CanonicalizeResult {
 
 /// Spec §7.1 step 5 — which stored concept a text of type `kind` is.
 ///
-/// Four answers (#375, #403; Lean `Statement.lookup`, `Statement.Answer`):
+/// Four answers (#375, #402, #403; Lean `Statement.lookup`, `Statement.Answer`):
 ///
 /// * **Matched through a durable name.** The name registry is asked first
 ///   ([`Graph::name_for_text`]: the text's synonym-free key, then the key its
 ///   legacy synonym gives). A label (`Entity`, `Resource`) is the name's
 ///   target on the key alone. A sentence (`Logic`, `Constraint`,
 ///   `Observation`) is the target only when [`Graph::name_accepts`] holds:
-///   it has the name's word order, or the target's, or a synonym row that
-///   leads to the target.
+///   it has the word order of the target's own content (#402). The name's
+///   spelling and a synonym row of the text do not count.
 /// * **Refused.** Any other sentence that reaches a name is an `Err`, a
 ///   typed [`crate::types::ReferenceRefusalKind::NameOrder`] that names the
 ///   target, never `Unmatched`: it is not folded into a concept in another
@@ -601,8 +601,8 @@ pub(crate) fn name_leg(
             crate::types::ReferenceRefusalKind::Retired { target: None },
         ));
     };
-    // A label never reads the word order; a sentence does (rules 1 to 3).
-    if !is_label(kind) && !graph.name_accepts(kind, &ordered_stems(content), entry, content) {
+    // A label never reads the word order; a sentence must have the target's.
+    if !is_label(kind) && !graph.name_accepts(kind, &ordered_stems(content), entry) {
         return Err(graph.name_order_refusal(kind, content, entry));
     }
     Ok(Some(CanonicalizeResult::Matched {

@@ -161,7 +161,7 @@ pub use types::{
     AgentId, CanonizationEvent, CanonizationStatus, Concept, ConceptCitations, ConceptName,
     ConceptNaming, ConceptType, DaemonEvent, DemotionReason, DependentEnd, Edge, EdgeType,
     EmbeddingContract, EmbeddingSource, GraphSnapshot, ImageMimeWire, Interaction, InteractionSpan,
-    LamboError, MatchStrategy, Mutation, MutationBatch, Node, NodeId, PinnedCitations,
+    LamboError, MatchStrategy, Mutation, MutationBatch, Node, NodeId, OwnWords, PinnedCitations,
     PinnedReference, ProvisionalConfidence, RecallHit, RecallQuery, RecallResult,
     ReferenceCandidate, ReferenceField, ReferenceRefusal, ReferenceRefusalKind, Reservation,
     RetiredAlias, ScoreTable, Scored, SessionId, SourceModality, StoreError, Synonym, TextMatch,
