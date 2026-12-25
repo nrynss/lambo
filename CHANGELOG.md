@@ -15,16 +15,16 @@
   - The canonical key and the word order of nearly every stored sentence
     change. Let queued writes finish, stop every process on the store, back
     up, and run `lambo provision` with the new binary. It re-keys concepts,
-    durable names, action keys and synonym rows in one transaction; ids,
-    texts, edges and receipts do not change, and nothing is merged. It
-    refuses while a session is held, also when no key would change.
+    durable names and action keys in one transaction; ids, texts, edges,
+    synonym rows and receipts do not change, and nothing is merged. It
+    refuses while a session is held, unless it would change nothing.
   - The new version refuses to attach to a store that was not re-keyed, on
     SQLite, PostgreSQL and CockroachDB, and the error names `lambo provision`.
     A store created by this version needs nothing. `lambo canon dry-run`,
-    `alias-preview` and `suspected` refuse such a file too, so provision the
-    backup first. `lambo session split` copies old keys as they are: the
-    output must be provisioned before use, and the summary and the report's
-    new `needs_provision` say so.
+    `alias-preview` and `suspected` refuse such a file too, so give them a
+    copy of the backup that was provisioned. `lambo session split` copies old
+    keys as they are: the output must be provisioned before use, and the
+    summary and the report's new `needs_provision` say so.
   - Upgrade every process on a store together, readers included. A binary
     older than this change must not write to the store afterwards: it writes
     keys of its own rule and nothing fences it out. After such a write, stop
@@ -34,12 +34,15 @@
   - Two concepts that would become one are both kept: one keeps its old key,
     or is set aside under a placeholder key, and the provision line lists it.
     Leaving both is safe, and only the library's `Memory::retract` removes one.
-    A synonym row that leads to no single concept any more is listed too, with
-    two ways to settle it.
+    A legacy synonym row whose text leads to no entity or resource is listed
+    too, with two ways to settle it; `lambo session split` refuses such a row
+    and names it.
     A session with a durable name that is now an id (`deadbeef.`), with two
     names that now share a key, or with a name whose key another concept
     holds, is listed as `BLOCKED`: nothing of it is written and it does not
     load until one `concept_names` row is deleted and provision has run again.
+    So is one in which a concept holds the placeholder key of another, and the
+    line gives the statement that ends it.
     `docs/reference/migration.mdx`, "Outside marks", has every case.
   - Known limits: `x = 1.` and `x = 1` are one concept, and so are `"null"`
     and `null`, and `pytest --rootdir=.` and `pytest --rootdir=`; `TCP/IP.`
