@@ -16,6 +16,7 @@ import unittest
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+import agreement as ag
 import check_blind as cb
 
 
@@ -99,6 +100,33 @@ def labelled():
         lb = next(r for r in b["labels"] if r["query"] == q["id"])
         q["kind"] = cb.kind_of(q, la, lb, side_of)
     return groups, corpus, queries, a, b
+
+
+def freeze(d, parts, report=None, drop=(), **extra):
+    """The labelled slice `parts` with its agreement report and its manifest,
+    whose hashes are taken last. `report` edits the report before that,
+    `extra` replaces fields of the manifest and `drop` leaves fields out."""
+    root, blind = write(d, *parts)
+    r = json.loads(json.dumps(ag.agreement(*parts[2:])))
+    if report:
+        report(r)
+    (blind / "agreement.json").write_text(json.dumps(r), encoding="utf-8")
+    m = {"seed": cb.SEED, "protocol_revision": 1, "writer": {"model": "model-w"},
+         "labellers": {"a": {"model": "model-one", "family": "F"}, "b": {"model": "model-two", "family": "F"}},
+         "short_sides": ["calibration", "evaluation"],
+         "sessions": {"standing_context": ["AGENTS.md of this repository"]},
+         "audit": "model labels, not audited", "questions": 4, "batches_labelled": 1,
+         "counts": {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 0, "partial": 0},
+                    "evaluation": {"answerable": 1, "cross_side": 0, "disputed": 1, "no_answer": 1, "partial": 0}},
+         "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in blind.iterdir()}, **extra}
+    (blind / "manifest.json").write_text(json.dumps({k: v for k, v in m.items() if k not in drop}), encoding="utf-8")
+    return root, blind
+
+
+def frozen_problems(parts, **kw):
+    with tempfile.TemporaryDirectory() as d:
+        root, blind = freeze(d, parts, **kw)
+        return cb.check(blind, root)[0]
 
 
 class GroupsAndCorpus(unittest.TestCase):
@@ -241,9 +269,12 @@ class LabelsAndManifest(unittest.TestCase):
                                  "Which press prints 800 sheets?": "answerable",
                                  "Who approves a discount?": "no_answer",
                                  "How are prices reloaded?": "disputed"})
-        self.assertEqual(problems(groups, corpus, queries, a, b)[0], [])
+        parts = (groups, corpus, queries, a, b)
+        self.assertEqual(frozen_problems(parts), [])
         queries[3]["kind"] = "no_answer"
-        bad, _ = problems(groups, corpus, queries, a, b)
+        counts = {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 0, "partial": 0},
+                  "evaluation": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 2, "partial": 0}}
+        bad = frozen_problems(parts, counts=counts)
         self.assertEqual(len(bad), 1)
         self.assertIn("but the labels give 'disputed'", bad[0])
 
@@ -272,20 +303,11 @@ class LabelsAndManifest(unittest.TestCase):
         bad, _ = problems(groups, corpus, queries, a)
         self.assertTrue(any("both label files" in p for p in bad), bad)
 
-    def manifest(self, d, parts, **extra):
-        root, blind = write(d, *parts)
-        m = {"seed": cb.SEED, "protocol_revision": 1, "writer": {"model": "model-w"},
-             "labellers": {"a": {"model": "model-one", "family": "F"}, "b": {"model": "model-two", "family": "F"}},
-             "short_sides": ["calibration", "evaluation"],
-             "sessions": {"standing_context": ["AGENTS.md of this repository"]},
-             "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in blind.iterdir()}, **extra}
-        (blind / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
-        return root, blind
-
     def test_a_file_changed_after_the_freeze_is_caught(self):
         with tempfile.TemporaryDirectory() as d:
-            root, blind = self.manifest(d, labelled())
-            self.assertEqual(cb.check(blind, root), ([], ["groups", "corpus", "queries", "labels", "manifest"]))
+            root, blind = freeze(d, labelled())
+            self.assertEqual(cb.check(blind, root), ([], ["groups", "corpus", "queries", "labels", "agreement",
+                                                                "manifest"]))
             (blind / "reads.md").write_text("a read\n", encoding="utf-8")
             self.assertEqual(cb.check(blind, root)[0], [])
             p = blind / "labels-b.json"
@@ -294,12 +316,12 @@ class LabelsAndManifest(unittest.TestCase):
 
     def test_a_short_side_must_be_declared_and_the_models_named(self):
         with tempfile.TemporaryDirectory() as d:
-            root, blind = self.manifest(d, labelled(), short_sides=["calibration"])
+            root, blind = freeze(d, labelled(), short_sides=["calibration"])
             bad, _ = cb.check(blind, root)
             self.assertEqual(bad, ["evaluation: 1 agreed no-answer questions, under 100, and the manifest "
                                    "does not say so"])
         with tempfile.TemporaryDirectory() as d:
-            root, blind = self.manifest(d, labelled(), writer={},
+            root, blind = freeze(d, labelled(), writer={},
                                         labellers={"a": {"model": "model-one"}, "b": {"model": "x", "family": "F"}})
             bad, _ = cb.check(blind, root)
             self.assertEqual(len([p for p in bad if "labellers." in p]), 2, bad)
@@ -310,9 +332,69 @@ class LabelsAndManifest(unittest.TestCase):
                              ({}, False), ({"standing_context": "none"}, False),
                              ({"standing_context": [""]}, False)]:
             with tempfile.TemporaryDirectory() as d:
-                root, blind = self.manifest(d, labelled(), sessions=sessions)
+                root, blind = freeze(d, labelled(), sessions=sessions)
                 bad, _ = cb.check(blind, root)
                 self.assertEqual(not any("sessions.standing_context" in p for p in bad), ok, (sessions, bad))
+
+    def test_wrong_counts_are_caught(self):
+        swapped = {"calibration": {"answerable": 1, "cross_side": 0, "disputed": 0, "no_answer": 0, "partial": 0},
+                   "evaluation": {"answerable": 2, "cross_side": 0, "disputed": 0, "no_answer": 1, "partial": 0}}
+        for bad in (frozen_problems(labelled(), counts=swapped), frozen_problems(labelled(), drop=["counts"])):
+            self.assertEqual(len(bad), 1, bad)
+            self.assertIn("manifest: counts are not the kinds in queries.json", bad[0])
+
+    def test_a_wrong_number_of_questions_is_caught(self):
+        self.assertEqual(frozen_problems(labelled(), questions=5),
+                         ["manifest: says 5 questions, queries.json has 4"])
+        self.assertEqual(frozen_problems(labelled(), drop=["questions"]),
+                         ["manifest: says None questions, queries.json has 4"])
+
+    def test_a_wrong_number_of_batches_is_caught(self):
+        self.assertEqual(frozen_problems(labelled(), batches_labelled=2),
+                         ["manifest: says 2 batches were labelled, queries.json has 1"])
+        parts = labelled()
+        parts[2][0]["batch"] = 3
+        self.assertEqual(frozen_problems(parts, batches_labelled=2),
+                         ["queries.json holds batches [1, 3], but batches are labelled in order from 1"])
+
+    def test_an_audit_no_file_holds_is_caught(self):
+        for bad in (frozen_problems(labelled(), audit="audited by the owner"),
+                    frozen_problems(labelled(), drop=["audit"])):
+            self.assertEqual(len(bad), 1, bad)
+            self.assertIn("no file here holds an audit", bad[0])
+
+    def test_labels_without_a_manifest_or_a_report_are_caught(self):
+        with tempfile.TemporaryDirectory() as d:
+            root, blind = freeze(d, labelled())
+            (blind / "manifest.json").unlink()
+            self.assertEqual(cb.check(blind, root)[0],
+                             ["there are labels but no manifest.json: the freeze commits both together"])
+            (blind / "agreement.json").unlink()
+            self.assertEqual(cb.check(blind, root)[0],
+                             [f"there are labels but no {n}: the freeze commits both together"
+                              for n in ("agreement.json", "manifest.json")])
+
+    def test_an_edited_agreement_report_is_caught_even_when_rehashed(self):
+        def kappa(r):
+            r["all"]["measures"]["kappa"] = 0.99
+
+        def dispute(r):
+            r["sides"]["evaluation"]["disputes"].clear()
+
+        def resamples(r):
+            r["resamples"] = 10
+
+        def extra(r):
+            r["note"] = "added by hand"
+        for edit, at in [(kappa, "all.measures.kappa"), (dispute, "sides.evaluation.disputes"),
+                         (resamples, "resamples"), (extra, "note")]:
+            self.assertEqual(frozen_problems(labelled(), report=edit),
+                             [f"agreement.json: 1 values are not what the labels give, the first at {at}"])
+
+    def test_the_last_digit_of_a_float_is_no_difference(self):
+        self.assertEqual(cb.differences({"a": [0.1 + 0.2, None, 3]}, {"a": [0.3, None, 3]}), [])
+        self.assertEqual(cb.differences({"a": [0.3001, None, 3], "b": 1}, {"a": [0.3, 0.0, 3]}),
+                         ["a[0]", "a[1]", "b"])
 
     def test_command_line(self):
         groups, corpus, *_ = slice_()

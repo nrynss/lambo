@@ -11,27 +11,39 @@ and the manifest. Each check names the fault it is there to catch.
   the seed and the group's id; an issue or pull request is in one group only.
 - `corpus.json`: the fields; ids in the order the protocol gives; every
   concept on its group's side and in a group the hash put in the corpus; a
-  source of that group, dated after 2026-10-27; nothing private; no text
-  shared with the v0 set.
+  source of that group, dated after 2026-10-27; nothing that has the form of
+  a home path, an address, a key or a handle; no text shared with the v0 set.
 - `queries.json`: the fields; every question on its group's side, so no
-  group is on both sides; no repeated question; nothing private; no text
-  shared with v0.
+  group is on both sides; no repeated question; the same search for private
+  forms; no text shared with v0.
 - `labels-a.json`, `labels-b.json`: one entry for every question from each
   labeller, naming known concepts; two different labeller ids; every `kind`
   in `queries.json` is what the labels give, never a typed one.
-- `manifest.json`: the seed, the labeller ids, what the sessions' standing
-  context held, and the SHA-256 of every file;
-  at least 100 agreed no-answer questions on each side, unless the manifest
-  says which side is short.
+- `agreement.json`: every number and every dispute is what the questions and
+  the two label files give, computed again here.
+- `manifest.json`, which must be there once labels are: the seed, the
+  labeller ids, what the sessions' standing context held, and the SHA-256 of
+  every file; the counts, the number of questions and the number of batches
+  are those of the questions; at least 100 agreed no-answer questions on each
+  side, unless the manifest says which side is short.
+
+It cannot tell whether a text names a person, an employer or a machine: a name
+has no form to search for. Nor can it check what the files do not hold: the
+order in which the work was done, the writer's model id, what a session read,
+the questions removed before labelling, or that no score was computed.
 """
 from __future__ import annotations
 
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import agreement  # noqa: E402
 
 ROOT = Path(__file__).resolve().parents[2]
 SEED = "lambo-190-blind-v1"
@@ -41,6 +53,8 @@ KINDS = {"decision", "constraint", "observation", "action"}
 QUERY_KINDS = {"answerable", "no_answer", "partial", "disputed", "cross_side"}
 SIDES = {"calibration", "evaluation"}
 BATCHES = 8
+# What the manifest says of the audit while no file of the slice holds one.
+NOT_AUDITED = "model labels, not audited"
 REPO_URL = re.compile(r"^https://github\.com/nrynss/lambo/(pull|issues)/(\d+)$")
 # tests/eval_set.rs, `nothing_private_or_secret`, plus what the protocol adds.
 MARKERS = ["/Users/", "/home/", "C:\\Users", "PRIVATE KEY", "ghp_", "gho_", "github_pat_", "xoxb-",
@@ -257,6 +271,37 @@ def check_labels(queries: list[dict], corpus: list[dict], a: dict, b: dict) -> l
     return bad
 
 
+def kind_counts(queries: list[dict]) -> dict[str, dict[str, int]]:
+    """side -> kind -> how many questions, with every kind named."""
+    return {s: {k: sum(q["side"] == s and q["kind"] == k for q in queries) for k in sorted(QUERY_KINDS)}
+            for s in sorted(SIDES)}
+
+
+def differences(found, want, at: str = "") -> list[str]:
+    """The places where two JSON values differ. Two floats are the same within
+    1e-9: Python 3.12 changed how `sum` rounds, so the last digit of a mean
+    depends on the version that wrote the file."""
+    if isinstance(found, dict) and isinstance(want, dict):
+        keys = sorted(set(found) | set(want))
+        return [d for k in keys for d in (
+            differences(found[k], want[k], f"{at}.{k}".lstrip(".")) if k in found and k in want
+            else [f"{at}.{k}".lstrip(".")])]
+    if isinstance(found, list) and isinstance(want, list) and len(found) == len(want):
+        return [d for n, (f, w) in enumerate(zip(found, want)) for d in differences(f, w, f"{at}[{n}]")]
+    if isinstance(found, float) and isinstance(want, float):
+        return [] if math.isclose(found, want, rel_tol=1e-9, abs_tol=1e-9) else [at]
+    return [] if type(found) is type(want) and found == want else [at]
+
+
+def check_agreement(found: dict, queries: list[dict], a: dict, b: dict) -> list[str]:
+    """`agreement.json` against the report the committed labels give."""
+    try:
+        diff = differences(found, agreement.agreement(queries, a, b))
+    except ValueError as e:
+        return [f"agreement.json cannot be computed again: {e}"]
+    return [f"agreement.json: {len(diff)} values are not what the labels give, the first at {diff[0]}"] if diff else []
+
+
 def check_manifest(manifest: dict, blind: Path, queries: list[dict], a: dict, b: dict,
                    seed: str = SEED) -> list[str]:
     bad = []
@@ -279,6 +324,20 @@ def check_manifest(manifest: dict, blind: Path, queries: list[dict], a: dict, b:
     for name in sorted(set(files) & present):
         if hashlib.sha256((blind / name).read_bytes()).hexdigest() != files[name]:
             bad.append(f"manifest: {name} was changed after the freeze")
+    if manifest.get("questions") != len(queries):
+        bad.append(f"manifest: says {manifest.get('questions')!r} questions, queries.json has {len(queries)}")
+    batches = sorted({q["batch"] for q in queries if isinstance(q["batch"], int)})
+    if batches != list(range(1, len(batches) + 1)):
+        bad.append(f"queries.json holds batches {batches}, but batches are labelled in order from 1")
+    if manifest.get("batches_labelled") != len(batches):
+        bad.append(f"manifest: says {manifest.get('batches_labelled')!r} batches were labelled, "
+                   f"queries.json has {len(batches)}")
+    if manifest.get("counts") != kind_counts(queries):
+        bad.append("manifest: counts are not the kinds in queries.json, which give "
+                   + json.dumps(kind_counts(queries)))
+    if manifest.get("audit") != NOT_AUDITED:
+        bad.append(f"manifest: audit is {manifest.get('audit')!r}, but no file here holds an audit, so it must be "
+                   f"{NOT_AUDITED!r}")
     short = manifest.get("short_sides", [])
     for side in sorted(SIDES):
         n = sum(q["side"] == side and q["kind"] == "no_answer" for q in queries)
@@ -297,6 +356,7 @@ def check(blind: Path, root: Path = ROOT, seed: str = SEED) -> tuple[list[str], 
 
     groups, corpus, queries = load("groups.json"), load("corpus.json"), load("queries.json")
     a, b, manifest = load("labels-a.json"), load("labels-b.json"), load("manifest.json")
+    report = load("agreement.json")
     if groups is None or corpus is None:
         return ["groups.json and corpus.json are needed"], []
     v0 = v0_texts(root)
@@ -311,7 +371,13 @@ def check(blind: Path, root: Path = ROOT, seed: str = SEED) -> tuple[list[str], 
         if queries is None or a is None or b is None:
             bad.append("labels need queries.json and both label files")
         else:
-            bad += check_labels(queries, corpus, a, b)
+            wrong = check_labels(queries, corpus, a, b)
+            bad += wrong
+            if report is not None and not wrong:
+                ran.append("agreement")
+                bad += check_agreement(report, queries, a, b)
+        bad += [f"there are labels but no {name}: the freeze commits both together"
+                for name, f in (("agreement.json", report), ("manifest.json", manifest)) if f is None]
     elif queries is not None:
         bad += [f"{q['id']}: has a kind but there are no labels" for q in queries if q.get("kind") is not None]
     if manifest is not None:

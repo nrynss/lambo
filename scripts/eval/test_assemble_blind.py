@@ -222,7 +222,7 @@ class StopAndFreeze(unittest.TestCase):
         self.assertEqual(code, 0, out)
         self.assertIn("batches 3 to 3 were labelled after the stop and are left out", out)
         self.assertIn("frozen: 8 questions in 2 batches; short sides ['calibration', 'evaluation']; "
-                      "check_blind (groups, corpus, queries, labels, manifest): 0 problems", out)
+                      "check_blind (groups, corpus, queries, labels, agreement, manifest): 0 problems", out)
         self.assertFalse(leaks(out, s))
         self.assertEqual(cb.check(s.blind, s.root)[0], [])
         queries = json.loads((s.blind / "queries.json").read_text(encoding="utf-8"))

@@ -240,14 +240,13 @@ def freeze(blind: Path, pool: dict, corpus, models, rows, prog, keep, writer: st
     dump(blind / "labels-a.json", a)
     dump(blind / "labels-b.json", b)
     dump(blind / "agreement.json", agreement.agreement(queries, a, b, resamples=resamples))
-    counts = {s: {k: sum(q["side"] == s and q["kind"] == k for q in queries) for k in sorted(cb.QUERY_KINDS)}
-              for s in sorted(cb.SIDES)}
+    counts = cb.kind_counts(queries)
     manifest = {
         "protocol_revision": PROTOCOL_REVISION, "seed": cb.SEED, "dates": {"frozen": date},
         "labellers": {s: {"model": models[s], "family": family} for s in SLOTS},
         "writer": {"model": writer},
         "sessions": {"standing_context": standing, "notes": list(notes)},
-        "audit": "model labels, not audited",
+        "audit": cb.NOT_AUDITED,
         "batches_labelled": keep, "questions": len(queries), "removed_before_labelling": pool["removed"],
         "counts": counts,
         "short_sides": [s for s in sorted(cb.SIDES) if counts[s]["no_answer"] < TARGET],
