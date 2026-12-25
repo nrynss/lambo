@@ -112,8 +112,9 @@ enum Commands {
         /// `lambo_stats` as `feedback_dropped_lines`, rather than delaying
         /// anything. The file holds ids, agent ids and the values of a
         /// query's work tag, never query or memory text; keep it private,
-        /// like the ledger. A serve that proxies to another holder ignores
-        /// the flag.
+        /// like the ledger. The ledger does hold such text, so one file for
+        /// both flags is refused. A serve that proxies to another holder
+        /// ignores the flag.
         #[arg(long, value_name = "PATH")]
         feedback: Option<std::path::PathBuf>,
     },
@@ -1271,6 +1272,7 @@ struct ServeFlags<'a> {
     bind: std::net::IpAddr,
     ledger: Option<&'a std::path::Path>,
     ledger_heartbeat: Option<u64>,
+    feedback: Option<&'a std::path::Path>,
 }
 
 /// What `lambo serve` decided before any backend or embedder is built: the
@@ -1293,14 +1295,16 @@ struct ServePlan {
 
 /// `lambo serve`'s checks that need no backend (#32 PR 4), run before the
 /// resolve so a usage error costs no model load: the transport, the stdio
-/// session rule, the ledger flags and the bind (#316), the pinned sessions
-/// over HTTP, the credentials (#32 PR 5) and the `[serve]` notice. `Err`
+/// session rule, the ledger flags and the bind (#316), one file for the
+/// ledger and the recall feedback (#380), the pinned sessions over HTTP, the
+/// credentials (#32 PR 5) and the `[serve]` notice. `Err`
 /// carries the exit code; the message is already printed. Every refusal is
 /// a usage error (exit 2) except an unreadable file and an undecidable
 /// `[[serve.projects]]` map (exit 1). `lambo::mcp::serve` runs the ledger
 /// and bind checks again for library callers; for the CLI they never
 /// refuse there (`formal/LamboProofs/Resolve/Serve.lean`,
-/// `preflight_ok_start_allowed`).
+/// `preflight_ok_start_allowed`). It runs the one-file check again too, over
+/// the file system as it is by then.
 fn serve_preflight(
     flags: ServeFlags<'_>,
     config: Option<&std::path::Path>,
@@ -1312,6 +1316,7 @@ fn serve_preflight(
         bind,
         ledger,
         ledger_heartbeat,
+        feedback,
     } = flags;
     // Diagnostics to stderr, before anything can log: under
     // `--transport stdio`, stdout is the JSON-RPC channel and one stray
@@ -1343,6 +1348,12 @@ fn serve_preflight(
     if let Err(e) =
         lambo::mcp::check_ledger(ledger, ledger_heartbeat.map(std::time::Duration::from_secs))
     {
+        eprintln!("lambo serve: {e}");
+        return Err(ExitCode::from(2));
+    }
+    // #380: one file for the call ledger and the recall feedback events is a
+    // usage error as well.
+    if let Err(e) = lambo::mcp::check_log_files(ledger, feedback) {
         eprintln!("lambo serve: {e}");
         return Err(ExitCode::from(2));
     }
@@ -2070,6 +2081,7 @@ fn main() -> ExitCode {
             bind,
             ledger,
             ledger_heartbeat,
+            feedback,
             ..
         } => match serve_preflight(
             ServeFlags {
@@ -2079,6 +2091,7 @@ fn main() -> ExitCode {
                 bind: *bind,
                 ledger: ledger.as_deref(),
                 ledger_heartbeat: *ledger_heartbeat,
+                feedback: feedback.as_deref(),
             },
             config,
         ) {

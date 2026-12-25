@@ -15,9 +15,9 @@
 //! 1. **Pre-lease group** (creates nothing a retry could trip on, runs under
 //!    the default signal disposition): `authorize_bind`, the HTTP credential
 //!    set (`authority::serve_authority`), [`authorize_ledger`],
-//!    the endpoint derivation (`hub::derive_endpoint`), `Ledger::open` and its
-//!    `startup` line, the keep-warm interval, the unarmed `EarlyShutdown`,
-//!    `serve_builder`.
+//!    [`check_log_files`], the endpoint derivation
+//!    (`hub::derive_endpoint`), `Ledger::open` and its `startup` line, the
+//!    keep-warm interval, the unarmed `EarlyShutdown`, `serve_builder`.
 //! 2. **Election** (`roles::resolve_role`): the only lease acquire on the serve
 //!    path. A loser that can forward becomes a proxy (`HubProxy::run`, then its
 //!    ledger drains and it returns); the pre-arm is armed inside the acquire.
@@ -32,9 +32,10 @@
 //!    client ends it.
 //! 5. **Shutdown**, the seven named stages in `shutdown`: transport drain,
 //!    keep-warm abort, the bounded session close, event pump, background
-//!    tasks, endpoint release, ledger close. Each logs when it starts and
-//!    finishes (`stages`, #40). Stages 3, 4 and 6 run over the attached set
-//!    of sessions (`registry::SessionRegistry`).
+//!    tasks, endpoint release, ledger close (the recall feedback event file
+//!    closes with it). Each logs when it starts and finishes (`stages`,
+//!    #40). Stages 3, 4 and 6 run over the attached set of sessions
+//!    (`registry::SessionRegistry`).
 //!
 //! With more than one pinned session, or any session attached on demand
 //! (HTTP only, #32 PRs 4 and 6), steps 2 and 3 differ: there is no
@@ -72,6 +73,7 @@
 //! | `session` | the per-session part (`AttachedSession`, `SessionTasks`) |
 //! | `hub` | every Unix-socket touch: endpoint derivation, bind, accept loop, release, the proxy probe (the #39 seam) |
 //! | `heartbeat` | ledger configuration, the heartbeat, the startup line, the holder refusal poller, the event pump |
+//! | `log_files` | the refusal of one file for `--ledger` and `--feedback` (#380) |
 //! | `authority` | the credential set (`[[serve.credential]]`, the legacy `default`, the implicit `local`) and the default session's authorization (#32 PR 5) |
 //! | `http_guards` | the bearer check, the bind refusal, the rate limit, the session cap, the body ceiling |
 //! | `transport` | stdio, streamable HTTP and its `/mcp` + `/mcp/s/{session}` router, the bounded wind-down both share |
@@ -104,6 +106,7 @@ mod heartbeat;
 mod http_guards;
 mod hub;
 mod layers;
+mod log_files;
 mod openers;
 mod pinned;
 mod process;
@@ -124,6 +127,7 @@ pub use authority::check_serve_credentials;
 pub use builder::{build_memory, resolve_serve_backends};
 pub use heartbeat::{authorize_ledger, check_ledger};
 pub use layers::plan_layers;
+pub use log_files::check_log_files;
 pub use pinned::{pin_sessions, PinnedSessions};
 
 use authority::{
@@ -241,9 +245,10 @@ pub struct ServeOptions {
     /// #380, experimental: turn recall feedback on and append its events to
     /// this path, a JSONL file of its own. `None` (the default) is off: no
     /// handle is issued, no argument is accepted, and every schema,
-    /// instruction and result is what it is without the field. Independent
-    /// of [`ServeOptions::ledger`]. A serve that ends up proxying to another
-    /// holder ignores it, with one warning: the holder decides.
+    /// instruction and result is what it is without the field. It needs no
+    /// [`ServeOptions::ledger`], and one file for both is refused
+    /// ([`check_log_files`]). A serve that ends up proxying to another holder
+    /// ignores it, with one warning: the holder decides.
     pub feedback: Option<PathBuf>,
     /// The `[serve]` bounds on attached sessions (#32 PR 6): the cap, the
     /// concurrent attaches, the idle detach and the per-session rate.
@@ -397,6 +402,8 @@ pub async fn serve(opts: ServeOptions, backends: ResolvedBackends) -> Result<(),
     }
     // Same argument as the bind check: refuse before any lease is taken.
     authorize_ledger(&opts)?;
+    // #380: the call ledger holds text, the feedback events must hold none.
+    check_log_files(opts.ledger.as_deref(), opts.feedback.as_deref())?;
     // #32 PR 4: the pinned sessions, refused before any lease too.
     check_pinned(&opts.session, &opts.sessions, opts.transport)?;
     // #33 PR 3: the layers, refused before any lease too. A stdio serve is
