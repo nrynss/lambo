@@ -7,12 +7,12 @@ its table is to follow, so that the Rust can be written against it.
 A successful recall is issued a handle and its exposure is kept in one table
 in memory: who asked (agent and session), when, and which hits were shown. A
 later call may carry feedback that names the handle and, for most effects, one
-shown hit. `judge` accepts it only for the caller's own live handle, inside
-the lifetime, once, and only for a hit that was shown; everything else is a
-refusal that changes nothing. The table is under one mutex, so `issue` and
-`judge` are one step each. Entries leave by eviction; a restart empties the
-table. The accepted records (`State.log`) stand for the event file, which a
-restart does not empty.
+shown hit. `judge` accepts it only for a live handle issued to the same agent
+id and session, inside the lifetime, once, and only for a hit that was shown;
+everything else is a refusal that changes nothing. The table is under one
+mutex, so `issue` and `judge` are one step each. Entries leave by eviction; a
+restart empties the table. The accepted records (`State.log`) stand for the
+event file, which a restart does not empty.
 
 `Op` is what can happen to the table: `issue`, `judge`, `evict`, `restart`.
 `issue` carries the handle that was drawn; a draw that is live is drawn again,
@@ -20,22 +20,24 @@ so it changes nothing here. `evict` takes any one handle out, which covers
 "the oldest out first" at the cap.
 
 Results: every accepted record comes from an `issue` of that handle for the
-same agent and session, with no restart and no eviction of it in between,
+same agent id and session, with no restart and no eviction of it in between,
 judged inside the lifetime, and its hit, if any, was shown at that recall and
-is the one the pick names (`accepted_was_shown`); if no handle is drawn twice,
-there is at most one accepted record per handle, whatever ran in between
-(`one_accepted_per_handle`); anything but an acceptance leaves the table and
-the log as they were, so a corrected feedback can still be accepted
-(`refusal_keeps_state`).
+is the one the pick names (`accepted_was_shown`); if no handle is drawn again
+once it has left the table, there is at most one accepted record per handle,
+whatever ran in between (`one_accepted_per_handle`); anything but an
+acceptance leaves the table and the log as they were, so a corrected feedback
+can still be accepted (`refusal_keeps_state`).
 
-Boundary: a handle is 40 random bits, so "no handle is drawn twice" is very
-likely, not certain; the example after `one_accepted_per_handle` is what a
-repeat does. Agents, sessions, hits, picks and effects are numbers; whether a
-pick names a hit is the parameter `m` (the full id, or its first 8 hex
-characters). Not modelled: parsing and the shape rule between effect and pick
-(`malformed`), the event lines, `intent` and the work tag, the cap's size, the
-replay. That feedback changes nothing in the graph holds by construction in
-the Rust and is a test there.
+Boundary: an agent id is what the caller says, unchecked, and conversations
+of one model often share one; for them only the random handle keeps one's
+feedback off another's recall. A handle is 40 random bits, so "not drawn
+again" is very likely, not certain; the last example is what a repeat does.
+Agents, sessions, hits, picks and effects are numbers; whether a pick names a
+hit is the parameter `m` (the full id, or its first 8 hex characters). Not
+modelled: parsing and the shape rule between effect and pick (`malformed`),
+the event lines, `intent` and the work tag, the cap's size, the replay. That
+feedback changes nothing in the graph holds by construction in the Rust and is
+a test there.
 -/
 
 namespace Lambo.Feedback
@@ -106,9 +108,10 @@ def accept (st : State) (e : Entry) (fb : Fb) (hit : Option Nat) : State :=
       if x.handle = fb.handle then { x with answer := some (fb.pick, fb.effect) } else x
     log := st.log ++ [⟨e.handle, e.agent, e.session, hit, fb.effect⟩] }
 
-/-- `judge`, the checks in order: the caller's own live handle, not yet
-answered, inside the lifetime `life`, and a pick that names exactly one shown
-hit. `m pick hit` says whether the pick names the hit. -/
+/-- `judge`, the checks in order: a live handle issued to the same agent id
+and session, not yet answered, inside the lifetime `life`, and a pick that
+names exactly one shown hit. `m pick hit` says whether the pick names the
+hit. -/
 def judge (m : Nat → Nat → Bool) (life : Nat) (st : State) (fb : Fb) (agent session now : Nat) :
     Verdict × State :=
   match st.live.find? (fun e => e.handle == fb.handle) with
@@ -142,8 +145,8 @@ def run (m : Nat → Nat → Bool) (life : Nat) (ops : List Op) : State :=
 /-! ## One judgement -/
 
 /-- A judgement leaves the state as it was, or accepted: then it found an
-unanswered entry of the caller's own for that handle, inside the lifetime,
-and the hit, if any, is a shown hit the pick names. -/
+unanswered entry of the caller's agent id and session for that handle, inside
+the lifetime, and the hit, if any, is a shown hit the pick names. -/
 theorem judge_spec (m : Nat → Nat → Bool) (life : Nat) (st : State) (fb : Fb)
     (agent session now : Nat) :
     (judge m life st fb agent session now).2 = st ∨
@@ -282,12 +285,12 @@ theorem run_shown (m : Nat → Nat → Bool) (life : Nat) :
     have := run_shown m life rest (done ++ [op]) (step m life st op) h.1 h.2
     simpa using this
 
-/-- **Feedback is accepted only for the caller's own live handle and a hit it
-was shown.** For every accepted record, the operations split at the `issue`
-of its handle for the same agent and session and at the `judge` that accepted
-it: no restart and no eviction of the handle between the two, less than the
-lifetime between their times, and the hit, if any, is a shown hit of that
-recall that the pick names. -/
+/-- **Feedback is accepted only for a live handle issued to the same agent id
+and session, and for a hit that recall showed.** For every accepted record,
+the operations split at the `issue` of its handle for that agent id and
+session and at the `judge` that accepted it: no restart and no eviction of
+the handle between the two, less than the lifetime between their times, and
+the hit, if any, is a shown hit of that recall that the pick names. -/
 theorem accepted_was_shown (m : Nat → Nat → Bool) (life : Nat) (ops : List Op) (r : Record)
     (hr : r ∈ (run m life ops).log) :
     ∃ pre mid post t shown fb now,
@@ -307,8 +310,8 @@ def draws (ops : List Op) : List Nat :=
     | .issue h _ _ _ _ => some h
     | _ => none
 
-/-- What a run keeps when no handle is drawn twice: live and recorded handles
-were drawn, a recorded handle that is live is answered, and no handle is
+/-- What a run keeps when no handle that left the table is drawn again: live
+and recorded handles were drawn, a recorded handle that is live is answered, and no handle is
 recorded twice. -/
 structure Once (done : List Op) (st : State) : Prop where
   live : ∀ e ∈ st.live, e.handle ∈ draws done
@@ -329,7 +332,8 @@ theorem draws_snoc_other (done : List Op) (op : Op)
 
 theorem step_once (m : Nat → Nat → Bool) (life : Nat) (done : List Op) (st : State) (op : Op)
     (inv : Once done st)
-    (hfresh : ∀ h a s t shown, op = .issue h a s t shown → h ∉ draws done) :
+    (hfresh : ∀ h a s t shown, op = .issue h a s t shown → h ∈ draws done →
+      st.live.any (fun e => e.handle == h) = true) :
     Once (done ++ [op]) (step m life st op) := by
   cases op with
   | issue h a s t shown =>
@@ -339,7 +343,8 @@ theorem step_once (m : Nat → Nat → Bool) (life : Nat) (done : List Op) (st :
     · exact ⟨fun e he => by rw [draws_snoc_issue]; exact List.mem_append_left _ (inv.live e he),
         fun r hx => by rw [draws_snoc_issue]; exact List.mem_append_left _ (inv.log r hx),
         inv.answered, inv.nodup⟩
-    · refine ⟨fun e he => ?_, fun r hx => ?_, fun r hx e he heq => ?_, inv.nodup⟩
+    · rename_i hlive
+      refine ⟨fun e he => ?_, fun r hx => ?_, fun r hx e he heq => ?_, inv.nodup⟩
       · rw [draws_snoc_issue]
         rcases List.mem_append.1 he with he | he
         · exact List.mem_append_left _ (inv.live e he)
@@ -349,7 +354,7 @@ theorem step_once (m : Nat → Nat → Bool) (life : Nat) (done : List Op) (st :
         · exact inv.answered r hx e he heq
         · rw [List.mem_singleton.1 he] at heq
           have hrh : h = r.handle := heq
-          exact absurd (hrh ▸ inv.log r hx) hnew
+          exact absurd (hnew (hrh ▸ inv.log r hx)) hlive
   | judge fb a s t =>
     have hd : draws (done ++ [Op.judge fb a s t]) = draws done :=
       draws_snoc_other done _ (by intros; simp)
@@ -402,28 +407,32 @@ theorem step_once (m : Nat → Nat → Bool) (life : Nat) (done : List Op) (st :
     exact ⟨fun e he => by simp at he, fun r hx => hd ▸ inv.log r hx,
       fun r _ e he => by simp at he, inv.nodup⟩
 
+/-- No handle is drawn again once it has left the table: a handle drawn
+before is live when it is drawn. -/
+def NotRedrawn (m : Nat → Nat → Bool) (life : Nat) (ops : List Op) : Prop :=
+  ∀ pre h a s t shown post, ops = pre ++ Op.issue h a s t shown :: post → h ∈ draws pre →
+    (run m life pre).live.any (fun e => e.handle == h) = true
+
 theorem run_once (m : Nat → Nat → Bool) (life : Nat) :
-    ∀ (ops done : List Op) (st : State), Once done st → (draws (done ++ ops)).Nodup →
-      Once (done ++ ops) (ops.foldl (step m life) st)
-  | [], done, st, inv, _ => by simpa using inv
-  | op :: rest, done, st, inv, hn => by
-    have hn' : (draws ((done ++ [op]) ++ rest)).Nodup := by simpa using hn
-    have hstep : Once (done ++ [op]) (step m life st op) := by
-      refine step_once m life done st op inv ?_
-      intro h a s t shown hop hin
-      subst hop
-      rw [draws.eq_def, List.filterMap_append, List.nodup_append] at hn
-      exact hn.2.2 h hin h (by simp) rfl
-    have := run_once m life rest (done ++ [op]) (step m life st op) hstep hn'
+    ∀ ops done : List Op, Once done (run m life done) → NotRedrawn m life (done ++ ops) →
+      Once (done ++ ops) (run m life (done ++ ops))
+  | [], done, inv, _ => by simpa using inv
+  | op :: rest, done, inv, hn => by
+    have hstep : Once (done ++ [op]) (run m life (done ++ [op])) := by
+      have := step_once m life done _ op inv
+        (fun h a s t shown hop => hn done h a s t shown rest (by rw [hop]))
+      simpa [run, List.foldl_append] using this
+    have := run_once m life rest (done ++ [op]) hstep (by simpa using hn)
     simpa using this
 
-/-- **At most one accepted feedback per handle.** If no handle is drawn twice,
-no two accepted records name the same handle, whatever ran in between:
-retries, other agents' calls, evictions, restarts. -/
+/-- **At most one accepted feedback per handle.** If no handle is drawn again
+once it has left the table, no two accepted records name the same handle,
+whatever ran in between: retries, other agents' calls, a live handle drawn
+again, evictions, restarts. -/
 theorem one_accepted_per_handle (m : Nat → Nat → Bool) (life : Nat) (ops : List Op)
-    (h : (draws ops).Nodup) : ((run m life ops).log.map (·.handle)).Nodup :=
-  (run_once m life ops [] {} ⟨by simp, by simp, by simp, by simp [List.Nodup]⟩
-    (by simpa using h)).nodup
+    (h : NotRedrawn m life ops) : ((run m life ops).log.map (·.handle)).Nodup :=
+  (run_once m life ops [] ⟨by simp [run], by simp [run], by simp [run],
+    by simp [run, List.Nodup]⟩ (by simpa using h)).nodup
 
 /-! ## Cases
 
