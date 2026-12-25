@@ -148,8 +148,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "29d50d7e"
-read_digest = "v2:sha256:517c6ce8f44ea6f3bac3f38a823af3c2b158fea6d167acc37a2422c477dd3f80"
+read_against = "37d4e74e"
+read_digest = "v2:sha256:d08047231a697ad59468ee2aa8c180e052a519ab0dda6a6db9d65e8a4cc48fde"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -168,8 +168,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "50fc193a"
-read_digest = "v2:sha256:6af20a679df85597d5c6d1bd86392218c22ffa5c7e9a89deb952cd607a78dcde"
+read_against = "37d4e74e"
+read_digest = "v2:sha256:ad696b3a565412561baffbcec46b25582e8ed61b2083b297d34b5de87b805fa4"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -858,8 +858,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "29d50d7e"
-read_digest = "v2:sha256:8b8e51964ae8e0124066e8e496b73081f02ea1cd25c2db13d771b20dc601dfaf"
+read_against = "37d4e74e"
+read_digest = "v2:sha256:49799a956647c439169524e79884d2cfa8d89058f23ac77bc4b8cf9c22c9a578"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
