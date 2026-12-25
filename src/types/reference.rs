@@ -110,11 +110,14 @@ pub struct TextMatch {
     /// Whether the text is a path once a call has a `repo_scope`, and so
     /// names that repository's path and not this concept.
     path_like: bool,
+    /// Whether a write of the text itself is this concept. A legacy synonym
+    /// row on the text gives it another text's key.
+    reached: bool,
 }
 
 impl TextMatch {
     /// The concept `node` (`None`: the refused call creates it) whose text
-    /// is `content`.
+    /// is `content`, and which a write of that text is.
     pub(crate) fn new(node: Option<NodeId>, concept_type: ConceptType, content: &str) -> Self {
         let display = shown(content);
         Self {
@@ -123,7 +126,14 @@ impl TextMatch {
             verbatim: display == format!("\"{content}\""),
             content: display,
             path_like: crate::graph::resource::is_path_like(content),
+            reached: true,
         }
+    }
+
+    /// The same, where `reached` says whether a write of the text is this
+    /// concept.
+    pub(crate) fn reached(self, reached: bool) -> Self {
+        Self { reached, ..self }
     }
 }
 
@@ -439,6 +449,7 @@ impl fmt::Display for ReferenceRefusal {
                 let cites = self.field == ReferenceField::ActionDependsOn;
                 let text = if cites { field } else { "concept text" };
                 let as_label = match label.node {
+                    _ if !label.reached => "use its durable name if it has one".to_string(),
                     _ if label.verbatim => format!("write it as {}", label.content),
                     Some(id) => format!(
                         "write it exactly as concept {} is written (inspect that id for the \
@@ -449,7 +460,7 @@ impl fmt::Display for ReferenceRefusal {
                 };
                 // The label has no scoped key (no statement can hold one), so
                 // a scoped call would take a path to be the repository's.
-                let unscoped = if label.path_like {
+                let unscoped = if label.reached && label.path_like {
                     " in a call without repo_scope, under which that text is a path of the \
                      repository"
                 } else {
