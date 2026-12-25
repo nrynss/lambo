@@ -366,8 +366,10 @@
     gone on, and today each takes the next attach's lease. With every release
     counted as pending from the step that gives the slot up, none does
     (`counted_release_no_handle`, `counted_release_spares_handles`). A session
-    whose release is never answered is then never attached, and no other
-    session waits (`unanswered_stays_unattachable`, `gate_refuses_iff`).
+    whose release is never answered is then never attached
+    (`unanswered_stays_unattachable`). The rule refuses no other session's
+    lease (`gate_refuses_iff`), but an attach that waits counts toward the cap
+    on unplaced attaches, so many such sessions can use the cap up.
   - `formal/LamboProofs/Statement/Planned.lean` (#374): identity reads a text
     without its outside marks (`outer`). The trim never drops a word and never
     leaves a text without a key (`outer_words`, `outer_key`), once is enough

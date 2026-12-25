@@ -784,7 +784,7 @@ rust = [
 [[model]]
 lean = "formal/LamboProofs/Registry/Planned.lean"
 read_against = "649ad475"
-read_digest = "v2:sha256:51463ed7594b68e164db12cbbf92b8fcaa05f6693c52661b49eba68beb0309b4"
+read_digest = "v2:sha256:ac76056a02375d4cebf0added90386ce5f0d20ee1f3852814585b6ba9639e9ca"
 rust = [
   "src/mcp/serve/shutdown.rs#close_bounded_until",
   "src/mcp/serve/shutdown.rs#release_lease_bounded",
@@ -794,6 +794,8 @@ rust = [
   "src/memory/builder.rs#MemoryBuilder::build",
   "src/mcp/serve/registry/on_demand.rs#PendingReleases",
   "src/mcp/serve/registry.rs#SessionRegistry::release_abandoned",
+  "src/mcp/serve/registry.rs#SessionRegistry::attach_outcome",
+  "src/mcp/serve/registry/on_demand.rs#unplaced_cap",
 ]
 
 # What each command builds, and from which lambo.toml. Left out: the
