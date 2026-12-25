@@ -520,13 +520,18 @@
     sentence's word order: another order, a target worded differently, or a
     target that is gone (`demote_refused_iff`). A chunk no name touches is
     stored as today (`demote_unnamed`).
-  - `formal/LamboProofs/Feedback/Planned.lean` (#380): the handle table of
-    recall feedback. Feedback is accepted only for a live handle issued to
-    the same agent id and session, inside its lifetime, and for a hit that
-    recall showed (`accepted_was_shown`); when no handle is drawn again once it
-    has left the table there is at most one accepted feedback per handle
-    (`one_accepted_per_handle`); and a refusal leaves the table as it was
-    (`refusal_keeps_state`).
+  - `formal/LamboProofs/Feedback/Spec.lean`, proved in `Feedback/Proofs.lean`
+    with concrete cases in `Feedback/Examples.lean` (#380): the handle table of
+    recall feedback. It was a planned rule and is now the model of
+    `src/feedback.rs`, a module that nothing calls yet, so nothing changes for
+    a user. Feedback is accepted only for a live handle issued to the same
+    agent id and session and inside its lifetime, and it records the only shown
+    id that its pick names, or none when it has no pick
+    (`accepted_names_one_shown`); the answer is `accepted` exactly when the
+    feedback is recorded (`accepted_iff_recorded`); when no handle is drawn
+    again once it has left the table there is at most one accepted feedback per
+    handle (`one_accepted_per_handle`); and a refusal leaves the table as it
+    was (`refusal_keeps_state`).
 
   With them the models have 2,605 theorems in 71 files.
 
