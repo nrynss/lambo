@@ -15,6 +15,7 @@ import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
 import LamboProofs.Contract.Planned
+import LamboProofs.Contract.Repin.Planned
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence
@@ -51,6 +52,7 @@ import LamboProofs.BatchQueue.Runs
 import LamboProofs.Registry.Step
 import LamboProofs.Registry.Pure
 import LamboProofs.Registry.Runs
+import LamboProofs.Registry.Planned
 import LamboProofs.Resolve.Construction
 import LamboProofs.Resolve.Serve
 import LamboProofs.Resolve.Auth
@@ -132,6 +134,7 @@ open Lambo
 #print axioms Lease.later_holder_excludes_earlier
 #print axioms Lease.beat_latches_iff
 #print axioms Lease.override_beat_latches
+#print axioms Lease.refresh_same_token_unbroken
 #print axioms Receipts.settleAll_fixed
 #print axioms Receipts.expire_keeps_unsettled
 #print axioms Receipts.lane_fifo
@@ -318,6 +321,9 @@ open Lambo
 #print axioms Contract.attachGuarded_only_refuses
 #print axioms Contract.attachGuarded_no_vectors
 #print axioms Contract.guarded_relabel_one_space
+-- The order planned for #396, not in the Rust yet
+#print axioms Contract.PinLease.pinned_before_admitted
+#print axioms Contract.PinLease.stale_flush_no_pin
 -- Context fitting with truncation (#130)
 #print axioms Fit.fitBlocks_fits
 #print axioms Fit.fitBlocks_of_first_fits
@@ -766,6 +772,11 @@ open Lambo
 -- The rule for #313
 #print axioms Lambo.Registry.gated_release_no_handle
 #print axioms Lambo.Registry.gated_release_spares_handles
+-- The rule planned for #395, not in the Rust yet
+#print axioms Lambo.Registry.counted_release_no_handle
+#print axioms Lambo.Registry.counted_release_spares_handles
+#print axioms Lambo.Registry.unanswered_stays_unattachable
+#print axioms Lambo.Registry.gate_refuses_iff
 #print axioms Lambo.Registry.chooseVictim_max
 #print axioms Lambo.Registry.at_share_evicts_own
 #print axioms Lambo.Registry.placeShare_fair

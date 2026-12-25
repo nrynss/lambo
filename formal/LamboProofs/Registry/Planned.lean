@@ -1,0 +1,573 @@
+import LamboProofs.Registry.Runs
+
+/-
+# Planned: every lease release of the registry counts as pending (#395)
+
+Not in the Rust yet. `Step.lean` lets a store call land after its future was
+dropped only for `release_abandoned` (`aband`, `abandRun`), and the rule for
+#313 (`gated`) waits only for those. Three more releases can land late, and
+`Step.lean` applies each in its event's own step:
+
+* a detach's: the close releases the lease as its last step (step 10 of
+  `Memory::close`, `release_lease_once`) and `close_bounded_until` drops the
+  close at its deadline, or the close was dropped earlier and the bounded
+  release after it (`release_lease_bounded`) outlives its wait. In `Step.lean`
+  both are the one `relMe` of `evDetachRun`, which merges the close with the
+  slot's removal;
+* a failed erase's (`registry/erase.rs`, the `relMe` of `evEEnd` with `err`);
+* a failed load's own (`memory/builder.rs`): the attach is dropped while the
+  builder still waits for it, and `release_abandoned` issues a second one.
+
+This file puts those cases beside the step (`Late`, `stepP`), each as its base
+event with one release left in flight, and states the planned rule: one
+`issue_release` for every site, so each is counted in `PendingReleases`
+(`aband`) from the step that gives the slot up until the store has answered.
+`stepP false` is the Rust today, where nothing counts such a release (`loose`);
+`stepP true` is the planned rule. The gate (`gated`) is the same in both.
+
+Results. Today each late release fences the next attach (the runs
+`lateDetachRun`, `lateEraseRun`, `lateLoadRun`; in the last `release_abandoned`'s
+release was answered first, so the mark must be a count, not a flag). Planned:
+no session with a release pending has a handle in its slot, and a release that
+lands takes no such handle's lease, over every interleaving
+(`counted_release_no_handle`, `counted_release_spares_handles`). The cost: an
+entry leaves only when the store answers, so a session whose release never
+lands is never attached (`unanswered_stays_unattachable`), and the gate holds
+back only a grant of a session with an entry of its own (`gate_refuses_iff`).
+
+Boundary: `Step.lean`'s, and: the shutdown arms' releases stay in their step; a
+late detach or erase leaves one release in flight, as the Rust does
+(`lease_released`); the Rust opens the mark while the slot is still
+`Detaching`, the model in the step that removes the slot; `detach_release` is
+false of `Late.detach` and is to be restated when the Rust lands.
+-/
+
+namespace Lambo.Registry
+
+/-! ## The late cases -/
+
+/-- A release that is still in flight when its caller has gone on: the close's
+own or the bounded one after it (`detach`), a failed erase's (`erase`), and a
+failed load's own, left behind when the attach is dropped by `ATTACH_TIMEOUT`
+or the shutdown (`loadTimeout`, `late` as in `evFTimeout`), by a panic
+(`loadDrop`), or in the pinned retry (`loadRetry`). -/
+inductive Late where
+  | detach (i : Nat)
+  | erase (i : Nat)
+  | loadTimeout (i : Nat) (late : Bool)
+  | loadDrop (i : Nat)
+  | loadRetry (late : Bool)
+  deriving DecidableEq, Repr
+
+/-- The event of `Step.lean` the case is a variant of. A failed load had been
+granted the lease, so `took` is `true`. -/
+def Late.ev : Late → Ev
+  | .detach i => .detachRun i
+  | .erase i => .eEnd i true
+  | .loadTimeout i late => .fTimeout i true late
+  | .loadDrop i => .fDrop i true
+  | .loadRetry late => .rResult (.timeout true late)
+
+/-- The session whose release is left in flight, `none` when the case does not
+exist: a fenced handle's close releases nothing, an erase answered `Held` or
+by the tombstone releases nothing, and a load fails only after its acquire was
+granted. -/
+def Late.of (s : St) : Late → Option Nat
+  | .detach i =>
+    match s.slots i with
+    | some (.detaching h _) => if h.fenced = true then none else some i
+    | _ => none
+  | .erase i =>
+    match s.slots i with
+    | some (.erasing (some _) _) =>
+      match (s.rows i).holder with
+      | .other => none
+      | .tomb => none
+      | _ => some i
+    | _ => none
+  | .loadTimeout i _ =>
+    match s.slots i with
+    | some (.attaching _ .acquiring) => if (acq (s.rows i)).isSome then some i else none
+    | _ => none
+  | .loadDrop i =>
+    match s.slots i with
+    | some (.attaching _ .acquiring) => if (acq (s.rows i)).isSome then some i else none
+    | _ => none
+  | .loadRetry _ =>
+    match s.retry with
+    | some (i, true) => if (acq (s.rows i)).isSome then some i else none
+    | _ => none
+
+/-- Whether the release the base event applies is the late one, so that the row
+stays as it was. For a failed load the base event's release is
+`release_abandoned`'s, and the load's own is one more. -/
+def Late.keepsRow : Late → Bool
+  | .detach _ => true
+  | .erase _ => true
+  | _ => false
+
+/-- The registry with the releases nothing counts: `loose` has one entry for
+each release in flight that is not in `PendingReleases`. -/
+structure StP where
+  st : St
+  loose : List Nat
+
+/-- An event of `Step.lean`, a late case, or an uncounted release landing. -/
+inductive EvP where
+  | base (e : Ev)
+  | late (l : Late)
+  | looseRun (i : Nat)
+  deriving DecidableEq, Repr
+
+/-- A release is issued for session `i`. `wide`: the planned `issue_release`,
+which opens the session's mark first. Otherwise the Rust today at these sites:
+the call is in flight and no mark is open. -/
+def issue (wide : Bool) (s : St) (loose : List Nat) (i : Nat) : StP :=
+  if wide = true then ⟨{ s with aband := i :: s.aband }, loose⟩ else ⟨s, i :: loose⟩
+
+/-- One step. A late case is its base event with one release left in flight; a
+counted release lands by `abandRun`, an uncounted one by `looseRun`. -/
+def stepP (wide : Bool) (c : Cfg) (p : StP) : EvP → Option StP
+  | .base e => (step c p.st e).map (fun s' => ⟨s', p.loose⟩)
+  | .late l =>
+    match l.of p.st, step c p.st l.ev with
+    | some i, some s' =>
+      some (issue wide { s' with rows := if l.keepsRow = true then p.st.rows else s'.rows }
+        p.loose i)
+    | _, _ => none
+  | .looseRun i =>
+    if i ∈ p.loose then
+      some ⟨{ p.st with rows := upd p.st.rows i (relMe (p.st.rows i)) }, p.loose.erase i⟩
+    else none
+
+/-- The rule for #313, unchanged: it reads `aband` alone. What the planned rule
+widens is which releases are entered there. -/
+def gatedP (p : StP) : EvP → Bool
+  | .base e => gated p.st e
+  | .late l => gated p.st l.ev
+  | .looseRun _ => true
+
+/-- The states reachable under the rule, from a start with no release in
+flight. -/
+inductive ReachP (wide : Bool) (c : Cfg) : StP → Prop
+  | init {s : St} : Init c s → s.aband = [] → ReachP wide c ⟨s, []⟩
+  | step {p p' : StP} (e : EvP) :
+      ReachP wide c p → gatedP p e = true → stepP wide c p e = some p' → ReachP wide c p'
+
+/-- Run a list of events under the rule; `none` as soon as one is not enabled
+or the rule holds it back. -/
+def runP (wide : Bool) (c : Cfg) (p : StP) : List EvP → Option StP
+  | [] => some p
+  | e :: es =>
+    if gatedP p e = true then
+      match stepP wide c p e with
+      | some p' => runP wide c p' es
+      | none => none
+    else none
+
+theorem runP_reach {wide : Bool} {c : Cfg} {p : StP} (hp : ReachP wide c p) :
+    ∀ {es : List EvP} {p' : StP}, runP wide c p es = some p' → ReachP wide c p'
+  | [], p', h => by cases h; exact hp
+  | e :: es, p', h => by
+    unfold runP at h
+    split at h
+    · rename_i hg
+      split at h
+      · rename_i p1 h1
+        exact runP_reach (ReachP.step e hp hg h1) h
+      · cases h
+    · cases h
+
+/-! ## The planned rule: no release takes the lease of a handle in a slot -/
+
+section Rule
+
+variable {c : Cfg} {wide : Bool} {p p' : StP}
+
+theorem stepP_late {l : Late} (h : stepP wide c p (.late l) = some p') :
+    ∃ i s', l.of p.st = some i ∧ step c p.st l.ev = some s' ∧
+      p' = issue wide { s' with rows := if l.keepsRow = true then p.st.rows else s'.rows }
+        p.loose i := by
+  simp only [stepP] at h
+  split at h
+  · rename_i i s' hi hs
+    cases h
+    exact ⟨i, s', hi, hs, rfl⟩
+  · cases h
+
+/-- `Step.lean`'s invariant holds over the extended step: no late case changes
+anything it reads. -/
+theorem reachP_inv (hc : WF c) (h : ReachP wide c p) : Inv c p.st := by
+  induction h with
+  | init hi _ => exact inv_init hc hi
+  | step e _ _ hs ih =>
+    cases e with
+    | base e =>
+      simp only [stepP] at hs
+      cases h1 : step c _ e with
+      | none => rw [h1] at hs; cases hs
+      | some s1 => rw [h1] at hs; cases hs; exact inv_step hc ih h1
+    | late l =>
+      obtain ⟨i, s1, -, h1, rfl⟩ := stepP_late hs
+      have hI := inv_step hc ih h1
+      unfold issue
+      split <;> exact inv_congr hI rfl rfl rfl rfl
+    | looseRun i =>
+      simp only [stepP] at hs
+      split at hs
+      · cases hs; exact inv_congr ih rfl rfl rfl rfl
+      · cases hs
+
+/-- A late case leaves its session's slot without a handle: the release is
+issued by the step that gives the slot up. -/
+theorem late_slot {s s' : St} {l : Late} {i : Nat} (hI : Inv c s) (hi : l.of s = some i)
+    (h : step c s l.ev = some s') : slotHandle (s'.slots i) = none := by
+  cases l with
+  | detach k =>
+    simp only [Late.of] at hi
+    split at hi
+    · rename_i hd w hk
+      split at hi
+      · cases hi
+      · cases hi
+        rcases detach_leaves hk h with ⟨-, e⟩ | ⟨-, e, -⟩ <;> rw [e] <;> rfl
+    · cases hi
+  | erase k =>
+    simp only [Late.of] at hi
+    split at hi
+    · rename_i hd q hk
+      change evEEnd c s k true = some s' at h
+      unfold evEEnd at h
+      simp only [hk] at h
+      split at hi
+      · cases hi
+      · cases hi
+      · cases hi
+        split at h
+        · exact (‹(s.rows i).holder = Holder.other → False› ‹_›).elim
+        · exact (‹(s.rows i).holder = Holder.tomb → False› ‹_›).elim
+        · simp only [ite_true] at h
+          cases h
+          unfold afterFailed
+          split <;> simp [slotHandle, Slot.handle]
+    · cases hi
+  | loadTimeout k late =>
+    simp only [Late.of] at hi
+    split at hi
+    · rename_i cr hk
+      split at hi
+      · cases hi
+        obtain ⟨s1, h1, e, -⟩ := timeout_clears (took := true) (late := late) hk
+        rw [show step c s (Late.loadTimeout i late).ev = evFTimeout s i true late from rfl, h1] at h
+        cases h; rw [e]; rfl
+      · cases hi
+    · cases hi
+  | loadDrop k =>
+    simp only [Late.of] at hi
+    split at hi
+    · rename_i cr hk
+      split at hi
+      · cases hi
+        obtain ⟨s1, h1, e, -⟩ := drop_clears (took := true) hk
+        rw [show step c s (Late.loadDrop i).ev = evFDrop s i true from rfl, h1] at h
+        cases h; rw [e]; rfl
+      · cases hi
+    · cases hi
+  | loadRetry late =>
+    simp only [Late.of] at hi
+    split at hi
+    · rename_i k hr
+      split at hi
+      · cases hi
+        have hh := hI.retryHeld i hr
+        change evRResult c s (.timeout true late) = some s' at h
+        unfold evRResult at h
+        simp only [hr] at h
+        cases h
+        show slotHandle (replaceHeld s.slots i _ i) = none
+        cases e : s.slots i with
+        | none => rw [e] at hh; cases hh
+        | some y =>
+          cases y <;> rw [e] at hh <;> 
+            first | (simp [replaceHeld, e, upd, slotHandle, Slot.handle]; done) | cases hh
+      · cases hi
+    · cases hi
+
+/-- Every step of the planned rule keeps `Spared`: `spared_step` for the base
+events, and a late case enters its release as its slot is given up. -/
+theorem sparedP_step (hI : Inv c p.st) (hJ : Spared p.st) {e : EvP} (hg : gatedP p e = true)
+    (h : stepP true c p e = some p') : Spared p'.st := by
+  cases e with
+  | base e =>
+    simp only [stepP] at h
+    cases h1 : step c p.st e with
+    | none => rw [h1] at h; cases h
+    | some s1 => rw [h1] at h; cases h; exact spared_step hI hJ hg h1
+  | late l =>
+    obtain ⟨i, s1, hi, h1, rfl⟩ := stepP_late h
+    have hS : Spared s1 := spared_step hI hJ hg h1
+    have hi' := late_slot hI hi h1
+    intro j hj
+    simp only [issue, ite_true, List.mem_cons] at hj
+    rcases hj with rfl | hj
+    · exact hi'
+    · exact hS j hj
+  | looseRun i =>
+    simp only [stepP] at h
+    split at h
+    · cases h; exact hJ
+    · cases h
+
+/-- **Planned: a session with any release of this process pending has no
+handle**, over every interleaving, and no release is in flight uncounted: its
+slot is not live, not detaching and not the erase of an attached session, the
+releases of a detach, a failed erase and a failed load included. -/
+theorem counted_release_no_handle (hc : WF c) (h : ReachP true c p) :
+    Spared p.st ∧ p.loose = [] := by
+  induction h with
+  | init _ ha => exact ⟨fun j hj => by rw [ha] at hj; exact absurd hj List.not_mem_nil, rfl⟩
+  | step e hr hg hs ih =>
+    refine ⟨sparedP_step (reachP_inv hc hr) ih.1 hg hs, ?_⟩
+    cases e with
+    | base e =>
+      simp only [stepP] at hs
+      cases h1 : step c _ e with
+      | none => rw [h1] at hs; cases hs
+      | some s1 => rw [h1] at hs; cases hs; exact ih.2
+    | late l =>
+      obtain ⟨i, s1, -, -, rfl⟩ := stepP_late hs
+      exact ih.2
+    | looseRun i =>
+      simp only [stepP, ih.2] at hs
+      cases hs
+
+/-- **Planned: a release that lands takes no handle's lease.** When any release
+this process issued reaches the store after its own step, the row of every
+session whose slot holds a handle is as it was, and no slot changes. -/
+theorem counted_release_spares_handles (hc : WF c) (h : ReachP true c p) {i j : Nat} {hd : H}
+    (hl : slotHandle (p.st.slots j) = some hd) {e : EvP}
+    (he : e = .base (.abandRun i) ∨ e = .looseRun i) (hs : stepP true c p e = some p') :
+    p'.st.rows j = p.st.rows j ∧ p'.st.slots = p.st.slots := by
+  obtain ⟨hS, hL⟩ := counted_release_no_handle hc h
+  rcases he with rfl | rfl
+  · simp only [stepP, step, evAbandRun] at hs
+    split at hs
+    · rename_i hi
+      cases hs
+      have hne : j ≠ i := by
+        intro e
+        rw [e, hS i hi] at hl
+        cases hl
+      exact ⟨upd_ne _ _ hne, rfl⟩
+    · cases hs
+  · simp only [stepP, hL] at hs
+    cases hs
+
+end Rule
+
+/-! ## What the rule costs -/
+
+/-- The session an event has the store grant this process the lease of. -/
+def grantOf (s : St) : Ev → Option Nat
+  | .fAdmit i _ => some i
+  | .fTimeout i took _ => if took = true then some i else none
+  | .fDrop i took => if took = true then some i else none
+  | .rResult .acquired => s.retry.map (·.1)
+  | .rResult (.timeout took _) => if took = true then s.retry.map (·.1) else none
+  | _ => none
+
+/-- **Only the session itself waits**: the rule holds an event back exactly
+when the event is a grant of a session that has a release pending. A release
+of one session that never lands delays no event of another. -/
+theorem gate_refuses_iff (s : St) (e : Ev) :
+    gated s e = false ↔ ∃ i, grantOf s e = some i ∧ i ∈ s.aband := by
+  cases e with
+  | fAdmit i ok => simp [gated, grantOf]
+  | fTimeout i took late => cases took <;> simp [gated, grantOf]
+  | fDrop i took => cases took <;> simp [gated, grantOf]
+  | rResult o =>
+    cases o with
+    | acquired => cases hr : s.retry with
+      | none => simp [gated, grantOf, hr]
+      | some x => simp [gated, grantOf, hr]
+    | timeout took late => cases took <;> cases hr : s.retry <;> simp [gated, grantOf, hr]
+    | _ => simp [gated, grantOf]
+  | _ => simp [gated, grantOf]
+
+/-- A pending entry leaves only when its store call lands: no other event of
+`Step.lean` removes one, and there is no timer that gives up. -/
+theorem aband_keeps {c : Cfg} {s s' : St} {e : Ev} {i : Nat} (h : step c s e = some s')
+    (hne : e ≠ .abandRun i) (hi : i ∈ s.aband) : i ∈ s'.aband := by
+  cases e <;> simp only [step] at h
+  case tick => cases h; exact hi
+  case abandRun k =>
+    unfold evAbandRun at h
+    split at h
+    · cases h
+      exact (List.mem_erase_of_ne (fun e => hne (by rw [e]))).2 hi
+    · cases h
+  all_goals
+    simp only [evStart, evEnter, evLeave, evWrite, evFPermit, evFProbe, evFGo, evFTimeout, evFDrop,
+      evFAdmit, evRRound, evRStart, evRPermit, evRResult, evSweep, evWatchPark, evWatchFire,
+      evLostRun, evDetachRun, evStrayDrop, evRowLapse, evOtherTake, evBeat, evStale, evEClaim,
+      evEEnd, evNegEvict, evClose, evCloseSet, endFlight, reserve, retryDone, afterFailed] at h
+    repeat' split at h
+    all_goals first | cases h | skip
+    all_goals first | exact hi | exact List.mem_cons_of_mem _ hi
+
+theorem stepP_keeps {wide : Bool} {c : Cfg} {p p' : StP} {e : EvP} {i : Nat}
+    (h : stepP wide c p e = some p') (hne : e ≠ .base (.abandRun i)) (hi : i ∈ p.st.aband) :
+    i ∈ p'.st.aband := by
+  cases e with
+  | base e =>
+    simp only [stepP] at h
+    cases h1 : step c p.st e with
+    | none => rw [h1] at h; cases h
+    | some s1 =>
+      rw [h1] at h; cases h
+      exact aband_keeps h1 (fun e' => hne (by rw [e'])) hi
+  | late l =>
+    obtain ⟨k, s1, -, h1, rfl⟩ := stepP_late h
+    have := aband_keeps (i := i) h1 (by cases l <;> simp [Late.ev]) hi
+    unfold issue
+    split
+    · exact List.mem_cons_of_mem _ this
+    · exact this
+  | looseRun k =>
+    simp only [stepP] at h
+    split at h
+    · cases h; exact hi
+    · cases h
+
+/-- **Planned, the cost: a session whose release never lands is never
+attached.** Under the planned rule, while the store has not answered a release
+of session `i`, whatever else happens, the release stays pending and the
+session's slot holds no handle; a request for it waits and gets 503. Only the
+store's answer ends this (or a restart: the lease then lapses at its TTL). -/
+theorem unanswered_stays_unattachable {c : Cfg} (hc : WF c) {p p' : StP}
+    (h : ReachP true c p) {i : Nat} (hi : i ∈ p.st.aband) {es : List EvP}
+    (hes : ∀ e ∈ es, e ≠ .base (.abandRun i)) (hr : runP true c p es = some p') :
+    i ∈ p'.st.aband ∧ slotHandle (p'.st.slots i) = none := by
+  have key : ∀ (es : List EvP) (p : StP), i ∈ p.st.aband →
+      (∀ e ∈ es, e ≠ .base (.abandRun i)) → runP true c p es = some p' → i ∈ p'.st.aband := by
+    intro es
+    induction es with
+    | nil => intro p hi _ hr; cases hr; exact hi
+    | cons e es ih =>
+      intro p hi hes hr
+      unfold runP at hr
+      split at hr
+      · split at hr
+        · rename_i p1 h1
+          exact ih p1 (stepP_keeps h1 (hes e List.mem_cons_self) hi)
+            (fun e' he' => hes e' (List.mem_cons_of_mem _ he')) hr
+        · cases hr
+      · cases hr
+  have hi' := key es p hi hes hr
+  exact ⟨hi', (counted_release_no_handle hc (runP_reach h hr)).1 i hi'⟩
+
+/-! ## Runs: the Rust today, and the planned rule
+
+On `Runs.lean`'s witness serve. `wide = false` is the Rust today. -/
+
+/-- The serve just started, no release in flight: a start of `ReachP`, by
+`s0_init`. -/
+def p0 : StP := ⟨s0, []⟩
+
+def bases (es : List Ev) : List EvP := es.map .base
+
+/-- The second handle of session `1`, fenced by its own heartbeat after a late
+release took its lease: what each run below ends in. -/
+def fencedAt (p : StP) (tok : Nat) : Bool :=
+  p.st.rows 1 == ⟨.me, tok⟩ && match p.st.slots 1 with
+    | some (.live h) => h.fenced && !h.beating
+    | _ => false
+
+/-- An idle detach of session `1` whose close is cut in its release; the old
+handle is dropped, and the session is attached again (a refresh, same token)
+before the release lands. -/
+def lateDetachRun : List EvP :=
+  bases attach1 ++ [.base (.tick 60000), .base .sweep, .late (.detach 1), .base (.strayDrop 0)] ++
+    bases attach1 ++ [.looseRun 1, .base (.beat 1)]
+
+/-- **Today a detach's late release fences the next attach** (#395): the gate
+does not see it, the release takes the new handle's lease, and the handle's
+next beat re-takes the row at token 2 and fences a healthy session. -/
+example : (runP false cfgEx p0 lateDetachRun).any (fencedAt · 2) = true := by decide
+
+/-- A failed in-serve erase of the attached session `1` whose release outlives
+its wait, then the same. -/
+def lateEraseRun : List EvP :=
+  bases attach1 ++ [.base (.eClaim 1), .late (.erase 1), .base (.strayDrop 0)] ++
+    bases attach1 ++ [.looseRun 1, .base (.beat 1)]
+
+/-- **Today a failed erase's late release fences the next attach** (#395). -/
+example : (runP false cfgEx p0 lateEraseRun).any (fencedAt · 2) = true := by decide
+
+/-- An attach of session `1` is granted the lease, its load fails, and
+`ATTACH_TIMEOUT` drops it while the builder's own release is in flight.
+`release_abandoned` issues a second release, which is counted, and the store
+answers that one. The next attach takes the released row at token 2; then the
+builder's release lands. -/
+def lateLoadRun : List EvP :=
+  bases [.start 1 true, .fPermit 1, .fProbe 1 false none] ++
+    [.late (.loadTimeout 1 true), .base (.abandRun 1)] ++ bases attach1 ++
+    [.looseRun 1, .base (.beat 1)]
+
+/-- **Today a failed load's own release fences the next attach, after
+`release_abandoned`'s was answered** (#395). So the mark must be a count: a
+flag that the first answer clears is clear here with one release in flight. -/
+example : (runP false cfgEx p0 lateLoadRun).any (fencedAt · 3) = true := by decide
+
+/-- The same schedules under the planned rule, each release counted and landing
+by `abandRun`. -/
+def counted (es : List EvP) : List EvP :=
+  es.map (fun e => match e with
+    | .looseRun i => .base (.abandRun i)
+    | e => e)
+
+/-- Planned: none of the three runs exists; the second attach is not granted
+the lease while a release is pending. -/
+example : (runP true cfgEx p0 (counted lateDetachRun)).isNone = true := by decide
+example : (runP true cfgEx p0 (counted lateEraseRun)).isNone = true := by decide
+example : (runP true cfgEx p0 (counted lateLoadRun)).isNone = true := by decide
+
+/-- Planned: after a late detach the row is still this process's, one release
+is pending, and the slot is gone. So `detach_release` does not hold of this
+step, and a session whose detach has ended cannot always be attached at once. -/
+example : (runP true cfgEx p0 (bases attach1 ++ [.base (.tick 60000), .base .sweep,
+    .late (.detach 1)])).any
+    (fun p => p.st.rows 1 == ⟨.me, 1⟩ && p.st.aband == [1] && p.st.slots 1 == none) = true := by
+  decide
+
+/-- Planned: the attach waits for the release, then takes the row at the next
+token, and its heartbeat finds its own generation. -/
+example : (runP true cfgEx p0 (bases attach1 ++ [.base (.tick 60000), .base .sweep,
+    .late (.detach 1), .base (.strayDrop 0)] ++
+    bases [.start 1 true, .abandRun 1, .fPermit 1, .fProbe 1 false none, .fAdmit 1 true,
+      .beat 1])).any
+    (fun p => p.st.rows 1 == ⟨.me, 2⟩ && p.st.aband == [] && match p.st.slots 1 with
+      | some (.live h) => h.token == 2 && !h.fenced
+      | _ => false) = true := by decide
+
+/-- Planned: after the failed load both releases are pending, and after the
+first answer one still is. -/
+example : (runP true cfgEx p0 (bases [.start 1 true, .fPermit 1, .fProbe 1 false none] ++
+    [.late (.loadTimeout 1 true), .base (.abandRun 1)])).any
+    (fun p => p.st.aband == [1] && p.st.rows 1 == ⟨.released, 1⟩) = true := by decide
+
+/-- Planned, the cost: while session `1`'s release is unanswered, session `2`
+attaches on the freed place and beats on its own generation, and session `1`
+is not granted its lease. -/
+example : (runP true cfgEx p0 (bases attach1 ++ [.base (.tick 60000), .base .sweep,
+    .late (.detach 1), .base (.strayDrop 0)] ++
+    bases [.start 2 true, .fPermit 2, .fProbe 2 false none, .fAdmit 2 true, .beat 2])).any
+    (fun p => p.st.aband == [1] && match p.st.slots 2 with
+      | some (.live h) => !h.fenced
+      | _ => false) = true := by decide
+example : (runP true cfgEx p0 (bases attach1 ++ [.base (.tick 60000), .base .sweep,
+    .late (.detach 1), .base (.strayDrop 0)] ++
+    bases [.start 1 true, .fPermit 1, .fProbe 1 false none, .fAdmit 1 true])).isNone = true := by
+  decide
+
+end Lambo.Registry

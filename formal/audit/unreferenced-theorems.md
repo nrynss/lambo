@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2526 theorems in 61 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
+2544 theorems in 63 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -30,6 +30,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Conflict/Planned.lean` | 14 | 8 | 0 | 0 | 0 | 0 |
 | `Contract/Planned.lean` | 4 | 2 | 0 | 0 | 0 | 0 |
 | `Contract/Reembed.lean` | 102 | 40 | 33 | 33 | 0 | 0 |
+| `Contract/Repin/Planned.lean` | 5 | 3 | 0 | 0 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
 | `Discovery.lean` | 15 | 9 | 0 | 0 | 0 | 0 |
@@ -52,16 +53,17 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Hotlist/Cycle.lean` | 20 | 10 | 2 | 2 | 0 | 0 |
 | `Hotlist/List.lean` | 70 | 58 | 5 | 5 | 0 | 0 |
 | `Hotlist/Recall.lean` | 15 | 4 | 5 | 5 | 0 | 0 |
-| `Lease.lean` | 28 | 21 | 5 | 5 | 0 | 0 |
+| `Lease.lean` | 30 | 23 | 5 | 5 | 0 | 0 |
 | `Names.lean` | 9 | 6 | 1 | 1 | 0 | 0 |
 | `Order.lean` | 24 | 24 | 0 | 0 | 0 | 0 |
 | `Policy/Score.lean` | 47 | 16 | 15 | 15 | 0 | 0 |
 | `Policy/Sessions.lean` | 36 | 24 | 8 | 8 | 0 | 0 |
 | `Policy/Support.lean` | 31 | 13 | 6 | 6 | 0 | 0 |
 | `Receipts.lean` | 24 | 10 | 5 | 5 | 0 | 0 |
+| `Registry/Planned.lean` | 11 | 8 | 0 | 0 | 0 | 0 |
 | `Registry/Pure.lean` | 23 | 6 | 0 | 0 | 0 | 0 |
 | `Registry/Runs.lean` | 6 | 2 | 0 | 0 | 0 | 0 |
-| `Registry/Step.lean` | 156 | 80 | 1 | 1 | 0 | 0 |
+| `Registry/Step.lean` | 156 | 83 | 1 | 1 | 0 | 0 |
 | `Reserve.lean` | 7 | 2 | 0 | 0 | 0 | 0 |
 | `Resolve/Args.lean` | 9 | 0 | 3 | 3 | 0 | 0 |
 | `Resolve/Auth.lean` | 29 | 3 | 0 | 0 | 0 | 0 |
@@ -79,9 +81,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
-| **Total** | 2526 | 1504 | 244 | 244 | 0 | 0 |
+| **Total** | 2544 | 1520 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1462, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 895.
+Other references, theorems with at least one: named 1478, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 902.
 
 ## `BatchQueue/Pure.lean`
 
@@ -305,11 +307,11 @@ Other references, theorems with at least one: named 1462, simp 37, example 6, an
 
 ## `Lease.lean`
 
-- (a) `takeover_needs_expiry` (line 171): reviewed against the rule: `acquire`'s upsert gives the row to another identity only once `expires_at <= now`.
-- (a) `no_token_refused` (line 318): reviewed against the rule: `lease_permits_write` refuses a writer with no token once a session is leased.
-- (a) `unleased_permits` (line 331): reviewed against the rule: `lease_permits_write` admits any write to a never-leased session (seed and fixtures).
-- (a) `beatLatchesOld_le` (line 382): reviewed against the rule: #293's heartbeat latch only adds latches over the old rule.
-- (a) `beat_latches_after_takeover` (line 429): reviewed against the rule: the doc states what `spawn_lease_heartbeat` does, no more broadly than the statement.
+- (a) `takeover_needs_expiry` (line 175): reviewed against the rule: `acquire`'s upsert gives the row to another identity only once `expires_at <= now`.
+- (a) `no_token_refused` (line 322): reviewed against the rule: `lease_permits_write` refuses a writer with no token once a session is leased.
+- (a) `unleased_permits` (line 335): reviewed against the rule: `lease_permits_write` admits any write to a never-leased session (seed and fixtures).
+- (a) `beatLatchesOld_le` (line 439): reviewed against the rule: #293's heartbeat latch only adds latches over the old rule.
+- (a) `beat_latches_after_takeover` (line 486): reviewed against the rule: the doc states what `spawn_lease_heartbeat` does, no more broadly than the statement.
 
 ## `Names.lean`
 

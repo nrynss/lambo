@@ -16,6 +16,7 @@ import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
 import LamboProofs.Contract.Planned
+import LamboProofs.Contract.Repin.Planned
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence
@@ -52,6 +53,7 @@ import LamboProofs.BatchQueue.Runs
 import LamboProofs.Registry.Step
 import LamboProofs.Registry.Pure
 import LamboProofs.Registry.Runs
+import LamboProofs.Registry.Planned
 import LamboProofs.Resolve.Construction
 import LamboProofs.Resolve.Serve
 import LamboProofs.Resolve.Auth
