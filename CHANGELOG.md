@@ -353,7 +353,11 @@
     space the old pin was taken from (`guarded_relabel_reproduces`). The
     relabel carries the old pin to the new contract, so a chain of renames is
     judged against the first pin as long as no name on the way holds another
-    pin (`renames_judged_by_first_pin`).
+    pin (`renames_judged_by_first_pin`). A name that does keeps it, because a
+    pin belongs to the name for the whole store: an accepted limit, since such
+    a rename must reproduce both pins. Vectors written after an admitted rename
+    are near the pin, not in its space, so a second rename need not reproduce
+    them.
   - `formal/LamboProofs/Contract/Repin/Planned.lean` (#396): the pin is swapped
     after the flush and before the release, and a refresh that answers the
     re-embed's own token shows that no other writer held the lease in between,

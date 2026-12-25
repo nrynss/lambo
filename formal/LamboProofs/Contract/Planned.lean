@@ -15,29 +15,31 @@ store holds for the *stored* contract, and the pin for the live contract if
 there is one. No pin for the stored contract, a pin not reproduced and an
 embedder out of reach each refuse (`attachGuarded_ok_iff`); everything else is
 today's attach (`attachGuarded_only_refuses`, `attachGuarded_no_vectors`).
+The guard compares the pins itself (`compare_pin`) and never takes
+`RecentlyVerified` for an answer: under `canary = "warn"` a check the old
+model passed within the last ten minutes would admit the new one.
 
 "Reproduces" is every canary phrase at cosine `CANARY_MIN_COSINE` (0.99) or
-more: thread and machine noise passes, a re-quantised model may not. It is a
-relation here (`rep`), and not transitive. So an admitted relabel carries the
-old pin's vectors to the new contract: written if absent and before the
-relabel is flushed, whatever `[embedder] canary` says; if another pin got
-there first, that one is judged. Then every rename in a chain is judged
-against the first pin (`renames_judged_by_first_pin`), where fresh pins would
-let the chain drift. A name another pin already holds is not covered: the
-next rename is judged against that pin (last example).
+more: noise passes, a re-quantised model may not. It is a relation here
+(`rep`), and not transitive. So an admitted relabel carries the old pin's
+vectors to the new contract: written if absent and before the relabel is
+flushed, whatever `[embedder] canary` says; if another pin got there first,
+that one is judged. Then every rename in a chain is judged against the first
+pin (`renames_judged_by_first_pin`), where fresh pins would let it drift.
+
+An accepted limit: a name that has another pin keeps it, because a pin belongs
+to the name for the whole store, and the next rename is judged against that
+one. Such a rename must reproduce both pins, so each moves by at most one
+tolerance. To refuse it would block a legitimate rename in a shared store.
 
 What a guarded relabel says about the vectors (`guarded_relabel_reproduces`)
 assumes they are in the space the old pin was taken from. The Rust does not
-ensure it: `--repin-canary` moves a pin that other sessions share; under
-`canary = "warn"`, the config's default, a drifted embedder writes under the
-old pin; a first pin taken after vectors exist trusts whatever is live; and
-to attach once under the old name, the way to get a pin, pins the new model
-if the server already serves it.
-
-The ways through, which the refusals are to name: attach once under the old
-name, with the canary on (`off`, the library's default, writes no pin), or
-re-embed; if the new name is pinned to another space, a plain re-embed
-refuses too, and it takes `--repin-canary` or another model name.
+ensure it. The ordinary way it fails: vectors written after an admitted rename
+are near the pin, not in its space, and a second rename that reproduces the
+pin need not reproduce them. Also: `--repin-canary` moves a pin that other
+sessions share; under `warn`, the config's default, a drifted embedder writes
+under the old pin; and a first pin taken after vectors exist trusts whatever
+is live, the pin got by attaching once under the old name included.
 
 Left out: which error each refusal is, preparing the embedder ahead of the
 relabel, and image vectors, which the text phrases do not see.
@@ -57,7 +59,12 @@ def overrideAdmits (hasVectors sameKind : Bool) (old new : PinState) : Bool :=
     (sameKind && decide (old = .agrees) && (decide (new = .absent) || decide (new = .agrees)))
 
 /-- The planned writer attach (`build_attach` step (2)): on a contract that
-differs from the stored one the guard runs first, then today's attach. -/
+differs from the stored one the guard runs first, then today's attach.
+
+The ways through, which the refusals are to name: attach once under the old
+name, with the canary on (`off`, the library's default, writes no pin), or
+re-embed; if the new name is pinned to another space, a plain re-embed refuses
+too, and it takes `--repin-canary` or another model name. -/
 def attachGuarded (s : Session K M) (live : Contract K M) (allow : Bool) (old new : PinState) :
     Option (Session K M × List (Mut K M)) :=
   match s.contract with
@@ -303,6 +310,16 @@ example :
     (attachGuarded sA cB true (pinSays near true (some 30) 30) (pinSays near true none 30)).isSome =
       true ∧ near (sp 1) 30 = false := by decide
 
+/-- The ordinary way the assumption fails: vectors written after an admitted
+rename. `cA` is pinned to space `8`. A rename to `cB` with an embedder in space
+`16` is admitted, a vector is written there, and a rename to `cE` with an
+embedder in space `0` is admitted too, because both reproduce the pin. The last
+embedder does not reproduce the vector written in between. -/
+example :
+    let pins : Pins Nat Nat Nat := fun c => if c = cA then some 8 else none
+    (renames near carried (sA, pins) [(cB, 16), (cE, 0)]).isSome = true ∧
+      near 8 16 = true ∧ near 8 0 = true ∧ near 16 0 = false := by decide
+
 /-- Two renames, each to an embedder 8 further off. If a relabel pinned the
 live embedder's own vectors, both would be admitted, and the vectors of space
 `0` would be read by an embedder that does not reproduce them. With the old
@@ -314,11 +331,11 @@ example :
       (renames near carried (sA, pinsA) [(cB, 8), (cE, 16)]).isSome = false ∧
       (renames near carried (sA, pinsA) [(cB, 8), (cA, 16)]).isSome = false := by decide
 
-/-- `renames_judged_by_first_pin` needs its assumption on the names. Another
-session pinned `cB` to space `8` before the first rename. The embedder there
-reproduces both pins, the write finds a pin and leaves it, and the next rename
-is judged against `8`. After it the vectors of space `0` are read by an
-embedder that does not reproduce them. -/
+/-- `renames_judged_by_first_pin` needs its assumption on the names; this is
+the accepted limit. Another session pinned `cB` to space `8` before the first
+rename. The embedder there reproduces both pins, the write finds a pin and
+leaves it, and the next rename is judged against `8`. After it the vectors of
+space `0` are read by an embedder that does not reproduce them. -/
 example :
     let pins : Pins Nat Nat Nat := fun c => if c = cB then some 8 else pinsA c
     (renames near carried (sA, pins) [(cB, 8), (cE, 16)]).isSome = true ∧
