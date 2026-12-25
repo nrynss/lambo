@@ -25,7 +25,8 @@
 //! 2. the handle is live, and was issued to the same agent id and session;
 //! 3. it has not been answered yet (the same answer again is a duplicate);
 //! 4. it is younger than [`LIFETIME`];
-//! 5. the pick, if any, names exactly one hit that the recall showed.
+//! 5. the pick, if any, names exactly one hit that the recall showed, by the
+//!    hit's own id or by the id of a copy that was merged into it.
 //!
 //! Anything else is a refusal that changes nothing in the table, so a
 //! corrected feedback for the same handle is still accepted. The first
@@ -364,7 +365,8 @@ impl fmt::Display for Handle {
 }
 
 /// The hit a feedback is about, as sent: the 8 hex characters recall prints
-/// (lower case here), or the full node id in its hyphenated form.
+/// (lower case here), or the full node id in its hyphenated form. It is the
+/// hit's own id, or one that recall printed beside it as `also <id>`.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Pick {
     Short(String),
@@ -468,10 +470,27 @@ pub struct Shown {
     /// The session the hit is from: the caller's, or a layer's.
     pub session: String,
     pub node: NodeId,
+    /// The ids recall prints beside the hit as `also <id>`: the copies that
+    /// were merged into it. A pick that names one of them names this hit.
+    pub also: Vec<NodeId>,
     pub how: How,
 }
 
 impl Shown {
+    /// Whether `pick` names this hit, by its own id or by one of `also`.
+    fn named_by(&self, pick: &Pick) -> bool {
+        pick.names(self.node) || self.also.iter().any(|copy| pick.names(*copy))
+    }
+
+    /// The hit as an `exposure` line lists it, merged copies included.
+    fn listed(&self) -> Value {
+        let also: Vec<String> = self.also.iter().map(|id| id.0.to_string()).collect();
+        let mut hit = self.event();
+        hit["also"] = json!(also);
+        hit
+    }
+
+    /// The hit as a `feedback` line names it.
     fn event(&self) -> Value {
         json!({
             "pos": self.pos,
@@ -558,8 +577,9 @@ words! {
         AlreadyAnswered => "already_answered",
         Expired => "expired",
         NotShown => "not_shown",
-        /// Two shown hits share the pick's 8 characters, or the full id in
-        /// two sessions.
+        /// The pick names two shown hits or more: they share its 8 characters,
+        /// or the same id was shown from two sessions, or it is the id of one
+        /// hit and of a copy merged into another.
         AmbiguousPick => "ambiguous_pick",
     }
 }
@@ -710,7 +730,7 @@ impl Table {
         line.insert("returned".into(), json!(facts.returned));
         line.insert(
             "shown".into(),
-            Value::Array(exposure.shown.iter().map(Shown::event).collect()),
+            Value::Array(exposure.shown.iter().map(Shown::listed).collect()),
         );
         self.live.insert(
             handle,
@@ -771,7 +791,7 @@ impl Table {
         let hit = match &fb.pick {
             None => None,
             Some(pick) => {
-                let mut named = entry.exposure.shown.iter().filter(|s| pick.names(s.node));
+                let mut named = entry.exposure.shown.iter().filter(|s| s.named_by(pick));
                 match (named.next(), named.next()) {
                     (None, _) => return refuse(Refusal::NotShown),
                     (Some(hit), None) => Some(hit),
