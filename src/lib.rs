@@ -164,6 +164,6 @@ pub use types::{
     LamboError, MatchStrategy, Mutation, MutationBatch, Node, NodeId, PinnedCitations,
     PinnedReference, ProvisionalConfidence, RecallHit, RecallQuery, RecallResult,
     ReferenceCandidate, ReferenceField, ReferenceRefusal, ReferenceRefusalKind, Reservation,
-    RetiredAlias, ScoreTable, Scored, SessionId, SourceModality, StoreError, Synonym, TopLegs,
-    VectorOrigin,
+    RetiredAlias, ScoreTable, Scored, SessionId, SourceModality, StoreError, Synonym, TextMatch,
+    TopLegs, VectorOrigin,
 };

@@ -40,7 +40,7 @@ use std::sync::LazyLock;
 use rust_stemmers::{Algorithm, Stemmer};
 use unicode_normalization::UnicodeNormalization;
 
-use crate::graph::Graph;
+use crate::graph::{ConceptMatch, Graph};
 use crate::types::{Concept, ConceptType, LamboError, NodeId};
 
 /// Stopwords stripped during normalization — pinned to the fixture convention
@@ -499,7 +499,7 @@ pub enum CanonicalizeResult {
 
 /// Spec §7.1 step 5 — which stored concept a text of type `kind` is.
 ///
-/// Three answers (#375; Lean `Statement.lookup`, `Statement.Answer`):
+/// Four answers (#375, #403; Lean `Statement.lookup`, `Statement.Answer`):
 ///
 /// * **Matched through a durable name.** The name registry is asked first
 ///   ([`Graph::name_for_text`]: the text's synonym-free key, then the key its
@@ -517,8 +517,14 @@ pub enum CanonicalizeResult {
 ///   concept with the text's canonical key and word order; otherwise, for a
 ///   label, the label with that key. Two statements with the same words in
 ///   another order are two concepts. A graph that passes
-///   [`Graph::assert_invariants`] holds at most one candidate, so no
+///   [`Graph::assert_invariants`] holds at most one candidate per leg, so no
 ///   tie-break decides.
+/// * **Refused as ambiguous** (#403): a label text that has both, a
+///   statement in its own word order and a label with its key in another
+///   order, is an `Err`, a typed
+///   [`crate::types::ReferenceRefusalKind::AmbiguousText`] that names both.
+///   Neither is chosen, so storing a concept never moves a later write
+///   from one concept to another.
 ///
 /// The key is read through [`Graph::synonym`] (raw lookup before
 /// normalization, as [`canonical_key`]); the word order never is
@@ -557,12 +563,20 @@ pub(crate) fn canonicalize_in_call(
     }
     let key = text_key(content, graph);
     let order = ordered_stems(content);
-    Ok(
-        match graph.match_concept(kind, &key, &order, created_this_call) {
-            Some(node) => CanonicalizeResult::Matched { key, node },
-            None => CanonicalizeResult::Unmatched { key },
-        },
-    )
+    match graph.match_concept(kind, &key, &order, created_this_call) {
+        ConceptMatch::One(node) => Ok(CanonicalizeResult::Matched { key, node }),
+        ConceptMatch::None => Ok(CanonicalizeResult::Unmatched { key }),
+        ConceptMatch::Ambiguous { label, statement } => {
+            let side = |node| {
+                crate::surface::resolve::text_match(graph, node, created_this_call.contains(&node))
+            };
+            Err(crate::surface::resolve::ambiguous_text(
+                content,
+                side(label),
+                side(statement),
+            ))
+        }
+    }
 }
 
 /// The durable-name leg of [`canonicalize`]: `Some(Matched)` when `content`

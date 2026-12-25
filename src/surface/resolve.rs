@@ -320,6 +320,50 @@ pub(crate) fn candidate(g: &Graph, node: NodeId) -> ReferenceCandidate {
     ReferenceCandidate { node, content }
 }
 
+/// One stored concept as a side of an ambiguous label text (#403). `created`
+/// says the refused call itself created it, so it is shown without an id: a
+/// refusal undoes the call, and the id would name nothing.
+pub(crate) fn text_match(g: &Graph, node: NodeId, created: bool) -> crate::types::TextMatch {
+    let (concept_type, content) = match g.node(node) {
+        Some(Node::Concept(c)) => (c.concept_type, c.content.as_str()),
+        _ => (ConceptType::Entity, ""),
+    };
+    crate::types::TextMatch::new((!created).then_some(node), concept_type, content)
+        .reached(written_as(g, content) == Some(node))
+}
+
+/// The one concept a label write of `content` is, without a repo scope, if
+/// it is one: the durable name's target, else the match. `canonicalize`
+/// answers the same, but builds this refusal when there are two.
+fn written_as(g: &Graph, content: &str) -> Option<NodeId> {
+    if let Some(name) = g.name_for_text(content) {
+        return Some(name.node_id);
+    }
+    let key = crate::graph::canonical::text_key(content, g);
+    let order = crate::graph::canonical::ordered_stems(content);
+    match g.match_concept(ConceptType::Entity, &key, &order, &Default::default()) {
+        crate::graph::ConceptMatch::One(node) => Some(node),
+        _ => None,
+    }
+}
+
+/// The refusal of a label text that matches both `label` and `statement`
+/// (#403): [`ReferenceField::ConceptText`] with
+/// [`ReferenceRefusalKind::AmbiguousText`]. A typed reference refusal, so a
+/// queued write that meets it at apply settles `failed`.
+pub(crate) fn ambiguous_text(
+    content: &str,
+    label: crate::types::TextMatch,
+    statement: crate::types::TextMatch,
+) -> LamboError {
+    refusal(
+        ReferenceField::ConceptText,
+        None,
+        content,
+        ReferenceRefusalKind::AmbiguousText { label, statement },
+    )
+}
+
 /// Resolve `reference` to exactly one existing concept of `g`, or refuse it
 /// as `field` of `concept` with the typed reason.
 #[cfg(test)]

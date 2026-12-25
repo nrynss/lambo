@@ -2,6 +2,60 @@
 
 ## Unreleased
 
+### Upgrading from 0.17.0
+
+- **Some writes that succeeded are now refused (#403).** A label text that
+  matches both a stored label in another word order and a stored statement in
+  its own, such as the entity `user schema` when memory holds the entity
+  `schema user` and the logic `user schema`, used to be taken as the statement.
+  It is now refused, on `lambo_derive` and on `lambo_record_action`, which was
+  never refused for a text's word order before. The refusal lists both concepts
+  and says what to send instead.
+- **Receipts.** A write queued by 0.17.0 that is ambiguous when this build
+  applies it settles `failed` with that refusal. The writes behind it apply.
+- **Breaking (library API):** `Graph::match_concept` returns a `ConceptMatch` (`None`, `One`,
+  `Ambiguous`) where it returned an `Option<NodeId>`. `ReferenceRefusalKind`
+  has two new variants, `AmbiguousText` and `TypedTwice`, and `ReferenceField`
+  one, `ConceptText`; both enums are `#[non_exhaustive]`. `TextMatch` is new.
+- No schema change, no migration, and nothing stored changes.
+
+### Fixed
+
+- **A label write no longer changes its target when a second match appears
+  (#403).** A label text (`entity`, `resource`, or text whose type is inferred:
+  an undeclared `parent_of` end, and the action, `produces`, `modifies` and
+  `depends_on` text of `lambo_record_action`) can match two concepts, a label
+  with its words in another order and a statement in its own word order. The
+  statement used to win, so a text that had been the stored label became the
+  statement as soon as one was stored, and the write's edges were recorded on
+  the statement with no error. Now neither is chosen: the whole call is
+  refused, both concepts are listed, and nothing is written. To mean the
+  label, use its own spelling; to mean the statement, use its durable name or,
+  in a derive, declare the text as `logic`; or reword it. An action's
+  `depends_on` takes a full node id instead, and its refusal says so.
+  - The check runs when the call is accepted and again when it is applied, in
+    both match strategies. A queued write that became ambiguous in between
+    settles `failed` and does not hold up the queue.
+  - The concepts a call creates count, whatever the order of its entries: with
+    the entity `schema user` stored, a call that declares `User schema` as an
+    entity and `user schema` as a logic is refused. One spelling listed under
+    two types is one concept or the call is refused; before, the second entry
+    was dropped without a word.
+  - A match can still move in five cases, none of them refused, listed under
+    *Where a match can still move* in the MCP reference: an observation of the
+    text's own call, a legacy synonym row beside a later name, inferred text
+    that is an unscoped `resource` under `repo_scope` once a scoped path exists,
+    an 8-hex `depends_on` entry of an action once a concept has that text, and
+    the removal of a concept.
+  - Not changed here: the durable-name rule (#402) and action keys (#385).
+- **A refused action no longer shows an id for a path it would have created.**
+  Under `repo_scope`, an action that creates a path and lists the same text in
+  `depends_on`, beside a stored concept with that text that is not a
+  `resource`, was refused with the ids of both. The path's id named nothing,
+  because the refused call writes nothing, and sent back it was stored as a new
+  concept. The refusal now says that the call creates one of the two, and to
+  cite the stored one by its id.
+
 ### Development
 
 - Pull requests and pushes to `main` run only formatting and clippy for Rust,
@@ -9,28 +63,47 @@
   run in CI for a release only, started by hand on `main`.
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
-- Formal models: the statement identity model states the planned rule for
-  #385, #402 and #403, before the Rust, in a file of its own
-  (`formal/LamboProofs/Statement/Planned.lean`), which docs anchors cannot
-  cite. No behaviour changes yet, and the rule the Rust follows today is
-  untouched, so no oracle vector moved. The planned rule: a
-  citation may look a concept up loosely, a write may not. A write is one
-  concept or it is refused and writes nothing.
-  - #403: a label text that is both a label in another word order and a
-    statement in its own is refused, and both are listed (`ambiguous_iff`).
-    Storing concepts or declaring names does not move a text from one concept
-    to another while the text's key stays the same (`match_never_moves`), with
-    two exceptions: a text that is an Observation of its own call is a new
-    concept, or another stored one, in a later call (`call_observation_moves`),
-    and a name declared on the words of a text that has a legacy synonym row
-    takes the text over (`name_beside_row_moves_label`). Not covered: removing
-    a concept, and a text whose key changes, such as `docs/reference` in
-    `depends_on` under a repository scope, which moves from an unscoped Resource
-    to the scoped one once that is stored.
+- Formal models: the statement identity model follows the Rust for #403. `lookup`
+  answers `ambiguous` for a text that is the same concept as two (`matchText`,
+  over both legs of `Graph::match_concept`), and match-or-create writes nothing
+  for it. No oracle vector moved.
+  - Only a label is ever ambiguous, between a label in another word order and a
+    statement in its own, and the refusal lists those two
+    (`label_ambiguous_iff`). Storing concepts or declaring names does not move a
+    text from one concept to another while the text's key stays the same
+    (`match_stays`), with two exceptions: a text that is an Observation of its
+    own call is a new concept, or another stored one, in a later call
+    (`call_observation_moves`), and a name declared on the words of a text that
+    has a legacy synonym row takes the text over
+    (`name_beside_row_moves_label`). Not covered: removing a concept, and a text
+    whose key changes, such as `docs/reference` in `depends_on` under a
+    repository scope, which moves from an unscoped Resource to the scoped one
+    once that is stored.
+  - Applied text by text, the rule does not settle one text declared under two
+    types in a call (`text_twice_in_call`); the Rust checks that over the whole
+    call.
+  - Three results are gone with `find`, the old rule that took the statement
+    first: `find_same`, `find_iff` and `label_find_by_key`. `matched_iff` and
+    `label_match_by_key` say what they said about the rule as it is now, for a
+    text that reaches no durable name.
+  - Two results changed. `restatement_matches` no longer holds for a label
+    text when a label holds its key in another order: that text is refused
+    now, so the result has that as a hypothesis. `created_match_iff` says a
+    later text of a call is the concept the call created exactly when it is the
+    same concept as that one and as no other. These two, `matched_iff`,
+    `label_match_by_key` and `label_ambiguous_iff` ask for distinct concept ids.
+    `refused_writes_nothing` covers both refusals.
+- Formal models: the rule planned for #385 and #402 is stated before the Rust,
+  in a file of its own (`formal/LamboProofs/Statement/Planned.lean`), which docs
+  anchors cannot cite. The rule it completes: a citation may look a concept up
+  loosely, a write may not. A write is one concept or it is refused and writes
+  nothing.
   - #402: a statement that reaches a durable name is the name's target only in
     the target's own word order. The name's words and synonym rows no longer
     vouch for it (`sentence_own_order`, `nameOrder_iff`), so a name's own words
-    typed as a statement are refused (`strict_name_costs`).
+    typed as a statement are refused (`strict_name_costs`). Otherwise the
+    planned rule (`judge`) is `lookup`, and `judge_match_stays` is `match_stays`
+    for it.
   - #385: an action's text is a sentence, and its stored key carries its word
     order. Two action keys are equal exactly when the canonical keys and the
     word orders are (`actionKey_iff`), and none is another concept's key
@@ -42,11 +115,9 @@
     makes does (`index_of_load`, `toRow_actionRowsOk`).
   - Found: the planned rule still merges statements that differ only in
     stopwords and word endings, such as `402 blocks 385` and `402 is blocked on
-    385`, and a number and its negative (`order_rule_merges`). It needs a check
-    of its own for one text declared under two types in a call
-    (`text_twice_in_call`).
+    385`, and a number and its negative (`order_rule_merges`).
 
-  The models now have 2,491 theorems in 63 files.
+  The models now have 2,495 theorems in 63 files.
 
 ## 0.17.0 (2026-12-23)
 

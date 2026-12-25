@@ -944,12 +944,11 @@ open Lambo
 #print axioms Lambo.Discovery.fixed_no_erased_listed
 #print axioms Lambo.Discovery.one_read_at_a_time
 
--- Statement identity (#375): the rule the Rust follows
+-- Statement identity (#375, #403): the rule the Rust follows
 #print axioms Lambo.Statement.same_order
 #print axioms Lambo.Statement.label_same_iff
-#print axioms Lambo.Statement.find_same
-#print axioms Lambo.Statement.find_iff
-#print axioms Lambo.Statement.label_find_by_key
+#print axioms Lambo.Statement.matched_iff
+#print axioms Lambo.Statement.label_match_by_key
 #print axioms Lambo.Statement.insert_uniq
 #print axioms Lambo.Statement.create_uniq
 #print axioms Lambo.Statement.create_names_ok
@@ -964,15 +963,16 @@ open Lambo
 #print axioms Lambo.Statement.created_match_iff
 #print axioms Lambo.Statement.sentence_match_unique
 #print axioms Lambo.Statement.two_matches
+#print axioms Lambo.Statement.label_ambiguous_iff
+#print axioms Lambo.Statement.match_stays
 #print axioms Lambo.Statement.repeatsObservation_iff
 #print axioms Lambo.Statement.resolveRef_iff
 #print axioms Lambo.Statement.ref_two_candidates
 #print axioms Lambo.Statement.dedupe_same
 #print axioms Lambo.Statement.dedupe_joins
 #print axioms Lambo.Statement.orderF_eq_tokensF
--- The rule planned to replace it for writes (#385, #402, #403), not in the Rust yet
-#print axioms Lambo.Statement.match_never_moves
-#print axioms Lambo.Statement.ambiguous_iff
+-- The rule planned to replace it for writes (#385, #402), not in the Rust yet
+#print axioms Lambo.Statement.judge_match_stays
 #print axioms Lambo.Statement.sentence_own_order
 #print axioms Lambo.Statement.nameOrder_iff
 #print axioms Lambo.Statement.refusal_writes_nothing
@@ -1007,14 +1007,14 @@ open Lambo
 #print axioms Lambo.Statement.call_holds_created_only
 #print axioms Lambo.Statement.rekey_plan_cases
 #print axioms Lambo.Statement.order_rule_change_breaks_uniq
+#print axioms Lambo.Statement.issue403
+#print axioms Lambo.Statement.prefer_label_moves
+#print axioms Lambo.Statement.call_observation_moves
+#print axioms Lambo.Statement.text_twice_in_call
+#print axioms Lambo.Statement.name_beside_row_moves_label
 -- Findings about the planned rule
 #print axioms Lambo.Statement.issue385_planned
 #print axioms Lambo.Statement.old_action_rows
 #print axioms Lambo.Statement.issue402_planned
 #print axioms Lambo.Statement.strict_name_costs
-#print axioms Lambo.Statement.issue403_planned
-#print axioms Lambo.Statement.prefer_label_moves
-#print axioms Lambo.Statement.call_observation_moves
-#print axioms Lambo.Statement.text_twice_in_call
-#print axioms Lambo.Statement.name_beside_row_moves_label
 #print axioms Lambo.Statement.load_check_misses_index

@@ -88,6 +88,6 @@ pub mod image;
 // vectors the graph's concepts already carry (see `vector_source.rs`).
 pub(crate) mod vector_source;
 
-pub use graph::{Graph, MAX_EDGE_WEIGHT, REINFORCE_BUMP};
+pub use graph::{ConceptMatch, Graph, MAX_EDGE_WEIGHT, REINFORCE_BUMP};
 
 pub mod resource;

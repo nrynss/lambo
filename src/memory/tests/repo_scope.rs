@@ -1102,6 +1102,47 @@ async fn scoped_text_naming_both_identities_is_ambiguous() {
     mem.close().await.unwrap();
 }
 
+/// The same, where the action itself creates the path: the refusal shows no
+/// id for it (the refused call writes nothing, so the id would name
+/// nothing, and sent back it would be stored as a new Entity), and the id of
+/// the stored concept cites that one.
+#[tokio::test]
+async fn an_action_that_creates_a_path_beside_its_namesake_shows_no_id_for_it() {
+    let mem = memory("repo-both-in-call", MatchStrategy::Canonical).await;
+    let agent = AgentId::new("agent-a");
+    let stored = mem
+        .derive_as(
+            &agent,
+            &[("src/main.rs", ConceptType::Entity)],
+            &ParentOf::none(),
+        )
+        .await
+        .unwrap()
+        .created[0];
+    let before = mem.graph.read().snapshot();
+    let path = ["src/main.rs"];
+    let mut action = scoped_action("repo-a", "wrote the entry point", &path);
+    action.produces = &path;
+    let err = mem.record_action_as(&agent, &action).unwrap_err();
+    let LamboError::Reference(r) = &err else {
+        panic!("{err}");
+    };
+    assert_eq!(r.field, crate::types::ReferenceField::ActionDependsOn);
+    assert_eq!(r.kind, ReferenceRefusalKind::AmbiguousInCall, "{err}");
+    assert!(err.to_string().contains("cite it by its id"), "{err}");
+    assert_eq!(mem.graph.read().snapshot(), before);
+    let id = stored.to_string();
+    let by_id = [id.as_str()];
+    action.depends_on = &by_id;
+    let out = mem.record_action_as(&agent, &action).unwrap();
+    assert!(mem
+        .graph
+        .read()
+        .edge_between(out.action_node, stored, EdgeType::Dependency)
+        .is_some());
+    mem.close().await.unwrap();
+}
+
 /// Review M3: a lone directory parent of a scoped path is that
 /// repository's directory, not a legacy Entity two repositories share;
 /// `src/` and `src` name one directory.

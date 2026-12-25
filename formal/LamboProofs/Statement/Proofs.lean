@@ -43,127 +43,81 @@ theorem eligible_iff (call : List ι) (c : Concept ι κ τ) :
     eligible call c = true ↔ c.kind ≠ .observation ∨ c.id ∈ call := by
   simp [eligible]
 
-theorem exactHit_iff (ord : τ → ω) (call : List ι) (a : Item κ τ) (c : Concept ι κ τ) :
-    exactHit ord call a c = true ↔
-      eligible call c = true ∧ c.key = a.key ∧ ord c.content = ord a.content := by
-  simp [exactHit, and_assoc]
+/-! ## The match of one text -/
 
-theorem labelHit_iff (call : List ι) (a : Item κ τ) (c : Concept ι κ τ) :
-    labelHit call a c = true ↔
-      eligible call c = true ∧ c.key = a.key ∧ a.kind.isLabel = true ∧ c.kind.isLabel = true := by
-  simp [labelHit, and_assoc]
+theorem mem_cands {ord : τ → ω} {call : List ι} {g : List (Concept ι κ τ)} {a : Item κ τ}
+    {c : Concept ι κ τ} :
+    c ∈ cands ord call g a ↔ c ∈ g ∧ eligible call c = true ∧ same ord a c.toItem = true := by
+  simp [cands]
 
-/-! ## `find` -/
-
-theorem find_same : Spec.find_same := by
-  intro ι κ τ ω _ _ _ ord call g a c h
-  unfold find at h
-  cases h1 : g.find? (exactHit ord call a) with
-  | some c1 =>
-    rw [h1] at h
-    cases h
-    have hp := (exactHit_iff ord call a c).mp (List.find?_some h1)
-    exact ⟨List.mem_of_find?_eq_some h1, hp.1,
-      (same_iff ord a c.toItem).mpr ⟨hp.2.1.symm, .inr hp.2.2.symm⟩⟩
-  | none =>
-    rw [h1] at h
-    have hp := (labelHit_iff call a c).mp (List.find?_some h)
-    exact ⟨List.mem_of_find?_eq_some h, hp.1,
-      (same_iff ord a c.toItem).mpr ⟨hp.2.1.symm, .inl hp.2.2⟩⟩
-
-/-- When `find` matches nothing, no matchable concept is the same concept as the text. -/
-theorem find_none {ord : τ → ω} {call : List ι} {g : List (Concept ι κ τ)} {a : Item κ τ}
-    (h : find ord call g a = none) :
+/-- With no candidate, no matchable concept is the same concept as the text. -/
+theorem cands_nil {ord : τ → ω} {call : List ι} {g : List (Concept ι κ τ)} {a : Item κ τ}
+    (h : cands ord call g a = []) :
     ∀ d ∈ g, eligible call d = true → same ord a d.toItem = false := by
   intro d hd he
-  unfold find at h
-  cases h1 : g.find? (exactHit ord call a) with
-  | some c1 => rw [h1] at h; cases h
-  | none =>
-    rw [h1] at h
-    have n1 := List.find?_eq_none.mp h1 d hd
-    have n2 := List.find?_eq_none.mp h d hd
-    cases hs : same ord a d.toItem with
-    | false => rfl
-    | true =>
-      exfalso
-      rw [same_iff] at hs
-      rcases hs.2 with hl | ho
-      · exact n2 ((labelHit_iff call a d).mpr ⟨he, hs.1.symm, hl⟩)
-      · exact n1 ((exactHit_iff ord call a d).mpr ⟨he, hs.1.symm, ho.symm⟩)
+  cases hs : same ord a d.toItem with
+  | false => rfl
+  | true =>
+    have := mem_cands.mpr ⟨hd, he, hs⟩
+    rw [h] at this
+    cases this
 
-theorem find_iff : Spec.find_iff := by
-  intro ι κ τ ω _ _ _ ord call g a c hu
-  constructor
-  · intro h
-    unfold find at h
-    cases h1 : g.find? (exactHit ord call a) with
-    | some c1 =>
-      rw [h1] at h
-      cases h
-      have hp := (exactHit_iff ord call a c).mp (List.find?_some h1)
-      exact ⟨List.mem_of_find?_eq_some h1, hp.1, hp.2.1, .inl hp.2.2⟩
-    | none =>
-      rw [h1] at h
-      have hp := (labelHit_iff call a c).mp (List.find?_some h)
-      refine ⟨List.mem_of_find?_eq_some h, hp.1, hp.2.1, .inr ⟨hp.2.2.1, hp.2.2.2, ?_⟩⟩
-      intro d hd he hk ho
-      exact List.find?_eq_none.mp h1 d hd ((exactHit_iff ord call a d).mpr ⟨he, hk, ho⟩)
-  · rintro ⟨hm, he, hk, ho | ⟨hla, hlc, hno⟩⟩
-    · unfold find
-      cases h1 : g.find? (exactHit ord call a) with
-      | none =>
-        exact absurd ((exactHit_iff ord call a c).mpr ⟨he, hk, ho⟩)
-          (List.find?_eq_none.mp h1 c hm)
-      | some c1 =>
-        have hp := (exactHit_iff ord call a c1).mp (List.find?_some h1)
-        have hcc : c = c1 := hu c hm c1 (List.mem_of_find?_eq_some h1) he hp.1
-          ((same_iff ord c.toItem c1.toItem).mpr
-            ⟨hk.trans hp.2.1.symm, .inr (ho.trans hp.2.2.symm)⟩)
-        rw [hcc]
-    · unfold find
-      cases h1 : g.find? (exactHit ord call a) with
-      | some c1 =>
-        have hp := (exactHit_iff ord call a c1).mp (List.find?_some h1)
-        exact absurd hp.2.2 (hno c1 (List.mem_of_find?_eq_some h1) hp.1 hp.2.1)
-      | none =>
-        show g.find? (labelHit call a) = some c
-        cases h2 : g.find? (labelHit call a) with
-        | none =>
-          exact absurd ((labelHit_iff call a c).mpr ⟨he, hk, hla, hlc⟩)
-            (List.find?_eq_none.mp h2 c hm)
-        | some c2 =>
-          have hp := (labelHit_iff call a c2).mp (List.find?_some h2)
-          have hcc : c = c2 := hu c hm c2 (List.mem_of_find?_eq_some h2) he hp.1
-            ((same_iff ord c.toItem c2.toItem).mpr
-              ⟨hk.trans hp.2.1.symm, .inl ⟨hlc, hp.2.2.2⟩⟩)
-          rw [hcc]
+/-- Distinct ids leave no candidate listed twice. -/
+theorem cands_nodup {g : List (Concept ι κ τ)} (ord : τ → ω) (call : List ι) (a : Item κ τ)
+    (h : (g.map (·.id)).Nodup) : (cands ord call g a).Nodup :=
+  (List.Pairwise.of_map (R := (· ≠ ·)) (S := (· ≠ ·)) (fun c : Concept ι κ τ => c.id)
+    (fun _ _ h e => h (congrArg _ e)) h).sublist List.filter_sublist
 
-theorem label_find_by_key : Spec.label_find_by_key := by
-  intro ι κ τ ω _ _ _ ord call g a hu hall ha
-  cases h0 : g.find? (fun c => eligible call c && decide (c.key = a.key)) with
-  | none =>
-    cases hf : find ord call g a with
-    | none => rfl
-    | some c =>
-      exfalso
-      have hc := find_same ord call g a c hf
-      have hk := ((same_iff ord a c.toItem).mp hc.2.2).1
-      have := List.find?_eq_none.mp h0 c hc.1
-      simp [hc.2.1, hk] at this
-  | some c0 =>
-    have hm := List.mem_of_find?_eq_some h0
-    have hp := List.find?_some h0
-    simp only [Bool.and_eq_true, decide_eq_true_eq] at hp
-    refine (find_iff ord call g a c0 hu).mpr ⟨hm, hp.1, hp.2, ?_⟩
-    by_cases ho : ord c0.content = ord a.content
-    · exact .inl ho
-    · refine .inr ⟨ha, hall c0 hm hp.1 hp.2, ?_⟩
-      intro d hd he hk hod
-      have hdc : d = c0 := hu d hd c0 hm he hp.1
-        ((same_iff ord d.toItem c0.toItem).mpr
-          ⟨hk.trans hp.2.symm, .inl ⟨hall d hd he hk, hall c0 hm hp.1 hp.2⟩⟩)
-      exact ho (hdc ▸ hod)
+theorem matchText_unmatched {ord : τ → ω} {call : List ι} {g : List (Concept ι κ τ)}
+    {a : Item κ τ} : matchText ord call g a = .unmatched ↔ cands ord call g a = [] := by
+  unfold matchText
+  cases h : cands ord call g a with
+  | nil => simp
+  | cons c cs => cases cs <;> simp
+
+theorem matchText_matched {ord : τ → ω} {call : List ι} {g : List (Concept ι κ τ)}
+    {a : Item κ τ} {i : ι} :
+    matchText ord call g a = .matched i ↔ ∃ c, cands ord call g a = [c] ∧ c.id = i := by
+  unfold matchText
+  cases h : cands ord call g a with
+  | nil => simp
+  | cons c cs => cases cs <;> simp
+
+theorem matchText_ambiguous {ord : τ → ω} {call : List ι} {g : List (Concept ι κ τ)}
+    {a : Item κ τ} {ids : List ι} :
+    matchText ord call g a = .ambiguous ids ↔
+      ∃ c d cs, cands ord call g a = c :: d :: cs ∧ ids = (c :: d :: cs).map (·.id) := by
+  unfold matchText
+  cases h : cands ord call g a with
+  | nil => simp
+  | cons c cs =>
+    cases cs with
+    | nil => simp
+    | cons d ds =>
+      constructor
+      · intro h
+        cases h
+        exact ⟨c, d, ds, rfl, rfl⟩
+      · rintro ⟨_, _, _, h, hi⟩
+        cases h
+        rw [hi]
+
+/-- A candidate is what the text is matched to, or is listed in the refusal. -/
+theorem matchText_of_mem {ord : τ → ω} {call : List ι} {g : List (Concept ι κ τ)}
+    {a : Item κ τ} {c : Concept ι κ τ} (h : c ∈ cands ord call g a) :
+    matchText ord call g a = .matched c.id ∨
+      ∃ ids, matchText ord call g a = .ambiguous ids ∧ c.id ∈ ids := by
+  cases hl : cands ord call g a with
+  | nil => rw [hl] at h; cases h
+  | cons d ds =>
+    cases ds with
+    | nil =>
+      rw [hl] at h
+      exact .inl (matchText_matched.mpr ⟨d, hl, by rw [List.mem_singleton.mp h]⟩)
+    | cons e es =>
+      refine .inr ⟨_, matchText_ambiguous.mpr ⟨d, e, es, hl, rfl⟩, ?_⟩
+      rw [← hl]
+      exact List.mem_map.mpr ⟨c, h, rfl⟩
 
 /-! ## The invariant -/
 
@@ -205,21 +159,46 @@ theorem accepts_iff (ord : τ → ω) (g : List (Concept ι κ τ)) (leads : ι 
         (∃ d ∈ g, d.id = n.target ∧ ord d.content = ord a.content) ∨ leads n.target = true := by
   simp [accepts, or_assoc]
 
-/-- When `lookup` matches nothing, the text reaches no name and `find` matches nothing. -/
+/-- A text that reaches no name is answered by the match alone. -/
+theorem lookup_noName {ord : τ → ω} {named : κ → Option (Name ι ω)} {row : Option (Row ι κ)}
+    {s : St ι κ τ} {raw : κ} {a : Item κ τ} (hn : nameOf named raw a = none) :
+    lookup ord named row s raw a = matchText ord s.call s.g a := by
+  simp [lookup, hn]
+
+/-- When `lookup` matches nothing, the text reaches no name and has no candidate. -/
 theorem lookup_unmatched {ord : τ → ω} {named : κ → Option (Name ι ω)} {row : Option (Row ι κ)}
     {s : St ι κ τ} {raw : κ} {a : Item κ τ} (h : lookup ord named row s raw a = .unmatched) :
-    nameOf named raw a = none ∧ find ord s.call s.g a = none := by
-  unfold lookup at h
+    nameOf named raw a = none ∧ cands ord s.call s.g a = [] := by
   cases hn : nameOf named raw a with
   | some n =>
+    unfold lookup at h
     rw [hn] at h
     dsimp only at h
     split at h <;> cases h
   | none =>
-    rw [hn] at h
-    cases hf : find ord s.call s.g a with
-    | some c => rw [hf] at h; cases h
-    | none => exact ⟨rfl, rfl⟩
+    rw [lookup_noName hn] at h
+    exact ⟨rfl, matchText_unmatched.mp h⟩
+
+/-- `lookup` is ambiguous exactly when the text reaches no name and has two candidates or more,
+and lists them all. -/
+theorem lookup_ambiguous {ord : τ → ω} {named : κ → Option (Name ι ω)} {row : Option (Row ι κ)}
+    {s : St ι κ τ} {raw : κ} {a : Item κ τ} {ids : List ι} :
+    lookup ord named row s raw a = .ambiguous ids ↔
+      nameOf named raw a = none ∧ ∃ c d cs, cands ord s.call s.g a = c :: d :: cs ∧
+        ids = (c :: d :: cs).map (·.id) := by
+  cases hn : nameOf named raw a with
+  | some n =>
+    constructor
+    · intro h
+      unfold lookup at h
+      rw [hn] at h
+      dsimp only at h
+      split at h <;> cases h
+    · rintro ⟨h, _⟩
+      cases h
+  | none =>
+    rw [lookup_noName hn, matchText_ambiguous]
+    simp
 
 theorem create_uniq : Spec.create_uniq := by
   intro ι κ τ ω _ _ _ ord named row s raw a fresh hu hfresh
@@ -227,6 +206,7 @@ theorem create_uniq : Spec.create_uniq := by
   cases hl : lookup ord named row s raw a with
   | matched i => exact hu
   | refused t => exact hu
+  | ambiguous ids => exact hu
   | unmatched =>
     have hfind := (lookup_unmatched hl).2
     have down : ∀ z ∈ s.g, eligible (fresh :: s.call) z = true → eligible s.call z = true := by
@@ -241,7 +221,7 @@ theorem create_uniq : Spec.create_uniq := by
       hu x hx y hy (down x hx hex) (down y hy hey) hs
     refine insert_uniq ord (fresh :: s.call) s.g { toItem := a, id := fresh } hu' ?_
     intro _ d hd he hs
-    have := find_none hfind d hd (down d hd he)
+    have := cands_nil hfind d hd (down d hd he)
     rw [this] at hs
     cases hs
 
@@ -251,6 +231,7 @@ theorem create_names_ok : Spec.create_names_ok := by
   cases hl : lookup ord named row s raw a with
   | matched i => exact hok
   | refused t => exact hok
+  | ambiguous ids => exact hok
   | unmatched =>
     intro c hc t ht
     rcases List.mem_append.mp hc with hc | hc
@@ -344,6 +325,7 @@ theorem refused_iff : Spec.refused_iff := by
     constructor
     · intro h
       dsimp only at h
+      unfold matchText at h
       split at h <;> cases h
     · rintro ⟨n, h, _⟩
       cases h
@@ -381,8 +363,8 @@ theorem refused_iff : Spec.refused_iff := by
         rw [ht]
 
 theorem refused_writes_nothing : Spec.refused_writes_nothing := by
-  intro ι κ τ ω _ _ _ ord named row s raw a fresh t h
-  simp [matchOrCreate, h]
+  intro ι κ τ ω _ _ _ ord named row s raw a fresh h
+  rcases h with ⟨t, h⟩ | ⟨ids, h⟩ <;> simp [matchOrCreate, h]
 
 theorem named_answer_stable : Spec.named_answer_stable := by
   intro ι κ τ ω _ _ _ ord named row s s' raw a n hn hg
@@ -410,9 +392,9 @@ theorem named_answer_stable : Spec.named_answer_stable := by
 
 theorem sentence_fold : Spec.sentence_fold := by
   intro ι κ τ ω _ _ _ ord named row s raw a i hl h
-  unfold lookup at h
   cases hn : nameOf named raw a with
   | some n =>
+    unfold lookup at h
     rw [hn] at h
     dsimp only at h
     split at h
@@ -425,48 +407,97 @@ theorem sentence_fold : Spec.sentence_fold := by
       · exact .inr ⟨n, rfl, rfl, .inr h⟩
     · cases h
   | none =>
-    rw [hn] at h
-    cases hf : find ord s.call s.g a with
-    | none => rw [hf] at h; cases h
-    | some c =>
-      rw [hf] at h
-      cases h
-      have hc := find_same ord s.call s.g a c hf
-      exact .inl ⟨c, hc.1, rfl, (same_order ord a c.toItem hc.2.2 (.inl hl)).symm⟩
+    rw [lookup_noName hn] at h
+    obtain ⟨c, hc, hi⟩ := matchText_matched.mp h
+    have hm := mem_cands.mp (hc ▸ List.mem_singleton.mpr rfl : c ∈ cands ord s.call s.g a)
+    exact .inl ⟨c, hm.1, hi, (same_order ord a c.toItem hm.2.2 (.inl hl)).symm⟩
 
-/-- Under `Uniq`, a matchable concept with the text's key and order is what `lookup` answers
-when the text reaches no name. -/
-theorem lookup_exact {ord : τ → ω} {named : κ → Option (Name ι ω)} {row : Option (Row ι κ)}
-    {s : St ι κ τ} {raw : κ}
-    {a : Item κ τ} {c : Concept ι κ τ} (hu : Uniq ord s.call s.g)
-    (hn : nameOf named raw a = none) (hm : c ∈ s.g)
-    (he : eligible s.call c = true) (hk : c.key = a.key)
-    (ho : ord c.content = ord a.content) : lookup ord named row s raw a = .matched c.id := by
-  have hf := (find_iff ord s.call s.g a c hu).mpr ⟨hm, he, hk, .inl ho⟩
-  simp [lookup, hn, hf]
+theorem matched_iff : Spec.matched_iff := by
+  intro ι κ τ ω _ _ _ ord named row s raw a i hnd hn
+  rw [lookup_noName hn, matchText_matched]
+  constructor
+  · rintro ⟨c, hc, hi⟩
+    have hm := mem_cands.mp (hc ▸ List.mem_singleton.mpr rfl : c ∈ cands ord s.call s.g a)
+    refine ⟨c, hm.1, hi, hm.2.1, hm.2.2, ?_⟩
+    intro d hd he hs
+    have := mem_cands.mpr ⟨hd, he, hs⟩
+    rw [hc] at this
+    exact List.mem_singleton.mp this
+  · rintro ⟨c, hc, hi, he, hs, hall⟩
+    refine ⟨c, ?_, hi⟩
+    have hnd' := cands_nodup ord s.call a hnd
+    have hmem : c ∈ cands ord s.call s.g a := mem_cands.mpr ⟨hc, he, hs⟩
+    have hall' : ∀ d ∈ cands ord s.call s.g a, d = c := fun d hd =>
+      hall d (mem_cands.mp hd).1 (mem_cands.mp hd).2.1 (mem_cands.mp hd).2.2
+    cases hl : cands ord s.call s.g a with
+    | nil => rw [hl] at hmem; cases hmem
+    | cons x xs =>
+      rw [hl] at hnd' hall'
+      cases xs with
+      | nil => rw [hall' x (by simp)]
+      | cons y ys =>
+        exfalso
+        have hx := hall' x (by simp)
+        have hy := hall' y (by simp)
+        exact (List.nodup_cons.mp hnd').1 (by rw [hx, hy]; simp)
+
+theorem label_match_by_key : Spec.label_match_by_key := by
+  intro ι κ τ ω _ _ _ ord named row s raw a c hu hnd hn hall ha hc he hk
+  refine (matched_iff ord named row s raw a c.id hnd hn).mpr
+    ⟨c, hc, rfl, he, (same_iff ord a c.toItem).mpr ⟨hk.symm, .inl ⟨ha, hall c hc he hk⟩⟩, ?_⟩
+  intro d hd hed hsd
+  have hdk := ((same_iff ord a d.toItem).mp hsd).1.symm
+  exact hu d hd c hc hed he ((same_iff ord d.toItem c.toItem).mpr
+    ⟨hdk.trans hk.symm, .inl ⟨hall d hd hed hdk, hall c hc he hk⟩⟩)
 
 theorem restatement_matches : Spec.restatement_matches := by
-  intro ι κ τ ω _ _ _ ord named row s raw a fresh c hu hn hm he hk ho
-  simp [matchOrCreate, lookup_exact hu hn hm he hk ho]
+  intro ι κ τ ω _ _ _ ord named row s raw a fresh c hu hnd hn hm he hk ho hlab
+  have hl : lookup ord named row s raw a = .matched c.id := by
+    refine (matched_iff ord named row s raw a c.id hnd hn).mpr
+      ⟨c, hm, rfl, he, (same_iff ord a c.toItem).mpr ⟨hk.symm, .inr ho.symm⟩, ?_⟩
+    intro d hd hed hsd
+    have hsd' := (same_iff ord a d.toItem).mp hsd
+    have hod : ord d.content = ord a.content := by
+      rcases hsd'.2 with hl | hod
+      · exact hlab hl.1 d hd hed hsd'.1.symm hl.2
+      · exact hod.symm
+    exact hu d hd c hm hed he ((same_iff ord d.toItem c.toItem).mpr
+      ⟨hsd'.1.symm.trans hk.symm, .inr (hod.trans ho.symm)⟩)
+  simp [matchOrCreate, hl]
 
 theorem created_match_iff : Spec.created_match_iff := by
-  intro ι κ τ ω _ _ _ ord named rowA rowB s rawA rawB a b fresh hu hfresh hnamed hl
-  have hu' := create_uniq ord named rowA s rawA a fresh hu hfresh
+  intro ι κ τ ω _ _ _ ord named rowA rowB s rawA rawB a b fresh hnd hfresh hnamed hl
   have hna : named a.key = none := (nameOf_none.mp (lookup_unmatched hl).1).2
   have hstate : (matchOrCreate ord named rowA s rawA a fresh).1 =
       { g := s.g ++ [{ toItem := a, id := fresh }], call := fresh :: s.call } := by
     simp [matchOrCreate, hl]
-  rw [hstate] at hu' ⊢
+  rw [hstate]
+  have hnd' : ((s.g ++ [({ toItem := a, id := fresh } : Concept ι κ τ)]).map (·.id)).Nodup := by
+    rw [List.map_append, List.nodup_append]
+    refine ⟨hnd, by simp, ?_⟩
+    intro x hx y hy
+    rw [List.map_singleton, List.mem_singleton] at hy
+    rintro rfl
+    have hxf : x = fresh := hy
+    exact hfresh (hxf ▸ hx)
   have hnew : ({ toItem := a, id := fresh } : Concept ι κ τ) ∈
       s.g ++ [{ toItem := a, id := fresh }] :=
     List.mem_append.mpr (.inr (List.mem_singleton.mpr rfl))
   have henew : eligible (fresh :: s.call) ({ toItem := a, id := fresh } : Concept ι κ τ) = true :=
     (eligible_iff _ _).mpr (.inr (List.mem_cons_self ..))
+  have down : ∀ z ∈ s.g, eligible (fresh :: s.call) z = true → eligible s.call z = true := by
+    intro z hz he
+    rw [eligible_iff] at he ⊢
+    rcases he with he | he
+    · exact .inl he
+    · rcases List.mem_cons.mp he with he | he
+      · exact absurd (List.mem_map.mpr ⟨z, hz, he⟩) hfresh
+      · exact .inr he
   constructor
   · intro h
-    unfold lookup at h
     cases hn : nameOf named rawB b with
     | some n =>
+      unfold lookup at h
       rw [hn] at h
       dsimp only at h
       split at h
@@ -476,43 +507,32 @@ theorem created_match_iff : Spec.created_match_iff := by
         · exact absurd rfl (hnamed _ _ hn.2)
       · cases h
     | none =>
-      rw [hn] at h
-      dsimp only at h
-      cases hc : find ord (fresh :: s.call) (s.g ++ [{ toItem := a, id := fresh }]) b with
-      | none => rw [hc] at h; cases h
-      | some c =>
-      rw [hc] at h
-      have hid : c.id = fresh := by cases h; rfl
-      obtain ⟨hm, _, hk, ho⟩ := (find_iff ord _ _ b c hu').mp hc
+      obtain ⟨c, hm, hid, _, hsame, hall⟩ :=
+        (matched_iff ord named rowB _ rawB b fresh hnd' hn).mp h
       have hcx : c = { toItem := a, id := fresh } := by
         rcases List.mem_append.mp hm with hm | hm
         · exact absurd (List.mem_map.mpr ⟨c, hm, hid⟩) hfresh
         · exact List.mem_singleton.mp hm
       subst hcx
-      refine ⟨(nameOf_none.mp hn).1, hk, ho.imp id (fun x => ⟨x.2.1, x.1, ?_⟩)⟩
-      intro d hd he hdk
-      refine x.2.2 d (List.mem_append.mpr (.inl hd)) ?_ hdk
-      rw [eligible_iff] at he ⊢
-      exact he.imp id (List.mem_cons_of_mem _)
-  · rintro ⟨hr, hk, ho⟩
+      refine ⟨(nameOf_none.mp hn).1, hsame, ?_⟩
+      intro d hd he
+      cases hs : same ord b d.toItem with
+      | false => rfl
+      | true =>
+        exfalso
+        have hdx := hall d (List.mem_append.mpr (.inl hd))
+          ((eligible_iff _ _).mpr (((eligible_iff _ _).mp he).imp id (List.mem_cons_of_mem _))) hs
+        exact hfresh (List.mem_map.mpr ⟨d, hd, by rw [hdx]⟩)
+  · rintro ⟨hr, hsame, hno⟩
+    have hk := ((same_iff ord b a).mp hsame).1
     have hn : nameOf named rawB b = none := nameOf_none.mpr ⟨hr, hk ▸ hna⟩
-    by_cases hab : ord a.content = ord b.content
-    · exact lookup_exact (c := { toItem := a, id := fresh }) hu' hn hnew henew hk hab
-    · obtain ⟨hla, hlb, hno⟩ := ho.resolve_left hab
-      have hf := (find_iff ord _ _ b { toItem := a, id := fresh } hu').mpr
-        ⟨hnew, henew, hk, .inr ⟨hlb, hla, by
-          intro d hd he hdk
-          rcases List.mem_append.mp hd with hd | hd
-          · refine hno d hd ?_ hdk
-            rw [eligible_iff] at he ⊢
-            rcases he with he | he
-            · exact .inl he
-            · rcases List.mem_cons.mp he with he | he
-              · exact absurd (List.mem_map.mpr ⟨d, hd, he⟩) hfresh
-              · exact .inr he
-          · rw [List.mem_singleton.mp hd]
-            exact hab⟩⟩
-      simp [lookup, hn, hf]
+    refine (matched_iff ord named rowB _ rawB b fresh hnd' hn).mpr
+      ⟨_, hnew, rfl, henew, hsame, ?_⟩
+    intro d hd he hs
+    rcases List.mem_append.mp hd with hd | hd
+    · rw [hno d hd (down d hd he)] at hs
+      cases hs
+    · exact List.mem_singleton.mp hd
 
 /-! ## How many matches -/
 
@@ -551,6 +571,174 @@ theorem two_matches : Spec.two_matches := by
       · exact (join (.inl ⟨hlc.2, hld.2⟩)).elim
       · exact absurd ho.symm od
     · exact absurd ho.symm oc
+
+/-- Two different candidates of one text, under `Uniq`, are the two of a `Clash`. -/
+theorem cands_clash {ord : τ → ω} {s : St ι κ τ} {a : Item κ τ} {c d : Concept ι κ τ}
+    (hu : Uniq ord s.call s.g) (hc : c ∈ cands ord s.call s.g a)
+    (hd : d ∈ cands ord s.call s.g a) (hne : c ≠ d) :
+    a.kind.isLabel = true ∧ (Clash ord s a c d ∨ Clash ord s a d c) := by
+  have mc := mem_cands.mp hc
+  have md := mem_cands.mp hd
+  have kc := ((same_iff ord a c.toItem).mp mc.2.2).1.symm
+  have kd := ((same_iff ord a d.toItem).mp md.2.2).1.symm
+  obtain ⟨hl, h⟩ := two_matches ord s.call s.g a c d hu mc.1 md.1 mc.2.1 md.2.1 mc.2.2 md.2.2 hne
+  exact ⟨hl, h.imp
+    (fun h => ⟨⟨mc.1, mc.2.1, kc, h.1, h.2.1⟩, md.1, md.2.1, kd, h.2.2.2, h.2.2.1⟩)
+    (fun h => ⟨⟨md.1, md.2.1, kd, h.1, h.2.1⟩, mc.1, mc.2.1, kc, h.2.2.2, h.2.2.1⟩)⟩
+
+/-- Under `Uniq` a text has one `Clash` at most. -/
+theorem clash_unique {ord : τ → ω} {s : St ι κ τ} {a : Item κ τ} {c d c' d' : Concept ι κ τ}
+    (hu : Uniq ord s.call s.g) (h : Clash ord s a c d) (h' : Clash ord s a c' d') :
+    c' = c ∧ d' = d := by
+  obtain ⟨⟨hc, ec, kc, lc, _⟩, hd, ed, kd, _, od⟩ := h
+  obtain ⟨⟨hc', ec', kc', lc', _⟩, hd', ed', kd', _, od'⟩ := h'
+  exact ⟨hu c' hc' c hc ec' ec ((same_iff ord _ _).mpr ⟨kc'.trans kc.symm, .inl ⟨lc', lc⟩⟩),
+    hu d' hd' d hd ed' ed ((same_iff ord _ _).mpr ⟨kd'.trans kd.symm, .inr (od'.trans od.symm)⟩)⟩
+
+theorem label_ambiguous_iff : Spec.label_ambiguous_iff := by
+  intro ι κ τ ω _ _ _ ord named row s raw a hu hnd
+  have hnd' := cands_nodup ord s.call a hnd
+  refine ⟨⟨?_, ?_⟩, ?_⟩
+  · rintro ⟨ids, h⟩
+    obtain ⟨hn, c, d, cs, hl, _⟩ := lookup_ambiguous.mp h
+    rw [hl] at hnd'
+    have hne : c ≠ d := fun e => (List.nodup_cons.mp hnd').1 (e ▸ List.mem_cons_self ..)
+    obtain ⟨ha, hcl⟩ := cands_clash hu (c := c) (d := d) (by rw [hl]; simp) (by rw [hl]; simp) hne
+    exact ⟨hn, ha, hcl.elim (fun h => ⟨c, d, h⟩) (fun h => ⟨d, c, h⟩)⟩
+  · rintro ⟨hn, ha, c, d, hcl⟩
+    have hc : c ∈ cands ord s.call s.g a := mem_cands.mpr ⟨hcl.1.1, hcl.1.2.1,
+      (same_iff ord a c.toItem).mpr ⟨hcl.1.2.2.1.symm, .inl ⟨ha, hcl.1.2.2.2.1⟩⟩⟩
+    have hd : d ∈ cands ord s.call s.g a := mem_cands.mpr ⟨hcl.2.1, hcl.2.2.1,
+      (same_iff ord a d.toItem).mpr ⟨hcl.2.2.2.1.symm, .inr hcl.2.2.2.2.2.symm⟩⟩
+    have hne : c ≠ d := fun e => hcl.1.2.2.2.2 (e ▸ hcl.2.2.2.2.2)
+    cases hl : cands ord s.call s.g a with
+    | nil => rw [hl] at hc; cases hc
+    | cons x xs =>
+      cases xs with
+      | nil =>
+        rw [hl] at hc hd
+        exact absurd ((List.mem_singleton.mp hc).trans (List.mem_singleton.mp hd).symm) hne
+      | cons y ys => exact ⟨_, lookup_ambiguous.mpr ⟨hn, x, y, ys, hl, rfl⟩⟩
+  · intro ids h c d hcl
+    obtain ⟨_, x, y, zs, hl, hi⟩ := lookup_ambiguous.mp h
+    have mem : ∀ z ∈ x :: y :: zs, z ∈ cands ord s.call s.g a := fun z hz => hl ▸ hz
+    rw [hl] at hnd'
+    obtain ⟨hx, hnd2⟩ := List.nodup_cons.mp hnd'
+    obtain ⟨hy, _⟩ := List.nodup_cons.mp hnd2
+    -- Every candidate is `c` or `d`, so there is no third.
+    have two : ∀ z ∈ x :: y :: zs, z = c ∨ z = d := by
+      intro z hz
+      by_cases hzx : z = x
+      · obtain ⟨_, h | h⟩ := cands_clash hu (mem x (by simp)) (mem y (by simp))
+          (fun e => hx (e ▸ List.mem_cons_self ..))
+        · exact .inl (hzx.trans (clash_unique hu hcl h).1)
+        · exact .inr (hzx.trans (clash_unique hu hcl h).2)
+      · obtain ⟨_, h | h⟩ := cands_clash hu (mem z hz) (mem x (by simp)) hzx
+        · exact .inl (clash_unique hu hcl h).1
+        · exact .inr (clash_unique hu hcl h).2
+    have hzs : zs = [] := by
+      cases zs with
+      | nil => rfl
+      | cons z zs =>
+        exfalso
+        have hzx : z ≠ x := fun e => hx (by rw [← e]; simp)
+        have hzy : z ≠ y := fun e => hy (by rw [← e]; simp)
+        have hxy : x ≠ y := fun e => hx (by rw [e]; simp)
+        rcases two x (by simp) with h1 | h1 <;> rcases two y (by simp) with h2 | h2 <;>
+          rcases two z (by simp) with h3 | h3 <;> simp_all
+    subst hzs
+    have hxy : x ≠ y := fun e => hx (by rw [e]; simp)
+    rw [hi]
+    rcases two x (by simp) with h1 | h1 <;> rcases two y (by simp) with h2 | h2
+    · exact absurd (h1.trans h2.symm) hxy
+    · left; simp [h1, h2]
+    · right; simp [h1, h2]
+    · exact absurd (h1.trans h2.symm) hxy
+
+omit [DecidableEq ω] in
+/-- A synonym row that leads to a target still does when concepts are stored and names declared. -/
+theorem rowLeads_mono {named named' : κ → Option (Name ι ω)} {g g' : List (Concept ι κ τ)}
+    {row : Option (Row ι κ)} {a : Item κ τ} {t : ι} (hg : ∀ c ∈ g, c ∈ g')
+    (hnames : ∀ k n, named k = some n → named' k = some n)
+    (h : rowLeads named g row a t = true) : rowLeads named' g' row a t = true := by
+  cases row with
+  | none => simp [rowLeads] at h
+  | some r =>
+    have hc : t ∈ rowCands g r a → t ∈ rowCands g' r a := by
+      simp only [rowCands, List.mem_append, List.mem_map, List.mem_filter]
+      rintro (⟨c, ⟨hc, hk⟩, hi⟩ | h)
+      · exact .inl ⟨c, ⟨hg c hc, hk⟩, hi⟩
+      · exact .inr h
+    simp only [rowLeads, Bool.or_eq_true, decide_eq_true_eq] at h ⊢
+    rcases h with h | h
+    · left
+      cases hn : named a.key with
+      | none => simp [hn] at h
+      | some n => simpa [hn, hnames _ _ hn] using h
+    · exact .inr (hc h)
+
+theorem match_stays : Spec.match_stays := by
+  intro ι κ τ ω _ _ _ ord named named' row s s' raw a i hg hcall hnames hok hraw h
+  cases hn : nameOf named raw a with
+  | some n =>
+    -- A name decided: it still does, and what it accepted it still accepts.
+    have hn' : nameOf named' raw a = some n := by
+      rcases Option.or_eq_some_iff.mp hn with h1 | ⟨h1, h2⟩
+      · simp [nameOf, hnames _ _ h1]
+      · rcases hraw with hr | hr
+        · rw [hr, h2] at h1; cases h1
+        · simp [nameOf, hr, h1, hnames _ _ h2]
+    left
+    unfold lookup at h ⊢
+    rw [hn] at h
+    rw [hn']
+    dsimp only at h ⊢
+    split at h
+    · rename_i hacc
+      cases h
+      have : accepts ord s'.g (rowLeads named' s'.g row a) a n = true := by
+        rw [accepts_iff] at hacc ⊢
+        rcases hacc with h | h | ⟨d, hd, ht, ho⟩ | h
+        · exact .inl h
+        · exact .inr (.inl h)
+        · exact .inr (.inr (.inl ⟨d, hg d hd, ht, ho⟩))
+        · exact .inr (.inr (.inr (rowLeads_mono hg hnames h)))
+      simp [this]
+    · cases h
+  | none =>
+    rw [lookup_noName hn] at h
+    obtain ⟨c, hc, hi⟩ := matchText_matched.mp h
+    have hcm := mem_cands.mp (hc ▸ List.mem_singleton.mpr rfl : c ∈ cands ord s.call s.g a)
+    have he : eligible s'.call c = true := by
+      rw [eligible_iff]
+      by_cases ho : c.kind = .observation
+      · exact .inr (hi ▸ hcall hn c hcm.1 hi ho)
+      · exact .inl ho
+    have hsame := (same_iff ord a c.toItem).mp hcm.2.2
+    have hraw' : named' raw = none ∨ raw = a.key := by
+      rcases hraw with hr | hr
+      · exact .inr hr
+      · exact .inl (hr.trans (nameOf_none.mp hn).1)
+    cases hn' : nameOf named' raw a with
+    | some n =>
+      -- A name declared since holds the text's key, so its target is the concept matched.
+      have hkey : named' a.key = some n := by
+        rcases Option.or_eq_some_iff.mp hn' with h1 | h1
+        · rcases hraw' with hr | hr
+          · rw [hr] at h1; cases h1
+          · rw [← hr]; exact h1
+        · exact h1.2
+      have ht : c.id = n.target := hok c (hg c hcm.1) n (hsame.1 ▸ hkey)
+      left
+      have : accepts ord s'.g (rowLeads named' s'.g row a) a n = true := by
+        rw [accepts_iff]
+        rcases hsame.2 with hl | ho
+        · exact .inl hl.1
+        · exact .inr (.inr (.inl ⟨c, hg c hcm.1, ht, ho.symm⟩))
+      simp [lookup, hn', this, ← ht, hi]
+    | none =>
+      rw [lookup_noName hn', ← hi]
+      exact matchText_of_mem (mem_cands.mpr ⟨hg c hcm.1, he, hcm.2.2⟩)
 
 /-! ## Observations, references, the cross-layer dedupe -/
 

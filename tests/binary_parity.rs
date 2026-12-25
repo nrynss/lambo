@@ -803,3 +803,142 @@ fn mcp_stdio_publishes_the_spec_tools_and_the_image_tool_and_refuses_a_client_ti
 
     mcp.shutdown();
 }
+
+/// The refusal sentence in `text`, from `concept text` to `nothing was
+/// written`, which every surface carries whole.
+fn ambiguity_refusal(text: &str) -> String {
+    let start = text
+        .find("concept text")
+        .unwrap_or_else(|| panic!("no refusal in:\n{text}"));
+    let rest = &text[start..];
+    let end = rest
+        .find("nothing was written")
+        .unwrap_or_else(|| panic!("the refusal does not end as expected:\n{text}"));
+    rest[..end + "nothing was written".len()].to_string()
+}
+
+/// #403, with the issue's own four commands: the fourth, an Entity write
+/// whose text is a stored Entity in another word order and a stored Logic in
+/// its own, exits non-zero and names both concepts, and the same call over
+/// MCP stdio is refused with the same sentence. Before #403 both reported a
+/// match and recorded the citation on the Logic.
+#[test]
+fn an_ambiguous_label_is_the_same_refusal_on_the_cli_and_over_mcp() {
+    let s = scratch("ambiguous");
+    const SESSION: &str = "issue-403";
+    let prov = provision(&s);
+    assert!(prov.status.success(), "provision; stderr=\n{}", prov.stderr);
+    let cli = |verb: &str, args: &[&str]| {
+        let mut cmd = lambo();
+        cmd.args(["--config", s.config.to_str().unwrap(), verb]);
+        cmd.args(["--session", SESSION, "--agent", "repro"]);
+        cmd.args(args);
+        run(&mut cmd)
+    };
+    let entity = ["--kind", "entity", "--content"];
+    let commands: [&[&str]; 3] = [
+        &[
+            "schema user",
+            "--concept",
+            "first evidence:logic",
+            "--concept",
+            "second evidence:logic",
+        ],
+        &["user schema", "--depends-on", "first evidence"],
+        &[],
+    ];
+    for (n, rest) in commands.iter().enumerate() {
+        let out = if n == 2 {
+            cli("derive", &["--kind", "logic", "--content", "user schema"])
+        } else {
+            cli("derive", &[&entity[..], rest].concat())
+        };
+        assert!(
+            out.status.success(),
+            "command {}: stdout=\n{}\nstderr=\n{}",
+            n + 1,
+            out.stdout,
+            out.stderr
+        );
+    }
+    let fourth = cli(
+        "derive",
+        &[
+            &entity[..],
+            &["user schema", "--depends-on", "second evidence"],
+        ]
+        .concat(),
+    );
+    assert!(
+        !fourth.status.success(),
+        "the fourth command must be refused; stdout=\n{}",
+        fourth.stdout
+    );
+    let refusal = ambiguity_refusal(&fourth.stderr);
+    for part in [
+        "\"user schema\" matches two concepts and is taken as neither",
+        "\"schema user\", a label with the same words in another order",
+        "a statement in this word order",
+        "write it as \"schema user\"",
+        "in a derive, declare the text as logic",
+    ] {
+        assert!(refusal.contains(part), "{part:?} in:\n{refusal}");
+    }
+
+    // An action's `--produces` is refused with the same sentence, and its
+    // `--depends-on` as a reference that matches both.
+    let produced = cli(
+        "record-action",
+        &["--action", "ran the migration", "--produces", "user schema"],
+    );
+    assert!(!produced.status.success(), "{}", produced.stdout);
+    assert_eq!(ambiguity_refusal(&produced.stderr), refusal);
+    let depended = cli(
+        "record-action",
+        &[
+            "--action",
+            "ran the migration",
+            "--depends-on",
+            "user schema",
+        ],
+    );
+    assert!(!depended.status.success(), "{}", depended.stdout);
+    assert!(
+        depended.stderr.contains("matches 2 concepts")
+            && depended.stderr.contains("full node id")
+            && depended.stderr.contains("nothing was written"),
+        "{}",
+        depended.stderr
+    );
+
+    // The same call over MCP stdio.
+    let mut mcp = spawn_serve_stdio(&s, SESSION, "repro");
+    initialize(&mut mcp);
+    mcp.send(
+        r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"lambo_derive","arguments":{"agent_id":"repro","concepts":[{"content":"user schema","concept_type":"entity","depends_on":["second evidence"]}]}}}"#,
+    );
+    let frame: serde_json::Value =
+        serde_json::from_str(&mcp.read_response(2)).expect("a JSON-RPC frame");
+    let result = &frame["result"];
+    assert_eq!(result["isError"], true, "{frame}");
+    let text = result["content"][0]["text"].as_str().expect("text");
+    assert!(text.contains("reference refused"), "{text}");
+    assert_eq!(ambiguity_refusal(text), refusal);
+    mcp.send(
+        r#"{"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"lambo_record_action","arguments":{"agent_id":"repro","action":"ran the migration","produces":["user schema"]}}}"#,
+    );
+    let frame: serde_json::Value =
+        serde_json::from_str(&mcp.read_response(3)).expect("a JSON-RPC frame");
+    assert_eq!(frame["result"]["isError"], true, "{frame}");
+    let text = frame["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text");
+    assert_eq!(ambiguity_refusal(text), refusal);
+    // The label's own spelling is still accepted.
+    mcp.send(
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"lambo_derive","arguments":{"agent_id":"repro","concepts":[{"content":"schema user","concept_type":"entity","depends_on":["second evidence"]}]}}}"#,
+    );
+    let ok = mcp.read_response(4);
+    assert!(ok.contains("\"isError\":false"), "{ok}");
+    mcp.shutdown();
+}

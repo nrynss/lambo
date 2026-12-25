@@ -210,6 +210,15 @@ stay fail-closed and stop until recall succeeds (see
   statement's own word order, or in any order through its durable name. So a content
   reference with a statement's words in another order refuses the call as missing, and
   such a `lambo_record_action.depends_on` text creates a new `Entity`; cite by id or name.
+  *Enforced (#403):* a label text that matches two concepts, a label in another word
+  order and a statement in its own (`user schema` with the Entity `schema user` and the
+  Logic `user schema` both stored, or one of them created by the same call), refuses
+  the whole call and lists both (`ReferenceRefusalKind::AmbiguousText`, or `Ambiguous`
+  for a `lambo_record_action.depends_on` text when both are stored). Use the label's own
+  spelling, the statement's durable name or, in a derive, the type `logic`; or reword. A
+  full node id works in `depends_on` and `against`; as an action, `produces` or
+  `modifies` text, a concept's content or a `parent_of` end it is stored as new text.
+  Never resend the same text hoping for one of the two.
   *Enforced:* a statement whose text reaches a durable name in a word order that is
   neither the name's nor the named statement's refuses the whole call
   (`ReferenceRefusalKind::NameOrder`), and it cannot be stored while the name holds its
