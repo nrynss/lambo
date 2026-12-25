@@ -14,6 +14,7 @@ import LamboProofs.Reserve
 import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
+import LamboProofs.Contract.Planned
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence

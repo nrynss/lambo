@@ -262,6 +262,21 @@ rust = [
   "src/main.rs#allow_embedding_mismatch",
 ]
 
+# The rule planned for #307, which the Rust does not follow yet. It reads the
+# Rust through Reembed.lean, whose entry covers it; the attach, the relabel it
+# is to guard and the pin comparison the guard is to use are listed, so that
+# the change that brings the rule to the Rust flags this file, which then
+# moves into Reembed.lean.
+[[model]]
+lean = "formal/LamboProofs/Contract/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:3ab8687ae47ada2a7bf1ed69be885bbe162b141674cf86ef4a8d94f23c7d334a"
+rust = [
+  "src/memory/builder.rs#build_attach",
+  "src/graph/graph/embeddings.rs#replace_embedding_with_operator_override",
+  "src/embed/canary.rs#compare_pin",
+]
+
 # The store applying a re-embed's batch (#322).
 [[model]]
 lean = "formal/LamboProofs/Contract/Store.lean"

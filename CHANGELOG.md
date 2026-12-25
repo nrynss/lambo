@@ -332,6 +332,17 @@
   backdated (`admissibleB_iff`, `fires_of_old`, `new_only_if_ahead`). The
   models now have 2,497 theorems in 63 files.
 
+- Formal models: the rule #307 is to bring is stated before the Rust, in the
+  planned layer `formal/LamboProofs/Contract/Planned.lean`. Before
+  `--allow-embedding-mismatch` relabels stored vectors, the live embedder must
+  reproduce the canary pin of the stored contract, and that of the live
+  contract if there is one (`attachGuarded_ok_iff`); the guard only refuses
+  (`attachGuarded_only_refuses`), a session without vectors needs no pin
+  (`attachGuarded_no_vectors`), and a guarded relabel leaves every vector in
+  the live embedder's space when the stored vectors are in the space the old
+  pin was taken from (`guarded_relabel_one_space`). The models now have 2,501
+  theorems in 64 files.
+
 ## 0.17.0 (2026-12-23)
 
 ### Highlights

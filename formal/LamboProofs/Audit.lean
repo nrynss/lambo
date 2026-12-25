@@ -13,6 +13,7 @@ import LamboProofs.Reserve
 import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
+import LamboProofs.Contract.Planned
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence
@@ -304,6 +305,11 @@ open Lambo
 #print axioms Contract.reembedOrdered_graph_eq
 #print axioms Contract.reembedBatchOrdered_perm
 #print axioms Contract.missingOnly_contractless_writes_nothing
+-- The override checks the canary pin before it relabels (#307): the planned rule, not in the Rust yet
+#print axioms Contract.attachGuarded_ok_iff
+#print axioms Contract.attachGuarded_only_refuses
+#print axioms Contract.attachGuarded_no_vectors
+#print axioms Contract.guarded_relabel_one_space
 -- Context fitting with truncation (#130)
 #print axioms Fit.fitBlocks_fits
 #print axioms Fit.fitBlocks_of_first_fits
