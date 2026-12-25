@@ -5,7 +5,7 @@
 //!    spellings of the same word must not become two concepts), split camelCase
 //!    boundaries, lowercase, split `[-_ ]` + whitespace, strip stopwords
 //!    (`STOPWORDS`, pinned to the fixture convention
-//!    `scripts/gen-fixtures.py`). See [`normalize_tokens`] for why NFC and not
+//!    `scripts/gen-fixtures.py`). See [`key_tokens`] for why NFC and not
 //!    NFKC.
 //! 2. Stem — Snowball English (Porter2, not the original Porter algorithm)
 //!    via `rust-stemmers` (`Algorithm::English`), the only stemmer. Spec
@@ -29,7 +29,7 @@
 //! currently lowercases before splitting (a latent drift in that script); the
 //! checked-in cases table is the frozen truth and this module matches it.
 //!
-//! Pure by design (the graph owns no lock, spec §6.4): [`normalize_tokens`] and
+//! Pure by design (the graph owns no lock, spec §6.4): [`key_tokens`] and
 //! [`canonical_key`] have no `Graph` dependency, and [`canonicalize`] only reads
 //! through `Graph::synonym` (the graph's own storage — no new synonym storage
 //! here).
@@ -81,7 +81,7 @@ static STEMMER: LazyLock<Stemmer> = LazyLock::new(|| Stemmer::create(Algorithm::
 ///   duplicate/shadow-concept vector, and refusing the character is not the only
 ///   cure: erasing it *before tokenizing* makes the key invariant under it.
 ///
-/// So this table is the **strip** set — [`normalize_tokens`] removes every
+/// So this table is the **strip** set — [`key_tokens`] removes every
 /// codepoint in it, so no invisible character can ever fork a key — and
 /// [`crate::surface::validate`] refuses the whole table **except**
 /// [`TEXT_REQUIRED_INVISIBLE`]. The two rules compose: whatever a caller is
@@ -166,7 +166,7 @@ pub const INVISIBLE_RANGES: &[(char, char)] = &[
 /// None of them can reorder or conceal a visible character — they only join,
 /// separate or restyle adjacent glyphs — so the concealment half of the threat
 /// does not apply. The key-forking half does, and is handled by the fact that
-/// [`normalize_tokens`] strips them like everything else in the table: they are
+/// [`key_tokens`] strips them like everything else in the table: they are
 /// preserved in `content` and erased from `canonical_key`.
 pub const TEXT_REQUIRED_INVISIBLE: &[(char, char)] = &[
     ('\u{034F}', '\u{034F}'),
@@ -182,7 +182,7 @@ fn in_ranges(c: char, ranges: &[(char, char)]) -> bool {
 }
 
 /// Is `c` invisible — see [`INVISIBLE_RANGES`]? Stripped by
-/// [`normalize_tokens`]; refused by the surface unless
+/// [`key_tokens`]; refused by the surface unless
 /// [`is_text_required_invisible`].
 pub fn is_invisible(c: char) -> bool {
     in_ranges(c, INVISIBLE_RANGES)
@@ -210,7 +210,11 @@ fn split_camel_case(s: &str) -> String {
     out
 }
 
-/// Spec §7.1 steps 1–2 — normalize + stem.
+/// Spec §7.1 steps 1–2 — normalize + stem: the words that decide identity.
+/// The canonical key ([`canonical_key`], `canonicalize`), and so the name
+/// key and the key half of an action key, are these words sorted. Whatever
+/// changes them changes stored keys and needs a re-key in `lambo provision`.
+/// Recall's keyword index reads [`normalize_tokens`] instead (#374).
 ///
 /// **Invisible codepoints stripped and Unicode NFC first**, then split
 /// camelCase boundaries on the original case, split on `-`, `_` and
@@ -284,10 +288,18 @@ fn split_camel_case(s: &str) -> String {
 /// which `name_key`, `derive` and `record_action` refuse. Text without an
 /// empty stem keys exactly as before (Lean `Canonical.keyF_eq_key`,
 /// `Canonical.keyF_tidy`).
-pub fn normalize_tokens(content: &str) -> Vec<String> {
+pub fn key_tokens(content: &str) -> Vec<String> {
     let mut out = tokens(content, true);
     out.retain(|t| !t.is_empty());
     out
+}
+
+/// The terms recall's keyword index reads from a text, for stored content
+/// and for a query alike (`src/graph/index.rs`). Never an input to a
+/// canonical key, an order sequence, an action key or a name key: those read
+/// [`key_tokens`] and [`ordered_stems`] (#374).
+pub fn normalize_tokens(content: &str) -> Vec<String> {
+    key_tokens(content)
 }
 
 /// Whether `token` is identifier-like and therefore not stemmed (#148).
@@ -382,14 +394,14 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
 /// decides whether two statements with one canonical key are one concept
 /// ([`same_concept`]).
 ///
-/// The same pipeline as [`normalize_tokens`] (invisible codepoints stripped,
+/// The same pipeline as [`key_tokens`] (invisible codepoints stripped,
 /// NFC, camelCase split, split on `-`, `_` and whitespace, lowercase,
 /// stopwords dropped, Snowball English stems except for identifier tokens,
 /// empty stems dropped) with one change: a word written exactly `A` that is
 /// not the text's first word is kept, as the stem `a`. The case is read
 /// before the lowercasing, and "first" counts the words after the split,
 /// stopwords included. So `migrate A to B` (`migrat a b`) and
-/// `migrate B to A` (`migrat b a`) differ, where [`normalize_tokens`] gives
+/// `migrate B to A` (`migrat b a`) differ, where [`key_tokens`] gives
 /// `migrat b` for both; a lowercase article (`store holds a lease`) and a
 /// first-word `A` (`A lease expires`) are still dropped.
 ///
@@ -398,7 +410,7 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
 /// written, so a sequence read through one could make two stored statements
 /// the same concept with no write to either. Lean: `Statement.orderF`
 /// (`formal/LamboProofs/Statement/Spec.lean`); `Statement.orderF_eq_tokensF`
-/// says it is [`normalize_tokens`] for text with no `A` after its first
+/// says it is [`key_tokens`] for text with no `A` after its first
 /// word.
 pub fn ordered_stems(content: &str) -> Vec<String> {
     written(content)
@@ -517,7 +529,7 @@ fn tokens_to_key(stems: &mut [String]) -> String {
 /// Spec §7.1 steps 1–4 — full canonical-key derivation.
 ///
 /// RAW-input synonym lookup FIRST (trimmed, as-is, per the pinned fixture
-/// convention), then [`normalize_tokens`], token-sort, join with single spaces.
+/// convention), then [`key_tokens`], token-sort, join with single spaces.
 ///
 /// Synonym keys are matched EXACTLY on the trimmed input: case-sensitive, no
 /// case folding, no whitespace collapsing beyond the leading/trailing trim.
@@ -525,7 +537,7 @@ fn tokens_to_key(stems: &mut [String]) -> String {
 pub fn canonical_key(content: &str, synonyms: impl Fn(&str) -> Option<&str>) -> String {
     let raw = content.trim();
     let effective = synonyms(raw).unwrap_or(raw);
-    tokens_to_key(&mut normalize_tokens(effective))
+    tokens_to_key(&mut key_tokens(effective))
 }
 
 /// Outcome of step 5 — matching a derived key against the graph.
@@ -670,8 +682,8 @@ pub(crate) fn name_leg(
 pub(crate) fn text_key(content: &str, graph: &Graph) -> String {
     let raw = content.trim();
     match graph.synonym(raw) {
-        Some(mapped) => tokens_to_key(&mut normalize_tokens(mapped)),
-        None => tokens_to_key(&mut normalize_tokens(raw)),
+        Some(mapped) => tokens_to_key(&mut key_tokens(mapped)),
+        None => tokens_to_key(&mut key_tokens(raw)),
     }
 }
 #[cfg(test)]
@@ -849,18 +861,18 @@ mod tests {
     #[test]
     fn normalize_splits_camel_case_on_original_case() {
         // Boundary must be seen before lowercasing ("UserSchema" -> user + schema).
-        assert_eq!(normalize_tokens("UserSchema"), vec!["user", "schema"]);
-        assert_eq!(normalize_tokens("registerUser"), vec!["regist", "user"]);
+        assert_eq!(key_tokens("UserSchema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("registerUser"), vec!["regist", "user"]);
     }
 
     #[test]
     fn normalize_splits_hyphen_underscore_mix() {
-        assert_eq!(normalize_tokens("user-schema"), vec!["user", "schema"]);
-        assert_eq!(normalize_tokens("user_schema"), vec!["user", "schema"]);
-        assert_eq!(normalize_tokens("user-_schema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("user-schema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("user_schema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("user-_schema"), vec!["user", "schema"]);
         // '.' is not a split char — "v1.2" stays one token.
         assert_eq!(
-            normalize_tokens("auth-middleware_v1.2"),
+            key_tokens("auth-middleware_v1.2"),
             vec!["auth", "middlewar", "v1.2"]
         );
     }
@@ -868,23 +880,23 @@ mod tests {
     #[test]
     fn normalize_strips_stopwords_and_lowercases() {
         assert_eq!(
-            normalize_tokens("THE user schema api"),
+            key_tokens("THE user schema api"),
             vec!["user", "schema", "api"]
         );
         // Stopword-only input -> empty (sort/join downstream yields "").
-        assert!(normalize_tokens("the and of").is_empty());
+        assert!(key_tokens("the and of").is_empty());
     }
 
     #[test]
     fn normalize_empty_input_yields_empty_vec() {
-        assert!(normalize_tokens("").is_empty());
-        assert!(normalize_tokens("   ").is_empty());
-        assert!(normalize_tokens("-_").is_empty());
+        assert!(key_tokens("").is_empty());
+        assert!(key_tokens("   ").is_empty());
+        assert!(key_tokens("-_").is_empty());
     }
 
     #[test]
     fn normalize_keeps_input_order_no_sort() {
-        assert_eq!(normalize_tokens("schema user"), vec!["schema", "user"]);
+        assert_eq!(key_tokens("schema user"), vec!["schema", "user"]);
     }
 
     #[test]
@@ -955,7 +967,7 @@ mod tests {
             canonical_key(nfd, no_synonym),
             "canonical equivalence must collapse to one key"
         );
-        assert_eq!(normalize_tokens(nfc), normalize_tokens(nfd));
+        assert_eq!(key_tokens(nfc), key_tokens(nfd));
 
         // Step 5 follows: the decomposed spelling matches the concept created
         // from the composed one. Pre-fix this was Unmatched — a duplicate.
@@ -1391,11 +1403,11 @@ mod tests {
         assert!(is_identifier_token("v2"));
         assert!(!is_identifier_token("schemas"));
         assert_eq!(
-            normalize_tokens("Release 2122de39e47e schemas"),
+            key_tokens("Release 2122de39e47e schemas"),
             vec!["releas", "2122de39e47e", "schema"]
         );
         assert_eq!(
-            normalize_tokens("configs/release.yaml"),
+            key_tokens("configs/release.yaml"),
             vec!["configs/release.yaml"]
         );
         assert_ne!(
@@ -1432,7 +1444,7 @@ mod tests {
             "",
             "the stemmer still yields an empty stem"
         );
-        assert_eq!(normalize_tokens("''s-lease"), vec!["leas"]);
+        assert_eq!(key_tokens("''s-lease"), vec!["leas"]);
         assert_eq!(canonical_key("''s-lease", no_synonym), "leas");
         assert_eq!(
             canonical_key("''s-lease", no_synonym),

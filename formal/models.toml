@@ -871,7 +871,7 @@ rust = [
   "src/graph/canonical.rs#is_separator",
   "src/graph/canonical.rs#is_label",
   "src/graph/canonical.rs#same_concept",
-  "src/graph/canonical.rs#normalize_tokens",
+  "src/graph/canonical.rs#key_tokens",
   "src/graph/canonical.rs#tokens",
   "src/graph/canonical.rs#STOPWORDS",
   "src/graph/graph/keys.rs",

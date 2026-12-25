@@ -159,11 +159,11 @@ fn ordered_stems_keeps_the_written_order_and_a_later_capital_a() {
     );
 }
 
-/// Without an `A` after the first word the sequence is `normalize_tokens`
+/// Without an `A` after the first word the sequence is `key_tokens`
 /// (Lean `Statement.orderF_eq_tokensF`), and sorted it is always a superset
 /// of the key's stems.
 #[test]
-fn ordered_stems_is_normalize_tokens_without_a_later_capital_a() {
+fn ordered_stems_is_key_tokens_without_a_later_capital_a() {
     for text in [
         "the store depends on the embedder",
         "A lease expires",
@@ -172,11 +172,11 @@ fn ordered_stems_is_normalize_tokens_without_a_later_capital_a() {
         "''s-lease of the writer",
         "",
     ] {
-        assert_eq!(ordered_stems(text), normalize_tokens(text), "{text:?}");
+        assert_eq!(ordered_stems(text), key_tokens(text), "{text:?}");
     }
     assert_ne!(
         ordered_stems("migrate A to B"),
-        normalize_tokens("migrate A to B")
+        key_tokens("migrate A to B")
     );
 }
 

@@ -104,7 +104,7 @@ Results:
   content reference resolves to, and its one ambiguity; `dedupe_same`, `dedupe_joins`: the
   cross-layer key dedupe groups same concepts and only those.
 * `orderF_eq_tokensF`: without an `A` after the first word the order sequence is
-  `normalize_tokens`.
+  `key_tokens`.
 * An action is a sentence (`Kind.action`), so every result above about `same` and about a
   sentence holds for it: its reverse is a new concept, and an action text that reaches a durable
   name is the name's target only in the target's word order. `actionKey_iff`, `actionKey_apart`:
@@ -184,7 +184,7 @@ def keepOrder (stop : Token → Bool) : List Token → List Token
       ws.filter (fun t => !stop (lower t) || t == ['A'])).map lower
 
 /-- `ordered_stems` (`src/graph/canonical.rs`): the kept words in the order
-written, stemmed as `normalize_tokens` stems them, empty stems dropped. Never sorted, and no
+written, stemmed as `key_tokens` stems them, empty stems dropped. Never sorted, and no
 synonym lookup. -/
 def orderF (stop : Token → Bool) (stem : Token → Token) (s : Text) : List Token :=
   dropEmpty ((keepOrder stop (written s)).map (stemOrKeep stem))
@@ -820,7 +820,7 @@ abbrev Spec.dedupe_joins : Prop :=
     (∃ grp ∈ dedupe ord hits, ∀ m ∈ grp, same ord c m = true) →
     (dedupe ord (hits ++ [c])).length = (dedupe ord hits).length
 
-/-- For text with no `A` after its first word, the order sequence is `normalize_tokens`
+/-- For text with no `A` after its first word, the order sequence is `key_tokens`
 (`Canonical.tokensF`): the stems the key sorts, before the sort. -/
 abbrev Spec.orderF_eq_tokensF : Prop :=
   ∀ (stop : Token → Bool) (stem : Token → Token) (s : Text),
