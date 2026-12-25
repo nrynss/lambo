@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # The checks to run on this machine before every push. A pull request runs only
-# formatting, clippy, and the docs and Lean checks; the tests and the other
-# feature builds run in CI for a release only, so a test that fails is caught
-# here or not until then. See scripts/ci/README.md.
+# formatting, clippy, and the script, docs and Lean checks; the Rust tests and
+# the other feature builds run in CI for a release only, so a test that fails is
+# caught here or not until then. See scripts/ci/README.md.
 #
 #   scripts/pre-push.sh          run what the change since origin/main needs
 #   scripts/pre-push.sh --all    run everything, whatever changed
