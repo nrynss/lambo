@@ -74,11 +74,11 @@ class Slice:
         self.writers[0].write_text(json.dumps({"writer": "model-w", "tasks": rows[:2]}), encoding="utf-8")
         self.writers[1].write_text(json.dumps(rows[2:]), encoding="utf-8")
 
-    def run(self, *argv, target=2):
+    def run(self, *argv, target=2, per_class=2):
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             try:
-                code = ab.main([argv[0], "--work", str(self.work), "--root", str(self.root), *argv[1:]], target)
+                code = ab.main([argv[0], "--work", str(self.work), "--root", str(self.root), *argv[1:]], target, per_class)
             except SystemExit as e:
                 code = e.code
         return code, out.getvalue() + err.getvalue()
@@ -106,7 +106,7 @@ class Slice:
 
     def freeze(self):
         return self.run("freeze", "--writer-model", "model-w", "--family", "F", "--standing-context",
-                        "AGENTS.md of this repository", "--date", "2026-12-26")
+                        "AGENTS.md of this repository", "--date", "2026-12-26", "--note", "a note")
 
 
 def leaks(out, s):
@@ -240,7 +240,8 @@ class StopAndFreeze(unittest.TestCase):
                          (2, cb.SEED, 2, ["calibration", "evaluation"]))
         self.assertEqual(m["labellers"], {"a": {"model": "model-one", "family": "F"},
                                           "b": {"model": "model-two", "family": "F"}})
-        self.assertEqual(m["sessions"], {"standing_context": ["AGENTS.md of this repository"]})
+        self.assertEqual(m["sessions"], {"standing_context": ["AGENTS.md of this repository"],
+                                         "notes": ["a note"]})
         self.assertEqual(m["counts"]["evaluation"]["no_answer"], 2)
         self.assertEqual(m["dates"], {"frozen": "2026-12-26"})
         self.assertEqual(set(m["sha256"]), {"PROTOCOL.md", "agreement.json", "corpus.json", "groups.json",
@@ -259,7 +260,7 @@ class StopAndFreeze(unittest.TestCase):
         self.assertEqual(code, 0, out)
         m = json.loads((s.blind / "manifest.json").read_text(encoding="utf-8"))
         self.assertEqual(m["short_sides"], ["calibration", "evaluation"])
-        self.assertEqual(m["sessions"], {"standing_context": []})
+        self.assertEqual(m["sessions"], {"standing_context": [], "notes": []})
         self.assertEqual(cb.check(s.blind, s.root)[0], [])
 
     def test_disputes_are_kept_and_low_kappa_blocks_the_freeze(self):
@@ -306,6 +307,83 @@ class StopAndFreeze(unittest.TestCase):
         p.unlink()
         code, out = s.run("status")
         self.assertIn("batch 1 lacks a label file", out)
+
+
+class Audit(unittest.TestCase):
+    def frozen(self):
+        s = Slice(self)
+        s.questions()
+        s.label(1)
+        s.label(2)
+        self.assertEqual(s.freeze()[0], 0)
+        return s
+
+    def test_the_sheet_is_drawn_with_the_seed_and_holds_no_label(self):
+        s = self.frozen()
+        code, out = s.run("audit-sheet")
+        self.assertEqual(code, 0, out)
+        self.assertIn("audit sheet: 4 questions and 2 concepts", out)
+        self.assertFalse(leaks(out, s))
+        path = s.work / "audit" / "sheet.json"
+        sheet = json.loads(path.read_text(encoding="utf-8"))
+        queries = json.loads((s.blind / "queries.json").read_text(encoding="utf-8"))
+        kind = {q["id"]: q["kind"] for q in queries}
+        self.assertEqual(sorted(kind[q["id"]] for q in sheet["questions"]), ["answerable"] * 2 + ["no_answer"] * 2)
+        for q in sheet["questions"]:
+            self.assertEqual(set(q), {"id", "query", "answers", "helps"})
+            self.assertIsNone(q["answers"])
+        rest = json.dumps(sheet).replace(json.dumps(sheet["instructions"]), "")
+        for hidden in ("answerable", "no_answer", "kind", "model-one", "side", "issue"):
+            self.assertNotIn(hidden, rest)
+        first = path.read_text(encoding="utf-8")
+        s.run("audit-sheet")
+        self.assertEqual(path.read_text(encoding="utf-8"), first)
+        want = random.Random(f"{cb.SEED}:audit:no_answer").sample(
+            sorted(i for i, k in kind.items() if k == "no_answer"), 2)
+        self.assertTrue(set(want) <= {q["id"] for q in sheet["questions"]})
+        self.assertFalse((s.blind / "audit").exists())
+
+    def test_the_score_counts_where_the_owner_differs(self):
+        s = self.frozen()
+        s.run("audit-sheet")
+        path = s.work / "audit" / "sheet.json"
+        sheet = json.loads(path.read_text(encoding="utf-8"))
+        code, out = s.run("audit-score")
+        self.assertEqual(code, 2)
+        self.assertIn("4 of 4 questions are not filled in", out)
+        queries = {q["id"]: q for q in json.loads((s.blind / "queries.json").read_text(encoding="utf-8"))}
+        flipped = None
+        for q in sheet["questions"]:
+            issue = queries[q["id"]]["issue"]
+            q["answers"], q["helps"] = ([s.concept[issue]] if issue in TEXT else []), []
+            if flipped is None and issue in TEXT:       # the owner finds one "answerable" question unanswered
+                flipped, q["answers"] = q["id"], []
+        path.write_text(json.dumps(sheet), encoding="utf-8")
+        code, out = s.run("audit-score")
+        self.assertEqual(code, 0, out)
+        self.assertIn("audit: 4 questions; answerable: 1 of 2 wrong; no_answer: 0 of 2 wrong", out)
+        self.assertFalse(leaks(out, s))
+        r = json.loads((s.work / "audit" / "result.json").read_text(encoding="utf-8"))
+        self.assertEqual(r["wrong"], [{"id": flipped, "agreed": "answerable", "owner": "no_answer"}])
+        self.assertEqual((r["error_rate"], r["classes"]["no_answer"]["error_rate"]), (0.25, 0.0))
+        sheet["questions"][0]["helps"] = ["bc-999"]
+        path.write_text(json.dumps(sheet), encoding="utf-8")
+        self.assertIn("not in the corpus", s.run("audit-score")[1])
+
+    def test_wilson_interval(self):
+        lo, hi = ab.wilson(0, 20)
+        self.assertEqual(lo, 0.0)
+        self.assertAlmostEqual(hi, 0.1611, places=3)       # 3.84 / 23.84
+        lo, hi = ab.wilson(10, 20)
+        self.assertAlmostEqual(lo, 0.2993, places=3)
+        self.assertAlmostEqual(hi, 0.7007, places=3)
+        self.assertIsNone(ab.wilson(0, 0))
+
+    def test_too_few_agreed_questions_is_said(self):
+        s = self.frozen()
+        code, out = s.run("audit-sheet", per_class=20)
+        self.assertEqual(code, 2)
+        self.assertIn("only 4 agreed answerable questions, 20 are needed", out)
 
 
 if __name__ == "__main__":

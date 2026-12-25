@@ -22,8 +22,17 @@ for the labellers go to a work folder outside the repository.
     # 4. At the stop: the committed files and the manifest.
     python3 scripts/eval/assemble_blind.py freeze --work $W \
         --writer-model <id> --family Claude \
-        --standing-context "AGENTS.md of this repository" "the operator's agent rules"
+        --standing-context "AGENTS.md of this repository" "the operator's agent rules" \
+        --note "anything about how the sessions were run that a reader must know"
     python3 scripts/eval/check_blind.py
+
+    # 5. The owner's audit (PROTOCOL.md section 10): 20 agreed questions of
+    #    each class, drawn with the seed, without the model labels.
+    python3 scripts/eval/assemble_blind.py audit-sheet --work $W
+    #    The owner fills `answers` and `helps` of every row of
+    #    $W/audit/sheet.json (two empty lists mean "no answer"), then:
+    python3 scripts/eval/assemble_blind.py audit-score --work $W
+    #    which writes $W/audit/result.json. The sheet stays out of the repository.
 
 A writer file is a list of `{"group", "issue", "questions": [eight texts]}`,
 or `{"writer": model id, "tasks": that list}`. Each task of the sheet must be
@@ -225,7 +234,7 @@ def frozen(pool: dict, corpus: list[dict], models: dict, rows: dict, prog: dict,
 
 
 def freeze(blind: Path, pool: dict, corpus, models, rows, prog, keep, writer: str, family: str,
-           standing: list[str], date: str, resamples: int = 2000) -> dict:
+           standing: list[str], date: str, notes: list[str] = (), resamples: int = 2000) -> dict:
     queries, a, b = frozen(pool, corpus, models, rows, prog, keep)
     dump(blind / "queries.json", queries)
     dump(blind / "labels-a.json", a)
@@ -237,7 +246,7 @@ def freeze(blind: Path, pool: dict, corpus, models, rows, prog, keep, writer: st
         "protocol_revision": PROTOCOL_REVISION, "seed": cb.SEED, "dates": {"frozen": date},
         "labellers": {s: {"model": models[s], "family": family} for s in SLOTS},
         "writer": {"model": writer},
-        "sessions": {"standing_context": standing},
+        "sessions": {"standing_context": standing, "notes": list(notes)},
         "audit": "model labels, not audited",
         "batches_labelled": keep, "questions": len(queries), "removed_before_labelling": pool["removed"],
         "counts": counts,
@@ -248,9 +257,69 @@ def freeze(blind: Path, pool: dict, corpus, models, rows, prog, keep, writer: st
     return manifest
 
 
-def main(argv: list[str] | None = None, target: int = TARGET) -> int:
+AUDIT_PER_CLASS = 20
+AUDIT_CLASSES = ("answerable", "no_answer")
+
+
+def audit_sheet(queries: list[dict], corpus: list[dict], instructions: str, per_class: int = AUDIT_PER_CLASS) -> dict:
+    """`per_class` agreed questions of each class, drawn with the seed, in a
+    seeded order, with the corpus and without any model label."""
+    drawn = []
+    for cls in AUDIT_CLASSES:
+        ids = sorted(q["id"] for q in queries if q["kind"] == cls)
+        if len(ids) < per_class:
+            raise Problem(f"only {len(ids)} agreed {cls} questions, {per_class} are needed")
+        drawn += random.Random(f"{cb.SEED}:audit:{cls}").sample(ids, per_class)
+    random.Random(f"{cb.SEED}:audit:order").shuffle(drawn)
+    text = {q["id"]: q["query"] for q in queries}
+    concepts = sorted(corpus, key=lambda c: c["id"])
+    random.Random(f"{cb.SEED}:audit:corpus").shuffle(concepts)
+    return {"instructions": instructions,
+            "how_to_fill": "For every question set `answers` and `helps` to lists of concept ids. Two empty "
+                           "lists mean no concept answers or helps. Leave nothing as null.",
+            "corpus": [{"id": c["id"], "text": c["text"]} for c in concepts],
+            "questions": [{"id": i, "query": text[i], "answers": None, "helps": None} for i in drawn]}
+
+
+def wilson(errors: int, n: int) -> list[float] | None:
+    """The 95% Wilson interval of errors / n."""
+    if not n:
+        return None
+    z, p = 1.959964, errors / n
+    mid, half = p + z * z / (2 * n), z * ((p * (1 - p) + z * z / (4 * n)) / n) ** 0.5
+    return [max(0.0, (mid - half) / (1 + z * z / n)), min(1.0, (mid + half) / (1 + z * z / n))]
+
+
+def audit_score(filled: dict, queries: list[dict], corpus: list[dict]) -> dict:
+    """The owner's class of each audited question against the agreed one."""
+    kind = {q["id"]: q["kind"] for q in queries}
+    known = {c["id"] for c in corpus}
+    rows = filled.get("questions", [])
+    if any(r.get("id") not in kind or kind[r["id"]] not in AUDIT_CLASSES for r in rows) \
+            or len({r["id"] for r in rows}) != len(rows):
+        raise Problem("the sheet holds a question that is not an agreed question of the slice, or a repeat")
+    blank = sum(not (isinstance(r.get("answers"), list) and isinstance(r.get("helps"), list)) for r in rows)
+    if blank:
+        raise Problem(f"{blank} of {len(rows)} questions are not filled in")
+    if any(not set(r["answers"] + r["helps"]) <= known for r in rows):
+        raise Problem("the sheet names a concept that is not in the corpus")
+    out = {"audited": len(rows), "classes": {}, "wrong": []}
+    for cls in AUDIT_CLASSES:
+        mine = [(r["id"], agreement.class_of(r["answers"], r["helps"])) for r in rows if kind[r["id"]] == cls]
+        wrong = [(i, c) for i, c in mine if c != cls]
+        out["classes"][cls] = {"audited": len(mine), "wrong": len(wrong),
+                               "error_rate": len(wrong) / len(mine) if mine else None,
+                               "interval_95": wilson(len(wrong), len(mine))}
+        out["wrong"] += [{"id": i, "agreed": cls, "owner": c} for i, c in wrong]
+    total = sum(c["wrong"] for c in out["classes"].values())
+    out["error_rate"] = total / len(rows) if rows else None
+    out["interval_95"] = wilson(total, len(rows))
+    return out
+
+
+def main(argv: list[str] | None = None, target: int = TARGET, per_class: int = AUDIT_PER_CLASS) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("step", choices=["questions", "sheets", "status", "freeze"])
+    ap.add_argument("step", choices=["questions", "sheets", "status", "freeze", "audit-sheet", "audit-score"])
     ap.add_argument("--work", type=Path, required=True, help="a folder outside the repository")
     ap.add_argument("--root", type=Path, default=cb.ROOT)
     ap.add_argument("--tasks", type=Path)
@@ -259,6 +328,7 @@ def main(argv: list[str] | None = None, target: int = TARGET) -> int:
     ap.add_argument("--writer-model")
     ap.add_argument("--family")
     ap.add_argument("--standing-context", nargs="*")
+    ap.add_argument("--note", action="append", default=[], help="a fact about the sessions, for the manifest")
     ap.add_argument("--date", default=datetime.date.today().isoformat())
     a = ap.parse_args(argv)
     root, work = a.root.resolve(), a.work.resolve()
@@ -276,6 +346,21 @@ def main(argv: list[str] | None = None, target: int = TARGET) -> int:
             print(f"{pool['written']} questions written; removed {pool['removed']['private']} with private text "
                   f"and {pool['removed']['repeated']} repeats; {len(pool['questions'])} in the pool; per batch "
                   + ", ".join(str(per[b]) for b in sorted(per)))
+            return 0
+        if a.step.startswith("audit"):
+            queries = load(blind / "queries.json")
+            if a.step == "audit-sheet":
+                text = labeller_text((blind / "PROTOCOL.md").read_text(encoding="utf-8"))
+                made = audit_sheet(queries, corpus, text, per_class)
+                dump(work / "audit" / "sheet.json", made)
+                print(f"audit sheet: {len(made['questions'])} questions and {len(corpus)} concepts in "
+                      f"{work / 'audit' / 'sheet.json'}")
+                return 0
+            result = audit_score(load(work / "audit" / "sheet.json"), queries, corpus)
+            dump(work / "audit" / "result.json", result)
+            print(f"audit: {result['audited']} questions; "
+                  + "; ".join(f"{c}: {v['wrong']} of {v['audited']} wrong" for c, v in result["classes"].items())
+                  + f"; result in {work / 'audit' / 'result.json'}")
             return 0
         pool = load(work / "pool.json")
         if a.step == "sheets":
@@ -306,7 +391,7 @@ def main(argv: list[str] | None = None, target: int = TARGET) -> int:
         if done > keep:
             print(f"batches {keep + 1} to {done} were labelled after the stop and are left out")
         m = freeze(blind, pool, corpus, models, rows, prog, keep, a.writer_model, a.family,
-                   a.standing_context, a.date)
+                   a.standing_context, a.date, a.note)
         bad, ran = cb.check(blind, root)
         print(f"frozen: {m['questions']} questions in {keep} batches; short sides {m['short_sides'] or 'none'}; "
               f"check_blind ({', '.join(ran)}): {len(bad)} problems")
