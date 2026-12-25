@@ -63,9 +63,11 @@
 //! a name that [`name_key`](crate::graph::names::name_key) now refuses, two
 //! names bound to two concepts that now share a key, a name whose new key
 //! another concept holds, or a row that holds another row's placeholder
-//! (a key no rule derives). Which name gives way is the operator's choice:
-//! delete one `concept_names` row and provision again. Other sessions of
-//! the store are not affected.
+//! (a key no rule derives). It does not load: the names and the placeholder
+//! are refused by the load check. Which name gives way is the operator's
+//! choice: delete one `concept_names` row and provision again. A row on
+//! another's placeholder is given its own, and the next run gives it the key
+//! of its text. Other sessions of the store are not affected.
 //!
 //! Every row whose stored key changes is parked on its placeholder between
 //! the two update passes, actions included, so no intermediate state trips
@@ -208,7 +210,11 @@ impl std::fmt::Display for Blocked {
             ),
             Blocked::PlaceholderTaken { id, holder } => write!(
                 f,
-                "concept {holder} is stored under the re-key placeholder of concept {id}"
+                "concept {holder} is stored under the re-key placeholder of concept {id} (`UPDATE \
+                 concepts SET canonical_key = replace(canonical_key, '{}', '{}') WHERE id = \
+                 '{holder}'` gives it its own)",
+                placeholder_key(id),
+                placeholder_key(holder)
             ),
         }
     }
@@ -519,18 +525,16 @@ fn plan_session(
         .collect();
 
     // A row that holds the placeholder of another: no rule derives such a
-    // key, and parking the other row there would break the unique index.
-    let by_lookup: HashMap<&str, &str> = planned
-        .iter()
-        .map(|p| (p.lookup, p.row.id.as_str()))
-        .collect();
+    // key, and parking the other row there would break the unique index. The
+    // load check refuses the same rows (`Graph::assert_invariants`).
     for p in &planned {
-        if let Some(&holder) = by_lookup.get(placeholder_key(&p.row.id).as_str())
-            && holder != p.row.id
+        if let Some(id) = placeholder_owner(p.lookup)
+            && id != p.row.id
+            && planned.iter().any(|other| other.row.id == id)
         {
             blocked.push(Blocked::PlaceholderTaken {
-                id: p.row.id.clone(),
-                holder: holder.to_string(),
+                id: id.to_string(),
+                holder: p.row.id.clone(),
             });
         }
     }
@@ -734,7 +738,15 @@ pub const DELETE_SYNONYM_ROW: &str =
 /// so no derived key contains `lambo-rekey`; and it is plain text, which
 /// Postgres accepts (it refuses NUL).
 pub fn placeholder_key(id: &str) -> String {
-    format!("~lambo-rekey~:{id}")
+    format!("{PLACEHOLDER}{id}")
+}
+
+const PLACEHOLDER: &str = "~lambo-rekey~:";
+
+/// The id of the row whose placeholder `key` is ([`placeholder_key`]), if it
+/// is one.
+pub fn placeholder_owner(key: &str) -> Option<&str> {
+    key.strip_prefix(PLACEHOLDER)
 }
 
 /// Where a durable name's row is parked between the two update passes:
@@ -791,10 +803,21 @@ pub fn report(plan: &RekeyPlan) -> String {
                 reasons.join(", and ")
             ));
         }
-        out.push_str(&format!(
-            ". To unblock a session, choose the name that gives way, delete its row \
-             ({DELETE_NAME_ROW}), and run `lambo provision` again. "
-        ));
+        let (rows, over_names): (Vec<&Blocked>, Vec<&Blocked>) = plan
+            .blocked
+            .iter()
+            .flat_map(|b| &b.reasons)
+            .partition(|r| matches!(r, Blocked::PlaceholderTaken { .. }));
+        out.push_str(". To unblock a session, ");
+        if !over_names.is_empty() {
+            out.push_str(&format!(
+                "choose the name that gives way, delete its row ({DELETE_NAME_ROW}), "
+            ));
+        }
+        if !rows.is_empty() {
+            out.push_str("run the UPDATE given with the concept, ");
+        }
+        out.push_str("and run `lambo provision` again. ");
     }
     out.push_str(&format!(
         "re-keyed {} concept(s) and {} durable name(s) to the current canonical-key rule \
@@ -1387,6 +1410,14 @@ mod tests {
         let line = report(&plan);
         assert!(line.starts_with("1 session(s) BLOCKED"), "{line}");
         assert!(line.contains("placeholder of concept a"), "{line}");
+        assert!(line.contains("UPDATE concepts"), "{line}");
+        assert!(!line.contains("the name that gives way"), "{line}");
+        // Also when a is on its placeholder itself, which a statement can
+        // share with it.
+        let mut both = rows.clone();
+        both[0].canonical_key = placeholder_key("a");
+        both[1].concept_type = ConceptType::Logic;
+        assert_eq!(plan_rekey(&both, &none(), &[]).blocked, plan.blocked);
         // Another session's row does not block it, and is not blocked by it.
         let mut other = rows.clone();
         other[1].session_id = "t".into();

@@ -15,10 +15,11 @@ use crate::types::{Concept, ConceptType, EdgeType, LamboError, Node, NodeId};
 impl Graph {
     /// Verify every §5.7 invariant, collecting all violations into one error:
     /// session consistency, edge endpoints, natural-key uniqueness, one
-    /// concept per canonical key and word order (#375), finite
-    /// non-negative weights, the temporal chain, Derives coverage, and
-    /// acyclicity of `Causal ∪ Dependency` and, separately, of `Hierarchical`.
-    /// `Ok(())` when the graph is well-formed.
+    /// concept per canonical key and word order (#375), no concept on the
+    /// re-key placeholder of another (#374), finite non-negative weights, the
+    /// temporal chain, Derives coverage, and acyclicity of
+    /// `Causal ∪ Dependency` and, separately, of `Hierarchical`. `Ok(())`
+    /// when the graph is well-formed.
     pub fn assert_invariants(&self) -> Result<(), LamboError> {
         let mut v: Vec<String> = Vec::new();
         for (key, name) in &self.names {
@@ -196,6 +197,26 @@ impl Graph {
         for c in self.concepts() {
             if let Some(wrong) = crate::graph::stored_key::action_key_error(c) {
                 v.push(wrong);
+            }
+        }
+
+        // The placeholder of another concept is no key a write gives. The
+        // re-key leaves such a session as it was (`Blocked::PlaceholderTaken`),
+        // so its other keys can be those of an older rule, which no other
+        // check sees (#374).
+        for c in self.concepts() {
+            if let Some(owner) = crate::store::rekey::placeholder_owner(c.lookup_key())
+                && self
+                    .concepts()
+                    .any(|other| other.id != c.id && other.id.to_string() == owner)
+            {
+                v.push(format!(
+                    "concept {} is stored under the re-key placeholder of concept {owner}, and \
+                     the re-key leaves such a session as it was. Stop every process on the \
+                     store and run `lambo provision --rekey`; its report gives the statement \
+                     that ends this",
+                    c.id
+                ));
             }
         }
 

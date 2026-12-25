@@ -323,58 +323,6 @@ async fn reserved_lease_rows_do_not_block_the_rekey() {
     );
 }
 
-/// Keys are caller-supplied, so a concept may already hold another row's
-/// placeholder, a key no rule derives. Parking the other row there would
-/// trip the unique index, so the session is blocked: the report names both
-/// rows and nothing is written. Once the squatter has another key, provision
-/// re-keys the session.
-#[tokio::test]
-async fn a_taken_placeholder_blocks_the_session_and_nothing_is_written() {
-    let (store, _) =
-        legacy_store(&["build 2122de39e47e", "release 2122de39e47e", "squatter"]).await;
-    let id_of = |content: &'static str| {
-        let pool = store.pool().clone();
-        async move {
-            sqlx::query_scalar::<_, String>("SELECT id FROM concepts WHERE content = ?")
-                .bind(content)
-                .fetch_one(&pool)
-                .await
-                .unwrap()
-        }
-    };
-    let id = id_of("build 2122de39e47e").await;
-    let squatter = id_of("squatter").await;
-    sqlx::query("UPDATE concepts SET canonical_key = ? WHERE content = 'squatter'")
-        .bind(placeholder_key(&id))
-        .execute(store.pool())
-        .await
-        .unwrap();
-    let before = keys(&store).await;
-    let plan = store.rekey_canonical_keys(false).await.unwrap();
-    assert!(
-        plan.changes.is_empty() && plan.collisions.is_empty(),
-        "{plan:?}"
-    );
-    assert_eq!(plan.blocked.len(), 1, "{plan:?}");
-    assert_eq!(
-        plan.blocked[0].reasons,
-        [Blocked::PlaceholderTaken {
-            id,
-            holder: squatter
-        }]
-    );
-    assert_eq!(keys(&store).await, before);
-    assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_OPEN));
-
-    sqlx::query("UPDATE concepts SET canonical_key = 'squatter' WHERE content = 'squatter'")
-        .execute(store.pool())
-        .await
-        .unwrap();
-    let plan = store.rekey_canonical_keys(false).await.unwrap();
-    assert_eq!(plan.changes.len(), 2, "{plan:?}");
-    assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_VALUE));
-}
-
 async fn marker(store: &SqliteStore) -> Option<String> {
     sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
         .bind(crate::store::rekey::REKEY_MARKER_KEY)
@@ -1352,6 +1300,58 @@ mod outer_marks {
                 &ordered_stems("ship it")
             )
         );
+    }
+
+    /// Keys are caller-supplied, so a concept may already hold another row's
+    /// placeholder, a key no rule derives. Parking the other row there would
+    /// trip the unique index, so the session is blocked: nothing is written,
+    /// the load refuses the session, and its error leads to the report. The
+    /// statement in the report gives the squatter its own placeholder, and
+    /// provision then re-keys both.
+    #[tokio::test]
+    async fn a_taken_placeholder_blocks_the_session_and_nothing_is_written() {
+        let _quiet = crate::test_util::quiet_logs();
+        let texts = ["ship the build.", "some other text."];
+        let (_dir, store) = store_before_374(&texts.map(|t| (t, Entity))).await;
+        let id = id_of(&store, texts[0]).await;
+        let holder = id_of(&store, texts[1]).await;
+        sqlx::query("UPDATE concepts SET canonical_key = ? WHERE id = ?")
+            .bind(placeholder_key(&id))
+            .bind(&holder)
+            .execute(store.pool())
+            .await
+            .unwrap();
+        let before = keys(&store).await;
+        let plan = store.rekey_canonical_keys(false).await.unwrap();
+        assert_eq!(plan.writes(), 0, "{plan:?}");
+        assert_eq!(plan.blocked.len(), 1, "{plan:?}");
+        assert_eq!(
+            plan.blocked[0].reasons,
+            [Blocked::PlaceholderTaken { id, holder }]
+        );
+        assert_eq!(keys(&store).await, before);
+        assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_OPEN));
+        let refused = open(&store, SESSION).await.err();
+        let refused = refused.expect("a blocked session loads").to_string();
+        assert!(refused.contains("lambo provision --rekey"), "{refused}");
+
+        let report = crate::store::rekey::report(&plan);
+        let statement = report
+            .split('`')
+            .find(|part| part.starts_with("UPDATE concepts"))
+            .expect("the report gives the statement");
+        let done = sqlx::query(sqlx::AssertSqlSafe(statement.to_string()))
+            .execute(store.pool())
+            .await
+            .unwrap();
+        assert_eq!(done.rows_affected(), 1, "{statement}");
+        let plan = store.rekey_canonical_keys(false).await.unwrap();
+        assert!(plan.is_clean(), "{plan:?}");
+        for text in texts {
+            assert_eq!(key_of(&store, text).await, canonical_key(text, |_| None));
+        }
+        assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_VALUE));
+        open(&store, SESSION).await.unwrap().close().await.unwrap();
     }
 
     async fn add_synonym(store: &SqliteStore, source: &str, target: &str) {
