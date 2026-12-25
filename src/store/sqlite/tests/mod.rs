@@ -192,3 +192,6 @@ mod vector_e2e;
 /// embeds a labelled PNG as its label's text vector).
 #[cfg(feature = "embed-fixture")]
 mod image_e2e;
+
+/// #374: random old stores through the re-key of `lambo provision`.
+mod rekey_random;

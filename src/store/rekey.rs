@@ -50,7 +50,14 @@
 //! Then **synonym rows**: a row whose target text no longer gives the key
 //! of the concept it led to is pointed at that concept's content
 //! ([`RekeyPlan::synonym_changes`]), or reported when that does not give
-//! the key either ([`RekeyPlan::unresolved_synonyms`]).
+//! the key either, or when it led to several concepts that now have
+//! different keys ([`RekeyPlan::unresolved_synonyms`]). A row whose source
+//! text is a durable name is passed over: the name answers that text before
+//! any row does ([`crate::graph::Graph::name_for_text`]), so a name is how
+//! an operator settles a reported row. What a row led to is read under the
+//! rule its store was keyed by, so only the run that first re-keys a store
+//! rewrites rows; a later one ([`plan_rekey_from`]) reports a row again as
+//! long as its text reaches nothing.
 //!
 //! Nothing is merged or deleted, except the second spelling of a folded
 //! name. A row that keeps an old key is still found by recall and by id;
@@ -240,9 +247,10 @@ pub struct RekeyPlan {
     /// Rows that keep their old key because the current rule gives them the
     /// empty key, by id.
     pub kept_empty: Vec<String>,
-    /// Rows this run moved to their placeholder key, because they kept
-    /// their key and are now the same concept as an earlier row that kept
-    /// the same key, by id.
+    /// Rows on their placeholder key after this run, by id: they kept their
+    /// key and are now the same concept as an earlier row that kept the
+    /// same key. A row an earlier run set aside is here again until the
+    /// key of its text is free.
     pub set_aside: Vec<String>,
     /// Actions left as they are because the order half of their key is not
     /// a sequence the content gives, or the key is not on a Resource, by
@@ -255,7 +263,8 @@ pub struct RekeyPlan {
     /// Synonym rows pointed at the content of the concept they led to.
     pub synonym_changes: Vec<SynonymChange>,
     /// Synonym rows that no longer lead to the concept they led to, as
-    /// `(session, source text)`.
+    /// `(session, source text)`. Binding the source text as a durable name
+    /// settles one, and so does deleting it.
     pub unresolved_synonyms: Vec<(String, String)>,
     /// Sessions of which nothing was written.
     pub blocked: Vec<BlockedSession>,
@@ -363,14 +372,30 @@ struct Planned<'a> {
     held: Held,
 }
 
-/// Plan the re-key. `rows` are every concept in id order; `synonyms` maps
-/// `(session_id, source_key)` to the synonym's target text, as the
-/// `synonyms` table stores it; `names` are the durable names.
+/// Plan the re-key of a store an older rule keyed. `rows` are every concept
+/// in id order; `synonyms` maps `(session_id, source_key)` to the synonym's
+/// target text, as the `synonyms` table stores it; `names` are the durable
+/// names.
 pub fn plan_rekey(
     rows: &[KeyRow],
     synonyms: &HashMap<(String, String), String>,
     names: &[NameRow],
 ) -> RekeyPlan {
+    plan_rekey_from(None, rows, synonyms, names)
+}
+
+/// [`plan_rekey`] for a store whose marker is `marker`. When it is one of
+/// the current rule's ([`marker_admits`]), an earlier run settled what each
+/// synonym row leads to, so none is rewritten: read again under the old
+/// rule, a row could be pointed at another concept that has the old key
+/// now.
+pub fn plan_rekey_from(
+    marker: Option<&str>,
+    rows: &[KeyRow],
+    synonyms: &HashMap<(String, String), String>,
+    names: &[NameRow],
+) -> RekeyPlan {
+    let rekeyed = marker_admits(marker);
     let mut sessions: BTreeSet<&str> = rows.iter().map(|r| r.session_id.as_str()).collect();
     sessions.extend(names.iter().map(|n| n.session_id.as_str()));
     sessions.extend(synonyms.keys().map(|(s, _)| s.as_str()));
@@ -383,7 +408,7 @@ pub fn plan_rekey(
             .filter(|((s, _), _)| s == session)
             .map(|((_, source), target)| (source.as_str(), target.as_str()))
             .collect();
-        plan_session(session, &rows, &synonyms, &names, &mut plan);
+        plan_session(session, rekeyed, &rows, &synonyms, &names, &mut plan);
     }
     plan.changes.sort_by(|a, b| a.id.cmp(&b.id));
     for ids in [
@@ -401,6 +426,7 @@ pub fn plan_rekey(
 /// [`BlockedSession`].
 fn plan_session(
     session: &str,
+    rekeyed: bool,
     rows: &[&KeyRow],
     synonyms: &BTreeMap<&str, &str>,
     names: &[&NameRow],
@@ -617,7 +643,8 @@ fn plan_session(
             plan.stale_actions.push(id.to_string());
             continue;
         }
-        if aside.contains(id) {
+        // One an earlier run set aside and that cannot move yet, too.
+        if *lookup == placeholder_key(id) {
             plan.set_aside.push(id.to_string());
         } else if p.wants.is_some() && !moves(p) {
             plan.collisions.push(id.to_string());
@@ -667,20 +694,59 @@ fn plan_session(
     }
 
     // Synonym rows. A write of a row's source text is keyed by the row's
-    // target text. Where that key changed and the concepts it led to did not
-    // all move with it, the row is pointed at the content of one of them,
-    // which gives their key.
+    // target text. Where the concepts that key led to do not have the key
+    // the target gives now, the row is pointed at the content of one of
+    // them, which gives their key. The key of the target alone does not
+    // tell: a target that is a stored key can read the same under both rules
+    // (`table. user`) while the concept it is the key of moved.
     for (&source, &target) in synonyms {
         let old_key = untrimmed_canonical_key(target, |_| None);
         let new_key = canonical_key(target, |_| None);
-        if old_key == new_key {
-            continue;
-        }
-        let led_to: Vec<usize> = (0..planned.len())
+        let mut led_to: Vec<usize> = (0..planned.len())
             .filter(|&i| planned[i].lookup == old_key || planned[i].lookup == target)
             .collect();
+        // A synonym joins labels (#375), so where the key had a label and a
+        // statement, the row led to the label.
+        if led_to.iter().any(|&i| planned[i].held.label) {
+            led_to.retain(|&i| planned[i].held.label);
+        }
+        // A name that answers the source text comes before the row. One that
+        // did not under the earlier rule (`lease-rule.` for `lease-rule`)
+        // and is bound to another concept takes the text over: the first
+        // re-key says so, and after it the text is the name's.
+        let source_key = canonical_key(source, |_| None);
+        let mut answers = (0..names.len())
+            .filter(|&i| name_keys[i].as_deref() == Some(source_key.as_str()))
+            .map(|i| names[i])
+            .peekable();
+        if answers.peek().is_some() {
+            let before = [
+                untrimmed_canonical_key(source, |_| None),
+                unfiltered_canonical_key(source, |_| None),
+                legacy_canonical_key(source, |_| None),
+            ];
+            let settled = rekeyed
+                || led_to.is_empty()
+                || answers.any(|n| {
+                    before.contains(&n.name_key)
+                        || led_to.iter().any(|&i| planned[i].row.id == n.node_id)
+                });
+            if !settled {
+                plan.unresolved_synonyms
+                    .push((session.to_string(), source.to_string()));
+            }
+            continue;
+        }
         let keys: BTreeSet<&str> = led_to.iter().map(|&i| finals[i].as_str()).collect();
         if keys.is_empty() || keys.iter().all(|k| *k == new_key) {
+            continue;
+        }
+        if rekeyed {
+            let reaches = |(p, key): (&Planned<'_>, &String)| p.held.label && *key == new_key;
+            if !planned.iter().zip(&finals).any(reaches) {
+                plan.unresolved_synonyms
+                    .push((session.to_string(), source.to_string()));
+            }
             continue;
         }
         let content = (keys.len() == 1)
@@ -707,6 +773,16 @@ fn plan_session(
         }
     }
 }
+
+/// The statement that removes one durable name, for an operator: provision
+/// and the load errors print it.
+pub const DELETE_NAME_ROW: &str = "`DELETE FROM concept_names WHERE session_id = '<session>' \
+     AND name_key = '<name_key>' AND name = '<name>'`";
+
+/// The statement that removes one legacy synonym row. Nothing else reads or
+/// writes the row.
+const DELETE_SYNONYM_ROW: &str =
+    "`DELETE FROM synonyms WHERE session_id = '<session>' AND source_key = '<text>'`";
 
 /// The placeholder a changed row holds between the two update passes, so no
 /// intermediate state can trip the unique index (two rows trading keys),
@@ -771,11 +847,10 @@ pub fn report(plan: &RekeyPlan) -> String {
                 reasons.join(", and ")
             ));
         }
-        out.push_str(
-            ". To unblock a session, choose the name that gives way, delete its row (`DELETE \
-             FROM concept_names WHERE session_id = '<session>' AND name_key = '<name_key>' AND \
-             name = '<name>'`), and run `lambo provision` again. ",
-        );
+        out.push_str(&format!(
+            ". To unblock a session, choose the name that gives way, delete its row \
+             ({DELETE_NAME_ROW}), and run `lambo provision` again. "
+        ));
     }
     out.push_str(&format!(
         "re-keyed {} concept(s), {} durable name(s) and {} synonym row(s) to the current \
@@ -813,9 +888,10 @@ pub fn report(plan: &RekeyPlan) -> String {
     }
     if !plan.set_aside.is_empty() {
         out.push_str(&format!(
-            "; {} were set aside under a placeholder key because they kept their key and are \
-             now the same concept as an earlier one under it (retract one of the two by its \
-             id, then provision again): {}",
+            "; {} are set aside under a placeholder key because they are the same concept as \
+             another one now. Leaving them is safe: each is still found by recall and by its \
+             id. To end the report, retract one of the two by its id (`Memory::retract`; no \
+             command does it), then provision again: {}",
             plan.set_aside.len(),
             plan.set_aside.join(", ")
         ));
@@ -823,8 +899,8 @@ pub fn report(plan: &RekeyPlan) -> String {
     if !plan.kept_empty.is_empty() {
         out.push_str(&format!(
             "; {} kept their old key because the current rule gives them an empty key \
-             (text of only stopwords and empty stems, which no write accepts now; retract \
-             them by these ids): {}",
+             (text of only stopwords and empty stems, which no write accepts now). Leaving \
+             them is safe; `Memory::retract` removes one by its id: {}",
             plan.kept_empty.len(),
             plan.kept_empty.join(", ")
         ));
@@ -844,7 +920,12 @@ pub fn report(plan: &RekeyPlan) -> String {
             .map(|(session, source)| format!("{source:?} (session {session:?})"))
             .collect();
         out.push_str(&format!(
-            "; {} synonym row(s) no longer lead to the concept they led to: {}",
+            "; {} synonym row(s) no longer lead to the concept they led to, so a write of \
+             such a text does not reach it: {}. For each, bind the text to the concept you \
+             mean (`lambo names assign --session <session> --name '<text>' --target <full \
+             concept id>`), or drop the row ({DELETE_SYNONYM_ROW}), and provision again. A \
+             text that is now a spelling of a durable name reaches that name's concept, and \
+             the next run does not list its row",
             rows.len(),
             rows.join(", ")
         ));
@@ -1539,8 +1620,9 @@ mod tests {
         held[0].canonical_key = "leas renew".into();
         let stays = plan_rekey(&held, &none(), &[]);
         assert!(stays.changes.is_empty(), "{stays:?}");
-        assert_eq!(stays.collisions, ["b"]);
-        assert!(stays.set_aside.is_empty());
+        // Under the same name as the run that put it there.
+        assert_eq!(stays.set_aside, ["b"]);
+        assert!(stays.collisions.is_empty());
     }
 
     /// Step 3. An action's order half is written again from the content,
@@ -1800,6 +1882,133 @@ mod tests {
             [("s".to_string(), "the pair".to_string())]
         );
         assert_eq!(plan.marker(), REKEY_MARKER_OPEN);
+    }
+
+    fn row_of(source: &str, target: &str) -> HashMap<(String, String), String> {
+        HashMap::from([(("s".into(), source.into()), target.into())])
+    }
+
+    /// A target that is the stored key of a concept can read the same under
+    /// both rules, because its marks are inside it, while the concept moved:
+    /// `The user table.` had the key `table. user`. The row follows it.
+    #[test]
+    fn a_synonym_row_whose_own_key_stays_follows_a_concept_that_moves() {
+        let syn = row_of("people table", "table. user");
+        assert_eq!(
+            canonical_key("table. user", |_| None),
+            untrimmed_canonical_key("table. user", |_| None)
+        );
+        let rows = [before("a", "The user table.", ConceptType::Entity)];
+        assert_eq!(rows[0].canonical_key, "table. user");
+        let plan = plan_rekey(&rows, &syn, &[]);
+        assert_eq!(plan.synonym_changes.len(), 1, "{plan:?}");
+        assert_eq!(plan.synonym_changes[0].new_target, "The user table.");
+        assert!(plan.is_clean(), "{plan:?}");
+    }
+
+    /// Two statements in two orders under one key, of which one moves: the
+    /// row led to both, and which one it is for is not for the re-key to
+    /// say. It is reported, with its target as it was. A second run neither
+    /// loses the report nor settles on the one that kept the old key.
+    #[test]
+    fn a_synonym_row_that_led_to_two_concepts_is_reported() {
+        use ConceptType::Logic;
+        let syn = row_of("drop it", "renew lease.");
+        let rows = [
+            before("a", "renew lease.", Logic),
+            before("b", "lease. renew", Logic),
+        ];
+        assert_eq!(rows[0].canonical_key, rows[1].canonical_key);
+        let unresolved = [("s".to_string(), "drop it".to_string())];
+        let plan = plan_rekey(&rows, &syn, &[]);
+        assert_eq!(plan.changes.len(), 1, "{plan:?}");
+        assert!(plan.synonym_changes.is_empty(), "{plan:?}");
+        assert_eq!(plan.unresolved_synonyms, unresolved);
+
+        let after = apply(&rows, &plan);
+        let again = plan_rekey_from(Some(plan.marker()), &after, &syn, &[]);
+        assert_eq!(again.writes(), 0, "{again:?}");
+        assert_eq!(again.unresolved_synonyms, unresolved);
+    }
+
+    /// A synonym joins labels, so of a label and a statement under one key
+    /// the row led to the label, and it follows the label. A later run
+    /// leaves the row alone: the statement still has the old key, and a
+    /// second reading under the old rule would point the row at it.
+    #[test]
+    fn a_synonym_row_follows_the_label_and_a_later_run_does_not_move_it() {
+        use ConceptType::{Entity, Logic};
+        let rows = [
+            before("a", "renew lease.", Entity),
+            before("b", "lease. renew", Logic),
+        ];
+        assert_eq!(rows[0].canonical_key, rows[1].canonical_key);
+        for (target, rewritten) in [("renew lease.", 0), ("lease. renew", 1)] {
+            let mut syn = row_of("drop it", target);
+            let plan = plan_rekey(&rows, &syn, &[]);
+            assert!(plan.is_clean(), "{target}: {plan:?}");
+            assert_eq!(plan.synonym_changes.len(), rewritten, "{target}: {plan:?}");
+            for c in &plan.synonym_changes {
+                assert_eq!(c.new_target, "renew lease.");
+                syn.insert(
+                    (c.session_id.clone(), c.source_key.clone()),
+                    c.new_target.clone(),
+                );
+            }
+            let after = apply(&rows, &plan);
+            let again = plan_rekey_from(Some(REKEY_MARKER_VALUE), &after, &syn, &[]);
+            assert_eq!(again, RekeyPlan::default(), "{target}");
+        }
+    }
+
+    /// A durable name answers a text before a synonym row does, so a row
+    /// whose source text is one is neither rewritten nor reported.
+    #[test]
+    fn a_synonym_row_a_name_answers_for_is_passed_over() {
+        let syn = row_of("the pair", "(x b y)");
+        let rows = [typed_row(
+            "a",
+            "something else",
+            "(x b y)",
+            ConceptType::Logic,
+        )];
+        for marker in [None, Some(REKEY_MARKER_OPEN)] {
+            let open = plan_rekey_from(marker, &rows, &syn, &[]);
+            assert_eq!(open.unresolved_synonyms.len(), 1, "{open:?}");
+            let line = report(&open);
+            assert!(line.contains("lambo names assign"), "{line}");
+            assert!(line.contains("DELETE FROM synonyms"), "{line}");
+            let named = plan_rekey_from(marker, &rows, &syn, &[name("The pair.", "a")]);
+            assert!(named.is_clean(), "{named:?}");
+        }
+    }
+
+    /// The name `lease-rule.` did not answer the text `lease-rule` before and
+    /// does now, so it takes the text from a synonym row that led to another
+    /// concept. The first run says so. A name that answered before, or one
+    /// bound to the concept the row led to, changes nothing.
+    #[test]
+    fn a_name_that_takes_over_a_synonym_rows_text_is_reported_once() {
+        let rows = [
+            before("a", "release checklist", ConceptType::Entity),
+            before("b", "writer lease", ConceptType::Entity),
+        ];
+        let syn = row_of("lease-rule", "release checklist");
+        for (n, listed) in [
+            (name("lease-rule.", "b"), true),
+            (name("lease-rule.", "a"), false),
+            (name("lease-rule", "b"), false),
+        ] {
+            let plan = plan_rekey(&rows, &syn, std::slice::from_ref(&n));
+            assert_eq!(plan.unresolved_synonyms.len(), usize::from(listed), "{n:?}");
+            assert!(plan.synonym_changes.is_empty(), "{n:?}: {plan:?}");
+            let now = [NameRow {
+                name_key: canonical_key(&n.name, |_| None),
+                ..n.clone()
+            }];
+            let again = plan_rekey_from(Some(plan.marker()), &rows, &syn, &now);
+            assert_eq!(again, RekeyPlan::default(), "{n:?}");
+        }
     }
 
     /// The attach gate's rule: the clean and the open value of this rule,

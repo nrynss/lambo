@@ -1,5 +1,5 @@
 //! #148, #301, #374 on Postgres and Cockroach: read, plan
-//! ([`crate::store::rekey::plan_rekey`]) and write the re-key in one
+//! ([`crate::store::rekey::plan_rekey_from`]) and write the re-key in one
 //! transaction. `lambo provision` runs it on both, after the schema.
 
 use std::collections::HashMap;
@@ -8,8 +8,8 @@ use super::codec::backend;
 use super::dialect::Dialect;
 use super::PgStore;
 use crate::store::rekey::{
-    live_lease_err, name_placeholder_key, placeholder_key, plan_rekey, KeyRow, NameRow, RekeyPlan,
-    REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
+    live_lease_err, name_placeholder_key, placeholder_key, plan_rekey_from, KeyRow, NameRow,
+    RekeyPlan, REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
 };
 use crate::types::StoreError;
 
@@ -84,7 +84,7 @@ impl<D: Dialect> PgStore<D> {
         if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
             return Err(live_lease_err(session, holder));
         }
-        let plan = plan_rekey(&rows, &synonyms, &names);
+        let plan = plan_rekey_from(marker.as_deref(), &rows, &synonyms, &names);
         // Every changed row parks on its placeholder first, then takes its
         // new key. A row that is already there (set aside by an earlier run)
         // or that ends there (set aside by this one) skips that pass.

@@ -1,4 +1,4 @@
-//! #148, #301, #374 on SQLite: read, plan ([`crate::store::rekey::plan_rekey`]) and
+//! #148, #301, #374 on SQLite: read, plan ([`crate::store::rekey::plan_rekey_from`]) and
 //! write the re-key in one `BEGIN IMMEDIATE` transaction.
 
 use std::collections::HashMap;
@@ -8,7 +8,7 @@ use sqlx::SqliteConnection;
 use super::codec::{db_err, text_to_enum};
 use super::SqliteStore;
 use crate::store::rekey::{
-    name_placeholder_key, placeholder_key, plan_rekey, KeyRow, NameRow, RekeyPlan,
+    name_placeholder_key, placeholder_key, plan_rekey_from, KeyRow, NameRow, RekeyPlan,
     REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
 };
 use crate::types::StoreError;
@@ -51,7 +51,7 @@ async fn rekey_in(conn: &mut SqliteConnection, force: bool) -> Result<RekeyPlan,
             ..RekeyPlan::default()
         });
     }
-    let plan = plan_and_apply(&mut *conn).await?;
+    let plan = plan_and_apply(&mut *conn, marker.as_deref()).await?;
     record_marker(&mut *conn, &plan).await?;
     Ok(plan)
 }
@@ -95,7 +95,10 @@ async fn update_one(
     Ok(())
 }
 
-async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreError> {
+async fn plan_and_apply(
+    conn: &mut SqliteConnection,
+    marker: Option<&str>,
+) -> Result<RekeyPlan, StoreError> {
     let rows: Vec<(String, String, String, String, String)> = sqlx::query_as(
         "SELECT id, session_id, content, canonical_key, concept_type FROM concepts ORDER BY id",
     )
@@ -147,7 +150,7 @@ async fn plan_and_apply(conn: &mut SqliteConnection) -> Result<RekeyPlan, StoreE
     if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
         return Err(crate::store::rekey::live_lease_err(session, holder));
     }
-    let plan = plan_rekey(&rows, &synonyms, &names);
+    let plan = plan_rekey_from(marker, &rows, &synonyms, &names);
     // Every changed row parks on its placeholder first, then takes its new
     // key. A row that is already there (set aside by an earlier run) or
     // that ends there (set aside by this one) skips that pass.

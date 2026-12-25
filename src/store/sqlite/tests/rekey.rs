@@ -999,6 +999,27 @@ mod outer_marks {
             .unwrap();
         assert_eq!(stored, placeholder_key(&aside));
         open(&store, SESSION).await.unwrap().close().await.unwrap();
+        // While the other row holds the key of its text, a later run calls
+        // it by the same name and gives the same advice.
+        let other = async |key: &str| {
+            sqlx::query("UPDATE concepts SET canonical_key = ? WHERE id <> ?")
+                .bind(key)
+                .bind(&aside)
+                .execute(store.pool())
+                .await
+                .unwrap();
+        };
+        other("leas renew").await;
+        let later = store.rekey_canonical_keys(false).await.unwrap();
+        assert_eq!(later.set_aside, plan.set_aside, "{later:?}");
+        assert!(later.collisions.is_empty(), "{later:?}");
+        let advice = |plan| {
+            let line = crate::store::rekey::report(plan);
+            line.split_once("; ").unwrap().1.to_string()
+        };
+        assert_eq!(advice(&plan), advice(&later));
+        // The key of its text is free again.
+        other("lease").await;
         let next = store.rekey_canonical_keys(false).await.unwrap();
         assert_eq!(next.changes.len(), 1, "{next:?}");
         assert_eq!(next.changes[0].new_key, "leas renew");
@@ -1358,6 +1379,101 @@ mod outer_marks {
             store.rekey_canonical_keys(true).await.unwrap(),
             Default::default()
         );
+    }
+
+    async fn add_synonym(store: &SqliteStore, source: &str, target: &str) {
+        sqlx::query(
+            "INSERT INTO synonyms (session_id, source_key, canonical_key) VALUES (?, ?, ?)",
+        )
+        .bind(SESSION)
+        .bind(source)
+        .bind(target)
+        .execute(store.pool())
+        .await
+        .unwrap();
+    }
+
+    /// The case of the review: `people table` led to the entity
+    /// `The user table.` by its stored key `table. user`, which reads the
+    /// same under both rules. The entity moves, and the text still reaches
+    /// it after the upgrade.
+    #[tokio::test]
+    async fn a_synonym_text_reaches_its_entity_after_the_upgrade() {
+        let (_dir, store) = store_before_374(&[("The user table.", Entity)]).await;
+        assert_eq!(key_of(&store, "The user table.").await, "table. user");
+        let id = id_of(&store, "The user table.").await;
+        add_synonym(&store, "people table", "table. user").await;
+        let plan = store.rekey_canonical_keys(false).await.unwrap();
+        assert!(plan.is_clean(), "{plan:?}");
+        let mem = open(&store, SESSION).await.unwrap();
+        let (reached, created) = derive(&mem, "people table", Entity).await;
+        assert_eq!((reached.to_string(), created), (id, false));
+        mem.close().await.unwrap();
+    }
+
+    /// What the report and the docs say to do about a synonym row that leads
+    /// to no concept any more. Each of the three ends the report, and with a
+    /// name the row's text reaches the concept again.
+    #[tokio::test]
+    async fn the_remedies_for_an_unresolved_synonym_row_work() {
+        use crate::cli::names::{run, Action as Names, Args};
+        let _quiet = crate::test_util::quiet_logs();
+        for remedy in ["migrate", "assign", "delete"] {
+            // No text gives this key any more: `(x b y)` reads as `x b y`.
+            let (_dir, store) = store_before_374(&[("something else", Entity)]).await;
+            sqlx::query("UPDATE concepts SET canonical_key = '(x b y)'")
+                .execute(store.pool())
+                .await
+                .unwrap();
+            let id = id_of(&store, "something else").await;
+            add_synonym(&store, "the pair", "(x b y)").await;
+            let listed = [(SESSION.to_string(), "the pair".to_string())];
+            // It is listed until something is done about it.
+            for _ in 0..2 {
+                let plan = store.rekey_canonical_keys(false).await.unwrap();
+                assert_eq!(plan.unresolved_synonyms, listed, "{remedy}: {plan:?}");
+                assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_OPEN));
+            }
+            let target = NodeId(uuid::Uuid::parse_str(&id).unwrap());
+            let action = match remedy {
+                "migrate" => Some(Names::Migrate { pairs: Vec::new() }),
+                "assign" => Some(Names::Assign {
+                    name: "the pair".into(),
+                    target,
+                }),
+                _ => None,
+            };
+            if let Some(action) = action {
+                let mut args = Args {
+                    session: SESSION.into(),
+                    action,
+                    apply: false,
+                    expect_epoch: None,
+                };
+                let preview = run(store.as_ref(), args.clone()).await.unwrap();
+                let preview: serde_json::Value = serde_json::from_str(&preview).unwrap();
+                args.apply = true;
+                args.expect_epoch = preview["source_epoch"].as_u64();
+                run(store.as_ref(), args).await.unwrap();
+            } else {
+                let gone =
+                    sqlx::query("DELETE FROM synonyms WHERE session_id = ? AND source_key = ?")
+                        .bind(SESSION)
+                        .bind("the pair")
+                        .execute(store.pool())
+                        .await
+                        .unwrap();
+                assert_eq!(gone.rows_affected(), 1);
+            }
+            let plan = store.rekey_canonical_keys(false).await.unwrap();
+            assert!(plan.is_clean(), "{remedy}: {plan:?}");
+            assert_eq!(marker(&store).await.as_deref(), Some(REKEY_MARKER_VALUE));
+            let mem = open(&store, SESSION).await.unwrap();
+            let (reached, created) = derive(&mem, "the pair", Entity).await;
+            assert_eq!(created, remedy == "delete", "{remedy}");
+            assert_eq!(reached == target, remedy != "delete", "{remedy}");
+            mem.close().await.unwrap();
+        }
     }
 
     /// A blocked session does not hold back another session of the store.
