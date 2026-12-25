@@ -203,33 +203,39 @@ stay fail-closed and stop until recall succeeds (see
 
   **Names and word order (#375, #402).** A statement (`logic`, `constraint`, `observation`) is
   matched on its canonical key and its word order, so a statement and the same words in
-  another order are two concepts. An `entity` or `resource`, and text whose type is
-  inferred (an action and its `produces`, `modifies` and `depends_on` text, an undeclared
+  another order are two concepts. The `action` text of `lambo_record_action` is a
+  sentence too (#385): two actions that differ only in direction are two concepts, each
+  with its own edges, and an action is reached by a later text only in its own word
+  order. (An action text that is a path with no whitespace is that path, and an action
+  recorded by 0.17.0 or earlier stays a label.) An `entity` or `resource`, and text whose
+  type is inferred (an action's `produces`, `modifies` and `depends_on` text, an undeclared
   `parent_of` end, a content reference), is a label. Two labels match on the key alone,
   but a label or a content reference reaches a stored `logic` or `constraint` only in that
   statement's own word order, or in any order through its durable name. So a content
   reference with a statement's words in another order refuses the call as missing, and
   such a `lambo_record_action.depends_on` text creates a new `Entity`; cite by id or name.
   *Enforced (#403):* a label text that matches two concepts, a label in another word
-  order and a statement in its own (`user schema` with the Entity `schema user` and the
-  Logic `user schema` both stored, or one of them created by the same call), refuses
+  order and a statement or an action in its own (`user schema` with the Entity `schema
+  user` and the Logic `user schema` both stored, or one of them created by the same call,
+  the call's own action included), refuses
   the whole call and lists both (`ReferenceRefusalKind::AmbiguousText`, or `Ambiguous`
   for a `lambo_record_action.depends_on` text when both are stored). Use the label's own
   spelling, the statement's durable name or, in a derive, the type `logic`; or reword. A
   full node id works in `depends_on` and `against`; as an action, `produces` or
   `modifies` text, a concept's content or a `parent_of` end it is stored as new text.
   Never resend the same text hoping for one of the two.
-  *Enforced:* a statement whose text reaches a durable name and is not in the named
-  statement's own word order refuses the whole call (`ReferenceRefusalKind::NameOrder`),
+  *Enforced:* a statement or an action text that reaches a durable name and is not in the
+  named statement's own word order refuses the whole call (`ReferenceRefusalKind::NameOrder`),
   the name's own words and the text of a legacy synonym row included, and it cannot be
   stored while the name holds its key; labels and references still reach the name in any
   order. So restate a named ruling as it is written, or word the statement differently
   and cite the ruling by id or name; a name is a label, not a second way to write its
   statement. *Advisory, not checked:* reuse a name's first spelling (a second spelling is
   accepted and stores nothing).
-  *Known gap:* two `lambo_record_action` texts that differ only in direction are
-  still one Resource (#385), so word them differently. The rule is `same_concept` and
-  `Graph::name_accepts` (`src/graph/canonical.rs`, `src/graph/graph/names.rs`), modelled
+  *Known gap:* two `produces`, `modifies` or `depends_on` texts that differ only in
+  direction are still one concept, so word them differently. The rule is `same_concept`,
+  `Graph::name_accepts` and the action key (`src/graph/canonical.rs`,
+  `src/graph/graph/names.rs`, `src/graph/stored_key.rs`), modelled
   in `formal/LamboProofs/Statement/Spec.lean`; the user-facing text is under
   `lambo_derive` in `docs/reference/mcp.mdx`.
 
