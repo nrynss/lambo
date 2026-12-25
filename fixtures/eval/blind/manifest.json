@@ -1,0 +1,65 @@
+{
+ "protocol_revision": 2,
+ "seed": "lambo-190-blind-v1",
+ "dates": {
+  "frozen": "2026-12-25"
+ },
+ "labellers": {
+  "a": {
+   "model": "claude-opus-5-6",
+   "family": "Claude"
+  },
+  "b": {
+   "model": "claude-fable-5-2",
+   "family": "Claude"
+  }
+ },
+ "writer": {
+  "model": "claude-sonnet-5-6"
+ },
+ "sessions": {
+  "standing_context": [
+   "AGENTS.md of this repository",
+   "the operator's agent rules"
+  ],
+  "notes": [
+   "Three writer sessions of one model, each given a different third of the tasks.",
+   "A fresh session for each batch and each labeller. The coordinator of the work checked in the session logs that each labeller session opened only its own sheet.",
+   "Batches 1 to 3 were labelled side by side, and so were batches 4 and 5, before the counts of the earlier batches of each run were read, because the stop rule could not have been met before the last batch of the run.",
+   "Revisions 3 and 4 of PROTOCOL.md were written after the freeze. They correct statements, list the questions that do not stand alone, and change no rule by which the slice was made. protocol_revision stays 2, the revision the slice was labelled and frozen under; the hash of PROTOCOL.md is that of revision 4."
+  ]
+ },
+ "audit": "model labels, not audited",
+ "batches_labelled": 7,
+ "questions": 602,
+ "removed_before_labelling": {
+  "private": 0,
+  "repeated": 0
+ },
+ "counts": {
+  "calibration": {
+   "answerable": 12,
+   "cross_side": 79,
+   "disputed": 12,
+   "no_answer": 124,
+   "partial": 46
+  },
+  "evaluation": {
+   "answerable": 26,
+   "cross_side": 55,
+   "disputed": 32,
+   "no_answer": 138,
+   "partial": 78
+  }
+ },
+ "short_sides": [],
+ "sha256": {
+  "PROTOCOL.md": "31f206e6591d4a18b14fa9f66fdc18e70f073c03c68e2b029d16004a523cbb73",
+  "agreement.json": "664226e6f18cc6ece4568cda4919cb153e389c9dd6567f4477ff71999ae00768",
+  "corpus.json": "a1660bbec6f5959e5c90d269f6b288181edd99888d8359230d2529de58abd5de",
+  "groups.json": "828f4cb7203f02fbf3ce5f820fab772440f6683774f084596215c4063db35901",
+  "labels-a.json": "2cdf6fef8428271e3c6013bcdd5aeed89c179ac401e461542fb6746e8b0d8c62",
+  "labels-b.json": "4d8b52fbf035dd318eeda3d0e49faca4d5cf0abcdd9b3e9f15c0029470f09a91",
+  "queries.json": "c3f43a6cd2dd39c248dcd7316e7fec236b3b9d5ccc93efff48952829118bc29a"
+ }
+}
