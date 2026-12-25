@@ -1,4 +1,4 @@
-# Theorems deleted from the models on purpose, in six groups. First, those
+# Theorems deleted from the models on purpose, in seven groups. First, those
 # the audit in formal/audit/unreferenced-theorems.md found nothing referencing
 # (no proof in the dump's `uses`, no other declaration naming them, no example,
 # docs anchor, claims ledger row, Rust comment, oracle or README mention, and
@@ -37,7 +37,9 @@
 # one or two kept ones state (the reason names them, the third column the
 # main one), those a definition states (its arm or its composition read
 # back), a pair merged into one result, their `Spec` propositions, and the
-# lemmas only they used. Tab-separated: name, reason, the kept theorem that
+# lemmas only they used. Seventh, the row whose reason starts "#380
+# restated": a result whose statement also held for rules the Rust does not
+# follow, replaced by a stronger one under a new name. Tab-separated: name, reason, the kept theorem that
 # states the same thing or more (`-` when there is none). Read by
 # scripts/formal/check-decl-equivalence.py --deletions and by
 # scripts/formal/audit-theorems.py.
@@ -240,3 +242,4 @@ Lambo.Drain.retry_enabled	#350 Spec trim: merged into retry_settles_head, which 
 Lambo.Drain.Spec.retry_enabled	#350 Spec trim: the proposition of retry_enabled, merged with it	Lambo.Drain.Spec.retry_settles_head
 Lambo.Statement.rekey_plan_uniq	#374 fixed: it assumed that the rows that keep their key pass the load check among themselves; rekey_plan_load proves the check for the whole plan, those rows included	Lambo.Statement.rekey_plan_load
 Lambo.Statement.Spec.rekey_plan_uniq	#374 fixed: the proposition of rekey_plan_uniq, replaced with it	Lambo.Statement.Spec.rekey_plan_load
+Lambo.Feedback.accepted_was_shown	#380 restated: it bound a recorded hit to the shown list and the pick, but held as well for a rule that accepts a pick that was not shown with no hit, or takes the first of two hits a pick names	Lambo.Feedback.accepted_names_one_shown

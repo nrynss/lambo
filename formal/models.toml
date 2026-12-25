@@ -1056,8 +1056,8 @@ rust = [
 # (src/feedback/tests.rs) are left out. Nothing calls the module yet.
 [[model]]
 lean = "formal/LamboProofs/Feedback/Spec.lean"
-read_against = "13c569a2"
-read_digest = "v2:sha256:ec89bed2df1f376e515921b92751ad7de31a75042222c528404ff0e4fbb306b3"
+read_against = "3878fb6c"
+read_digest = "v2:sha256:1cfdcc6417203e7965102203442f2b8ffdb7f7372bebddf52d32a376f2eb873c"
 rust = [
   "src/feedback.rs",
 ]

@@ -8,13 +8,13 @@ namespace Lambo.Feedback
 
 /-- A judgement leaves the state as it was, or accepted: then it found an
 unanswered entry of the caller's agent id and session for that handle, inside
-the lifetime, and the hit, if any, is a shown hit the pick names. -/
+the lifetime, and the hit is what the pick names among the shown ones. -/
 theorem judge_spec (m : Nat → Nat → Bool) (life : Nat) (st : State) (fb : Fb)
     (agent session now : Nat) :
     (judge m life st fb agent session now).2 = st ∨
       ∃ e hit, e ∈ st.live ∧ e.handle = fb.handle ∧ e.agent = agent ∧ e.session = session ∧
         e.answer = none ∧ now - e.issued < life ∧
-        (∀ i, hit = some i → i ∈ e.shown ∧ ∃ p, fb.pick = some p ∧ m p i = true) ∧
+        Named m e.shown fb.pick hit ∧
         (judge m life st fb agent session now).2 = accept st e fb hit := by
   unfold judge
   split
@@ -34,16 +34,14 @@ theorem judge_spec (m : Nat → Nat → Bool) (life : Nat) (st : State) (fb : Fb
         · exact Or.inl rfl
         · rename_i hlife
           split
-          · exact Or.inr ⟨e, none, hmem, hh, ha, hs, hans, by omega, by simp, rfl⟩
+          · rename_i hp
+            exact Or.inr ⟨e, none, hmem, hh, ha, hs, hans, by omega, by rw [hp]; rfl, rfl⟩
           · rename_i p hp
             split
             · exact Or.inl rfl
             · rename_i i hi
-              have hin : i ∈ e.shown.filter (m p) := by rw [hi]; exact List.mem_singleton.2 rfl
-              refine Or.inr ⟨e, some i, hmem, hh, ha, hs, hans, by omega, ?_, rfl⟩
-              intro j hj
-              cases hj
-              exact ⟨(List.mem_filter.1 hin).1, p, hp, (List.mem_filter.1 hin).2⟩
+              exact Or.inr ⟨e, some i, hmem, hh, ha, hs, hans, by omega,
+                by rw [hp]; exact ⟨i, rfl, hi⟩, rfl⟩
             · exact Or.inl rfl
 
 theorem refusal_keeps_state : Spec.refusal_keeps_state := by
@@ -55,7 +53,7 @@ theorem refusal_keeps_state : Spec.refusal_keeps_state := by
     subst hj
     first | rfl | exact absurd rfl h
 
-/-! ## An accepted feedback was shown -/
+/-! ## An accepted feedback and its hit -/
 
 /-- The entry was issued in `ops` and has been live since: no restart and no
 eviction of its handle after it. -/
@@ -63,14 +61,14 @@ def Issued (ops : List Op) (e : Entry) : Prop :=
   ∃ pre mid, ops = pre ++ Op.issue e.handle e.agent e.session e.issued e.shown :: mid ∧
     ∀ op ∈ mid, op ≠ .restart ∧ op ≠ .evict e.handle
 
-/-- What `accepted_was_shown` says of one record. -/
+/-- What `accepted_names_one_shown` says of one record. -/
 def Shown (m : Nat → Nat → Bool) (life : Nat) (ops : List Op) (r : Record) : Prop :=
   ∃ pre mid post t shown fb now,
     ops = pre ++ Op.issue r.handle r.agent r.session t shown ::
       (mid ++ Op.judge fb r.agent r.session now :: post) ∧
     fb.handle = r.handle ∧ fb.effect = r.effect ∧ now - t < life ∧
     (∀ op ∈ mid, op ≠ .restart ∧ op ≠ .evict r.handle) ∧
-    ∀ i, r.hit = some i → i ∈ shown ∧ ∃ p, fb.pick = some p ∧ m p i = true
+    Named m shown fb.pick r.hit
 
 theorem Issued.snoc {ops : List Op} {e : Entry} (h : Issued ops e) (op : Op)
     (hop : op ≠ .restart ∧ op ≠ .evict e.handle) : Issued (ops ++ [op]) e := by
@@ -87,7 +85,7 @@ theorem Shown.snoc {m : Nat → Nat → Bool} {life : Nat} {ops : List Op} {r : 
   exact ⟨pre, mid, post ++ [op], t, shown, fb, now, by simp, h1, h2, h3, h4, h5⟩
 
 /-- One step keeps: every live entry was issued and has been live since, and
-every record is as `accepted_was_shown` says. -/
+every record is as `accepted_names_one_shown` says. -/
 theorem step_shown (m : Nat → Nat → Bool) (life : Nat) (done : List Op) (st : State) (op : Op)
     (hl : ∀ e ∈ st.live, Issued done e) (hr : ∀ r ∈ st.log, Shown m life done r) :
     (∀ e ∈ (step m life st op).live, Issued (done ++ [op]) e) ∧
@@ -143,7 +141,7 @@ theorem run_shown (m : Nat → Nat → Bool) (life : Nat) :
     have := run_shown m life rest (done ++ [op]) (step m life st op) h.1 h.2
     simpa using this
 
-theorem accepted_was_shown : Spec.accepted_was_shown := by
+theorem accepted_names_one_shown : Spec.accepted_names_one_shown := by
   intro m life ops r hr
   have := run_shown m life ops [] {} (by simp) (by simp) r hr
   simpa [Shown] using this

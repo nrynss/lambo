@@ -984,7 +984,7 @@ open Lambo
 #print axioms Lambo.Discovery.one_read_at_a_time
 
 -- Recall feedback, the handle table (#380): `src/feedback.rs`
-#print axioms Lambo.Feedback.accepted_was_shown
+#print axioms Lambo.Feedback.accepted_names_one_shown
 #print axioms Lambo.Feedback.one_accepted_per_handle
 #print axioms Lambo.Feedback.refusal_keeps_state
 -- Statement identity (#375, #385, #402, #403): the rule the Rust follows
