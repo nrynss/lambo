@@ -1,5 +1,6 @@
 {
-  "note": "Canonical key and order sequence as origin/main at 649ad475 derived them (#374). Read by tests/identity_pins.rs.",
+  "note": "Canonical keys and order sequences as the build at `commit` derived them (#374). Read and written by tests/identity_pins.rs.",
+  "commit": "649ad475",
   "cases": [
     {
       "input": "User Schema",
