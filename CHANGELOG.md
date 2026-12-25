@@ -355,10 +355,12 @@
     pin (`renames_judged_by_first_pin`).
   - `formal/LamboProofs/Contract/Repin/Planned.lean` (#396): the pin is swapped
     after the flush and before the release, and a refresh that answers the
-    re-embed's own token shows that no other writer held the lease in between
+    re-embed's own token shows that no other writer held the lease in between,
+    so each writer admitted since read the pin after the swap
     (`pinned_before_admitted`, on the new `Lease.refresh_same_token_unbroken`;
-    `stale_flush_no_pin`). A crash between the flush and the swap still leaves
-    the old pin over the new vectors.
+    `stale_flush_no_pin`). Whatever keeps the swap from landing after the flush
+    (a crash, a swap refused or failed, canaries that cannot be embedded) still
+    leaves the old pin over the new vectors.
   - `formal/LamboProofs/Registry/Planned.lean` (#395): the releases of a
     detach, a failed erase and a failed load can land after their caller has
     gone on, and today each takes the next attach's lease. With every release
