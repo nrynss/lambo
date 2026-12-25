@@ -1106,3 +1106,185 @@ fn a_reversed_statement_under_a_name_is_the_same_refusal_on_the_cli_and_over_mcp
     assert!(cited.status.success(), "{}", cited.stderr);
     assert!(cited.stdout.contains("1 contradiction"), "{}", cited.stdout);
 }
+
+/// #385, with the issue's own two commands: two actions that differ only in
+/// direction are two concepts on the CLI, and over MCP stdio the same two
+/// texts are the two stored actions and create nothing. An action whose
+/// text reaches a durable name in another word order is refused with the
+/// same sentence on both surfaces, and the ways out it gives are followed
+/// over MCP, each on its settled receipt.
+#[test]
+fn reversed_actions_are_two_concepts_on_the_cli_and_over_mcp() {
+    let s = scratch("action-order");
+    const SESSION: &str = "issue-385";
+    const THERE: &str = "moved lease from store to graph";
+    const BACK: &str = "moved lease from graph to store";
+    let prov = provision(&s);
+    assert!(prov.status.success(), "provision; stderr=\n{}", prov.stderr);
+    let cli = |verb: &str, args: &[&str]| {
+        let mut cmd = lambo();
+        cmd.args(["--config", s.config.to_str().unwrap(), verb]);
+        cmd.args(["--session", SESSION]);
+        if verb != "stats" {
+            cmd.args(["--agent", "repro"]);
+        }
+        cmd.args(args);
+        run(&mut cmd)
+    };
+    let first = cli(
+        "record-action",
+        &["--action", THERE, "--produces", "lease in graph"],
+    );
+    assert!(first.status.success(), "{}", first.stderr);
+    assert!(
+        first.stdout.contains("2 concept(s) created"),
+        "{}",
+        first.stdout
+    );
+    let second = cli(
+        "record-action",
+        &["--action", BACK, "--produces", "lease in store"],
+    );
+    assert!(second.status.success(), "{}", second.stderr);
+    assert!(
+        second.stdout.contains("2 concept(s) created"),
+        "the reverse is a new action with its own edge: {}",
+        second.stdout
+    );
+    let again = cli(
+        "record-action",
+        &["--action", "Moved the lease from store to graph"],
+    );
+    assert!(again.status.success(), "{}", again.stderr);
+    assert!(
+        again.stdout.contains("0 concept(s) created"),
+        "{}",
+        again.stdout
+    );
+
+    // A ruling under a name spelled in the reverse of its word order.
+    let named = cli(
+        "derive",
+        &[
+            "--kind",
+            "logic",
+            "--content",
+            "the store depends on the embedder",
+            "--name",
+            "embedder-depends-store",
+        ],
+    );
+    assert!(named.status.success(), "{}", named.stderr);
+    let before = cli("stats", &[]);
+    let refused = cli(
+        "record-action",
+        &["--action", "the embedder depends on the store"],
+    );
+    assert!(!refused.status.success(), "{}", refused.stdout);
+    let sentence = |text: &str| {
+        let start = text
+            .find("action text")
+            .unwrap_or_else(|| panic!("no refusal in:\n{text}"));
+        let rest = &text[start..];
+        let end = rest.find("nothing was written").expect("the refusal's end");
+        rest[..end + "nothing was written".len()].to_string()
+    };
+    let refusal = sentence(&refused.stderr);
+    for part in [
+        "action text \"the embedder depends on the store\" reaches the durable name \"embedder-depends-store\"",
+        "is not written in that concept's word order",
+        "to record that concept as the action, write it as \"the store depends on the embedder\"",
+        "to record something else, reword the action",
+        "cite that id in the reworded action's depends_on or against",
+    ] {
+        assert!(refusal.contains(part), "{part:?} in:\n{refusal}");
+    }
+    assert!(!refusal.contains('\t'), "{refusal}");
+    let after = cli("stats", &[]);
+    assert_eq!(
+        after.stdout, before.stdout,
+        "the refused action wrote nothing"
+    );
+    let id = refusal
+        .split("which belongs to concept ")
+        .nth(1)
+        .and_then(|rest| rest.split(' ').next())
+        .expect("the named concept's id")
+        .to_string();
+
+    let mut mcp = spawn_serve_stdio(&s, SESSION, "repro");
+    initialize(&mut mcp);
+    let call = |arguments: &str| {
+        format!(
+            r#"{{"jsonrpc":"2.0","id":ID,"method":"tools/call","params":{{"name":"lambo_record_action","arguments":{{"agent_id":"repro",{arguments}}}}}}}"#
+        )
+    };
+    mcp.send(&call(r#""action":"the embedder depends on the store""#).replace("ID", "2"));
+    let frame: serde_json::Value =
+        serde_json::from_str(&mcp.read_response(2)).expect("a JSON-RPC frame");
+    assert_eq!(frame["result"]["isError"], true, "{frame}");
+    let text = frame["result"]["content"][0]["text"]
+        .as_str()
+        .expect("text");
+    assert_eq!(sentence(text), refusal);
+
+    let none = "recorded action: 0 concept(s) created";
+    for (n, (arguments, outcome)) in [
+        // The two stored actions, each by its own text.
+        (format!(r#""action":"{THERE}""#), none),
+        (format!(r#""action":"{BACK}""#), none),
+        // The ways out of the refusal.
+        (
+            r#""action":"the store depends on the embedder""#.to_string(),
+            none,
+        ),
+        (
+            format!(r#""action":"swapped the embedder and the store","depends_on":["{id}"]"#),
+            "recorded action: 1 concept(s) created",
+        ),
+        (
+            r#""action":"undid the embedder and store swap","against":["embedder-depends-store"]"#
+                .to_string(),
+            "recorded action: 1 concept(s) created",
+        ),
+    ]
+    .iter()
+    .enumerate()
+    {
+        let id = 3 + 2 * n as u64;
+        mcp.send(&call(arguments).replace("ID", &id.to_string()));
+        let ok = mcp.read_response(id);
+        assert!(ok.contains("\"isError\":false"), "{arguments}: {ok}");
+        // The ack only admits the write: wait until it is applied.
+        let ack: serde_json::Value = serde_json::from_str(&ok).expect("a JSON-RPC frame");
+        let receipt = &ack["result"]["structuredContent"]["receipt"];
+        mcp.send(&format!(
+            r#"{{"jsonrpc":"2.0","id":{},"method":"tools/call","params":{{"name":"lambo_stats","arguments":{{"agent_id":"repro","receipt":{receipt},"wait_ms":10000}}}}}}"#,
+            id + 1
+        ));
+        let settled: serde_json::Value =
+            serde_json::from_str(&mcp.read_response(id + 1)).expect("a JSON-RPC frame");
+        let settled = &settled["result"]["structuredContent"]["receipt"];
+        assert_eq!(settled["state"], "applied", "{arguments}: {settled}");
+        let detail = settled["detail"].as_str().expect("a detail");
+        assert!(detail.contains(outcome), "{arguments}: {detail}");
+    }
+    mcp.shutdown();
+
+    // On the CLI again, after the store was written and loaded again.
+    let again = cli(
+        "record-action",
+        &["--action", "the embedder depends on the store"],
+    );
+    assert!(!again.status.success(), "{}", again.stdout);
+    assert_eq!(sentence(&again.stderr), refusal);
+    for text in [THERE, BACK] {
+        let out = cli("record-action", &["--action", text]);
+        assert!(out.status.success(), "{}", out.stderr);
+        assert!(
+            out.stdout.contains("0 concept(s) created"),
+            "{}",
+            out.stdout
+        );
+    }
+}

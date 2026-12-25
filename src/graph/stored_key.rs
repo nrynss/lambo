@@ -282,11 +282,11 @@ impl KeySql {
     /// The SQL condition "this row's lookup key is the bound text"
     /// ([`lookup_key`]), for a durable name's collision check: `p` is the
     /// placeholder of the bound key (`?2`, `$2`). True for a row whose
-    /// `canonical_key` is the text, and for an action whose canonical half
-    /// is.
+    /// `canonical_key` is the text, unless it is an action, which is asked
+    /// by its canonical half.
     pub fn lookup_key_is(self, p: &str) -> String {
         format!(
-            "(canonical_key = {p} OR ({} AND {} = {p}))",
+            "(CASE WHEN {} THEN {} = {p} ELSE canonical_key = {p} END)",
             self.is_action(),
             self.action_half()
         )
@@ -388,5 +388,39 @@ mod tests {
         assert!(*tie_form("aaa notes") < *tie_form(&scoped));
         assert!(*tie_form(&scoped) < *tie_form("zzz notes"));
         assert_eq!(keyword_key(&scoped), None);
+    }
+
+    /// The PostgreSQL and CockroachDB spelling of the key expressions, which
+    /// no test here can run: the SQLite spelling is run against the Rust in
+    /// `store::sqlite::tests::structural`, and the two differ only in the
+    /// names of `instr`/`strpos` and `char`/`chr`, which take the same
+    /// arguments and count from 1 in both.
+    #[test]
+    fn the_postgres_key_sql_is_the_sqlite_one_with_strpos_and_chr() {
+        for (lite, pg) in [
+            (KeySql::Sqlite.keyword_key(), KeySql::Postgres.keyword_key()),
+            (KeySql::Sqlite.tie_form(), KeySql::Postgres.tie_form()),
+            (
+                KeySql::Sqlite.lookup_key_is("$2"),
+                KeySql::Postgres.lookup_key_is("$2"),
+            ),
+        ] {
+            assert!(lite.contains("instr(canonical_key, char(9))"), "{lite}");
+            assert_eq!(
+                lite.replace(
+                    "instr(canonical_key, char(9))",
+                    "strpos(canonical_key, chr(9))"
+                ),
+                pg
+            );
+        }
+        assert_eq!(
+            KeySql::Postgres.keyword_key(),
+            "CASE WHEN substr(canonical_key, 1, 16) = 'RepoResource:v1:' THEN '' \
+             WHEN (substr(canonical_key, 1, 10) = 'Action:v1:' AND \
+             strpos(canonical_key, chr(9)) > 0) \
+             THEN substr(canonical_key, 11, strpos(canonical_key, chr(9)) - 11) \
+             ELSE canonical_key END"
+        );
     }
 }

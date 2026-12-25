@@ -1006,3 +1006,214 @@ async fn keyword_leg_matches_scoped_concepts_by_content_only() {
     let order: Vec<NodeId> = got.iter().map(|s| s.item).collect();
     assert_eq!(order, [aaa, scoped, zzz]);
 }
+
+/// A `Resource` row for `content` under `key`.
+#[cfg(feature = "store-memory")]
+fn plant_resource(
+    sid: &SessionId,
+    id: NodeId,
+    origin: NodeId,
+    content: &str,
+    key: String,
+    ts: Timestamp,
+) -> Mutation {
+    let mut m = plant_concept(sid, id, origin, content, ConceptType::Resource, ts);
+    if let Mutation::UpsertNode {
+        node: NodeKind::Concept(c),
+    } = &mut m
+    {
+        c.canonical_key = key;
+    }
+    m
+}
+
+/// #385: the keyword leg reads an action by its content and the canonical
+/// half of its key, never by the `Action:v1:` prefix, so a search for
+/// `action` or `v1` does not return every action. Ties order an action by
+/// its canonical half, not ahead of every lowercase key as the raw key's
+/// capital `A` would. SQLite and MemoryStore agree.
+#[cfg(feature = "store-memory")]
+#[tokio::test]
+async fn keyword_leg_reads_an_action_by_its_text_and_never_by_its_key_prefix() {
+    use crate::graph::canonical::{canonical_key, ordered_stems};
+    use crate::graph::stored_key::action_key;
+    let sqlite = test_store();
+    sqlite.init_schema().await.unwrap();
+    let memory = MemoryStore::new();
+    let sid = SessionId::from("kw-action");
+    let i1 = NodeId::new();
+    let ts = Timestamp::now();
+    let act = |id: NodeId, content: &str| {
+        let key = action_key(&canonical_key(content, |_| None), &ordered_stems(content));
+        plant_resource(&sid, id, i1, content, key, ts)
+    };
+    let (there, back, aaa, zzz) = (NodeId::new(), NodeId::new(), NodeId::new(), NodeId::new());
+    let batch = MutationBatch {
+        mutation_epoch: 0,
+        gc_mark: Default::default(),
+        mutations: vec![
+            plant_interaction(&sid, i1, None, ts),
+            act(there, "moved lease from store to graph"),
+            act(back, "moved lease from graph to store"),
+            plant_resource(&sid, aaa, i1, "aaa lease", "aaa leas".into(), ts),
+            plant_resource(&sid, zzz, i1, "zzz lease", "zzz leas".into(), ts),
+        ],
+    };
+    sqlite.flush(&batch, None).await.unwrap();
+    memory.flush(&batch, None).await.unwrap();
+    for token in ["action", "v1", "action:v1"] {
+        let tokens = vec![token.to_string()];
+        let got = sqlite.keyword_candidates(&sid, &tokens, 10).await.unwrap();
+        let want = memory.keyword_candidates(&sid, &tokens, 10).await.unwrap();
+        assert_eq!(got, want, "{token}");
+        assert!(got.is_empty(), "{token}: {got:?}");
+    }
+    // A word of the text matches both actions and no more.
+    let tokens = vec!["graph".to_string()];
+    let got = sqlite.keyword_candidates(&sid, &tokens, 10).await.unwrap();
+    let want = memory.keyword_candidates(&sid, &tokens, 10).await.unwrap();
+    assert_eq!(got, want);
+    let mut found: Vec<NodeId> = got.iter().map(|s| s.item).collect();
+    found.sort_by_key(|id| id.0);
+    let mut both = vec![there, back];
+    both.sort_by_key(|id| id.0);
+    assert_eq!(found, both);
+    // A word all four hold: they tie on it, and the actions sort by their
+    // canonical half `from graph leas move store`, between `aaa leas` and
+    // `zzz leas`.
+    let tokens = vec!["lease".to_string()];
+    let got = sqlite.keyword_candidates(&sid, &tokens, 10).await.unwrap();
+    let want = memory.keyword_candidates(&sid, &tokens, 10).await.unwrap();
+    assert_eq!(got, want);
+    let order: Vec<NodeId> = got.iter().map(|s| s.item).collect();
+    assert_eq!(order.len(), 4, "{got:?}");
+    assert_eq!((order[0], order[3]), (aaa, zzz), "{got:?}");
+}
+
+/// The SQL the stores use to read a stored key agrees with the Rust helper
+/// (`stored_key::keyword_key`, `tie_form`, `lookup_key`) on every shape of
+/// key: plain, scoped, an action, the action prefix with no tab (plain
+/// text), and a plain key that holds a tab.
+#[tokio::test]
+async fn the_key_sql_reads_a_stored_key_as_the_rust_helper_does() {
+    use crate::graph::stored_key::{keyword_key, lookup_key, tie_form, KeySql};
+    let store = test_store();
+    store.init_schema().await.unwrap();
+    let keys = [
+        "leas store",
+        "RepoResource:v1:[\"github.com/x/y\",\"src/main.rs\"]",
+        "Action:v1:from graph leas move store\tmove leas from store graph",
+        "Action:v1:\t",
+        "Action:v1:no tab here",
+        "action:v1:lower\tcase",
+        "plain\tkey with a tab",
+        "",
+    ];
+    let sql = format!(
+        "SELECT {}, {}, {} FROM (SELECT ?1 AS canonical_key)",
+        KeySql::Sqlite.keyword_key(),
+        KeySql::Sqlite.tie_form(),
+        KeySql::Sqlite.lookup_key_is("?2"),
+    );
+    for key in keys {
+        for probe in [lookup_key(key), key, "something else"] {
+            let (keyword, tie, is): (String, String, bool) =
+                sqlx::query_as(sqlx::AssertSqlSafe(sql.clone()))
+                    .bind(key)
+                    .bind(probe)
+                    .fetch_one(store.pool())
+                    .await
+                    .unwrap();
+            assert_eq!(keyword, keyword_key(key).unwrap_or(""), "{key:?}");
+            assert_eq!(tie, tie_form(key), "{key:?}");
+            assert_eq!(is, probe == lookup_key(key), "{key:?} read as {probe:?}");
+        }
+    }
+}
+
+/// #385: the unique index over labels still rejects a second row with one
+/// action key, and takes two actions in reversed word orders, on SQLite as
+/// in the graph's own insert gate. A reload returns the keys unchanged.
+#[tokio::test]
+async fn two_reversed_actions_flush_and_reload_and_a_second_row_with_one_action_key_does_not() {
+    use crate::graph::canonical::{canonical_key, ordered_stems};
+    use crate::graph::stored_key::action_key;
+    let store = test_store();
+    store.init_schema().await.unwrap();
+    let sid = SessionId::from("action-unique");
+    let i1 = NodeId::new();
+    let ts = Timestamp::now();
+    let key =
+        |content: &str| action_key(&canonical_key(content, |_| None), &ordered_stems(content));
+    let row = |id: NodeId, content: &str| {
+        let mut m = plant_concept(&sid, id, i1, content, ConceptType::Resource, ts);
+        if let Mutation::UpsertNode {
+            node: NodeKind::Concept(c),
+        } = &mut m
+        {
+            c.canonical_key = key(content);
+        }
+        m
+    };
+    let batch = |mutations| MutationBatch {
+        mutation_epoch: 0,
+        gc_mark: Default::default(),
+        mutations,
+    };
+    const THERE: &str = "moved lease from store to graph";
+    const BACK: &str = "moved lease from graph to store";
+    let (there, back) = (NodeId::new(), NodeId::new());
+    store
+        .flush(
+            &batch(vec![
+                plant_interaction(&sid, i1, None, ts),
+                row(there, THERE),
+                row(back, BACK),
+            ]),
+            None,
+        )
+        .await
+        .expect("two reversed actions");
+    let err = store
+        .flush(
+            &batch(vec![row(
+                NodeId::new(),
+                "Moved the lease from store to graph",
+            )]),
+            None,
+        )
+        .await
+        .expect_err("a second row with the first action's key");
+    assert!(matches!(err, StoreError::Constraint(_)), "{err:?}");
+    // What a build before #385 writes for the first action when it runs on
+    // this store: a Resource under the plain key. The index reads the raw
+    // key and takes it; the load check is what refuses the pair
+    // (`graph::tests::structure`).
+    let plain = NodeId::new();
+    let mut old = plant_concept(&sid, plain, i1, THERE, ConceptType::Resource, ts);
+    if let Mutation::UpsertNode {
+        node: NodeKind::Concept(c),
+    } = &mut old
+    {
+        c.canonical_key = canonical_key(THERE, |_| None);
+    }
+    store
+        .flush(&batch(vec![old]), None)
+        .await
+        .expect("the index does not see the pair");
+    store
+        .flush(&batch(vec![Mutation::DeleteNode { id: plain }]), None)
+        .await
+        .unwrap();
+
+    let snap = store.load_session(&sid).await.unwrap();
+    let mut stored: Vec<(NodeId, String)> = snap
+        .concepts
+        .iter()
+        .map(|c| (c.id, c.canonical_key.clone()))
+        .collect();
+    stored.sort_by_key(|(id, _)| id.0);
+    let mut want = vec![(there, key(THERE)), (back, key(BACK))];
+    want.sort_by_key(|(id, _)| id.0);
+    assert_eq!(stored, want);
+}

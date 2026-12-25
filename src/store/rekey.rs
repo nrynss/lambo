@@ -750,6 +750,45 @@ mod tests {
         }
     }
 
+    /// #385: the re-key never moves an action key, which no older rule
+    /// wrote, and an action holds the canonical key of its text by word
+    /// order: a legacy row may take that key in another word order and is
+    /// refused it in the action's own.
+    #[test]
+    fn an_action_keeps_its_key_and_holds_its_lookup_key_by_word_order() {
+        use crate::graph::stored_key::action_key;
+        let action_text = "2122de39e47e build";
+        let new_key = canonical_key(action_text, |_| None);
+        let mut action = row(
+            "act",
+            action_text,
+            &action_key(&new_key, &ordered_stems(action_text)),
+        );
+        action.concept_type = ConceptType::Resource;
+        let plan = plan_rekey(std::slice::from_ref(&action), &none(), &[]);
+        assert!(plan.changes.is_empty() && plan.is_clean(), "{plan:?}");
+
+        for (legacy_text, taken) in [("build 2122de39e47e", true), (action_text, false)] {
+            let mut legacy = row(
+                "old",
+                legacy_text,
+                &legacy_canonical_key(legacy_text, |_| None),
+            );
+            legacy.concept_type = ConceptType::Resource;
+            assert_ne!(legacy.canonical_key, new_key);
+            let plan = plan_rekey(&[action.clone(), legacy], &none(), &[]);
+            if taken {
+                assert_eq!(plan.changes.len(), 1, "{plan:?}");
+                assert_eq!(plan.changes[0].id, "old");
+                assert_eq!(plan.changes[0].new_key, new_key);
+                assert!(plan.is_clean());
+            } else {
+                assert!(plan.changes.is_empty(), "{plan:?}");
+                assert_eq!(plan.collisions, vec!["old".to_string()]);
+            }
+        }
+    }
+
     /// #375: a row that keeps its key holds it by word order too. A
     /// statement may take a key a current build's statement already holds
     /// in another order, and not in its own.

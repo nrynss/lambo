@@ -399,13 +399,12 @@ pub(crate) fn canonicalize_action(
     if is_path_like(content) && !content.trim().chars().any(char::is_whitespace) {
         return canonicalize_resource(content, graph, ConceptType::Resource, repo_scope);
     }
-    if let Some(key) = scoped_resource_key(content, repo_scope) {
-        if let Some(node) = graph.concept_by_key(&key)
-            && matches!(graph.node(node), Some(Node::Concept(c))
-                if ordered_stems(&c.content) == ordered_stems(content))
-        {
-            return Ok(CanonicalizeResult::Matched { key, node });
-        }
+    if let Some(key) = scoped_resource_key(content, repo_scope)
+        && let Some(node) = graph.concept_by_key(&key)
+        && matches!(graph.node(node), Some(Node::Concept(c))
+            if ordered_stems(&c.content) == ordered_stems(content))
+    {
+        return Ok(CanonicalizeResult::Matched { key, node });
     }
     canonicalize_in_call(content, TextKind::Action, &HashSet::new(), graph)
 }

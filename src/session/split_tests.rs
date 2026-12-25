@@ -1749,3 +1749,39 @@ fn a_supersession_source_is_remapped_with_its_concept() {
     }
     assert!(seen > 0);
 }
+
+/// #385: a split copies an action with its key unchanged, and the target
+/// loads with the action still an action under the canonical key of its
+/// text.
+#[test]
+fn an_action_keeps_its_key_through_a_split() {
+    use crate::graph::canonical::{canonical_key, ordered_stems};
+    use crate::graph::stored_key::action_key;
+    let mut source = source();
+    let key = {
+        let c = source.concepts.iter_mut().find(|c| c.id == id(11)).unwrap();
+        c.concept_type = ConceptType::Resource;
+        c.canonical_key = action_key(
+            &canonical_key(&c.content, |_| None),
+            &ordered_stems(&c.content),
+        );
+        c.canonical_key.clone()
+    };
+    let out = build_split(&plan_for(&source), &source).unwrap();
+    let alpha = target(&out, "alpha");
+    let copied = alpha
+        .concepts
+        .iter()
+        .find(|c| c.id == mapped(&out, 11, "alpha"))
+        .unwrap();
+    assert_eq!(copied.canonical_key, key);
+    let graph = crate::graph::Graph::from_snapshot(alpha.clone()).unwrap();
+    let Some(crate::types::Node::Concept(c)) = graph.node(copied.id) else {
+        panic!("the action is in the target")
+    };
+    assert!(c.is_action());
+    assert_eq!(
+        graph.concept_by_key(&canonical_key("alpha cache is warm", |_| None)),
+        Some(copied.id)
+    );
+}

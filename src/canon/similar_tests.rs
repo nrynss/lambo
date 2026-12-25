@@ -688,3 +688,59 @@ fn similar_precision_report() {
         serde_json::json!({"mode": "corpus-summary", "concepts": texts.len(), "guarded": rep.guarded, "lexical_candidates": rep.lexical_candidates})
     );
 }
+
+/// #385: two actions that differ only in direction are two claims, never a
+/// suggested duplicate, though they are `Resource`s with one canonical key
+/// and one vector. Two plain `Resource` labels with those texts still are
+/// suggested, and an action beside a copy in its own word order is too.
+#[test]
+fn reversed_actions_are_never_a_suggested_duplicate() {
+    use crate::graph::canonical::ordered_stems;
+    use crate::graph::stored_key::action_key;
+    const THERE: &str = "moved lease from store to graph";
+    const BACK: &str = "moved lease from graph to store";
+    let v = vec![1.0, 0.0, 0.0, 0.0];
+    let built = |texts: [(&'static str, bool); 2]| {
+        let specs: Vec<Spec<'_>> = ["a", "b"]
+            .into_iter()
+            .zip(texts)
+            .map(|(name, (content, _))| {
+                let mut s = spec(name, ConceptType::Resource, content);
+                s.embedding = Some(v.clone());
+                s
+            })
+            .collect();
+        let mut snap = snapshot(&specs, &[]);
+        for (c, (content, is_action)) in snap.concepts.iter_mut().zip(texts) {
+            if is_action {
+                c.canonical_key =
+                    action_key(&canonical_key(content, |_| None), &ordered_stems(content));
+            }
+        }
+        Graph::from_snapshot(snap).unwrap()
+    };
+    let r = detect_similar(
+        &built([(THERE, true), (BACK, true)]),
+        &SimilarParams::default(),
+    );
+    assert!(r.pairs.is_empty(), "{r:#?}");
+    assert_eq!(r.guarded.word_order, 1);
+    // An action stored before #385 (a label) beside the reverse action.
+    let r = detect_similar(
+        &built([(THERE, false), (BACK, true)]),
+        &SimilarParams::default(),
+    );
+    assert!(r.pairs.is_empty(), "{r:#?}");
+    assert_eq!(r.guarded.word_order, 1);
+    // Two labels in reversed orders cannot both be stored: the load check
+    // refuses them, so there is no pair to suggest.
+    let mut snap = snapshot(
+        &[
+            spec("a", ConceptType::Resource, THERE),
+            spec("b", ConceptType::Resource, BACK),
+        ],
+        &[],
+    );
+    snap.concepts[1].canonical_key = canonical_key(BACK, |_| None);
+    assert!(Graph::from_snapshot(snap).is_err());
+}
