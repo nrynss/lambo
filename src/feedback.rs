@@ -567,8 +567,8 @@ pub struct Exposure {
     pub intent: Option<Intent>,
     pub work: Option<Work>,
     /// The hits that were shown: a whole block, the truncated first block,
-    /// or a warning line. A hit cut by the budget without a warning is not
-    /// in the list.
+    /// or a warning line, the hit's own or that of a copy merged into it. A
+    /// hit cut by the budget without a warning is not in the list.
     pub shown: Vec<Shown>,
 }
 
@@ -632,6 +632,9 @@ words! {
         UnknownRecall => "unknown_recall",
         AlreadyAnswered => "already_answered",
         Expired => "expired",
+        /// The pick is not the id of a hit that was shown. An id inside the
+        /// text of a warning is none: the pick is the hit the warning was
+        /// printed on.
         NotShown => "not_shown",
         /// The pick names two shown ids or more: they share its 8 characters,
         /// or one id stands under two hits, as a hit's own or as `also <id>`.

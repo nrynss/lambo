@@ -216,7 +216,8 @@
     `lambo_derive` and `lambo_record_action` accept an optional `feedback`
     object: the `recall_id`, an `effect` (`changed_plan`, `confirmed_plan`,
     `avoided_error`, `misleading`, `none`, `unsure`) and, for most effects, a
-    `pick`: the id of one hit that recall showed.
+    `pick`: the id of one hit that recall showed. For a warning, that is the
+    hit it was printed on, not an id inside the warning.
   - Feedback never fails, delays or changes the call that carries it. The
     call's result gains `feedback`: `accepted`, `duplicate`, or `refused` with
     a reason. A call that is itself refused still says so, in its error
@@ -230,15 +231,18 @@
     canonization state or access count changes. The file holds ids, positions,
     counts and enumerated words, never the text of a query, a memory, a name
     or a warning, and no score. It still names agents and memory ids, so keep
-    it private, like the ledger. Dropped lines are counted in `lambo_stats` as
-    `feedback_dropped_lines`, and with `--ledger` a recall's `call` line
-    carries `recall_id`.
+    it private, like the ledger. The ledger does hold such text, so one file
+    for `--ledger` and `--feedback` refuses the start (exit 2), also when it
+    does not exist yet, or when one path is relative or goes through a link.
+    Dropped lines are counted in `lambo_stats` as `feedback_dropped_lines`,
+    and with `--ledger` a recall's `call` line carries `recall_id`.
   - A serve that proxies to the holder of the session ignores the flag with
     one warning. The rule is under "Recall feedback (experimental)" in
     `docs/reference/mcp.mdx`.
-  - Library: `mcp::FeedbackLog`, `LamboServer::with_feedback` and
-    `LamboServer::feedback_log` are new. Like `lambo::feedback`, they belong
-    to the experiment and may change in any release.
+  - Library: `mcp::FeedbackLog`, `mcp::check_log_files`,
+    `LamboServer::with_feedback` and `LamboServer::feedback_log` are new.
+    Like `lambo::feedback`, they belong to the experiment and may change in
+    any release.
 
 ### Fixed
 

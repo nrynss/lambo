@@ -404,6 +404,61 @@ async fn on_schemas_are_pinned_to_their_own_golden() {
     r.s.mem.close().await.expect("close");
 }
 
+/// An agent that follows the instructions to the letter is never refused:
+/// each object they spell, with its placeholders filled in and every effect
+/// they give for it, is accepted. Together they cover every effect.
+#[tokio::test]
+async fn feedback_sent_as_the_instructions_say_is_accepted() {
+    let r = rig("instructions").await;
+    derive_one(&r.s, "the retry queue drains oldest first").await;
+    let info = r.s.get_info().instructions.expect("instructions");
+    let (_, said) = info
+        .split_once("Recall feedback (experimental) is on:")
+        .expect("the added sentences");
+    let templates: Vec<&str> = said
+        .match_indices("feedback = {")
+        .map(|(at, start)| {
+            let object = &said[at + start.len() - 1..];
+            &object[..=object.find('}').expect("the object ends")]
+        })
+        .collect();
+    let [about_a_hit, of_no_use] = templates[..] else {
+        panic!("one object about a hit and one for none: {templates:?}");
+    };
+    let (_, listed) = said.split_once("with effect ").expect("the effects");
+    let (listed, _) = listed.split_once(';').expect("the list ends");
+    let listed: Vec<&str> = listed.split(", ").flat_map(|w| w.split(" or ")).collect();
+
+    let mut sent_as_told = Vec::new();
+    for effect in &listed {
+        sent_as_told.push((*effect, about_a_hit.replace("<effect>", effect)));
+    }
+    sent_as_told.push(("none", of_no_use.to_string()));
+    assert!(
+        said.contains("the effect is unsure, with or without pick"),
+        "{said}"
+    );
+    sent_as_told.push(("unsure", about_a_hit.replace("<effect>", "unsure")));
+    sent_as_told.push(("unsure", of_no_use.replace("\"none\"", "\"unsure\"")));
+
+    let mut covered = BTreeSet::new();
+    for (i, (effect, object)) in sent_as_told.iter().enumerate() {
+        let recalled = recall_of(&r.s, json!({"query": "retry queue"})).await;
+        let object = object
+            .replace("<that recall_id>", &recall_id(&recalled))
+            .replace("<the id of the hit>", &short(&node_ids(&recalled)[0]));
+        assert!(!object.contains('<'), "a placeholder is left: {object}");
+        let feedback: serde_json::Value = serde_json::from_str(&object).expect("one JSON object");
+        assert_eq!(feedback["effect"], json!(effect), "{object}");
+        let out = answer(&r.s, &format!("told {i}"), feedback).await;
+        assert_eq!(verdict(&out), json!({"status": "accepted"}), "{object}");
+        covered.insert(*effect);
+    }
+    let every: BTreeSet<&str> = Effect::ALL.iter().map(|e| e.as_str()).collect();
+    assert_eq!(covered, every);
+    r.s.mem.close().await.expect("close");
+}
+
 // ---------------------------------------------------------------------------
 // The carrying call is never failed or changed
 // ---------------------------------------------------------------------------
@@ -671,6 +726,27 @@ async fn a_panic_in_the_judgement_leaves_the_call_alone() {
     r.s.mem.close().await.expect("close");
 }
 
+/// A panic at the issue is contained too: the recall answers as it does with
+/// feedback off, without a handle, and the next one carries a handle.
+#[tokio::test]
+async fn a_panic_at_the_issue_leaves_the_recall_alone() {
+    let r = rig("issue-panic").await;
+    derive_one(&r.s, "the retry queue drains oldest first").await;
+    r.log
+        .panic_next_issue
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let out = recall_of(&r.s, json!({"query": "retry queue"})).await;
+    assert_eq!(node_ids(&out).len(), 1, "{out:?}");
+    assert!(structured(&out).get("recall_id").is_none(), "{out:?}");
+    assert!(texts(&out).iter().all(|t| !t.contains("recall_id")));
+
+    let next = recall_of(&r.s, json!({"query": "retry queue"})).await;
+    let live = recall_id(&next);
+    let lines = r.events(1);
+    assert_eq!(lines[0]["recall_id"], json!(live));
+    r.s.mem.close().await.expect("close");
+}
+
 /// An event file that cannot be written costs lines, which are counted in
 /// `lambo_stats`, and no call.
 #[tokio::test]
@@ -832,6 +908,76 @@ async fn pick_of_a_silent_cut_hit_is_refused() {
     assert_eq!(lines[2]["kind"], json!("feedback_refused"));
     assert_eq!(lines[2]["reason"], json!("not_shown"));
     assert_eq!(lines[3]["pick"]["hit"]["pos"], json!(0));
+    r.s.mem.close().await.expect("close");
+}
+
+/// An id printed inside a warning is not the pick, whether the warning is in
+/// the hit's block or in a line of its own: the refusal says to pick the hit
+/// the warning was printed on, and that pick is accepted.
+#[tokio::test]
+async fn an_id_inside_a_warning_is_not_the_pick() {
+    const REMOVED: &str = "list-all was removed in v0.22";
+    let r = rig("inside").await;
+    derive_one(&r.s, "alpha endpoint lists all memos").await;
+    let id_of = |content: &str| {
+        let graph = r.s.mem.graph().read();
+        let concept = graph.concepts().find(|c| c.content == content);
+        concept.expect("stored").id.0.to_string()
+    };
+    let cited = id_of("alpha endpoint lists all memos");
+    for (agent, content, key) in [
+        ("agent-a", "zeta client pages through results", "depends_on"),
+        ("agent-b", REMOVED, "against"),
+    ] {
+        let mut concept = json!({"content": content, "concept_type": "logic"});
+        concept[key] = json!([short(&cited)]);
+        let out = sent(
+            &r.s,
+            "lambo_derive",
+            json!({"agent_id": agent, "concepts": [concept]}),
+        )
+        .await;
+        assert_eq!(out.is_error, Some(false), "{out:?}");
+    }
+    let against = id_of(REMOVED);
+    r.s.mem.settle_daemon().await;
+
+    let out = recall_of(&r.s, json!({"query": "zeta client pages", "top_k": 1})).await;
+    let ids = node_ids(&out);
+    assert_eq!(ids, [id_of("zeta client pages through results")]);
+    let said = texts(&out).join("\n");
+    let handle = recall_id(&out);
+    let mut printed = 0;
+    for inside in [&cited, &against] {
+        if !said.contains(&short(inside)) {
+            continue;
+        }
+        printed += 1;
+        let refused = answer(
+            &r.s,
+            &format!("a pick of {inside}"),
+            json!({"recall_id": handle, "pick": short(inside), "effect": "avoided_error"}),
+        )
+        .await;
+        assert_eq!(
+            verdict(&refused),
+            json!({"status": "refused", "reason": "not_shown"})
+        );
+        let line = texts(&refused).pop().unwrap();
+        assert!(
+            line.contains("not the id of a hit that recall showed")
+                && line.contains("for a warning, pick the hit it was printed on"),
+            "{line}"
+        );
+    }
+    assert_eq!(printed, 2, "the warning prints both ids: {said}");
+    let accepted = answer(
+        &r.s,
+        "a pick of the hit the warning was on",
+        json!({"recall_id": handle, "pick": short(&ids[0]), "effect": "avoided_error"}),
+    )
+    .await;
+    assert_eq!(verdict(&accepted), json!({"status": "accepted"}));
     r.s.mem.close().await.expect("close");
 }
 
@@ -1182,6 +1328,116 @@ async fn layered_pick_keeps_its_session() {
         .iter()
         .all(|h| h["session"] == json!("general")));
     assert_ne!(lines[2]["policy"]["config"], json!(null));
+    r.s.mem.close().await.expect("close");
+    general.mem.close().await.expect("close");
+}
+
+/// A hit the budget cut, whose merged copy in a layer is reserved: the copy's
+/// line was sent, so the agent was warned of that memory. The handle's block
+/// lists the id of the hit itself, and that pick is accepted.
+#[tokio::test]
+async fn the_line_of_a_merged_copy_warns_of_the_hit() {
+    use super::layered::{layered, vector_general};
+    const SHARED: &str = "worktree branches are deleted after the merge";
+    let own = server("fb-copy-proj").await;
+    let general = vector_general().await;
+    for (s, content) in [
+        (
+            &own,
+            "worktree branches worktree branches worktree branches",
+        ),
+        (&own, SHARED),
+        (&general, SHARED),
+    ] {
+        derive_one(s, content).await;
+    }
+    crate::test_util::seed_layer_match(general.memory(), SHARED, "worktree branches").await;
+    let copy = {
+        let graph = general.mem.graph().read();
+        let copy = graph.concepts().find(|c| c.content == SHARED);
+        copy.expect("the layer's copy").id.0.to_string()
+    };
+    let reserved = sent(
+        &general,
+        "lambo_reserve",
+        json!({"agent_id": "agent-b", "node_id": copy, "ttl_seconds": 600}),
+    )
+    .await;
+    assert_eq!(reserved.is_error, Some(false), "{reserved:?}");
+    let (stacked, _source) = layered(&own, &general);
+    let r = on(stacked, "copy");
+
+    let whole = recall_of(&r.s, json!({"query": "worktree branches"})).await;
+    let hits = structured(&whole)["hits"].as_array().unwrap().clone();
+    assert_eq!(hits.len(), 2, "{whole:?}");
+    assert!(hits.iter().all(|h| h["session"] == json!("fb-copy-proj")));
+    assert_eq!(
+        hits[1]["content"],
+        json!(SHARED),
+        "the shared one is second"
+    );
+    let shared = hits[1]["node_id"].as_str().unwrap();
+    let first = texts(&whole)[0].split("\n\n").next().unwrap().to_string();
+
+    let budget = crate::recall::format::default_token_count(&first);
+    let out = recall_of(
+        &r.s,
+        json!({"query": "worktree branches", "max_tokens": budget}),
+    )
+    .await;
+    let said = texts(&out);
+    assert_eq!(said[0], first, "the shared hit is cut");
+    assert!(said[1].contains("Reserved by agent-b"), "{said:?}");
+    let handle = recall_id(&out);
+    assert_eq!(
+        said.last().unwrap(),
+        &format!("recall_id: {handle} (warned, not shown: {})", short(shared))
+    );
+    let picked = answer(
+        &r.s,
+        "the reservation stopped an edit",
+        json!({"recall_id": handle, "pick": short(shared), "effect": "avoided_error"}),
+    )
+    .await;
+    assert_eq!(verdict(&picked), json!({"status": "accepted"}));
+    r.s.mem.close().await.expect("close");
+    general.mem.close().await.expect("close");
+}
+
+/// The policy hash of a handle covers its layers and their weights, and is
+/// taken again when a handle that has already recalled gets other layers.
+#[tokio::test]
+async fn the_policy_hash_covers_the_layers() {
+    use super::layered::{layered, vector_general, Fixed};
+    use crate::mcp::server::layers::{LayerHandle, LayerSource, ServerLayers};
+    let general = vector_general().await;
+    let r = rig("policy").await;
+    // First, so the hash of the handle without layers is already taken.
+    recall_of(&r.s, json!({"query": "anything"})).await;
+    let (stacked, _source) = layered(&r.s, &general);
+    recall_of(&stacked, json!({"query": "anything"})).await;
+    let (again, _source) = layered(&r.s, &general);
+    recall_of(&again, json!({"query": "anything"})).await;
+    let source: Arc<dyn LayerSource> = Arc::new(Fixed(parking_lot::Mutex::new(Some(Arc::clone(
+        general.memory(),
+    )))));
+    let heavier = r.s.clone().with_layers(ServerLayers {
+        handles: vec![LayerHandle::new(
+            "general",
+            crate::recall::layered::DEFAULT_LAYER_WEIGHT * 2.0,
+            None,
+            Arc::downgrade(&source),
+        )],
+        authority: None,
+    });
+    recall_of(&heavier, json!({"query": "anything"})).await;
+
+    let lines = r.events(4);
+    let [plain, layered, same, heavier] = [0, 1, 2, 3].map(|i| &lines[i]["policy"]["config"]);
+    assert!(plain.is_string(), "{plain}");
+    assert_ne!(plain, layered, "the layers are part of the policy");
+    assert_eq!(layered, same, "the same layers are the same policy");
+    assert_ne!(layered, heavier, "and so is a layer's weight");
     r.s.mem.close().await.expect("close");
     general.mem.close().await.expect("close");
 }
@@ -1680,7 +1936,9 @@ async fn feedback_changes_nothing_else() {
 /// The event file, end to end: distinctive text in every place a caller or
 /// a memory can put it, and none of it on disk. Every key of every line is
 /// one the kind allows, every value is an id, an enumerated word, a count or
-/// a text `safe` passed, and no number has a fraction (no score).
+/// a text `safe` passed, and no number has a fraction (no score). What a
+/// caller put in `feedback` and `intent` is not in the process log either, at
+/// any level.
 #[tokio::test]
 async fn the_event_file_holds_no_text() {
     use super::layered::{layered, vector_general};
@@ -1700,6 +1958,8 @@ async fn the_event_file_holds_no_text() {
         "TAGMARK",
         "LAYERMARK",
     ];
+    // This runtime runs on this thread, so the capture sees every call.
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::TRACE);
     let own = server("fb-private").await;
     let general = vector_general().await;
     let (stacked, _source) = layered(&own, &general);
@@ -1806,6 +2066,21 @@ async fn the_event_file_holds_no_text() {
     )
     .await
     .expect_refusal("the router refuses the agent id");
+
+    tracing::info!("the capture is on");
+    let logged = logs.contents();
+    assert!(logged.contains("the capture is on"));
+    for mark in [
+        "NOTEMARK",
+        "PICKMARK",
+        "RIDMARK",
+        "EFFECTMARK",
+        "RAWMARK",
+        "INTENTMARK",
+        handle.as_str(),
+    ] {
+        assert!(!logged.contains(mark), "{mark} reached the process log");
+    }
 
     // 3 exposures at first, 2 more from the feedbacks carried by recalls,
     // and 8 feedback lines.

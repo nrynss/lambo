@@ -330,8 +330,8 @@ against `store_meta` to catch silent model or quantization drift behind an uncha
 - **Recall feedback (experimental, off by default):** `lambo serve --feedback <path>` gives
   every recall a `recall_id` and lets a later `lambo_recall`, `lambo_derive` or
   `lambo_record_action` say what that recall did for the agent. The events are recorded to
-  a private JSONL file, without query or memory text, and change no ranking. See "Recall
-  feedback (experimental)" in the MCP reference.
+  a private JSONL file of their own (never the ledger's), without query or memory text, and
+  change no ranking. See "Recall feedback (experimental)" in the MCP reference.
 
 ## Agent protocol and measured evidence
 

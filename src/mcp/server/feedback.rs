@@ -66,8 +66,9 @@ use crate::recall::format::short_id;
 /// file every `exposure`, `feedback` and `feedback_refused` line goes to.
 ///
 /// The file is written through its own [`Ledger`], apart from the call
-/// ledger, which holds query and memory text. Lines are appended under the
-/// table's mutex, so the file is in arrival order.
+/// ledger, which holds query and memory text; `serve` refuses one path for
+/// both ([`check_log_files`](crate::mcp::check_log_files)). Lines are
+/// appended under the table's mutex, so the file is in arrival order.
 #[derive(Debug)]
 pub struct FeedbackLog {
     table: parking_lot::Mutex<Table>,
@@ -75,6 +76,9 @@ pub struct FeedbackLog {
     /// Makes the next judgement panic, for the containment test.
     #[cfg(test)]
     pub(super) panic_next: std::sync::atomic::AtomicBool,
+    /// The same for the next issue.
+    #[cfg(test)]
+    pub(super) panic_next_issue: std::sync::atomic::AtomicBool,
 }
 
 impl FeedbackLog {
@@ -87,6 +91,8 @@ impl FeedbackLog {
             events: Ledger::open_feedback_events(path),
             #[cfg(test)]
             panic_next: std::sync::atomic::AtomicBool::new(false),
+            #[cfg(test)]
+            panic_next_issue: std::sync::atomic::AtomicBool::new(false),
         })
     }
 
@@ -103,6 +109,13 @@ impl FeedbackLog {
 
     /// Issue a handle and append its `exposure` line.
     fn issue(&self, exposure: Exposure, facts: &RecallFacts) -> Option<Handle> {
+        #[cfg(test)]
+        if self
+            .panic_next_issue
+            .swap(false, std::sync::atomic::Ordering::SeqCst)
+        {
+            panic!("feedback: the test asked for a panic");
+        }
         let mut table = self.table.lock();
         let mut draw = || uuid::Uuid::new_v4().as_u128() as u64;
         let issued = table.issue(exposure, facts, At::now(), &mut draw)?;
@@ -236,7 +249,10 @@ fn refusal_text(reason: Refusal) -> String {
             "that recall already has another feedback, and the first one stands"
         }
         Refusal::Expired => "that recall is too old to take feedback",
-        Refusal::NotShown => "pick is not an id that recall showed",
+        Refusal::NotShown => {
+            "pick is not the id of a hit that recall showed; for a warning, pick the hit it was \
+             printed on"
+        }
         Refusal::AmbiguousPick => {
             "pick names more than one id that recall showed; send the full node id. Where two \
              sessions show the same node id, it cannot be picked"
@@ -251,8 +267,9 @@ fn refusal_text(reason: Refusal) -> String {
 /// A handle issued to a recall, and the hits the agent was only warned of.
 pub(super) struct IssuedRecall {
     pub(super) handle: Handle,
-    /// The short ids of the hits whose block was cut and whose warning lines
-    /// were sent. The flat lines name no hit, so the handle's block does.
+    /// The short ids of the hits whose block was cut and of which a warning
+    /// line was sent, their own or a merged copy's. The flat lines name no
+    /// hit, so the handle's block does.
     warned: Vec<String>,
 }
 
@@ -472,21 +489,30 @@ fn words<'a>(all: impl Iterator<Item = &'a str>) -> String {
     all.collect::<Vec<_>>().join(", ")
 }
 
+/// The sentences [`LamboServer::feedback_instructions`] adds. Every agent reads
+/// them on every connect, so they are short; and an agent that fills in one of
+/// the two objects as it stands sends a feedback that is accepted.
 const INSTRUCTIONS: &str = " Recall feedback (experimental) is on: every lambo_recall result \
-     carries a recall_id. When a recall changed, confirmed or misled what you did next, or was \
-     of no use, say so once, on your next lambo_recall, lambo_derive or lambo_record_action, \
-     with feedback = {\"recall_id\": \"<that recall_id>\", \"effect\": \"<effect>\", \"pick\": \
-     \"<the id of the hit, as recall showed it>\"}. It is recorded for an experiment and \
-     changes no result. A recall_id is not a concept id: never put it in depends_on.";
+     carries a recall_id. Once you know what a recall did for you, say so once, on a \
+     lambo_recall, lambo_derive or lambo_record_action you make anyway; the first answer stands. \
+     If a hit mattered, send feedback = {\"recall_id\": \"<that recall_id>\", \"effect\": \
+     \"<effect>\", \"pick\": \"<the id of the hit>\"} with effect changed_plan, \
+     confirmed_plan, avoided_error or misleading; for a warning, pick the hit it was printed on. \
+     If nothing shown was of use, send feedback = {\"recall_id\": \"<that recall_id>\", \
+     \"effect\": \"none\"}, without pick. If you cannot tell, the effect is unsure, with or \
+     without pick. It is recorded for an experiment and changes no result. A recall_id is not a \
+     concept id: never put it in depends_on.";
 
 const RECALL_DESCRIPTION: &str = " Recall feedback (experimental) is on: the result carries \
      a recall_id, as a text block of its own and in the structured result. intent (optional) says \
-     why you recall. feedback (optional) says what an earlier recall of yours did for you. \
-     Neither changes what this recall returns.";
+     why you recall. feedback (optional) says what an earlier recall of yours did for you: once \
+     per recall, when you know the outcome; the first answer stands. Neither changes what this \
+     recall returns.";
 
 const WRITE_DESCRIPTION: &str = " feedback (optional, experimental) says what an earlier \
-     recall of yours did for you. It never changes or fails this call; its answer is the \
-     result's feedback field. A recall_id is not a concept id: never put it in depends_on.";
+     recall of yours did for you: once per recall, when you know the outcome; the first answer \
+     stands. It never changes or fails this call; its answer is the result's feedback field. A \
+     recall_id is not a concept id: never put it in depends_on.";
 
 /// The published schema of the `intent` argument.
 fn intent_schema() -> Value {
@@ -509,8 +535,9 @@ fn feedback_schema() -> Value {
     let effects: Vec<&str> = Effect::ALL.iter().map(|effect| effect.as_str()).collect();
     json!({
         "description": "Optional, experimental. What an earlier lambo_recall of yours did for \
-             you: one object, sent once per recall, on any later lambo_recall, lambo_derive or \
-             lambo_record_action. It is accepted only from the agent_id and session that \
+             you: one object, sent once per recall, when you know the outcome, on a \
+             lambo_recall, lambo_derive or lambo_record_action you make anyway. The first \
+             accepted answer stands. It is accepted only from the agent_id and session that \
              recall answered. It never fails or changes this call: the result's feedback field \
              says accepted, duplicate or refused, with a reason.",
         "type": ["object", "null"],
@@ -524,13 +551,14 @@ fn feedback_schema() -> Value {
             "effect": {
                 "description": "changed_plan, confirmed_plan, avoided_error and misleading are \
                      about one hit and need pick. none (nothing shown was of use) takes no \
-                     pick. unsure takes either.",
+                     pick: leave it out. unsure takes either.",
                 "enum": effects,
                 "type": "string",
             },
             "pick": {
                 "description": "The id of the hit the effect is about, as that recall showed \
-                     it: the 8 hex characters, or the full node id.",
+                     it: the 8 hex characters, or the full node id. For a warning, the hit it \
+                     was printed on, not an id inside the warning.",
                 "type": ["string", "null"],
             },
         },

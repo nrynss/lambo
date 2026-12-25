@@ -1,6 +1,6 @@
 {
   "lambo_derive": {
-    "description": "Derive concepts from the current interaction into session memory. A concept is one fact, stated atomically and short enough that a later restatement of the same fact matches it, such as a decision with its reason. Good: 'Lease TTL is 45s because it must exceed the 15s shutdown budget'. Bad: a paragraph narrating what you did and found. It is not a log: record activity with lambo_record_action. To group facts under a decision, send each as its own concept and add parent_of pairs with the decision as parent and each fact as child. When a concept rests on a ruling or decision already in memory, cite it by id (the 8 hex characters recall shows) in that concept's depends_on: it must already exist and match exactly one concept, or the whole call is refused. A concept may declare an optional durable name; names shown by recall can also be used in depends_on and against. Names are session-local, normalized and bound to a fixed concept id. When a concept says an existing one is wrong, name that one the same way in the concept's against: it records the contradiction, dated by this write's event_time (else now), and adds no dependent, score or promotion. A settled outcome may list replacement_candidates: existing concepts of the same type, very close to a new one, that it may replace. Nothing is recorded for them; cite one in against on a later call only if the new concept really replaces it. A candidate marked newer is dated after the new concept: it may replace the new one, so never cite it in against. created_at is stamped server-side. event_time is optional RFC3339 historical about-time, such as a commit or document date; omit it for a live fact, which is about now. Returns as soon as the input is validated and ordered — the write is applied in the background and the ack carries a receipt id. The outcome is piggybacked on your next tool response; to wait for it, call lambo_stats with that receipt and a wait_ms. On a store with vector search each concept is embedded with the whole call's text, so a concept sent alone may be at most 8189 bytes; a longer call is refused before the ack, naming the part that is too long. scope (optional) writes to one of this session's shared layers instead; writes to different sessions have no ordering between them. feedback (optional, experimental) says what an earlier recall of yours did for you. It never changes or fails this call; its answer is the result's feedback field. A recall_id is not a concept id: never put it in depends_on.",
+    "description": "Derive concepts from the current interaction into session memory. A concept is one fact, stated atomically and short enough that a later restatement of the same fact matches it, such as a decision with its reason. Good: 'Lease TTL is 45s because it must exceed the 15s shutdown budget'. Bad: a paragraph narrating what you did and found. It is not a log: record activity with lambo_record_action. To group facts under a decision, send each as its own concept and add parent_of pairs with the decision as parent and each fact as child. When a concept rests on a ruling or decision already in memory, cite it by id (the 8 hex characters recall shows) in that concept's depends_on: it must already exist and match exactly one concept, or the whole call is refused. A concept may declare an optional durable name; names shown by recall can also be used in depends_on and against. Names are session-local, normalized and bound to a fixed concept id. When a concept says an existing one is wrong, name that one the same way in the concept's against: it records the contradiction, dated by this write's event_time (else now), and adds no dependent, score or promotion. A settled outcome may list replacement_candidates: existing concepts of the same type, very close to a new one, that it may replace. Nothing is recorded for them; cite one in against on a later call only if the new concept really replaces it. A candidate marked newer is dated after the new concept: it may replace the new one, so never cite it in against. created_at is stamped server-side. event_time is optional RFC3339 historical about-time, such as a commit or document date; omit it for a live fact, which is about now. Returns as soon as the input is validated and ordered — the write is applied in the background and the ack carries a receipt id. The outcome is piggybacked on your next tool response; to wait for it, call lambo_stats with that receipt and a wait_ms. On a store with vector search each concept is embedded with the whole call's text, so a concept sent alone may be at most 8189 bytes; a longer call is refused before the ack, naming the part that is too long. scope (optional) writes to one of this session's shared layers instead; writes to different sessions have no ordering between them. feedback (optional, experimental) says what an earlier recall of yours did for you: once per recall, when you know the outcome; the first answer stands. It never changes or fails this call; its answer is the result's feedback field. A recall_id is not a concept id: never put it in depends_on.",
     "inputSchema": {
       "$defs": {
         "WireConcept": {
@@ -109,10 +109,10 @@
         },
         "feedback": {
           "additionalProperties": false,
-          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, on any later lambo_recall, lambo_derive or lambo_record_action. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
+          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, when you know the outcome, on a lambo_recall, lambo_derive or lambo_record_action you make anyway. The first accepted answer stands. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
           "properties": {
             "effect": {
-              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick. unsure takes either.",
+              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick: leave it out. unsure takes either.",
               "enum": [
                 "changed_plan",
                 "confirmed_plan",
@@ -124,7 +124,7 @@
               "type": "string"
             },
             "pick": {
-              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id.",
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on, not an id inside the warning.",
               "type": [
                 "string",
                 "null"
@@ -179,7 +179,7 @@
     }
   },
   "lambo_recall": {
-    "description": "Recall relevant memory for a query and return the Lambo context block (canonical markers, blast-radius warnings, conflict lines, and contradiction warnings: a concept that a newer concept contradicts is shown with that concept beside it, a concept whose depends_on cites a contradicted concept is warned that it rests on it, and a concept a newer one may replace without declaring it is marked possibly superseded: a 'Possibly superseded by' line where the embedder is validated, and the hit's possibly_superseded_by field either way). Recall feedback (experimental) is on: the result carries a recall_id, as a text block of its own and in the structured result. intent (optional) says why you recall. feedback (optional) says what an earlier recall of yours did for you. Neither changes what this recall returns.",
+    "description": "Recall relevant memory for a query and return the Lambo context block (canonical markers, blast-radius warnings, conflict lines, and contradiction warnings: a concept that a newer concept contradicts is shown with that concept beside it, a concept whose depends_on cites a contradicted concept is warned that it rests on it, and a concept a newer one may replace without declaring it is marked possibly superseded: a 'Possibly superseded by' line where the embedder is validated, and the hit's possibly_superseded_by field either way). Recall feedback (experimental) is on: the result carries a recall_id, as a text block of its own and in the structured result. intent (optional) says why you recall. feedback (optional) says what an earlier recall of yours did for you: once per recall, when you know the outcome; the first answer stands. Neither changes what this recall returns.",
     "inputSchema": {
       "$defs": {
         "WireEmbeddingContract": {
@@ -273,10 +273,10 @@
         },
         "feedback": {
           "additionalProperties": false,
-          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, on any later lambo_recall, lambo_derive or lambo_record_action. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
+          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, when you know the outcome, on a lambo_recall, lambo_derive or lambo_record_action you make anyway. The first accepted answer stands. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
           "properties": {
             "effect": {
-              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick. unsure takes either.",
+              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick: leave it out. unsure takes either.",
               "enum": [
                 "changed_plan",
                 "confirmed_plan",
@@ -288,7 +288,7 @@
               "type": "string"
             },
             "pick": {
-              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id.",
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on, not an id inside the warning.",
               "type": [
                 "string",
                 "null"
@@ -397,7 +397,7 @@
     }
   },
   "lambo_record_action": {
-    "description": "Record an action the agent took, with what it produces, modifies and depends on. This is where activity goes: name the act in a short line (e.g. 'merged PR #52'), not a narrative. A fact or decision that later work should recall is a concept for lambo_derive. When the action relied on a ruling or decision from memory, cite it by id (the 8 hex characters recall shows) or its declared durable name in depends_on. When the action showed a concept in memory to be wrong, name it the same way in against (dated by this write's event_time, else now; never the action itself). created_at is stamped server-side. event_time is optional RFC3339 historical about-time, such as a commit or document date; omit it for a live fact, which is about now. Returns as soon as the input is validated and ordered — the write is applied in the background and the ack carries a receipt id, resolved the same way as lambo_derive's. scope (optional) writes to one of this session's shared layers instead, where a relative file path is refused; writes to different sessions have no ordering between them. feedback (optional, experimental) says what an earlier recall of yours did for you. It never changes or fails this call; its answer is the result's feedback field. A recall_id is not a concept id: never put it in depends_on.",
+    "description": "Record an action the agent took, with what it produces, modifies and depends on. This is where activity goes: name the act in a short line (e.g. 'merged PR #52'), not a narrative. A fact or decision that later work should recall is a concept for lambo_derive. When the action relied on a ruling or decision from memory, cite it by id (the 8 hex characters recall shows) or its declared durable name in depends_on. When the action showed a concept in memory to be wrong, name it the same way in against (dated by this write's event_time, else now; never the action itself). created_at is stamped server-side. event_time is optional RFC3339 historical about-time, such as a commit or document date; omit it for a live fact, which is about now. Returns as soon as the input is validated and ordered — the write is applied in the background and the ack carries a receipt id, resolved the same way as lambo_derive's. scope (optional) writes to one of this session's shared layers instead, where a relative file path is refused; writes to different sessions have no ordering between them. feedback (optional, experimental) says what an earlier recall of yours did for you: once per recall, when you know the outcome; the first answer stands. It never changes or fails this call; its answer is the result's feedback field. A recall_id is not a concept id: never put it in depends_on.",
     "inputSchema": {
       "$defs": {
         "WireReference": {
@@ -456,10 +456,10 @@
         },
         "feedback": {
           "additionalProperties": false,
-          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, on any later lambo_recall, lambo_derive or lambo_record_action. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
+          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, when you know the outcome, on a lambo_recall, lambo_derive or lambo_record_action you make anyway. The first accepted answer stands. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
           "properties": {
             "effect": {
-              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick. unsure takes either.",
+              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick: leave it out. unsure takes either.",
               "enum": [
                 "changed_plan",
                 "confirmed_plan",
@@ -471,7 +471,7 @@
               "type": "string"
             },
             "pick": {
-              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id.",
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on, not an id inside the warning.",
               "type": [
                 "string",
                 "null"
