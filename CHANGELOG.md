@@ -157,6 +157,12 @@
     that writes a comparison no longer merges into one that writes the
     number without it or says it in words (`a >512-token input` against `an
     input longer than 512 tokens`); the second is stored as its own concept.
+  - Two such texts can say the same and still be shown as a suspected
+    replacement (#198): with `the retry limit is <= 5` stored, deriving `the
+    retry limit is at most 5` makes a second concept, and recall can print
+    `⚠ Possibly superseded by "the retry limit is at most 5"` on the first.
+    The line is a hint, as before. Citing one from the other in `depends_on`
+    removes it.
   - An arrow or a shift before a number (`->5`, `=>5`, `<<5`) is kept as
     written, so it is never taken for a comparison, and a rewording without
     it does not merge either.
