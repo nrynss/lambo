@@ -21,7 +21,8 @@ use super::schema::read;
 
 /// The half of the slice a group, and all of its concepts and questions, is
 /// on. Tune on `Calibration`; every read of `Evaluation` goes into
-/// `reads.md` (PROTOCOL.md section 11).
+/// `reads.md` (PROTOCOL.md section 11). It has no default on purpose: whoever
+/// reads questions says which side.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Side {
@@ -139,8 +140,12 @@ pub struct Manifest {
 #[derive(Debug, Clone)]
 pub struct BlindSet {
     pub groups: Vec<Group>,
+    /// The retrieval universe: the concepts of both sides together.
     pub corpus: Vec<Concept>,
-    pub queries: Vec<Query>,
+    /// The questions of the calibration and the evaluation side. A
+    /// measurement takes [`BlindSet::questions`]; this is for checks of the
+    /// files as a whole.
+    pub both_sides: Vec<Query>,
     pub a: LabelFile,
     pub b: LabelFile,
     pub manifest: Manifest,
@@ -151,11 +156,18 @@ pub fn load(dir: &Path) -> Result<BlindSet, String> {
     Ok(BlindSet {
         groups: read(dir, "groups.json")?,
         corpus: read(dir, "corpus.json")?,
-        queries: read(dir, "queries.json")?,
+        both_sides: read(dir, "queries.json")?,
         a: read(dir, "labels-a.json")?,
         b: read(dir, "labels-b.json")?,
         manifest: read(dir, "manifest.json")?,
     })
+}
+
+impl BlindSet {
+    /// The questions of one side.
+    pub fn questions(&self, side: Side) -> impl Iterator<Item = &Query> {
+        self.both_sides.iter().filter(move |q| q.side == side)
+    }
 }
 
 impl Label {
@@ -268,7 +280,7 @@ pub fn validate(set: &BlindSet) -> Vec<String> {
         check_side(&mut errors, &c.id, &c.group, c.side, &group_side);
     }
     let mut questions = BTreeSet::new();
-    for q in &set.queries {
+    for q in &set.both_sides {
         if !questions.insert(q.id.as_str()) {
             errors.push(format!("{}: repeated question id", q.id));
         }
@@ -278,7 +290,7 @@ pub fn validate(set: &BlindSet) -> Vec<String> {
     let a = by_question(&mut errors, "a", &set.a, &questions, &side_of);
     let b = by_question(&mut errors, "b", &set.b, &questions, &side_of);
     let mut counts: BTreeMap<(Side, Kind), usize> = BTreeMap::new();
-    for q in &set.queries {
+    for q in &set.both_sides {
         *counts.entry((q.side, q.kind)).or_default() += 1;
         // A missing label is reported above.
         if let (Some(la), Some(lb)) = (a.get(q.id.as_str()), b.get(q.id.as_str())) {
@@ -292,11 +304,11 @@ pub fn validate(set: &BlindSet) -> Vec<String> {
         }
     }
 
-    if set.manifest.questions != set.queries.len() {
+    if set.manifest.questions != set.both_sides.len() {
         errors.push(format!(
             "the manifest says {} questions, queries.json holds {}",
             set.manifest.questions,
-            set.queries.len()
+            set.both_sides.len()
         ));
     }
     for side in SIDES {

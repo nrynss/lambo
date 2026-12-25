@@ -326,7 +326,19 @@ fn blind_set() -> blind::BlindSet {
 #[test]
 fn the_blind_slice_holds_for_a_rust_reader() {
     let s = blind_set();
-    assert!(!s.corpus.is_empty() && !s.queries.is_empty());
+    assert!(!s.corpus.is_empty());
+    for side in blind::SIDES {
+        // One side's questions are that side's only, and #174 has its 100.
+        assert!(s.questions(side).all(|q| q.side == side));
+        let no_answer = s
+            .questions(side)
+            .filter(|q| q.kind == blind::Kind::NoAnswer)
+            .count();
+        assert!(
+            no_answer >= 100,
+            "{side:?}: {no_answer} no-answer questions"
+        );
+    }
     let errors = blind::validate(&s);
     assert!(
         errors.is_empty(),
@@ -336,8 +348,8 @@ fn the_blind_slice_holds_for_a_rust_reader() {
     );
 }
 
-/// Each fault the check is there for, made by hand in the loaded slice: the
-/// test above would also pass if the check looked at nothing.
+/// Every message the check has, each from a fault made by hand in the loaded
+/// slice: the test above would also pass if the check looked at nothing.
 #[test]
 fn the_blind_check_names_each_fault() {
     use blind::{BlindSet, Kind, Side};
@@ -358,8 +370,30 @@ fn the_blind_check_names_each_fault() {
         }
     }
 
+    expect("repeated group", |s| {
+        let again = s.groups[0].clone();
+        s.groups.push(again);
+    });
+    expect("repeated concept id", |s| {
+        let again = s.corpus[0].clone();
+        s.corpus.push(again);
+    });
+    expect("repeated question id", |s| {
+        let again = s.both_sides[0].clone();
+        s.both_sides.push(again);
+    });
+    expect("unknown group issue-0", |s| {
+        s.corpus[0].group = "issue-0".into()
+    });
+    expect("unknown group issue-0", |s| {
+        s.both_sides[0].group = "issue-0".into()
+    });
     expect("names unknown concept bc-999", |s| {
         s.a.labels[0].helps.push("bc-999".into())
+    });
+    expect("names bc-001 twice", |s| {
+        s.a.labels[0].answers = vec!["bc-001".into()];
+        s.a.labels[0].helps = vec!["bc-001".into()];
     });
     expect("a label for unknown question bq-9999", |s| {
         s.a.labels[0].query = "bq-9999".into()
@@ -372,11 +406,11 @@ fn the_blind_check_names_each_fault() {
         s.b.labels.push(again);
     });
     expect("but the labels give NoAnswer", |s| {
-        let q = s.queries.iter_mut().find(|q| q.kind == Kind::NoAnswer);
+        let q = s.both_sides.iter_mut().find(|q| q.kind == Kind::NoAnswer);
         q.expect("a no-answer question").kind = Kind::Answerable;
     });
     expect("but its group", |s| {
-        s.queries[0].side = other(s.queries[0].side)
+        s.both_sides[0].side = other(s.both_sides[0].side)
     });
     expect("but its group", |s| {
         s.corpus[0].side = other(s.corpus[0].side)
