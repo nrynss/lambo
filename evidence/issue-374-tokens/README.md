@@ -11,7 +11,7 @@ Canonical keys, order sequences, action keys and name keys do not change in eith
 
 `examples/eval_fusion` derives the 100 corpus concepts into a SQLite session and recalls every query through `Memory::recall` with `top_k = 10`, as in `evidence/issue-173-fusion/`. Three variants: `max` (the default fusion), `rrf` (`k = 3`, weights 1, 1, 0.3) and the new `keyword`, which ranks by the keyword leg alone (`rrf:vector=0,recent=0,wd=0`).
 
-"Before" is the commit before the two changes with this tree's two example programs copied over it, so the harness is the same on both sides. "After" for the search rule is a build with the new rule and the old guard (`after-*.json`). `final-dev.json` is `dev` again on the final tree, with the guard change too: its three variants give the same numbers as `after-dev.json`, so the guard does not move recall on this set.
+"Before" is the commit before the two changes with this tree's two example programs copied over it, so the harness is the same on both sides. "After" for the search rule is a build with the new rule and the old guard (`after-*.json`). `final-dev.json` is `dev` again on the final tree, with the guard change too: `max`, `rrf` and `keyword` give the same ranking metrics as in `after-dev.json`, so the guard does not move the ranking on this set. The files are not identical: 77 of the 717 top scores differ, by 0.0001.
 
 `dev` was run first for both rules, then `held_out` once for each (`*-confirm.json`), and the search rule was not changed after it. No constant was tuned.
 
