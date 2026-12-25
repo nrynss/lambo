@@ -19,7 +19,8 @@ and the manifest. Each check names the fault it is there to catch.
 - `labels-a.json`, `labels-b.json`: one entry for every question from each
   labeller, naming known concepts; two different labeller ids; every `kind`
   in `queries.json` is what the labels give, never a typed one.
-- `manifest.json`: the seed, the labeller ids and the SHA-256 of every file;
+- `manifest.json`: the seed, the labeller ids, what the sessions' standing
+  context held, and the SHA-256 of every file;
   at least 100 agreed no-answer questions on each side, unless the manifest
   says which side is short.
 """
@@ -267,6 +268,10 @@ def check_manifest(manifest: dict, blind: Path, queries: list[dict], a: dict, b:
             bad.append(f"manifest: labellers.{slot} must give the model of labels-{slot}.json and its family")
     if not manifest.get("writer", {}).get("model"):
         bad.append("manifest: writer.model is not filled in")
+    standing = manifest.get("sessions", {}).get("standing_context")
+    if not (isinstance(standing, list) and all(isinstance(x, str) and x.strip() for x in standing)):
+        bad.append("manifest: sessions.standing_context must list what the writers' and labellers' "
+                   "sessions held beyond the protocol (an empty list if nothing)")
     files = manifest.get("sha256", {})
     present = {p.name for p in blind.iterdir() if p.is_file()} - {"manifest.json", "reads.md"}
     if set(files) != present:

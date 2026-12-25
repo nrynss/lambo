@@ -1,6 +1,6 @@
 # The blind slice: protocol (#190)
 
-Protocol revision 1, written 2026-12-25. This file was written before any concept, question or label of the slice existed, and it is committed before them, so the git history of this directory shows that order. A labeller or a question writer who reads only the part addressed to them can work from it.
+Protocol revision 2, 2026-12-25. Revision 1 was written and committed before any concept, question or label of the slice existed. Revision 2 was written before any label existed and before any question was committed or read by anyone working on the slice, but while the questions were being written. The git history of this directory shows the order of the commits. Section 13 says what revision 2 changed. A labeller or a question writer who reads only the part addressed to them can work from it.
 
 ## 1. What the slice is for
 
@@ -16,11 +16,11 @@ The work is done in this order, and each step is its own commit, so that the ord
 
 1. This protocol.
 2. The corpus and the groups (`corpus.json`, `groups.json`). The task sheet for the question writers is made at the same time and is kept outside the repository.
-3. The questions (`queries.json`), written by models that have seen the task sheet and nothing else.
+3. The questions (`queries.json`), written by models that are given the task sheet and no other file of the slice. Section 10 says what else their sessions hold.
 4. The labels (`labels-a.json`, `labels-b.json`), the agreement report and the manifest (`manifest.json`). This commit is the freeze.
 5. Only after the freeze is merged may any embedding or score be computed on the slice. Each read of the evaluation side is added to `reads.md`.
 
-Whoever builds the corpus does not write questions and does not label. Whoever writes questions does not label. Nobody who labels or writes questions has seen a score, a rank or a recall result for any text of the slice, because none exists before step 5.
+Whoever builds the corpus does not write questions and does not label. Whoever writes questions does not label. Nobody who labels or writes questions has seen a score, a rank or a recall result for any text of the slice, because none exists before step 5. Writers and labellers are not blank, though: each runs as an agent session that also holds standing rules about this project (section 10).
 
 ## 3. The corpus
 
@@ -44,7 +44,9 @@ The retrieval universe is the whole corpus, both sides together. A question has 
 
 ## 5. For the question writer
 
-You are given a list of tasks. Each task is the title and the first paragraph of an issue that someone opened in a software project. You see nothing else: not the fix, not the discussion, not the project's memory.
+You are given a list of tasks. Each task is the title and the first paragraph of an issue that someone opened in a software project. You are given nothing else of the project: not the fix, not the discussion, not the project's memory.
+
+Your session may also hold standing rules for agents that work on this project: the repository's `AGENTS.md` and the operator's own agent rules. They state some facts about the project, such as how the writer lease works, which part owns the vector width and how durable names are matched. Do not draw on them. Write what the task's title and paragraph alone would make you ask, as if you had never read those rules. Do not use any tool, file or memory service.
 
 Imagine you are an engineer or a coding agent who has just been handed the task. The project keeps a shared memory of past decisions, rules, findings and work done. Before you start, you ask that memory questions. For each task, write **eight** questions you would ask, numbered 1 to 8 in the order you think of them.
 
@@ -52,11 +54,13 @@ Write each question so that it stands alone: someone who has not seen the task m
 
 Return, for each task, its group id, the issue number and the eight questions in order.
 
-**Batches.** Batch `b` is every question numbered `b`. Batches are labelled in order, and the stop rule in section 8 decides how many are used. Two questions with the same text after trimming and lower-casing are one question: the one in the lower batch, then the lower issue number, is kept. A question that names a person, an employer, a machine or a local path is removed before labelling, by that rule alone. Question ids are `bq-0001` and so on, in the order of the SHA-256 of the seed, a colon and the question's text.
+**Batches.** The tasks may be shared out among several writers; each task has one writer. Batch `b` is every question numbered `b`. Batches are labelled in order, and the stop rule in section 8 decides how many are used. Two questions with the same text after trimming and lower-casing are one question: the one in the lower batch, then the lower issue number, is kept. A question that names a person, an employer, a machine or a local path is removed before labelling, by that rule alone. Question ids are `bq-0001` and so on, in the order of the SHA-256 of the seed, a colon and the question's text.
 
 ## 6. For the labeller
 
 You are given the corpus and a list of questions. For each question you say which concepts answer it and which help. You do this from the texts alone. You have no search tool and no other source. You do not know who wrote a question, which task it came from or which side it is on, and you must not try to find out. Another labeller does the same work; you never see their labels.
+
+Your session may also hold standing rules for agents that work on this project: the repository's `AGENTS.md` and the operator's own agent rules. They state some facts about the project, such as how the writer lease works, which part owns the vector width and how durable names are matched. **A fact you know from those rules is not in the corpus, and you must not use it.** Grade a concept only by what its own text states. If you could answer a question from those rules, but no concept states the answer, both lists are empty.
 
 For every question, read the whole corpus. Then return two lists of concept ids:
 
@@ -115,7 +119,9 @@ Two models that agree show that the instructions are clear enough to be followed
 
 **The labellers of this slice are two different Claude models. That is one model family, and every report on the slice must say so**, in these or like words: "labelled by two models of one family (Claude); model labels, not audited". Two models of one family share more blind spots than two of different families would, so their agreement is weaker evidence than the same agreement across families. The question writer is also a model, and the report names it.
 
-The exact model ids are fields of `manifest.json`, filled in at the freeze: `labellers.a.model`, `labellers.b.model`, `labellers.a.family`, `labellers.b.family` and `writer.model`. The two labeller ids must differ. Each labeller runs in its own fresh session with sections 6 and 7 of this file, the corpus and the questions, and nothing else.
+The exact model ids are fields of `manifest.json`, filled in at the freeze: `labellers.a.model`, `labellers.b.model`, `labellers.a.family`, `labellers.b.family` and `writer.model`. The two labeller ids must differ. Each labeller runs in its own fresh session and is given sections 6 and 7 of this file, the corpus and the questions, and no other file of the slice. Each writer runs in its own fresh session and is given the task sheet with the instructions of section 5.
+
+**These sessions are not empty.** Each is an agent session whose standing context also holds this repository's `AGENTS.md` and the operator's own agent rules. Those rules state some facts about the project: the writer lease, the vector width, durable names and others. What the sessions do not have is this: a writer has no access to the corpus, and neither a writer nor a labeller has a search tool, a score, or sight of another writer's or labeller's work. Writers are told not to draw on the standing rules, and labellers are told that a fact known from them is not in the corpus. Nothing checks that they obey. The manifest records what the sessions held in `sessions.standing_context`, a list that names each thing in a session's standing context beyond what this protocol gives it.
 
 The missing piece is a person. The owner labels 40 agreed questions drawn at random with the seed, 20 from each class, without seeing the model labels, and the error rate of the agreed labels is reported from that. When that is done, the manifest records it and reports may drop "not audited".
 
@@ -130,6 +136,8 @@ A number from the evaluation side is independent only if all of these hold.
 5. The hashes in the manifest were recorded, and merged, before the first run.
 6. Every read of the evaluation side is in `reads.md`, with the date, the revision of the code, the claim it was read for and what was changed afterwards.
 
+**A known weakness, not a rule that holds.** The sessions of the writers and the labellers held standing agent rules that state facts about the project (section 10). A writer may have asked about what those rules brought to mind, and a labeller may have leaned on them in spite of the instruction. Both would bend the slice towards what the rules cover, and neither can be seen in the files. A report that quotes a number from this slice names this weakness beside "model labels, not audited".
+
 After a constant has been chosen with knowledge of an evaluation-side result, that side is development data for that constant, and `reads.md` says so. The owner's check in section 10 adds a seventh point: the labels do not rest on models alone.
 
 ## 12. The files
@@ -139,7 +147,7 @@ After a constant has been chosen with knowledge of an evaluation-side result, th
 - `queries.json`: `{id, group, side, issue, batch, query, kind}`, with `kind` computed as in section 7.
 - `labels-a.json`, `labels-b.json`: as in section 6.
 - `agreement.json`: the output of `scripts/eval/agreement.py`.
-- `manifest.json`: the protocol revision, the seed, the dates, the model ids of section 10, the number of batches labelled, the counts of each kind on each side, and the SHA-256 of every other file here.
+- `manifest.json`: the protocol revision, the seed, the dates, the model ids of section 10, `sessions.standing_context` as section 10 describes it, the number of batches labelled, the counts of each kind on each side, and the SHA-256 of every other file here.
 - `reads.md`: the log of section 11.
 
 `scripts/eval/check_blind.py` checks what can be checked from the files: the schema, the hash rule for every group, that no group is on both sides, the hygiene rules of section 3, and that no text is shared with v0.
@@ -147,3 +155,5 @@ After a constant has been chosen with knowledge of an evaluation-side result, th
 ## 13. Changing this protocol
 
 A change gets a new revision number at the top and its own commit, and says what it changed and why. A change made after labels exist cannot be used to keep or drop a labelled item, except through the kappa rule of section 9.
+
+**Revision 2, 2026-12-25.** Revision 1 said that writers and labellers get "nothing else". That was not quite true: each runs as an agent session whose standing context also holds this repository's `AGENTS.md` and the operator's own agent rules. Sections 2, 5, 6 and 10 now say so, section 5 tells writers not to draw on those rules, section 6 tells labellers that a fact known from them is not in the corpus, section 11 lists it as a known weakness, and the manifest gains `sessions.standing_context` (sections 10 and 12). Section 5 also now says that the tasks may be shared out among several writers. The three question writers were started while this revision was being written, so it does not come before the first question was written; they were given instructions of the same content (work only from the sheet, do not draw on the standing rules), and the revision was made before any label existed and before any question was committed or read by anyone working on the slice. No concept, group, seed, class or stop rule changed.

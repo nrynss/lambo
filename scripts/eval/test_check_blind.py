@@ -277,6 +277,7 @@ class LabelsAndManifest(unittest.TestCase):
         m = {"seed": cb.SEED, "protocol_revision": 1, "writer": {"model": "model-w"},
              "labellers": {"a": {"model": "model-one", "family": "F"}, "b": {"model": "model-two", "family": "F"}},
              "short_sides": ["calibration", "evaluation"],
+             "sessions": {"standing_context": ["AGENTS.md of this repository"]},
              "sha256": {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in blind.iterdir()}, **extra}
         (blind / "manifest.json").write_text(json.dumps(m), encoding="utf-8")
         return root, blind
@@ -303,6 +304,15 @@ class LabelsAndManifest(unittest.TestCase):
             bad, _ = cb.check(blind, root)
             self.assertEqual(len([p for p in bad if "labellers." in p]), 2, bad)
             self.assertTrue(any("writer.model" in p for p in bad), bad)
+
+    def test_the_manifest_must_say_what_the_sessions_held(self):
+        for sessions, ok in [({"standing_context": []}, True), ({"standing_context": ["rules"]}, True),
+                             ({}, False), ({"standing_context": "none"}, False),
+                             ({"standing_context": [""]}, False)]:
+            with tempfile.TemporaryDirectory() as d:
+                root, blind = self.manifest(d, labelled(), sessions=sessions)
+                bad, _ = cb.check(blind, root)
+                self.assertEqual(not any("sessions.standing_context" in p for p in bad), ok, (sessions, bad))
 
     def test_command_line(self):
         groups, corpus, *_ = slice_()
