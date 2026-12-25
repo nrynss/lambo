@@ -348,6 +348,43 @@ class LabelsAndManifest(unittest.TestCase):
         bad, _ = problems(groups, corpus, queries, a)
         self.assertTrue(any("both label files" in p for p in bad), bad)
 
+    def test_the_kappa_floor_holds_after_every_batch(self):
+        def floor(last, target):
+            """Labeller b misses the answer to a calibration question of batch
+            1; both answer one of the two of each later batch. Kappa on the
+            calibration side is 0 after batch 1, 1/2 after 2 and 2/3 after 3."""
+            groups, corpus, queries, a, b = batches(last)
+            cal = next(c["id"] for c in corpus if c["side"] == "calibration")
+            batch = {q["id"]: q["batch"] for q in queries if q["issue"] == CAL}
+            for f in (a, b):
+                for r in f["labels"]:
+                    if r["query"] in batch:
+                        r["answers"] = [cal] if f is a or batch[r["query"]] > 1 else []
+            side_of = {c["id"]: c["side"] for c in corpus}
+            la, lb = ({r["query"]: r for r in f["labels"]} for f in (a, b))
+            for q in queries:
+                q["kind"] = cb.kind_of(q, la[q["id"]], lb[q["id"]], side_of)
+            return frozen_problems((groups, corpus, queries, a, b), target, questions=len(queries),
+                                   batches_labelled=last, counts=cb.kind_counts(queries))
+        self.assertEqual(floor(3, 3), ["kappa on the calibration side is 0.000 after batch 1, below 0.6: the protocol "
+                                       "asks for revised instructions and new batches, not a slice"])
+
+    def test_a_batch_that_is_no_number_is_named_and_stops_nothing(self):
+        for n in range(5):
+            for value in ("1", None):
+                parts = labelled()
+                parts[2][n]["batch"] = value
+                self.assertIn(f"{parts[2][n]['id']}: batch {value!r}", frozen_problems(parts))
+
+    def test_a_kappa_of_exactly_the_floor_passes(self):
+        def floor(both_no_answer):
+            cells = [(["c"], ["c"])] * 2 + [(["c"], []), ([], ["c"])] + [([], [])] * both_no_answer
+            queries = [{"id": i, "side": "calibration", "batch": 1} for i in range(len(cells))]
+            files = [{"labels": [{"query": i, "answers": c[s], "helps": []} for i, c in enumerate(cells)]} for s in (0, 1)]
+            return cb.check_floor(queries, *files)
+        self.assertEqual(floor(14), [])
+        self.assertEqual(len(floor(13)), 1)
+
     def test_a_file_changed_after_the_freeze_is_caught(self):
         with tempfile.TemporaryDirectory() as d:
             root, blind = freeze(d, labelled())

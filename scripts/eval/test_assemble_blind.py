@@ -286,6 +286,15 @@ class StopAndFreeze(unittest.TestCase):
         self.assertIn("not ready to freeze", out)
         self.assertFalse((t.blind / "manifest.json").exists())
 
+    def test_a_kappa_of_exactly_the_floor_is_not_below_it(self):
+        def todo(both_no_answer):
+            cells = [(["c"], ["c"])] * 2 + [(["c"], []), ([], ["c"])] + [([], [])] * both_no_answer
+            pool = {"questions": [{"id": i, "side": "calibration", "batch": 1} for i in range(len(cells))]}
+            rows = {s: {i: {"answers": c[n], "helps": []} for i, c in enumerate(cells)} for n, s in enumerate("ab")}
+            return ab.verdict(1, ab.progress(pool, [{"id": "c", "side": "calibration"}], 1, rows))[0]
+        self.assertEqual(todo(14), "label batch 2")                 # 54 / 90
+        self.assertIn("is below 0.6 after batch 1", todo(13))       # 50 / 84
+
     def test_bad_label_files_are_refused_without_showing_them(self):
         s = Slice(self)
         s.questions()

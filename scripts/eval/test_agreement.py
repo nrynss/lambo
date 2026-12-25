@@ -3,6 +3,7 @@
     python3 -m unittest discover -s scripts/eval -p test_agreement.py
 """
 import contextlib
+from fractions import Fraction
 import io
 import json
 from pathlib import Path
@@ -73,6 +74,15 @@ class HandTable(unittest.TestCase):
         # Chance: (11*10 + 7*8 + 2*2) / 400 = 0.425. (0.75 - 0.425) / 0.575.
         self.assertAlmostEqual(self.r["measures"]["kappa"], 0.325 / 0.575)
         self.assertAlmostEqual(self.r["measures"]["kappa"], 0.5652, places=4)
+
+    def test_exact_kappa_keeps_a_boundary_that_the_float_loses(self):
+        # 18 questions, 16 agreed; chance (3*3 + 15*15) / 324. (288 - 234) / (324 - 234).
+        pairs = [(ANS, ANS)] * 2 + [(ANS, NO), (NO, ANS)] + [(NO, NO)] * 14
+        self.assertEqual(g.exact_kappa(pairs), Fraction(3, 5))
+        self.assertLess(g.kappa(pairs), 0.6)
+        self.assertEqual(g.exact_kappa(pairs[:-1]), Fraction(25, 42))
+        self.assertIsNone(g.exact_kappa([(NO, NO)] * 4))
+        self.assertIsNone(g.exact_kappa([]))
 
     def test_agreement_per_class(self):
         m = self.r["measures"]

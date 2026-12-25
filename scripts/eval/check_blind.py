@@ -19,7 +19,7 @@ and the manifest. Each check names the fault it is there to catch.
 - `labels-a.json`, `labels-b.json`: one entry for every question from each
   labeller, with its two lists, naming known concepts; two different labeller
   ids; every `kind` in `queries.json` is what the labels give, never a typed
-  one.
+  one; kappa on the calibration side not below 0.6 after any batch.
 - `agreement.json`: every number and every dispute is what the questions and
   the two label files give, computed again here.
 - `manifest.json`, which must be there once labels are: the seed, the
@@ -40,6 +40,7 @@ manifest says: an invented one passes.
 from __future__ import annotations
 
 import argparse
+from fractions import Fraction
 import hashlib
 import json
 import math
@@ -59,6 +60,7 @@ QUERY_KINDS = {"answerable", "no_answer", "partial", "disputed", "cross_side"}
 SIDES = {"calibration", "evaluation"}
 BATCHES = 8
 TARGET = 100  # agreed no-answer questions a side needs (PROTOCOL.md section 8)
+KAPPA_FLOOR = Fraction(3, 5)  # on the calibration side, after every batch (section 9)
 # What the manifest says of the audit while no file of the slice holds one.
 NOT_AUDITED = "model labels, not audited"
 REPO_URL = re.compile(r"^https://github\.com/nrynss/lambo/(pull|issues)/(\d+)$")
@@ -284,6 +286,28 @@ def check_labels(queries: list[dict], corpus: list[dict], a: dict, b: dict) -> l
     return bad
 
 
+def calibration_kappa(questions: list[dict], a: dict[str, dict], b: dict[str, dict], batch: int) -> Fraction | None:
+    """Kappa over the calibration questions of batches 1 to `batch`; `a` and
+    `b` give each question id its label. None where only one class is used."""
+    def cls(row: dict) -> str:
+        return agreement.class_of(row["answers"], row["helps"])
+    return agreement.exact_kappa([(cls(a[q["id"]]), cls(b[q["id"]])) for q in questions
+                                  if q["side"] == "calibration" and q["batch"] <= batch])
+
+
+def check_floor(queries: list[dict], a: dict, b: dict) -> list[str]:
+    """The kappa rule of PROTOCOL.md section 9, which is asked after every
+    batch: a later batch that lifts kappa again does not undo it."""
+    rows = [{r["query"]: r for r in f["labels"]} for f in (a, b)]
+    placed = [q for q in queries if isinstance(q["batch"], int)]     # check_queries names the others
+    for batch in sorted({q["batch"] for q in placed}):
+        k = calibration_kappa(placed, *rows, batch)
+        if k is not None and k < KAPPA_FLOOR:
+            return [f"kappa on the calibration side is {float(k):.3f} after batch {batch}, below {float(KAPPA_FLOOR)}: "
+                    "the protocol asks for revised instructions and new batches, not a slice"]
+    return []
+
+
 def kind_counts(queries: list[dict]) -> dict[str, dict[str, int]]:
     """side -> kind -> how many questions, with every kind named."""
     return {s: {k: sum(q["side"] == s and q["kind"] == k for q in queries) for k in sorted(QUERY_KINDS)}
@@ -381,7 +405,7 @@ def check_manifest(manifest: dict, blind: Path, queries: list[dict], a: dict, b:
         if missing > sum(removed.values()):
             bad.append(f"{missing} questions are missing from a batch, but the manifest says "
                        f"{sum(removed.values())} were removed")
-    bad += check_stop(queries, batches, manifest.get("short_sides", []), target)
+    bad += check_stop([q for q in queries if q["batch"] in batches], batches, manifest.get("short_sides", []), target)
     return bad
 
 
@@ -410,7 +434,7 @@ def check(blind: Path, root: Path = ROOT, seed: str = SEED, target: int = TARGET
             bad.append("labels need queries.json and both label files")
         else:
             wrong = check_labels(queries, corpus, a, b)
-            bad += wrong
+            bad += wrong or check_floor(queries, a, b)
             if report is not None and not wrong:
                 ran.append("agreement")
                 bad += check_agreement(report, queries, a, b)

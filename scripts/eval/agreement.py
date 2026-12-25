@@ -33,6 +33,7 @@ It does not show that the labels are right.
 from __future__ import annotations
 
 import argparse
+from fractions import Fraction
 import json
 import random
 import sys
@@ -78,6 +79,15 @@ def kappa(pairs: list[tuple[str, str]]) -> float | None:
     po = sum(a == b for a, b in pairs) / n
     pe = sum(sum(a == c for a, _ in pairs) * sum(b == c for _, b in pairs) for c in CLASSES) / (n * n)
     return (po - pe) / (1 - pe) if pe < 1 else None
+
+
+def exact_kappa(pairs: list[tuple[str, str]]) -> Fraction | None:
+    """`kappa` as a fraction, for a comparison with a limit: the float of a
+    kappa of exactly 3/5 can be 0.5999999999999999."""
+    n = len(pairs)
+    agreed = sum(a == b for a, b in pairs)
+    chance = sum(sum(a == c for a, _ in pairs) * sum(b == c for _, b in pairs) for c in CLASSES)
+    return Fraction(agreed * n - chance, n * n - chance) if chance < n * n else None
 
 
 def overlap(sets: list[tuple[frozenset, frozenset]]) -> dict[str, float | None]:

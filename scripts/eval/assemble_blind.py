@@ -60,7 +60,6 @@ import check_blind as cb  # noqa: E402
 
 PER_TASK = cb.BATCHES
 TARGET = cb.TARGET
-KAPPA_FLOOR = 0.6
 PROTOCOL_REVISION = 3
 SLOTS = ("a", "b")
 
@@ -194,11 +193,8 @@ def progress(pool: dict, corpus: list[dict], done: int, rows: dict, target: int 
     for batch in range(1, done + 1):
         qs = [q for q in pool["questions"] if q["batch"] <= batch]
         count = {s: sum(q["side"] == s and kinds[q["id"]] == "no_answer" for q in qs) for s in sorted(cb.SIDES)}
-        cal = [(agreement.class_of(rows["a"][q["id"]]["answers"], rows["a"][q["id"]]["helps"]),
-                agreement.class_of(rows["b"][q["id"]]["answers"], rows["b"][q["id"]]["helps"]))
-               for q in qs if q["side"] == "calibration"]
         after.append({"batch": batch, "questions": len(qs), "agreed_no_answer": count,
-                      "calibration_kappa": agreement.kappa(cal)})
+                      "calibration_kappa": cb.calibration_kappa(qs, rows["a"], rows["b"], batch)})
         if stop is None and all(n >= target for n in count.values()):
             stop = batch
     return {"kinds": kinds, "after": after, "stop": stop}
@@ -208,9 +204,9 @@ def verdict(done: int, prog: dict) -> tuple[str, int]:
     """(what to do, how many batches the slice keeps)."""
     keep = prog["stop"] or done
     low = [a["batch"] for a in prog["after"][:keep]
-           if a["calibration_kappa"] is not None and a["calibration_kappa"] < KAPPA_FLOOR]
+           if a["calibration_kappa"] is not None and a["calibration_kappa"] < cb.KAPPA_FLOOR]
     if low:
-        return (f"kappa on the calibration side is below {KAPPA_FLOOR} after batch {low[0]}: the protocol "
+        return (f"kappa on the calibration side is below {float(cb.KAPPA_FLOOR)} after batch {low[0]}: the protocol "
                 "asks for revised instructions, not a freeze"), keep
     if prog["stop"]:
         return f"stop: both sides reached the count after batch {prog['stop']}; freeze", keep
