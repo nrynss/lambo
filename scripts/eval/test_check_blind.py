@@ -321,6 +321,18 @@ class LabelsAndManifest(unittest.TestCase):
         same = {"query": q["id"], "answers": [], "helps": [next(c["id"] for c in corpus if c["side"] == "evaluation")]}
         self.assertEqual(cb.kind_of(q, same, same, side_of), "partial")
 
+    def test_a_label_without_two_lists_is_caught(self):
+        groups, corpus, queries, a, b = labelled()
+        at = next(i for i, r in enumerate(a["labels"]) if not r["answers"] + r["helps"])
+        for field in ("answers", "helps"):
+            for value in (None, "", {}, "bc-001", [1]):
+                broken = copy.deepcopy(a)
+                broken["labels"][at][field] = value
+                bad, _ = problems(groups, corpus, queries, broken, b)
+                self.assertIn(f"labels a: {a['labels'][at]['query']} needs `answers` and `helps`, each a list of "
+                              "concept ids", bad, (field, value))
+                self.assertFalse(any("without a label" in p for p in bad), bad)
+
     def test_labels_must_cover_every_question_from_two_models(self):
         groups, corpus, queries, a, b = labelled()
         short = copy.deepcopy(a)

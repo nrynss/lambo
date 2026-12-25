@@ -17,8 +17,9 @@ and the manifest. Each check names the fault it is there to catch.
   group is on both sides; no repeated question; no task with two questions in
   one batch; the same search for private forms; no text shared with v0.
 - `labels-a.json`, `labels-b.json`: one entry for every question from each
-  labeller, naming known concepts; two different labeller ids; every `kind`
-  in `queries.json` is what the labels give, never a typed one.
+  labeller, with its two lists, naming known concepts; two different labeller
+  ids; every `kind` in `queries.json` is what the labels give, never a typed
+  one.
 - `agreement.json`: every number and every dispute is what the questions and
   the two label files give, computed again here.
 - `manifest.json`, which must be there once labels are: the seed, the
@@ -263,7 +264,10 @@ def check_labels(queries: list[dict], corpus: list[dict], a: dict, b: dict) -> l
             if row["query"] in got:
                 bad.append(f"labels {name}: {row['query']} is labelled twice")
             got[row["query"]] = row
-            named = list(row["answers"]) + list(row["helps"])
+            if not agreement.is_label(row):
+                bad.append(f"labels {name}: {row['query']} needs `answers` and `helps`, each a list of concept ids")
+                continue
+            named = row["answers"] + row["helps"]
             if len(set(named)) != len(named):
                 bad.append(f"labels {name}: {row['query']} names a concept twice")
             bad += [f"labels {name}: {row['query']} names unknown concept {c}" for c in named if c not in side_of]

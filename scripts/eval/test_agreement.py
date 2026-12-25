@@ -200,6 +200,16 @@ class SidesAndInput(unittest.TestCase):
                 g.agreement(q, a, b, resamples=10)
             a["labels"][:] = saved
 
+    def test_a_label_without_two_lists_is_an_error_and_not_a_no_answer(self):
+        q, a, b = build([(NO, NO, 3)])
+        for row in ({}, {"answers": []}, {"helps": []}, {"answers": None, "helps": []}, {"answers": [], "helps": ""},
+                    {"answers": "c1", "helps": []}, {"answers": {}, "helps": []}, {"answers": [], "helps": [1]}):
+            broken = {"labeller": "model-a", "labels": [dict(row, query="q000"), *a["labels"][1:]]}
+            for files in ((broken, b), (b, broken)):
+                with self.assertRaisesRegex(ValueError, "question q000 needs `answers` and `helps`", msg=row):
+                    g.agreement(q, *files, resamples=10)
+        self.assertEqual(g.agreement(q, a, b, resamples=10)["all"]["agreed"][NO], 3)      # two empty lists are a label
+
     def test_command_line_writes_the_report(self):
         q, a, b = build(HAND)
         with tempfile.TemporaryDirectory() as d:

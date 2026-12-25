@@ -11,8 +11,9 @@ from nothing else: any grade 2 is `answerable`, no concept at all is
 
 `queries.json` is a list of `{id, group, side, ...}`. A label file is
 `{"labeller": ..., "labels": [{"query": id, "answers": [concept ids],
-"helps": [concept ids]}]}` with one entry per question. The report is given
-for each side and for all questions:
+"helps": [concept ids]}]}` with one entry per question. Two empty lists
+say that no concept answers or helps; a missing list is an error, not a
+no-answer. The report is given for each side and for all questions:
 
 - the table of classes, labeller A by labeller B;
 - raw agreement: the share of questions both put in the same class;
@@ -37,6 +38,11 @@ import random
 import sys
 
 CLASSES = ("answerable", "no_answer", "partial")
+
+
+def is_label(row: dict) -> bool:
+    """Whether `row` gives both grades, each as a list of concept ids."""
+    return all(isinstance(row.get(k), list) and all(isinstance(c, str) for c in row[k]) for k in ("answers", "helps"))
 
 
 def class_of(answers: list, helps: list) -> str:
@@ -125,7 +131,8 @@ def intervals(items: list[dict], resamples: int, seed: int) -> dict[str, list[fl
 
 def join(queries: list[dict], a: dict, b: dict) -> list[dict]:
     """One item per question, refusing a question either labeller missed, a
-    label for an unknown question, a repeat, or a concept named twice."""
+    label for an unknown question, a label without its two lists, a repeat, or
+    a concept named twice."""
     known = {q["id"]: q for q in queries}
     if len(known) != len(queries):
         raise ValueError("queries.json repeats an id")
@@ -133,9 +140,12 @@ def join(queries: list[dict], a: dict, b: dict) -> list[dict]:
     for name, f in (("a", a), ("b", b)):
         got: dict[str, tuple[frozenset, frozenset]] = {}
         for row in f["labels"]:
-            q, answers, helps = row["query"], row.get("answers") or [], row.get("helps") or []
+            q = row["query"]
             if q not in known:
                 raise ValueError(f"labels {name}: unknown question {q}")
+            if not is_label(row):
+                raise ValueError(f"labels {name}: question {q} needs `answers` and `helps`, each a list of concept ids")
+            answers, helps = row["answers"], row["helps"]
             if q in got:
                 raise ValueError(f"labels {name}: question {q} is labelled twice")
             if len(set(answers) | set(helps)) != len(answers) + len(helps):
