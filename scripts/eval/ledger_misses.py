@@ -33,6 +33,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 import random
 import re
 import sys
@@ -106,6 +107,14 @@ def build(paths: list[str], session: str, seed: int) -> tuple[list[dict], dict]:
     return sheet, key
 
 
+def same_file(a: str, b: str) -> bool:
+    """Whether two paths name one file, by where they lead or, where both
+    exist, by the file itself (a hard link has two real paths)."""
+    if os.path.realpath(a) == os.path.realpath(b):
+        return True
+    return os.path.exists(a) and os.path.exists(b) and os.path.samefile(a, b)
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--ledger", required=True, nargs="+")
@@ -114,7 +123,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--key", required=True, help="hit counts and cosines, kept from the labeller")
     ap.add_argument("--seed", type=int, default=190)
     a = ap.parse_args(argv)
-    if a.out == a.key:
+    if same_file(a.out, a.key):
         ap.error("--out and --key must be two files")
     sheet, key = build(a.ledger, a.session, a.seed)
     with open(a.out, "w", encoding="utf-8") as f:

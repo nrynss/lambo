@@ -147,6 +147,29 @@ class Order(unittest.TestCase):
         with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
             m.main(["--ledger", "x", "--session", "s", "--out", "same.json", "--key", "same.json"])
 
+    def test_two_names_of_one_file_are_not_two_files(self):
+        with tempfile.TemporaryDirectory() as d:
+            ledger, sheet, inner = Path(d) / "calls.jsonl", Path(d) / "sheet.json", Path(d) / "in"
+            ledger.write_text("\n".join(LEDGER) + "\n", encoding="utf-8")
+            inner.mkdir()
+
+            def refused(out, key):
+                err = io.StringIO()
+                with self.assertRaises(SystemExit, msg=(out, key)), contextlib.redirect_stderr(err), \
+                        contextlib.redirect_stdout(io.StringIO()):
+                    m.main(["--ledger", str(ledger), "--session", "alpha", "--out", out, "--key", key])
+                self.assertIn("--out and --key must be two files", err.getvalue())
+            for alias in (f"{d}/./sheet.json", f"{d}/in/../sheet.json"):       # neither file exists yet
+                refused(str(sheet), alias)
+                refused(alias, str(sheet))
+            self.assertFalse(sheet.exists())
+            sheet.write_text("filled in by hand", encoding="utf-8")
+            (inner / "symbolic.json").symlink_to(sheet)
+            (inner / "hard.json").hardlink_to(sheet)
+            for alias in ("symbolic.json", "hard.json"):
+                refused(str(sheet), str(inner / alias))
+            self.assertEqual(sheet.read_text(encoding="utf-8"), "filled in by hand")
+
 
 if __name__ == "__main__":
     unittest.main()
