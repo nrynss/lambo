@@ -132,6 +132,8 @@ PY
 }
 
 run_light ci-scripts python3 -m unittest discover -s scripts/ci -p 'test_*.py'
+run_light eval-scripts python3 -m unittest discover -s scripts/eval -p 'test_*.py'
+run_light eval-blind python3 -I scripts/eval/check_blind.py
 run_light docs-mirror bash scripts/docs/check-mirror-drift.sh
 run_light docs-anchors python3 -I scripts/docs/check-doc-anchors.py
 run_light docs-examples python3 -I scripts/docs/check-doc-examples.py

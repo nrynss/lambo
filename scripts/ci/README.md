@@ -2,7 +2,7 @@
 
 | When | What runs |
 |---|---|
-| Before every push, on your machine | `scripts/pre-push.sh`: formatting, clippy on three feature sets, the docs build, every test suite, and the docs and CI script checks |
+| Before every push, on your machine | `scripts/pre-push.sh`: formatting, clippy on three feature sets, the docs build, every test suite, and the docs, CI script and evaluation set checks |
 | Pull request, and push to `main` | `ci.yml`: formatting and clippy (`lint`), and the docs checks (`docs-mirror`) |
 | Pull request that touches the Lean models, the Rust they describe, or the dependencies | `lean.yml` (also on `main`), `model-drift.yml`, `dependencies.yml` (also weekly) |
 | Release | `ci.yml` started by hand: every test suite and feature build on Linux, and a compile check of the Metal build on macOS |
