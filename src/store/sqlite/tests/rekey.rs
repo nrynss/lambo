@@ -3,17 +3,10 @@
 //! was not re-keyed is refused at attach.
 
 use super::*;
-use crate::graph::canonical::{
-    canonical_key, legacy_canonical_key, ordered_stems, untrimmed_canonical_key,
-    untrimmed_ordered_stems,
-};
-use crate::graph::stored_key::action_key;
+use crate::graph::canonical::{canonical_key, legacy_canonical_key};
 use crate::store::rekey::{
     placeholder_key, Blocked, REKEY_MARKER_KEY, REKEY_MARKER_OPEN, REKEY_MARKER_VALUE,
 };
-
-/// The marker the build before #374 left after a clean re-key.
-const MARKER_301: &str = "301-empty-stems-dropped";
 
 async fn set_marker(store: &SqliteStore, value: Option<&str>) {
     sqlx::query("DELETE FROM store_meta WHERE key = ?")
@@ -505,12 +498,19 @@ mod outer_marks {
     use super::*;
     use crate::embed::{Embedder, FixtureEmbedder};
     use crate::graph::action::Action;
+    use crate::graph::canonical::{
+        ordered_stems, untrimmed_canonical_key, untrimmed_ordered_stems,
+    };
+    use crate::graph::stored_key::action_key;
     use crate::memory::Memory;
     use crate::types::{LamboError, MatchStrategy};
     use std::sync::Arc;
     use ConceptType::{Entity, Logic};
 
     const SESSION: &str = "outer";
+
+    /// The marker the build before #374 left after a clean re-key.
+    const MARKER_301: &str = "301-empty-stems-dropped";
 
     async fn open(store: &Arc<SqliteStore>, session: &str) -> Result<Memory, LamboError> {
         Memory::builder()
