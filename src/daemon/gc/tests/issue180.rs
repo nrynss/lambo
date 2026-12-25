@@ -4,9 +4,10 @@
 //! ```text
 //! sqlite3 ~/lambo-dogfood/lambo-dev.db ".backup '/tmp/lambo-180.db'"
 //! # GC protects the concepts the root goal names, which it finds by key
-//! # (#374), so the copy needs the keys of this build. `lambo-180.toml` is a
-//! # config whose `[store] path` is the copy.
-//! lambo --config /tmp/lambo-180.toml provision
+//! # (#374), so the copy needs the keys of this build. The variables win over
+//! # a config file and over ones already set for the live store. A lease that
+//! # was live at the backup is in the copy: wait until it expires.
+//! LAMBO_STORE=sqlite LAMBO_SQLITE_PATH=/tmp/lambo-180.db lambo provision
 //! # Scoring does not read the vectors, so the copy drops them.
 //! sqlite3 /tmp/lambo-180.db "UPDATE concepts SET embedding = NULL"
 //! LAMBO_ISSUE180_DB=/tmp/lambo-180.db \
