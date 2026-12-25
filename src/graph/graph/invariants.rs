@@ -233,13 +233,22 @@ impl Graph {
                     if both_labels || orders[a] == orders[b] {
                         v.push(format!(
                             "concepts {} and {} share canonical_key {key:?} and {} (one \
-                             concept per key and word order, #375; Observations exempt)",
+                             concept per key and word order, #375; Observations exempt){}",
                             first.id,
                             second.id,
                             if both_labels {
                                 "are both labels"
                             } else {
                                 "have the same word order"
+                            },
+                            // A build that does not read action keys misses
+                            // the action and writes its text again (#385).
+                            if first.is_action() != second.is_action() {
+                                "; only one of them has an action key, so lambo 0.17.0 or \
+                                 earlier wrote to this session after a newer version did: stop \
+                                 it, and see \"Actions and word order\" in the migration guide"
+                            } else {
+                                ""
                             }
                         ));
                     }

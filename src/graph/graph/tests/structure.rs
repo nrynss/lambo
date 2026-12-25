@@ -990,13 +990,19 @@ fn the_load_check_names_both_ids_of_an_action_and_its_plain_key_duplicate() {
     plain.canonical_key = crate::graph::canonical::canonical_key(THERE, |_| None);
     let mut twin = action(5, iid, THERE);
     twin.content = "Moved the lease from store to graph".into();
-    for dup in [plain, twin] {
+    // Only a plain key beside an action key is an older build's doing.
+    for (dup, older_build) in [(plain, true), (twin, false)] {
         let mut snap = clean.clone();
         snap.concepts.push(dup.clone());
         let err = Graph::from_snapshot(snap).unwrap_err().to_string();
         assert!(err.contains("have the same word order"), "{err}");
         assert!(err.contains(&there.id.to_string()), "{err}");
         assert!(err.contains(&dup.id.to_string()), "{err}");
+        assert_eq!(
+            err.contains("lambo 0.17.0 or earlier"),
+            older_build,
+            "{err}"
+        );
         assert!(!err.contains('\t'), "{err}");
     }
 }

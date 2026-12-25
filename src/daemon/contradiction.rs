@@ -109,6 +109,7 @@ use crate::time::{SignedDuration, Timestamp};
 
 use crate::daemon::conflict::{attribute_at, SharedTimeline, WriterTimeline};
 use crate::daemon::hotlist::{Condition, HotList, HotListEntry, HotListPayload};
+use crate::graph::stored_key::tie_form;
 use crate::graph::Graph;
 use crate::types::{AgentId, CanonizationStatus, Concept, Edge, EdgeType, Node, NodeId};
 
@@ -301,7 +302,7 @@ fn contradiction_at_with(
             None => true,
             Some((best_at, best_by, _)) => at
                 .cmp(best_at)
-                .then_with(|| best_by.canonical_key.cmp(&by.canonical_key))
+                .then_with(|| tie_form(&best_by.canonical_key).cmp(&tie_form(&by.canonical_key)))
                 .then_with(|| best_by.id.0.cmp(&by.id.0))
                 .is_gt(),
         };

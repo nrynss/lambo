@@ -88,7 +88,8 @@ source concept `by`. -/
 structure Decl (A : Type) where
   edge : Edge A
   byId : Nat
-  /-- `by.canonical_key`, as a number under the same order. -/
+  /-- `by.canonical_key` in the tie order (`stored_key::tie_form`), as a number under the
+  same order. -/
   key : Nat
   byIsConcept : Bool := true
   sameSession : Bool := true
@@ -128,7 +129,8 @@ def admissible (lo now : Int) (minAge : Option Nat) (baseline : Int)
 /-- The order key: newest date, then smallest key, then smallest id. -/
 def rank (d : Decl A) : Int × Nat × Nat := (declaredAt d.edge, d.key, d.byId)
 
-/-- `at.cmp(best_at).then(best_by.key.cmp(by.key)).then(best_by.id.cmp(by.id)).is_gt()`. -/
+/-- `at.cmp(best_at).then(tie(best_by.key).cmp(tie(by.key))).then(best_by.id.cmp(by.id))
+.is_gt()`. -/
 def better (c b : Int × Nat × Nat) : Bool :=
   decide (b.1 < c.1) || (decide (c.1 = b.1) &&
     (decide (c.2.1 < b.2.1) || (decide (c.2.1 = b.2.1) && decide (c.2.2 < b.2.2))))

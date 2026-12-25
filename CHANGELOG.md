@@ -16,7 +16,7 @@
     of an upgraded store: it reads an action key as an ordinary key, does not
     find the action, and can write the same action again under the plain key.
     After that the session does not load on this version, and the error names
-    both concepts.
+    both concepts and the cause.
   - An action recorded by 0.17.0 or earlier keeps its key and stays a label.
     The same text in the same word order is still that action, so the upgrade
     duplicates nothing, and its reverse is a new action. A `produces`,

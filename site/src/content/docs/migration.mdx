@@ -181,7 +181,7 @@ Up to 0.17.0 the `action` text of `lambo_record_action` was a label, matched on 
 2. Take a consistent backup, and keep the previous binary and its configuration.
 3. Start the new version in every process that opens the store, readers included. Upgrade them together.
 
-To roll back, restore the backup from step 2 with its matching binary; writes made since are lost. Do not point a 0.17.0 or earlier build at a store the new version has written actions to. Nothing fences it out: it reads an action key as an ordinary canonical key, so it does not find the action, and recording that action again writes a second row under the plain key. From then on the new version refuses to load the session, naming both concepts, until one of the two rows is removed.
+To roll back, restore the backup from step 2 with its matching binary; writes made since are lost. Do not point a 0.17.0 or earlier build at a store the new version has written actions to. Nothing fences it out: it reads an action key as an ordinary canonical key, so it does not find the action, and recording that action again writes a second row under the plain key. From then on the new version refuses to load the session, naming both concepts and the cause. Restore the backup. No command merges the two rows: doing it by hand means moving the edges of the row without the action key to the action and deleting that row, in the database, with every writer stopped.
 
 ## Recovery and compatibility
 
