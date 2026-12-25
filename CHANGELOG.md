@@ -16,17 +16,26 @@
     change. Let queued writes finish, stop every process on the store, back
     up, and run `lambo provision` with the new binary. It re-keys concepts,
     durable names, action keys and synonym rows in one transaction; ids,
-    texts, edges and receipts do not change, and nothing is merged.
+    texts, edges and receipts do not change, and nothing is merged. It
+    refuses while a session is held, also when no key would change.
   - The new version refuses to attach to a store that was not re-keyed, on
     SQLite, PostgreSQL and CockroachDB, and the error names `lambo provision`.
-    A store created by this version needs nothing.
+    A store created by this version needs nothing. `lambo canon dry-run`,
+    `alias-preview` and `suspected` refuse such a file too, so provision the
+    backup first. `lambo session split` copies old keys as they are: the
+    output must be provisioned before use, and the summary and the report's
+    new `needs_provision` say so.
   - Upgrade every process on a store together, readers included. A binary
     older than this change must not write to the store afterwards: it writes
     keys of its own rule and nothing fences it out. After such a write, stop
-    it and run `lambo provision --rekey`. Roll back only by restoring the
-    backup.
+    it and run `lambo provision --rekey`; a session that does not load
+    because of one names that command in the error. Roll back only by
+    restoring the backup.
   - Two concepts that would become one are both kept: one keeps its old key,
     or is set aside under a placeholder key, and the provision line lists it.
+    Leaving both is safe, and only the library's `Memory::retract` removes one.
+    A synonym row that leads to no single concept any more is listed too, with
+    two ways to settle it.
     A session with a durable name that is now an id (`deadbeef.`), with two
     names that now share a key, or with a name whose key another concept
     holds, is listed as `BLOCKED`: nothing of it is written and it does not
@@ -79,7 +88,8 @@
     of an upgraded store: it reads an action key as an ordinary key, does not
     find the action, and can write the same action again under the plain key.
     After that the session does not load on this version, and the error names
-    both concepts and the cause.
+    both concepts, the cause and `lambo provision --rekey`, which sets one of
+    the two aside so that the session loads.
   - An action recorded by 0.17.0 or earlier keeps its key and stays a label.
     The same text in the same word order is still that action, so the upgrade
     duplicates nothing, and its reverse is a new action. A `produces`,
