@@ -3,6 +3,7 @@ import LamboProofs.Score
 import LamboProofs.Order
 import LamboProofs.Expand
 import LamboProofs.TopK
+import LamboProofs.TopK.Planned
 import LamboProofs.Fit
 import LamboProofs.Canon
 import LamboProofs.Gc

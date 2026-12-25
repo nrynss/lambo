@@ -343,6 +343,16 @@
   pin was taken from (`guarded_relabel_one_space`). The models now have 2,501
   theorems in 64 files.
 
+- Formal models: the rule #280 is to bring is stated before the Rust, in the
+  planned layer `formal/LamboProofs/TopK/Planned.lean`. The hits recall
+  chooses stay as they are; a load-bearing hit that no query leg found is
+  shown after the hits a leg did find. The step is a permutation
+  (`presentOrder_perm`), each kind of hit keeps its order
+  (`presentOrder_kept_order`), no hit it may move is shown ahead of a found
+  one (`shownOrder_found_first`), and a pillar that a found hit directly
+  depends on never moves down (`depended_pillar_never_down`). The models now
+  have 2,514 theorems in 65 files.
+
 ## 0.17.0 (2026-12-23)
 
 ### Highlights

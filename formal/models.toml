@@ -90,6 +90,20 @@ rust = [
   "src/recall/redundancy.rs",
 ]
 
+# The rule planned for #280, which the Rust does not follow yet: the order
+# the chosen hits are shown in. It models no Rust of today; the functions the
+# step is to be added to are listed, so that the change that brings it to the
+# Rust flags this file, which then gets an entry for `present_order` itself.
+[[model]]
+lean = "formal/LamboProofs/TopK/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:c0e296f229d8e43ac30e4bd472b6465f4ce30e1fa1970d753005346c6596cf45"
+rust = [
+  "src/recall/assemble.rs#assemble_with_graph_relevance",
+  "src/recall/assemble.rs#with_ordinary_companions",
+  "src/recall/layered.rs#merge",
+]
+
 [[model]]
 lean = "formal/LamboProofs/Fit.lean"
 read_against = "514da8d7"

@@ -2,6 +2,7 @@ import LamboProofs.Score
 import LamboProofs.Order
 import LamboProofs.Expand
 import LamboProofs.TopK
+import LamboProofs.TopK.Planned
 import LamboProofs.Fit
 import LamboProofs.Canon
 import LamboProofs.Gc
@@ -170,6 +171,12 @@ open Lambo
 #print axioms TopK.load_bearing_mem_emitLB
 #print axioms TopK.load_bearing_fit_mem_emitLB
 #print axioms TopK.emitLB_eq_emit_of_load_bearing_fill
+-- Where an unfound pillar is shown (#280): the planned rule, not in the Rust yet
+#print axioms TopK.presentOrder_perm
+#print axioms TopK.presentOrder_kept_order
+#print axioms TopK.presentOrder_id
+#print axioms TopK.shownOrder_found_first
+#print axioms TopK.depended_pillar_never_down
 -- Recall confidence
 #print axioms Confidence.provisional_inUnit
 #print axioms Confidence.keywordTerm_half
