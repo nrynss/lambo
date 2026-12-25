@@ -67,6 +67,34 @@ fn config(dir: &ScratchDir) -> (std::path::PathBuf, std::path::PathBuf) {
     (database, config)
 }
 
+/// What a derive adds to: the concepts by id and text, the interactions,
+/// the names, and the edges by their ends and type. Sorted text, so that
+/// two loads compare whatever order the store returns.
+fn written(s: &GraphSnapshot) -> Vec<String> {
+    let mut all: Vec<String> = s
+        .concepts
+        .iter()
+        .map(|c| format!("concept {} {}", c.id, c.content))
+        .chain(
+            s.interactions
+                .iter()
+                .map(|i| format!("interaction {}", i.id)),
+        )
+        .chain(
+            s.names
+                .iter()
+                .map(|n| format!("name {} {}", n.name, n.node_id)),
+        )
+        .chain(
+            s.edges
+                .iter()
+                .map(|e| format!("edge {} {} {:?}", e.source, e.target, e.edge_type)),
+        )
+        .collect();
+    all.sort();
+    all
+}
+
 async fn load(path: &Path) -> GraphSnapshot {
     SqliteStore::connect(path.to_str().unwrap())
         .unwrap()
@@ -200,6 +228,112 @@ fn populated_memory_migration_previews_applies_restarts_and_repeats_without_chan
     assert_eq!(repeated["mutations"], 0);
     assert_eq!(repeated["bindings"], serde_json::json!([]));
     assert_eq!(rt.block_on(load(&database)), after);
+}
+
+/// #402 on a store with legacy synonym rows: one row spells the reverse of a
+/// stored statement and one is a shortcut for it. `names migrate` imports
+/// both as durable names, as before. A statement written afterwards in
+/// either row's text is refused by the name with nothing written, where the
+/// row used to make it the stored statement; the same texts as a label, and
+/// the statement in its own words, still reach it.
+#[test]
+fn imported_rows_no_longer_make_a_statement_their_target() {
+    let dir = ScratchDir::new("lambo-cli-names-rows");
+    let runtime = RuntimeDir::new();
+    let rt = tokio::runtime::Runtime::new().unwrap();
+    let (database, config) = config(&dir);
+    let target = id_of("the lease row carries an expiry");
+    let mut snapshot = fixture();
+    let target_key = snapshot
+        .concepts
+        .iter()
+        .find(|c| c.id == target)
+        .unwrap()
+        .canonical_key
+        .clone();
+    const REVERSE: &str = "an expiry carries the lease row";
+    for source in [REVERSE, "ExpiryShortcut"] {
+        snapshot.synonyms.push(Synonym {
+            session_id: session(),
+            source_key: source.into(),
+            canonical_key: target_key.clone(),
+        });
+    }
+    rt.block_on(async {
+        let store = SqliteStore::connect(database.to_str().unwrap()).unwrap();
+        store.init_schema().await.unwrap();
+        store.seed(&snapshot).await.unwrap();
+    });
+    let base = ["names", "migrate", "--session", SESSION];
+    let preview = report(invoke(&config, &runtime, &base));
+    assert_eq!(preview["bindings"].as_array().unwrap().len(), 2);
+    let epoch = preview["source_epoch"].as_u64().unwrap().to_string();
+    let mut apply = base.to_vec();
+    apply.extend(["--apply", "--expect-epoch", &epoch]);
+    report(invoke(&config, &runtime, &apply));
+    let imported = rt.block_on(load(&database));
+    let graph = Graph::from_snapshot(imported.clone()).unwrap();
+    assert_eq!(graph.name_target(REVERSE), Some(target));
+    assert_eq!(graph.name_target("expiry shortcut"), Some(target));
+    assert_eq!(imported.synonyms.len(), 2, "the import removes no row");
+
+    let derive = |kind: &str, content: &str| {
+        invoke(
+            &config,
+            &runtime,
+            &[
+                "derive",
+                "--session",
+                SESSION,
+                "--agent",
+                "names-test",
+                "--kind",
+                kind,
+                "--content",
+                content,
+            ],
+        )
+    };
+    let short = &target.0.simple().to_string()[..8];
+    for (kind, text) in [
+        ("logic", REVERSE),
+        ("constraint", REVERSE),
+        ("observation", REVERSE),
+        ("logic", "ExpiryShortcut"),
+    ] {
+        let refused = derive(kind, text);
+        let stderr = String::from_utf8_lossy(&refused.stderr);
+        assert!(!refused.status.success(), "{kind} {text}: {stderr}");
+        assert!(
+            stderr.contains("reaches the durable name")
+                && stderr.contains(short)
+                && stderr.contains("nothing was written"),
+            "{kind} {text}: {stderr}"
+        );
+        // A writer attach does its own upkeep on a loaded store, so the
+        // snapshot is not compared whole: the in-process tests do that.
+        let now = rt.block_on(load(&database));
+        assert_eq!(written(&now), written(&imported), "{kind} {text}");
+    }
+    for (kind, text) in [
+        ("entity", REVERSE),
+        ("entity", "ExpiryShortcut"),
+        ("logic", "The lease row carries an expiry"),
+    ] {
+        let taken = derive(kind, text);
+        assert!(
+            taken.status.success(),
+            "{kind} {text}: {}",
+            String::from_utf8_lossy(&taken.stderr)
+        );
+        let stdout = String::from_utf8_lossy(&taken.stdout);
+        assert!(
+            stdout.contains("0 created, 1 matched"),
+            "{kind} {text}: {stdout}"
+        );
+    }
+    let after = rt.block_on(load(&database));
+    assert_eq!(after.concepts.len(), imported.concepts.len());
 }
 
 #[test]

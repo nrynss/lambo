@@ -944,7 +944,7 @@ open Lambo
 #print axioms Lambo.Discovery.fixed_no_erased_listed
 #print axioms Lambo.Discovery.one_read_at_a_time
 
--- Statement identity (#375, #403): the rule the Rust follows
+-- Statement identity (#375, #402, #403): the rule the Rust follows
 #print axioms Lambo.Statement.same_order
 #print axioms Lambo.Statement.label_same_iff
 #print axioms Lambo.Statement.matched_iff
@@ -958,7 +958,7 @@ open Lambo
 #print axioms Lambo.Statement.refused_iff
 #print axioms Lambo.Statement.refused_writes_nothing
 #print axioms Lambo.Statement.named_answer_stable
-#print axioms Lambo.Statement.sentence_fold
+#print axioms Lambo.Statement.sentence_match_order
 #print axioms Lambo.Statement.restatement_matches
 #print axioms Lambo.Statement.created_match_iff
 #print axioms Lambo.Statement.sentence_match_unique
@@ -971,12 +971,7 @@ open Lambo
 #print axioms Lambo.Statement.dedupe_same
 #print axioms Lambo.Statement.dedupe_joins
 #print axioms Lambo.Statement.orderF_eq_tokensF
--- The rule planned to replace it for writes (#385, #402), not in the Rust yet
-#print axioms Lambo.Statement.judge_match_stays
-#print axioms Lambo.Statement.sentence_own_order
-#print axioms Lambo.Statement.nameOrder_iff
-#print axioms Lambo.Statement.refusal_writes_nothing
-#print axioms Lambo.Statement.planned_only_refuses
+-- The stored key planned for an action (#385), not in the Rust yet
 #print axioms Lambo.Statement.actionKey_iff
 #print axioms Lambo.Statement.actionKey_apart
 #print axioms Lambo.Statement.write_keyOk
@@ -992,13 +987,11 @@ open Lambo
 #print axioms Lambo.Statement.order_rule_splits
 #print axioms Lambo.Statement.label_text_merges_reversed
 #print axioms Lambo.Statement.named_reorder_refused
-#print axioms Lambo.Statement.named_refusal_costs
-#print axioms Lambo.Statement.name_in_reverse_order_folds
+#print axioms Lambo.Statement.issue402
+#print axioms Lambo.Statement.strict_name_costs
 #print axioms Lambo.Statement.named_observation_repeats
 #print axioms Lambo.Statement.synonym_joins_labels_only
 #print axioms Lambo.Statement.synonym_onto_name
-#print axioms Lambo.Statement.second_row_spelling
-#print axioms Lambo.Statement.second_spelling_without_row
 #print axioms Lambo.Statement.synonym_order_breaks_uniq
 #print axioms Lambo.Statement.same_not_transitive
 #print axioms Lambo.Statement.label_has_two_matches
@@ -1012,9 +1005,7 @@ open Lambo
 #print axioms Lambo.Statement.call_observation_moves
 #print axioms Lambo.Statement.text_twice_in_call
 #print axioms Lambo.Statement.name_beside_row_moves_label
--- Findings about the planned rule
+-- Findings about the planned key
 #print axioms Lambo.Statement.issue385_planned
 #print axioms Lambo.Statement.old_action_rows
-#print axioms Lambo.Statement.issue402_planned
-#print axioms Lambo.Statement.strict_name_costs
 #print axioms Lambo.Statement.load_check_misses_index

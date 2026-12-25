@@ -948,11 +948,11 @@ fn reject_empty_key(content: &str, key: &str) -> Result<(), LamboError> {
 ///   same words in another order is another statement, and derives.
 /// * **A durable name answered and took the text.** Any stored Observation
 ///   whose key is the name's target's canonical key (the key the name leg
-///   returns) is a repeat, **in any word order**. This leg is still needed
-///   under the name rule: the name's own words, and a text whose synonym row
-///   leads to the target, pass that rule without having the target's word
-///   order, and when the target is an Observation each of them would fold
-///   into it. So the `Canonical` strategy never folds a declared Observation
+///   returns) is a repeat, **in any word order**. Since #402 the name takes
+///   a sentence only in its target's word order, so a target that is an
+///   Observation is itself such a repeat; the leg is kept as it was, and it
+///   also counts an Observation that holds the target's key in another
+///   order. So the `Canonical` strategy never folds a declared Observation
 ///   into a named Observation. A text the name rule refuses never reaches
 ///   this check.
 ///

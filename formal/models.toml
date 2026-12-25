@@ -168,8 +168,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "939bf4ab"
-read_digest = "v2:sha256:0618ee71d126eacb329af1354a74c7ed3490990d0629f83e986be6905a130738"
+read_against = "3cedfd9b"
+read_digest = "v2:sha256:c8cbdf9a46db3961f40416ba06c73446654e1827272b8793f2b9a72e66322f54"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -319,8 +319,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Canonical.lean"
-read_against = "3c671e36"
-read_digest = "v2:sha256:da48114be652f0620290f6a8970a354b3eb9a8aa2353c6f92a0657744aa8f53d"
+read_against = "8fbb9e2b"
+read_digest = "v2:sha256:865e346aa8a16e0ae33e2f3085890dac93b5febccc1d1f2eb7ad8415162b2bbb"
 rust = [
   "src/graph/canonical.rs",
   "src/graph/graph/names.rs#name_key",
@@ -834,15 +834,15 @@ rust = [
   "src/cli/serve_web/discovery.rs#Discovery::sessions",
 ]
 
-# The identity rule of #375 and #403, read against the Rust that implements
+# The identity rule of #375, #402 and #403, read against the Rust that implements
 # it: the functions that decide whether a text is a stored concept by key, word
 # order or durable name, or is refused between two, the dry run the pre-pass
 # checks share, and every caller the model's header lists. Where a listed function only wraps another
 # (`validate`, `plan_inputs`), the one that holds the logic is listed too: a
-# ref covers an item's own text and not what it calls. `upgrade` is here for
-# the lookup the third acceptance rule of a durable name shares with the legacy
-# synonym import (`under_row`, `rowCands`), and `declare_name` because a second
-# spelling of a name stores nothing. The stores' labels-only unique index is
+# ref covers an item's own text and not what it calls. Since #402 the model
+# reads neither a name's spelling nor a synonym row for the name rule, so
+# `declare_name` and the legacy import (`upgrade`, `under_row`) are not listed.
+# The stores' labels-only unique index is
 # SQL (migrations/sqlite/001_init.sql, migrations/cockroach/001_init.sql,
 # migrations/postgres/001_init.sql and canonical_index_preflight.sql), which a
 # ref cannot name; the SQLite preflight items that pin its name, columns and
@@ -854,8 +854,8 @@ rust = [
 # Statement/Planned.lean; neither has an entry. Planned.lean has its own, below.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "8dd637a6"
-read_digest = "v2:sha256:2dc861f4c7fcb2f5f9eb264434651c93da9df62c5b7531e0c0575b9f026ff01d"
+read_against = "3cedfd9b"
+read_digest = "v2:sha256:eeb6925e5de5e0f31c1ea262ccbf07b15e3339e7e41f45bbf159458b68d3c525"
 rust = [
   "src/graph/canonical.rs#canonicalize",
   "src/graph/canonical.rs#canonicalize_in_call",
@@ -874,10 +874,6 @@ rust = [
   "src/graph/graph/names.rs#Graph::name_for_text",
   "src/graph/graph/names.rs#Graph::name_accepts",
   "src/graph/graph/names.rs#Graph::name_order_refusal",
-  "src/graph/graph/names.rs#row_leads_to",
-  "src/graph/graph/names.rs#under_row",
-  "src/graph/graph/names.rs#Graph::declare_name",
-  "src/graph/graph/names.rs#upgrade",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
@@ -929,8 +925,8 @@ rust = [
   "src/store/sqlite/schema.rs#key_index_is_labels_only",
 ]
 
-# The rule planned for #385 and #402, which the Rust does not follow yet.
-# It reads two things of its own: the prefix of a repository-scoped path's key,
+# The stored key planned for an action (#385), which the Rust does not have
+# yet. It reads two things of its own: the prefix of a repository-scoped path's key,
 # which an action's key must differ from, and the stores' labels-only unique
 # index, which it states as `IndexOk`. For the index the SQLite preflight items
 # stand, as in Statement/Spec.lean's entry above. The rest it reads through

@@ -306,13 +306,34 @@ fn a_reference_that_changes_after_the_ack_refuses_at_the_commit() {
 
 /// The commit runs the self and cycle checks again on the sources as
 /// written: here a durable name bound between the ack and the commit makes
-/// the citing content the cited concept itself (the text is the name's own
-/// words, in the name's order, so the name takes it), and an edge added in
-/// between closes a cycle. A graph synonym no longer does this: it joins two
-/// labels only, never a sentence to a stored statement (#375).
+/// the citing content the cited concept itself (the text is a label with
+/// the name's words, so the name takes it), and an edge added in between
+/// closes a cycle. A graph synonym no longer does this: it joins two labels
+/// only, never a sentence to a stored statement (#375). Nor do a name's
+/// words make a sentence its target (#402): declared `logic`, the same text
+/// is refused at the commit by the name rule, with nothing written.
 #[test]
 fn the_commit_refuses_self_and_cycle_it_could_not_see_at_the_ack() {
     let (mut g, i) = graph("cite-commit-self");
+    let ruling = concept(&mut g, i, RULING, ConceptType::Logic);
+    let concepts = [("an alias of the ruling", ConceptType::Entity)];
+    let pinned = validate(&g, &concepts, &[cite("an alias of the ruling", &[RULING])]).unwrap();
+    assert!(g.declare_name("an alias of the ruling", ruling).unwrap());
+    let before = g.snapshot();
+    let err = derive_cited(
+        &mut g,
+        i,
+        &agent(),
+        &concepts,
+        &ParentOf::none(),
+        10,
+        &pinned,
+    )
+    .unwrap_err();
+    assert_eq!(refusal(&err).kind, ReferenceRefusalKind::SelfReference);
+    assert_eq!(g.snapshot(), before);
+
+    let (mut g, i) = graph("cite-commit-name-order");
     let ruling = concept(&mut g, i, RULING, ConceptType::Logic);
     let concepts = [("an alias of the ruling", ConceptType::Logic)];
     let pinned = validate(&g, &concepts, &[cite("an alias of the ruling", &[RULING])]).unwrap();
@@ -328,7 +349,13 @@ fn the_commit_refuses_self_and_cycle_it_could_not_see_at_the_ack() {
         &pinned,
     )
     .unwrap_err();
-    assert_eq!(refusal(&err).kind, ReferenceRefusalKind::SelfReference);
+    assert!(
+        matches!(
+            &refusal(&err).kind,
+            ReferenceRefusalKind::NameOrder { target, .. } if target.node == ruling
+        ),
+        "{err}"
+    );
     assert_eq!(g.snapshot(), before);
 
     let (mut g, i) = graph("cite-commit-cycle");

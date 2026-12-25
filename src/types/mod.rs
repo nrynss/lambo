@@ -11,8 +11,8 @@ mod reference;
 pub(crate) use reference::pinned_bytes;
 pub(crate) use reference::shown;
 pub use reference::{
-    ConceptCitations, ConceptNaming, PinnedCitations, PinnedReference, ReferenceCandidate,
-    ReferenceField, ReferenceRefusal, ReferenceRefusalKind, TextMatch,
+    ConceptCitations, ConceptNaming, OwnWords, PinnedCitations, PinnedReference,
+    ReferenceCandidate, ReferenceField, ReferenceRefusal, ReferenceRefusalKind, TextMatch,
 };
 
 // ---------------------------------------------------------------------------

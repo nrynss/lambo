@@ -135,10 +135,11 @@ dependencies, the protection is blind.
    lowercase letter meets an ASCII uppercase one (a camelCase boundary splits
    a word, so `ProdVpc` is `prod-vpc` but `prodvpc` is one word). So `prod-vpc-base-sg`
    and `base sg prod vpc` are one name; the first spelling to take a key owns
-   it for good. Cite a name by that original spelling, never by its key. Spell
-   a name in its statement's word order: a later `logic`, `constraint` or
-   `observation` whose text reaches the name in an order that is neither the
-   name's nor the named concept's is refused.
+   it for good. Cite a name by that original spelling, never by its key. A
+   name is a label for its statement, not a second way to write it: a later
+   `logic`, `constraint` or `observation` whose text reaches the name and is
+   not in the named concept's own word order is refused, the name's own words
+   included.
 
 3. Writes are lease-held and exclusive; sequence them. Over CLI, a write waits
    for flush before returning. Over MCP, `lambo_derive` and `lambo_record_action`

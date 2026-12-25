@@ -343,14 +343,15 @@ fn a_changed_against_target_refuses_at_the_commit() {
 
 /// The commit runs the self check again on the source as written: a
 /// durable name bound between the ack and the commit makes the
-/// contradicting content its own target (the text is the name's own words,
-/// so the name takes it; a graph synonym no longer joins a sentence to a
-/// stored statement, #375).
+/// contradicting content its own target (the text is a label with the
+/// name's words, so the name takes it; a graph synonym no longer joins a
+/// sentence to a stored statement, #375, and a name's words no longer make
+/// a sentence its target, #402).
 #[test]
 fn the_commit_refuses_a_self_contradiction_it_could_not_see_at_the_ack() {
     let (mut g, i) = graph("against-commit-self");
     let belief = concept(&mut g, i, BELIEF, ConceptType::Logic);
-    let concepts = [("an alias of the belief", ConceptType::Logic)];
+    let concepts = [("an alias of the belief", ConceptType::Entity)];
     let pinned = validate(
         &g,
         &concepts,

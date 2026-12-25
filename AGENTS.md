@@ -201,7 +201,7 @@ stay fail-closed and stop until recall succeeds (see
   `name_key` and `Graph::validate_name` in `src/graph/graph/names.rs`, with
   `canonical_key` in `src/graph/canonical.rs`.
 
-  **Names and word order (#375).** A statement (`logic`, `constraint`, `observation`) is
+  **Names and word order (#375, #402).** A statement (`logic`, `constraint`, `observation`) is
   matched on its canonical key and its word order, so a statement and the same words in
   another order are two concepts. An `entity` or `resource`, and text whose type is
   inferred (an action and its `produces`, `modifies` and `depends_on` text, an undeclared
@@ -219,14 +219,15 @@ stay fail-closed and stop until recall succeeds (see
   full node id works in `depends_on` and `against`; as an action, `produces` or
   `modifies` text, a concept's content or a `parent_of` end it is stored as new text.
   Never resend the same text hoping for one of the two.
-  *Enforced:* a statement whose text reaches a durable name in a word order that is
-  neither the name's nor the named statement's refuses the whole call
-  (`ReferenceRefusalKind::NameOrder`), and it cannot be stored while the name holds its
-  key; labels and references still reach the name in any order. *Advisory, not checked:*
-  spell a name in the word order of its statement, because a name spelled in the reverse
-  order folds the reversed sentence into its target; and reuse the first spelling, because
-  it is the only one whose word order counts (a second spelling is accepted and stores
-  nothing). *Known gap:* two `lambo_record_action` texts that differ only in direction are
+  *Enforced:* a statement whose text reaches a durable name and is not in the named
+  statement's own word order refuses the whole call (`ReferenceRefusalKind::NameOrder`),
+  the name's own words and the text of a legacy synonym row included, and it cannot be
+  stored while the name holds its key; labels and references still reach the name in any
+  order. So restate a named ruling as it is written, or word the statement differently
+  and cite the ruling by id or name; a name is a label, not a second way to write its
+  statement. *Advisory, not checked:* reuse a name's first spelling (a second spelling is
+  accepted and stores nothing).
+  *Known gap:* two `lambo_record_action` texts that differ only in direction are
   still one Resource (#385), so word them differently. The rule is `same_concept` and
   `Graph::name_accepts` (`src/graph/canonical.rs`, `src/graph/graph/names.rs`), modelled
   in `formal/LamboProofs/Statement/Spec.lean`; the user-facing text is under
