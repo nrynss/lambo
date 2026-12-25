@@ -477,6 +477,7 @@ fn a_merged_copys_redundancy_skips_are_deduped_not_lost() {
             unavailable_layers: Vec::new(),
             detail,
             hit_legs: Vec::new(),
+            line_sent: Vec::new(),
             top_legs: Default::default(),
             confidence: None,
             layer_top_legs: Vec::new(),
