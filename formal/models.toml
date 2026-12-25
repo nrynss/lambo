@@ -7,8 +7,9 @@
 #
 # One [[model]] per .lean file under formal/LamboProofs/ (subdirectories
 # included) other than the top-level Audit.lean, Drain/History.lean,
-# Drain/Examples.lean and Statement/Examples.lean (the drain model's history
-# layer and the concrete cases, which read no Rust of their own), the proofs layer of a model in Spec and
+# Drain/Examples.lean, Statement/Examples.lean and Feedback/Examples.lean (the
+# drain model's history layer and the concrete cases, which read no Rust of
+# their own), the proofs layer of a model in Spec and
 # Proofs form (<Model>/Proofs.lean beside <Model>/Spec.lean or <Model>/Spec/,
 # or <Model>/Proofs/<X>.lean beside <Model>/Spec/<X>.lean, which prove what
 # the Spec files state: the Spec file has the entry) and the
@@ -1054,10 +1055,12 @@ rust = [
 # The handle table of recall feedback (#380): the whole module, which is the
 # table, the judgement and the parsing in front of it. Its tests
 # (src/feedback/tests.rs) are left out. Nothing calls the module yet.
+# Feedback/Proofs.lean proves this file's propositions and
+# Feedback/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Feedback/Spec.lean"
-read_against = "3878fb6c"
-read_digest = "v2:sha256:1cfdcc6417203e7965102203442f2b8ffdb7f7372bebddf52d32a376f2eb873c"
+read_against = "7ac9304e"
+read_digest = "v2:sha256:1a7740487025541d13d66c1bd07d0b9580139c32b1c8a5e02d29a6c401ce3a83"
 rust = [
   "src/feedback.rs",
 ]

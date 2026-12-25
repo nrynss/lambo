@@ -64,6 +64,7 @@ import LamboProofs.Tiered.History
 import LamboProofs.Discovery
 import LamboProofs.Feedback.Spec
 import LamboProofs.Feedback.Proofs
+import LamboProofs.Feedback.Examples
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
@@ -985,6 +986,7 @@ open Lambo
 
 -- Recall feedback, the handle table (#380): `src/feedback.rs`
 #print axioms Lambo.Feedback.accepted_names_one_shown
+#print axioms Lambo.Feedback.accepted_iff_recorded
 #print axioms Lambo.Feedback.one_accepted_per_handle
 #print axioms Lambo.Feedback.refusal_keeps_state
 -- Statement identity (#375, #385, #402, #403): the rule the Rust follows

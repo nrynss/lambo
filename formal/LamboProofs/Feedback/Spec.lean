@@ -3,14 +3,14 @@
 
 The table of `src/feedback.rs` (`Table`), which nothing calls yet: the serve
 path that issues handles and carries feedback is the next change. The proofs
-are in `Feedback/Proofs.lean`.
+are in `Feedback/Proofs.lean`, concrete cases in `Feedback/Examples.lean`.
 
 A successful recall is issued a handle and its exposure is kept in one table
-in memory: who asked (agent and session), when, and which hits were shown
+in memory: who asked (agent and session), when, and which ids were shown
 (`Table::issue`). A later call may carry feedback that names the handle and,
-for most effects, one shown hit. `judge` (`Table::judge`) accepts it only for
-a live handle issued to the same agent id and session, inside the lifetime,
-once, and with a pick only when it names exactly one hit that was shown;
+for most effects, one shown id. `judge` (`Table::judge`) accepts it only for a
+live handle issued to the same agent id and session, inside the lifetime,
+once, and with a pick only when it names exactly one id that was shown;
 everything else is a refusal that changes nothing. The table is under one
 mutex, so `issue` and `judge` are one step each. Entries leave by eviction; a
 restart empties the table. The accepted records (`State.log`) stand for the
@@ -27,30 +27,32 @@ taking the lease: each starts from an empty table.
 
 Results: every accepted record comes from an `issue` of that handle for the
 same agent id and session, with no restart and no eviction of it in between,
-judged inside the lifetime; feedback without a pick records no hit, and with
-one it records the only hit shown at that recall that the pick names
-(`accepted_names_one_shown`); if no handle is drawn again once it has left the
-table, there is at most one accepted record per handle, whatever ran in
-between (`one_accepted_per_handle`); anything but an acceptance leaves the
-table and the log as they were, so a corrected feedback can still be accepted
-(`refusal_keeps_state`).
+judged inside the lifetime; feedback without a pick records no id, and with
+one it records the only id shown at that recall that the pick names
+(`accepted_names_one_shown`); the answer is `accepted` exactly when a record
+of that feedback is added (`accepted_iff_recorded`); if no handle is drawn
+again once it has left the table, there is at most one accepted record per
+handle, whatever ran in between (`one_accepted_per_handle`); anything but an
+acceptance leaves the table and the log as they were, so a corrected feedback
+can still be accepted (`refusal_keeps_state`).
 
 Boundary: an agent id is what the caller says, unchecked, and conversations of
 one model often share one; for them only the random handle keeps one's
 feedback off another's recall. A call with no agent id that is a string owns
 no handle: here it is an agent number that no `issue` carries. A handle is 40
-random bits, so "not drawn again" is very likely, not certain; the last
-example is what a repeat does. Agents, sessions, hits, picks and effects are
-numbers; a hit stands for one entry of the shown list, and whether a pick
-names a hit is the parameter `m`. The results hold for every `m`, so for the
-Rust's: a pick names a hit by the hit's own id or by the id of a copy merged
-into it (`Shown.also`), each in full or by its first 8 hex characters. The
-answer of an entry is the pick as parsed, so the same hit named once by its
-short id and once by its full id is not a duplicate. Not modelled: parsing and
-the shape rule between effect and pick (`malformed`, which returns before the
-table is read), the event lines, `intent` and the work tag, the cap's size,
-the replay. That feedback changes nothing in the graph holds by construction
-in the Rust: `src/feedback.rs` has no access to one.
+random bits, so "not drawn again" is very likely, not certain; the last case
+in `Feedback/Examples.lean` is what a repeat does. Agents, sessions, ids,
+picks and effects are numbers. A number in the shown list, and the `hit` of a
+record, stands for one id under one hit: the hit's own, or one printed beside
+it as `also <id>`, once per hit (`Shown::ids`). Whether a pick names it is the
+parameter `m`. The results hold for every `m`, so for the Rust's, which
+compares the full id or its first 8 hex characters. The answer of an entry is
+the pick as parsed, so the same id named once by its short form and once in
+full is not a duplicate. Not modelled: parsing and the shape rule between
+effect and pick (`malformed`, which returns before the table is read), the
+event lines, `intent` and the work tag, the cap's size, the replay. That
+feedback changes nothing in the graph holds by construction in the Rust:
+`src/feedback.rs` has no access to one.
 -/
 
 namespace Lambo.Feedback
@@ -75,8 +77,8 @@ structure Fb where
   effect : Nat
   deriving DecidableEq, Repr
 
-/-- An accepted feedback, as the `feedback` event line records it: the hit is
-the shown hit the pick named. -/
+/-- An accepted feedback, as the `feedback` event line records it: `hit` is
+the shown id that the pick named. -/
 structure Record where
   handle : Nat
   agent : Nat
@@ -123,8 +125,8 @@ def accept (st : State) (e : Entry) (fb : Fb) (hit : Option Nat) : State :=
 
 /-- `judge`, the checks in order: a live handle issued to the same agent id
 and session, not yet answered, inside the lifetime `life`, and a pick that
-names exactly one shown hit. `m pick hit` says whether the pick names the
-hit. -/
+names exactly one shown id. `m pick id` says whether the pick names the
+id. -/
 def judge (m : Nat → Nat → Bool) (life : Nat) (st : State) (fb : Fb) (agent session now : Nat) :
     Verdict × State :=
   match st.live.find? (fun e => e.handle == fb.handle) with
@@ -171,8 +173,8 @@ def NotRedrawn (m : Nat → Nat → Bool) (life : Nat) (ops : List Op) : Prop :=
 
 /-! ## Results -/
 
-/-- The recorded hit is what the pick says: none without a pick, and with one
-the only shown hit that the pick names. -/
+/-- The recorded id is what the pick says: none without a pick, and with one
+the only shown id that the pick names. -/
 def Named (m : Nat → Nat → Bool) (shown : List Nat) : Option Nat → Option Nat → Prop
   | none, hit => hit = none
   | some p, hit => ∃ i, hit = some i ∧ shown.filter (m p) = [i]
@@ -186,12 +188,12 @@ abbrev Spec.refusal_keeps_state : Prop :=
     (judge m life st fb agent session now).2 = st
 
 /-- **Feedback is accepted only for a live handle issued to the same agent id
-and session, and its hit is the one shown hit it names.** For every accepted
+and session, and it records the one shown id it names.** For every accepted
 record, the operations split at the `issue` of its handle for that agent id
 and session and at the `judge` that accepted it: no restart and no eviction of
 the handle between the two, less than the lifetime between their times, and
-the record has no hit when the feedback had no pick, and otherwise the only
-hit shown at that recall that the pick names. -/
+the record has no id when the feedback had no pick, and otherwise the only id
+shown at that recall that the pick names. -/
 abbrev Spec.accepted_names_one_shown : Prop :=
   ∀ (m : Nat → Nat → Bool) (life : Nat) (ops : List Op) (r : Record),
     r ∈ (run m life ops).log →
@@ -202,6 +204,15 @@ abbrev Spec.accepted_names_one_shown : Prop :=
       (∀ op ∈ mid, op ≠ .restart ∧ op ≠ .evict r.handle) ∧
       Named m shown fb.pick r.hit
 
+/-- **The answer is `accepted` exactly when the feedback is recorded.** When it
+is, the log gains one record, with the handle and the effect of the feedback
+and the agent id and session of the caller; at any other answer it does not. -/
+abbrev Spec.accepted_iff_recorded : Prop :=
+  ∀ (m : Nat → Nat → Bool) (life : Nat) (st : State) (fb : Fb) (agent session now : Nat),
+    (judge m life st fb agent session now).1 = .accepted ↔
+      ∃ hit, (judge m life st fb agent session now).2.log =
+        st.log ++ [⟨fb.handle, agent, session, hit, fb.effect⟩]
+
 /-- **At most one accepted feedback per handle.** If no handle is drawn again
 once it has left the table, no two accepted records name the same handle,
 whatever ran in between: retries, other agents' calls, a live handle drawn
@@ -210,48 +221,5 @@ abbrev Spec.one_accepted_per_handle : Prop :=
   ∀ (m : Nat → Nat → Bool) (life : Nat) (ops : List Op),
     NotRedrawn m life ops →
     ((run m life ops).log.map (·.handle)).Nodup
-
-/-! ## Cases
-
-A pick names a hit by its full id or by the id's last digit, which stands for
-the 8 hex characters; the lifetime is 100. Agent `1` in session `1` recalls
-at time `0` and is shown hits `11`, `21` and `12`. -/
-
-/-- A pick names a hit: the full id, or its short form. -/
-def exM (p i : Nat) : Bool := i == p || i % 10 == p
-
-def exIssue : Op := .issue 7 1 1 0 [11, 21, 12]
-
-/-- The answers, in the order of the checks: a handle never issued; another
-agent's, and another session's, answered as unknown; a hit not shown; a short
-pick two shown hits share; too late; and then the corrected feedback, which
-the refusals did not use up. After it, the same again is a duplicate and
-anything else is refused. -/
-example :
-    let st := run exM 100 [exIssue]
-    (judge exM 100 st ⟨8, some 12, 0⟩ 1 1 5).1 = .unknownRecall ∧
-    (judge exM 100 st ⟨7, some 12, 0⟩ 2 1 5).1 = .unknownRecall ∧
-    (judge exM 100 st ⟨7, some 12, 0⟩ 1 2 5).1 = .unknownRecall ∧
-    (judge exM 100 st ⟨7, some 13, 0⟩ 1 1 5).1 = .notShown ∧
-    (judge exM 100 st ⟨7, some 1, 0⟩ 1 1 5).1 = .ambiguousPick ∧
-    (judge exM 100 st ⟨7, some 12, 0⟩ 1 1 100).1 = .expired ∧
-    (judge exM 100 st ⟨7, some 21, 0⟩ 1 1 5).1 = .accepted ∧
-    (let st' := (judge exM 100 st ⟨7, some 21, 0⟩ 1 1 5).2
-     st'.log = [⟨7, 1, 1, some 21, 0⟩] ∧
-     (judge exM 100 st' ⟨7, some 21, 0⟩ 1 1 6).1 = .duplicate ∧
-     (judge exM 100 st' ⟨7, some 12, 0⟩ 1 1 6).1 = .alreadyAnswered) := by decide
-
-/-- After a restart every handle is unknown. -/
-example : (judge exM 100 (run exM 100 [exIssue, .restart]) ⟨7, some 12, 0⟩ 1 1 5).1 =
-    .unknownRecall := by decide
-
-/-- `one_accepted_per_handle` needs its hypothesis. Handle `7` is answered and
-evicted, then drawn again for a later recall of the same agent; a retry of the
-old message is accepted on the wrong recall, and the log has two records for
-one handle. So a handle is random bits and not a counter that starts again. -/
-example :
-    let old : Op := .judge ⟨7, some 12, 0⟩ 1 1 5
-    (run exM 100 [exIssue, old, .evict 7, .issue 7 1 1 50 [12, 30], old]).log =
-      [⟨7, 1, 1, some 12, 0⟩, ⟨7, 1, 1, some 12, 0⟩] := by decide
 
 end Lambo.Feedback

@@ -8,7 +8,7 @@ namespace Lambo.Feedback
 
 /-- A judgement leaves the state as it was, or accepted: then it found an
 unanswered entry of the caller's agent id and session for that handle, inside
-the lifetime, and the hit is what the pick names among the shown ones. -/
+the lifetime, and the recorded id is what the pick names among the shown ones. -/
 theorem judge_spec (m : Nat → Nat → Bool) (life : Nat) (st : State) (fb : Fb)
     (agent session now : Nat) :
     (judge m life st fb agent session now).2 = st ∨
@@ -53,7 +53,27 @@ theorem refusal_keeps_state : Spec.refusal_keeps_state := by
     subst hj
     first | rfl | exact absurd rfl h
 
-/-! ## An accepted feedback and its hit -/
+theorem accepted_iff_recorded : Spec.accepted_iff_recorded := by
+  intro m life st fb agent session now
+  constructor
+  · intro h
+    rcases judge_spec m life st fb agent session now with
+      hs | ⟨e, hit, -, hh, ha, hse, -, -, -, hacc⟩
+    · exfalso
+      have hl := congrArg (fun s => s.log.length) hs
+      revert h hl
+      unfold judge
+      repeat' split
+      all_goals simp [accept]
+    · exact ⟨hit, by rw [hacc]; simp [accept, hh, ha, hse]⟩
+  · rintro ⟨hit, h⟩
+    apply Decidable.byContradiction
+    intro hne
+    rw [refusal_keeps_state m life st fb agent session now hne] at h
+    have := congrArg List.length h
+    simp at this
+
+/-! ## An accepted feedback and its record -/
 
 /-- The entry was issued in `ops` and has been live since: no restart and no
 eviction of its handle after it. -/
