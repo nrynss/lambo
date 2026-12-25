@@ -146,6 +146,27 @@
     ranked by their keyword score. The measurements are in
     `evidence/issue-374-tokens/`.
 
+- **`limit <5` and `limit >5` no longer merge by vector (#374).** The
+  identifier guard, which refuses a merge of two texts that name different
+  identifiers however close their vectors, dropped a `<` or `>` written
+  before a number, so two facts that differ only in the comparison could be
+  merged into one. A comparison before a number (`<`, `>`, `<=`, `>=`, `≤`,
+  `≥`, with or without a space) is now part of what the guard compares.
+  `<=` and `≤` are one comparison, and so are `>=` and `≥`.
+  - The guard only refuses more: no pair it refused can merge now. A text
+    that writes a comparison no longer merges into one that writes the
+    number without it or says it in words (`a >512-token input` against `an
+    input longer than 512 tokens`); the second is stored as its own concept.
+  - An arrow or a shift before a number (`->5`, `=>5`, `<<5`) is kept as
+    written, so it is never taken for a comparison, and a rewording without
+    it does not merge either.
+  - `lambo canon alias-preview --similar` applies the same rule to its
+    suggestions, and so does recall's check for repeats, which includes the
+    guard.
+  - On the 547 labelled pairs of the evaluation set the guard passed 70 and
+    now passes 68; the two it newly refuses are rewordings
+    (`evidence/issue-374-tokens/`).
+
 - **Two actions that differ only in direction are no longer one concept
   (#385).** `lambo record-action --action "moved lease from store to graph"`
   and then `--action "moved lease from graph to store"` reported success twice

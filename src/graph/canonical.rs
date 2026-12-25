@@ -404,11 +404,87 @@ pub fn identifier_tokens(folded: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The comparisons written before a number, in order (#374): for each run
+/// of ASCII digits, the `<`, `>`, `<=`, `>=`, `≤` or `≥` that stands before
+/// it, with or without whitespace between, paired with the digits. `<=` is
+/// `≤` and `>=` is `≥`. Read from the text itself, not from [`fold`]ed
+/// text, which turns the `-` of an arrow into a space.
+///
+/// [`identifier_tokens`] trims the operator off, so without this `limit <5`
+/// and `limit >5` name the same identifiers. Where the reading is in doubt
+/// the rule keeps more, because a mark only ever makes
+/// [`same_identifiers`] refuse:
+///
+/// * The mark is the whole run of `<`, `>`, `=`, `≤`, `≥` before the
+///   number, as written (only `<=` and `>=` are respelled), and a `>` that
+///   follows a `-` keeps it. So an arrow or a shift before a number
+///   (`->5`, `=>5`, `<<5`, `=<5`) is a mark of its own: it is not the
+///   comparison it ends in, and not the same as no mark.
+/// * A `-` directly before the digits is kept on the mark, so `<-5` is not
+///   `<5`.
+/// * What stands before the operator is not looked at, so `a<5`, `Vec<5>`
+///   and `<5e3` all give `<` with `5`.
+/// * A run with no `<`, `>`, `≤` or `≥` in it (`=5`, `==5`, `!=5`) is no
+///   mark, and neither is an operator with no digit after it (`a < b`,
+///   `Vec<T>`, `x <- 5`).
+/// * Invisible characters ([`is_invisible`]) between the operator and the
+///   number count as whitespace.
+pub fn number_comparisons(content: &str) -> Vec<(String, String)> {
+    let chars: Vec<char> = content.nfc().collect();
+    let is_operator = |c: char| matches!(c, '<' | '>' | '=' | '≤' | '≥');
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        let mut j = start;
+        let negative = j > 0 && chars[j - 1] == '-';
+        if negative {
+            j -= 1;
+        }
+        while j > 0 && (chars[j - 1].is_whitespace() || is_invisible(chars[j - 1])) {
+            j -= 1;
+        }
+        let end = j;
+        while j > 0 && is_operator(chars[j - 1]) {
+            j -= 1;
+        }
+        let run = &chars[j..end];
+        if !run.iter().any(|c| matches!(c, '<' | '>' | '≤' | '≥')) {
+            continue;
+        }
+        let mut mark: String = match run {
+            ['<', '='] => "≤".into(),
+            ['>', '='] => "≥".into(),
+            _ => run.iter().collect(),
+        };
+        if j > 0 && chars[j - 1] == '-' && run[0] == '>' {
+            mark.insert(0, '-');
+        }
+        if negative {
+            mark.push('-');
+        }
+        out.push((mark, chars[start..i].iter().collect()));
+    }
+    out
+}
+
 /// Whether two texts name the same identifiers: once [`fold`]ed, their
-/// [`digit_runs`] and their [`identifier_tokens`] are equal lists. Two
-/// texts that differ in a version, hash, path, port or issue number are
-/// different facts however close their vectors (#148, #178, #193).
+/// [`digit_runs`] and their [`identifier_tokens`] are equal lists, and
+/// their [`number_comparisons`] are equal too (#374). Two texts that differ
+/// in a version, hash, path, port or issue number, or in the comparison
+/// before a number (`<5` against `>5`), are different facts however close
+/// their vectors (#148, #178, #193).
 pub fn same_identifiers(a: &str, b: &str) -> bool {
+    if number_comparisons(a) != number_comparisons(b) {
+        return false;
+    }
     let (a, b) = (fold(a), fold(b));
     digit_runs(&a) == digit_runs(&b) && identifier_tokens(&a) == identifier_tokens(&b)
 }
@@ -744,6 +820,9 @@ pub(crate) fn text_key(content: &str, graph: &Graph) -> String {
 }
 #[cfg(test)]
 mod proptests;
+
+#[cfg(test)]
+mod guard_tests;
 
 #[cfg(test)]
 mod statement_tests;

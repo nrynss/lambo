@@ -39,7 +39,9 @@
 //! * **Identifier tokens equal**: the tokens
 //!   [`crate::graph::canonical::is_identifier_token`] calls identifiers (a
 //!   digit, `/` or `.`) must be the same list. `src/main.rs` and
-//!   `src/mein.rs` are different files.
+//!   `src/mein.rs` are different files. So must the comparisons written
+//!   before a number ([`crate::graph::canonical::number_comparisons`],
+//!   #374): `limit <5` and `limit >5` are never suggested.
 //! * **Same concept type**, unless the folded texts are identical or the
 //!   two are the same concept by canonical key: the same
 //!   text stored once as an `Entity` and once as an `Observation` is the
@@ -74,7 +76,9 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use serde::{Deserialize, Serialize};
 
 pub use crate::graph::canonical::fold;
-use crate::graph::canonical::{canonical_key, digit_runs, identifier_tokens, ordered_stems};
+use crate::graph::canonical::{
+    canonical_key, digit_runs, identifier_tokens, number_comparisons, ordered_stems,
+};
 use crate::graph::Graph;
 use crate::types::{CanonizationStatus, ConceptType, EdgeType, Node, NodeId};
 
@@ -496,7 +500,10 @@ pub fn detect_similar(g: &Graph, params: &SimilarParams) -> SimilarReport {
             guarded.digits_differ += 1;
             continue;
         }
-        if identifier_tokens(&ea.folded) != identifier_tokens(&eb.folded) {
+        // #374: with the comparison before a number, as `same_identifiers`.
+        if identifier_tokens(&ea.folded) != identifier_tokens(&eb.folded)
+            || number_comparisons(ea.content) != number_comparisons(eb.content)
+        {
             guarded.identifiers_differ += 1;
             continue;
         }

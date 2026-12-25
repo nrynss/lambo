@@ -105,9 +105,10 @@ theorem suspectedPair_symm (E : List Edge) (a b : Nat) :
 
 A concept is reduced to what `candidate` reads. `content` stands for the text
 the slot rule reads, `idents` for its identifier signature (`same_identifiers`
-compares digit runs and identifier tokens for equality, so it is equality of
-a signature), and `dated` for `dated_at`: the origin interaction's about-time
-clamped to its write time, or the concept's write time. -/
+compares digit runs, identifier tokens and, since #374, the comparisons before
+a number for equality, so it is equality of a signature), and `dated` for
+`dated_at`: the origin interaction's about-time clamped to its write time, or
+the concept's write time. -/
 
 /-- `dated_at` from its parts: the origin interaction's about-time (its
 `event_time`, else its write time) clamped to its write time. A concept whose
