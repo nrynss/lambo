@@ -21,7 +21,41 @@ There are three reasons, each counted from the files here. First, the split leak
 
 Every query has one labeller, and no item was labelled twice. Of the 547 pairs, 395 and 142 were labelled by one agent each and 10 by the owner. The committed BGE-M3 run in `evidence/eval-set/` was taken on an earlier state of the files (403 pairs, 204 answerable queries); it has not been taken again on the 547 and 262 here.
 
-An independent number needs a slice that was split by subject before it was labelled, labelled twice without scores, and frozen before the first run. That slice is being built in `blind/`; its rules are in `blind/PROTOCOL.md` once that file is committed. Real ledger queries are not part of either: a ledger query is not public text, and none is committed here.
+An independent number needs a slice that was split by subject before it was labelled, labelled twice without scores, and frozen before the first run. That slice is in `blind/`, described next. Real ledger queries are not part of either: a ledger query is not public text, and none is committed here.
+
+## The blind slice (`blind/`)
+
+The blind slice is there to give the abstention gate (#174) questions that the memory cannot answer: at least 100 to tune on (the calibration side) and at least 100 to be judged on (the evaluation side). Its rules are in `blind/PROTOCOL.md`, which was committed before any of its text. The corpus is 161 concepts copied or shortened from public text of this repository dated after 2026-10-27, in 50 groups; a group is an issue with its pull requests, and a hash of the group gives all its concepts and questions one side. The 602 questions were written by a model that saw only the title and first paragraph of 86 issues, never the corpus. No-answer is therefore found, not written: about half the issues were held out of the corpus by the hash, and both labellers read the whole corpus for every question. It was frozen on 2026-12-25, with the hash of every file in `blind/manifest.json`, before any embedding or score was computed on it; `blind/reads.md` will log every read of the evaluation side.
+
+**It was labelled by two models of one family (Claude); model labels, not audited.** A question's kind is computed from the two labels:
+
+| Kind | Calibration | Evaluation |
+|---|---:|---:|
+| `no_answer` (both found nothing) | 124 | 138 |
+| `answerable` (both found an answer) | 12 | 26 |
+| `partial` (both found only help) | 46 | 78 |
+| `disputed` (the two differ) | 12 | 32 |
+| `cross_side` (a label names a concept of the other side) | 79 | 55 |
+| All | 273 | 329 |
+
+The slice does what it was built for and little more. It has the no-answer questions, but only 12 and 26 agreed answerable ones, too few to measure ranking or to say much about how many real answers a gate throws away. The reason is the `cross_side` rule: a question that either labeller tied to a concept of the other side counts in neither class, so that no subject is on both sides, and in a project this small many questions touch a concept of another group. Those questions are kept in the files and are not evidence for either side.
+
+Agreement, before the `cross_side` rule is applied, with 95% intervals from resampling groups (`blind/agreement.json`, from `scripts/eval/agreement.py`):
+
+| | Calibration (273 questions, 30 groups) | Evaluation (329 questions, 35 groups) |
+|---|---|---|
+| Raw agreement | 0.886 [0.857, 0.922] | 0.875 [0.834, 0.911] |
+| Cohen's kappa | 0.800 [0.742, 0.862] | 0.792 [0.716, 0.851] |
+| Agreement on `no_answer` | 0.905 [0.874, 0.937] | 0.911 [0.864, 0.946] |
+| Agreement on `answerable` | 0.889 [0.765, 0.968] | 0.829 [0.667, 0.913] |
+| Agreement on `partial` | 0.863 [0.818, 0.906] | 0.850 [0.802, 0.889] |
+| Same answer set, where both call it answerable | 0.900 [0.762, 1.000] | 0.912 [0.818, 1.000] |
+
+No question was put in `no_answer` by one labeller and `answerable` by the other; every dispute has `partial` on one side. Agreement shows that the instructions can be followed the same way twice. It does not show that the labels are right: two models of one family share blind spots, and a person has not yet checked a sample. The owner's audit of 40 agreed questions is still to come (`scripts/eval/assemble_blind.py audit-sheet`, then `audit-score`).
+
+**A known weakness.** The writers and the labellers ran as agent sessions whose standing context also held this repository's `AGENTS.md` and the operator's own agent rules, which state some facts about the project. Writers were told not to draw on them, and labellers that a fact known from them is not in the corpus; nothing checks that they obeyed. The manifest records it, with how the sessions were run. A report that quotes a number from this slice says all three things: one model family, not audited, and this weakness. A measurement gives its number on agreed questions and, beside it, the same number with every disputed question counted as `no_answer` and then as `answerable`.
+
+`python3 scripts/eval/check_blind.py` checks the files against the protocol and the manifest. `tests/eval_set.rs` does not load the slice yet; its hygiene guard walks `blind/` with the rest of this directory.
 
 ## Files
 
