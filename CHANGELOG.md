@@ -241,6 +241,22 @@
   run in CI for a release only, started by hand on `main`.
   `scripts/pre-push.sh` runs them locally, and `AGENTS.md` requires it before
   every push.
+- Formal models: two planned layers beside the statement identity model, for
+  a rule the Rust does not follow yet. Lean only; no behaviour changes and no
+  oracle vector moved.
+  - `formal/LamboProofs/Statement/Planned.lean` (#374): identity reads a text
+    without its outside marks (`outer`). The trim never drops a word and never
+    leaves a text without a key (`outer_words`, `outer_key`), once is enough
+    (`outer_idem`), and a text with and without one final mark is one text
+    (`outer_final_mark`). The test that no word of the order sequence is lost
+    is not enough alone: `the A.` would trim to `the A`, whose key is empty, so
+    the rule also keeps the key from becoming empty.
+  - `formal/LamboProofs/Statement/Rekey/Planned.lean` (#374): the re-key that
+    change needs. The rows that keep their key are checked too, so the result
+    passes the load check with nothing assumed of them (`rekey_plan_load`); no
+    concept row is merged or removed (`rekey_rows_kept`); and a session loads
+    after it unless a durable name is blocked, in which case no keys make it
+    load until a name is given up (`rekey_names_load`, `blocked_never_loads`).
 - Formal models: the statement identity model follows the Rust for #403. `lookup`
   answers `ambiguous` for a text that is the same concept as two (`matchText`,
   over both legs of `Graph::match_concept`), and match-or-create writes nothing

@@ -938,3 +938,42 @@ rust = [
   "src/store/sqlite/schema.rs#KeyIndex",
   "src/store/sqlite/schema.rs#key_index_is_labels_only",
 ]
+
+# The identity rule planned for #374, which the Rust does not follow yet: the
+# functions that will read a text through `outer` (the key, the order
+# sequence, the name key), the check that refuses an empty key, which the
+# trim must never newly trip, and the scoped key of a path, which does not go
+# through it. The tokenizer itself it reads through Canonical.lean and
+# Statement/Spec.lean, whose entries cover it.
+[[model]]
+lean = "formal/LamboProofs/Statement/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:bc5a73f62d18e3258505495802da2958cf7afe978b4280862d3a69b72ab2edfd"
+rust = [
+  "src/graph/canonical.rs#canonical_key",
+  "src/graph/canonical.rs#ordered_stems",
+  "src/graph/canonical.rs#normalize_tokens",
+  "src/graph/graph/names.rs#name_key",
+  "src/graph/stored_key.rs#action_key",
+  "src/graph/derive.rs#reject_empty_key",
+  "src/graph/resource.rs#scoped_key_unchecked",
+]
+
+# The re-key planned for #374: today's planner, which moves plain rows only,
+# the placeholder a parked row holds, the name rows it reads, and the load
+# check the plan's result has to pass (names, one concept per key and order,
+# action keys).
+[[model]]
+lean = "formal/LamboProofs/Statement/Rekey/Planned.lean"
+read_against = "649ad475"
+read_digest = "v2:sha256:d203e1884e7d43029e1868a9fb86472254165d20c2f07cd0efdcf56477acbf61"
+rust = [
+  "src/store/rekey.rs#plan_rekey",
+  "src/store/rekey.rs#KeyRow",
+  "src/store/rekey.rs#Held",
+  "src/store/rekey.rs#NameRow",
+  "src/store/rekey.rs#placeholder_key",
+  "src/graph/graph/invariants.rs#Graph::assert_invariants",
+  "src/graph/graph/names.rs#name_key",
+  "src/graph/stored_key.rs",
+]

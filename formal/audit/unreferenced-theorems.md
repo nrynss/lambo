@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2483 theorems in 57 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
+2526 theorems in 59 model files; 245 unreferenced: 245 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -22,7 +22,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `BatchQueue/Runs.lean` | 14 | 0 | 1 | 1 | 0 | 0 |
 | `BatchQueue/Worker.lean` | 52 | 44 | 0 | 0 | 0 | 0 |
 | `Canon.lean` | 23 | 4 | 2 | 2 | 0 | 0 |
-| `Canonical.lean` | 110 | 78 | 9 | 9 | 0 | 0 |
+| `Canonical.lean` | 110 | 79 | 9 | 9 | 0 | 0 |
 | `Cite.lean` | 35 | 25 | 1 | 1 | 0 | 0 |
 | `Confidence.lean` | 62 | 32 | 8 | 8 | 0 | 0 |
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
@@ -66,7 +66,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Resolve/Serve.lean` | 43 | 23 | 1 | 1 | 0 | 0 |
 | `Score.lean` | 40 | 18 | 19 | 19 | 0 | 0 |
 | `Statement/Examples.lean` | 29 | 0 | 0 | 0 | 0 | 0 |
-| `Statement/Proofs.lean` | 69 | 42 | 0 | 0 | 0 | 0 |
+| `Statement/Planned.lean` | 33 | 28 | 0 | 0 | 0 | 0 |
+| `Statement/Proofs.lean` | 69 | 44 | 0 | 0 | 0 | 0 |
+| `Statement/Rekey/Planned.lean` | 10 | 3 | 0 | 0 | 0 | 0 |
 | `Supersession/Pass.lean` | 41 | 24 | 5 | 5 | 0 | 0 |
 | `Supersession/Recall.lean` | 13 | 5 | 1 | 1 | 0 | 0 |
 | `Supersession/Suspected.lean` | 58 | 37 | 9 | 9 | 0 | 0 |
@@ -75,9 +77,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Pure.lean` | 15 | 4 | 1 | 1 | 0 | 0 |
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
-| **Total** | 2483 | 1474 | 245 | 245 | 0 | 0 |
+| **Total** | 2526 | 1508 | 245 | 245 | 0 | 0 |
 
-Other references, theorems with at least one: named 1432, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 874.
+Other references, theorems with at least one: named 1466, simp 37, example 6, anchor 289, ledger 216, rust 274, audit 886.
 
 ## `BatchQueue/Pure.lean`
 
@@ -122,18 +124,18 @@ Other references, theorems with at least one: named 1432, simp 37, example 6, an
 
 ## `Conflict/Contradiction.lean`
 
-- (a) `declaredAt_le_aboutTime` (line 166): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `declaredAt_mono` (line 189): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
-- (a) `cutoff_none_of_out_of_range` (line 260): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
-- (a) `unrepresentable_minAge` (line 285): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
-- (a) `not_written_not_admissible` (line 432): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
-- (a) `admissible_of_more_evidence` (line 507): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
-- (a) `same_instant_evidence_outweighs` (line 699): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
-- (a) `thirty_days_ahead_clamped` (line 712): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
-- (a) `backdated_citation_waits` (line 723): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
-- (a) `backdated_contradiction` (line 751): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
-- (a) `own_citation_does_not_silence` (line 769): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
-- (a) `written_after_now` (line 795): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
+- (a) `declaredAt_le_aboutTime` (line 168): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `declaredAt_mono` (line 191): reviewed against the rule: the doc states what `declared_at` does, no more broadly than the statement.
+- (a) `cutoff_none_of_out_of_range` (line 262): reviewed against the rule, its doc comment narrowed: the doc claimed the no-evidence consequence, which cutoff_none_no_evidence proves; it now states only the missing cutoff.
+- (a) `unrepresentable_minAge` (line 287): reviewed against the rule, its doc comment narrowed: the doc was only a test name; it now states the guarantee (no evidence eligible) the statement proves.
+- (a) `not_written_not_admissible` (line 434): reviewed against the rule: `contradiction.rs` ignores a declaration written after `now` (PR #154 review).
+- (a) `admissible_of_more_evidence` (line 509): reviewed against the rule: `contradiction.rs`: more evidence only outweighs, never qualifies a contradiction.
+- (a) `same_instant_evidence_outweighs` (line 701): reviewed against the rule: mirrors the Rust test `evidence_at_the_same_instant_outweighs_it`.
+- (a) `thirty_days_ahead_clamped` (line 714): reviewed against the rule: mirrors the Rust test `a_contradiction_dated_30_days_ahead_does_not_outrank_earlier_writes`.
+- (a) `backdated_citation_waits` (line 725): reviewed against the rule: mirrors the Rust test `a_backdated_citation_does_not_skip_the_age_floor`.
+- (a) `backdated_contradiction` (line 753): reviewed against the rule: mirrors the Rust test `a_backdated_contradiction_is_outweighed_by_later_dated_evidence`.
+- (a) `own_citation_does_not_silence` (line 771): reviewed against the rule: mirrors the Rust test `a_writer_cannot_outweigh_its_own_contradiction`.
+- (a) `written_after_now` (line 797): reviewed against the rule: mirrors the Rust test `a_contradiction_written_after_now_does_not_fire_even_if_backdated`.
 
 ## `Conflict/Detect.lean`
 
@@ -310,7 +312,7 @@ Other references, theorems with at least one: named 1432, simp 37, example 6, an
 
 ## `Names.lean`
 
-- (a) `declare_idempotent` (line 159): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
+- (a) `declare_idempotent` (line 161): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
 
 ## `Policy/Score.lean`
 

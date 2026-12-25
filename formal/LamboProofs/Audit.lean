@@ -60,6 +60,8 @@ import LamboProofs.Discovery
 import LamboProofs.Statement.Spec
 import LamboProofs.Statement.Proofs
 import LamboProofs.Statement.Examples
+import LamboProofs.Statement.Planned
+import LamboProofs.Statement.Rekey.Planned
 
 /-
 # Axiom audit
@@ -977,6 +979,19 @@ open Lambo
 #print axioms Lambo.Statement.ofRow_toRow
 #print axioms Lambo.Statement.toRow_actionRowsOk
 #print axioms Lambo.Statement.index_of_load
+-- The identity rule planned for #374 and its re-key, not in the Rust yet
+#print axioms Lambo.Statement.outer_words
+#print axioms Lambo.Statement.outer_key
+#print axioms Lambo.Statement.outer_idem
+#print axioms Lambo.Statement.outer_final_mark
+#print axioms Lambo.Statement.keyO_eq_iff_perm
+#print axioms Lambo.Statement.rekey_plan_load
+#print axioms Lambo.Statement.rekey_rows_kept
+#print axioms Lambo.Statement.rekey_turn
+#print axioms Lambo.Statement.rekey_names_load
+#print axioms Lambo.Statement.blocked_never_loads
+#print axioms Lambo.Statement.rekey_action_rows
+#print axioms Lambo.Statement.rekey_reads_back
 -- Findings about the rule the Rust follows
 #print axioms Lambo.Statement.issue375_pairs
 #print axioms Lambo.Statement.plain_order_merges_migrate
