@@ -232,7 +232,7 @@ fn split_camel_case(s: &str) -> String {
 /// same word typed by two agents on two platforms produced two concepts that
 /// canonicalization could never merge. macOS filesystems hand back NFD while
 /// most editors and HTTP clients emit NFC, so both reach the same session.
-/// Normalizing at the head of the tokenizer ([`written`]) fixes **both**
+/// Normalizing at the head of the tokenizer (`written`) fixes **both**
 /// `canonical_key` paths, [`canonicalize`] included, and recall's keyword
 /// index with them: [`normalize_tokens`] starts from the same head, so a
 /// composed and a decomposed spelling are one key and one search term. Key
@@ -321,7 +321,7 @@ const SEARCH_TRAIL: &[char] = &[
 ///
 /// The same words as [`key_tokens`] (invisible codepoints stripped, NFC,
 /// camelCase split, split on `-`, `_` and whitespace), and then each word
-/// loses the punctuation at its edges ([`SEARCH_LEAD`], [`SEARCH_TRAIL`])
+/// loses the punctuation at its edges (`SEARCH_LEAD`, `SEARCH_TRAIL`)
 /// before it is lowercased, tested as a stopword, tested as an identifier
 /// and stemmed. So `lease.`, `(lease)` and `"leases",` are all the term
 /// `leas`, which the query `lease` or `leases` matches; without the trim a
