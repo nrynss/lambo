@@ -21,7 +21,8 @@
   changes in practice:
   - With `writer-lease` naming a ruling worded otherwise, the logic `writer
     lease` matched that ruling and is now refused. Write the ruling as it is
-    written, or cite it by id or name in `depends_on` or `against`. As an
+    written, or word the statement differently and cite the ruling by id or
+    name in `depends_on` or `against`. As an
     `entity` or `resource`, as a `lambo_record_action` text and as a reference,
     `writer lease` still reaches the ruling.
   - The same holds for the text of a legacy synonym row that leads to a named
@@ -63,9 +64,9 @@
   - The refusal gives the ways out, and each one works in the field it names.
     To restate the named concept, it quotes that concept's text when sending
     it would be taken as the concept; it does not for a text declared
-    `observation`, or when the text shown was shortened. To rest on the concept
-    or contradict it, it gives the id for `depends_on` or `against`. Otherwise
-    reword. The text still cannot be stored as a concept of its own while the
+    `observation`, for an image concept, or when the text shown was shortened.
+    Otherwise it says to reword, and gives the id for the reworded concept's
+    `depends_on` or `against`. The text still cannot be stored as a concept of its own while the
     name holds its key.
   - The rule reads order, not meaning. It also refuses a name's own words
     typed as a statement when the named concept is worded otherwise, a

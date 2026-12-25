@@ -139,7 +139,9 @@ impl Graph {
     /// the target is an `Observation`, which no text matches, or when that
     /// text has a synonym row of its own. A text declared `Observation` is
     /// never offered it: the `Canonical` strategy refuses one as a repeat
-    /// whenever an Observation holds the target's key.
+    /// whenever an Observation holds the target's key. Nor is the text of an
+    /// image concept: MCP and the CLI refuse any concept text that holds an
+    /// image suffix.
     pub fn name_order_refusal(
         &self,
         kind: ConceptType,
@@ -157,7 +159,10 @@ impl Graph {
             .min_by_key(|id| id.0);
         let target = crate::surface::resolve::candidate(self, entry.node_id);
         let own_words = match self.node(entry.node_id) {
-            Some(Node::Concept(t)) if kind != ConceptType::Observation => {
+            Some(Node::Concept(t))
+                if kind != ConceptType::Observation
+                    && !crate::graph::image::holds_image_suffix(&t.content) =>
+            {
                 let reaches = match self.name_for_text(&t.content) {
                     Some(own) => own.node_id == t.id,
                     None => {

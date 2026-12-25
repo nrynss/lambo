@@ -566,10 +566,10 @@ fn the_name_order_refusal_names_the_name_and_its_target() {
             "concept text \"lease of the writer\" reaches the durable name \"Writer-Lease\", \
              which belongs to concept {short} \"one holder at a time\", and is not written in \
              that concept's word order, so it is not taken as the same statement; to restate \
-             that concept, write it as \"one holder at a time\"; to rest on that concept or \
-             contradict it, cite it by that id in depends_on or against; to say something \
-             else, reword it; it cannot be stored as a separate concept while the name holds \
-             its key; nothing was written"
+             that concept, write it as \"one holder at a time\"; to say something \
+             else, reword this text; to rest on that concept or contradict it, cite that id in the \
+             reworded concept's depends_on or against; it cannot be stored as a separate concept \
+             while the name holds its key; nothing was written"
         )
     );
     // The way out it gives works: the target's words are the target.
@@ -633,7 +633,7 @@ fn the_refusal_offers_the_targets_words_only_where_they_reach_it() {
     let msg = refusal_of(&g, Logic, "lease writer").to_string();
     assert!(!msg.contains("restate"), "{msg}");
     assert!(
-        msg.contains("; to rest on that concept or contradict it, cite it by that id"),
+        msg.contains("statement; to say something else, reword this text; to rest on"),
         "{msg}"
     );
     // An Observation target named by its own words is reached through the
@@ -652,6 +652,33 @@ fn the_refusal_offers_the_targets_words_only_where_they_reach_it() {
     assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::Shown);
     g.declare_synonym("one holder at a time", "signup ruling");
     assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::No);
+
+    // The target's text reaches another concept's name.
+    let (mut g, i) = graph("own-words-other-name");
+    let other = concept(&mut g, i, "signup ruling", Logic);
+    let t = planted(&mut g, i, "register_user", "creat user", Logic);
+    g.declare_name("user-register", other).unwrap();
+    g.declare_name("writer-lease", t).unwrap();
+    assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::No);
+
+    // An image concept: MCP and the CLI refuse its text.
+    let (mut g, i) = graph("own-words-image");
+    let t = concept(&mut g, i, "one holder at a time [image:r17]", Resource);
+    g.declare_name("writer-lease", t).unwrap();
+    assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::No);
+}
+
+/// The import follows a legacy row to a concept that a reviewed repair has
+/// retired, and binds the row's text to the repair's target.
+#[test]
+fn an_import_follows_a_row_onto_a_retired_alias() {
+    let (mut g, i) = graph("upgrade-row-retired");
+    let t = concept(&mut g, i, FORWARD, Logic);
+    let alias = concept(&mut g, i, "old lease label", Entity);
+    g.declare_synonym("signup text", "old lease label");
+    let report = upgrade(&mut g, &[(alias, t)]).unwrap();
+    assert_eq!((report.aliases_retired, report.names_migrated), (1, 2));
+    assert_eq!(g.name_target("signup text"), Some(t));
 }
 
 /// `strict_name_costs`, the capital `A`: a restatement that differs in a

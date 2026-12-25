@@ -909,3 +909,33 @@ fn the_cases_where_a_match_still_moves_are_not_refused() {
     g.remove_node(logic).unwrap();
     assert_eq!(asked(&g, i, Entity, "user schema"), Is::Matched(label));
 }
+
+/// The repeat check of a text a durable name took is on the key of the name's
+/// target, in any word order (`Statement.repeatsObservation_iff`). A legacy
+/// synonym row can give the target a key that an Observation in other words
+/// holds too: declaring the target's text as an Observation is then refused
+/// as a repeat, and without that Observation it is the target.
+#[test]
+fn an_observation_with_the_named_targets_key_counts_as_a_repeat_in_any_order() {
+    for stored in [false, true] {
+        let (mut g, i) = graph("named-repeat-key");
+        g.declare_synonym("register_user", "create_user");
+        let target = concept(&mut g, i, "register_user", Logic);
+        let other = stored.then(|| concept(&mut g, i, "user create", Observation));
+        g.declare_name("user-register", target).unwrap();
+        let texts = [("register_user", Observation)];
+        let out = derive(&mut g, i, &agent(), &texts, &ParentOf::none(), 10);
+        match other {
+            None => assert_eq!(out.unwrap().matched, vec![target]),
+            Some(other) => {
+                let key = |id| match g.node(id) {
+                    Some(Node::Concept(c)) => c.canonical_key.clone(),
+                    _ => unreachable!(),
+                };
+                assert_eq!(key(other), key(target));
+                let err = out.unwrap_err();
+                assert!(err.to_string().contains("already exists"), "{err}");
+            }
+        }
+    }
+}

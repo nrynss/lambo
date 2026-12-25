@@ -144,7 +144,8 @@ impl TextMatch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnWords {
     /// It would not, or the refused text is declared `Observation`, which
-    /// the `Canonical` strategy can refuse as a repeat: the refusal does
+    /// the `Canonical` strategy can refuse as a repeat, or the target is an
+    /// image concept, whose text MCP and the CLI refuse: the refusal does
     /// not offer it.
     No,
     /// It would, and the target's content as the refusal shows it, without
@@ -381,8 +382,10 @@ impl fmt::Display for ReferenceRefusal {
             ReferenceRefusalKind::NameOrder { name, target, stored_as, own_words } => {
                 // The text is a derive concept's content, so an id in its
                 // place would be taken as text: the id is for `depends_on`
-                // and `against`, and the target's words only when they are
-                // the target and are shown whole.
+                // and `against`. A citation does not change the text, so the
+                // same text with one is refused again: it is offered for a
+                // reworded text. The target's words are offered only when
+                // they are the target and are shown whole.
                 let restate = match own_words {
                     OwnWords::No => String::new(),
                     OwnWords::Shown => {
@@ -397,9 +400,9 @@ impl fmt::Display for ReferenceRefusal {
                     f,
                     "concept text {r}{on} reaches the durable name {name}, which belongs to \
                      concept {}, and is not written in that concept's word order, so it is \
-                     not taken as the same statement; {restate}to rest on that concept or \
-                     contradict it, cite it by that id in depends_on or against; to say \
-                     something else, reword it",
+                     not taken as the same statement; {restate}to say something else, reword \
+                     this text; to rest on that concept or contradict it, cite that id in the \
+                     reworded concept's depends_on or against",
                     candidate(target)
                 )?;
                 match stored_as {

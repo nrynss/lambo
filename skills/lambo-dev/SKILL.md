@@ -116,8 +116,8 @@ have named the dependents and, where the change is still needed, said why:
    to write it: a later `logic`, `constraint` or `observation` whose text
    reaches the name and is not in the named concept's own word order is
    refused, the name's own words included, and the refusal says so. Write it
-   as the named concept is written, cite that concept by id or name in
-   `depends_on` or `against`, or reword it.
+   as the named concept is written, or reword it and cite that concept by id
+   or name in `depends_on` or `against`.
 5. **Record actions when work lands.** Call `lambo_record_action` with a short
    line (`merged PR #52`, `review round 2 closed`, `released 1.4.0`), what it
    `produces` and `modifies`, and the ids it relied on in `depends_on`.

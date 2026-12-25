@@ -1765,7 +1765,8 @@ async fn a_name_in_reverse_order_no_longer_folds_the_reversed_statement() {
 /// and a Constraint: the named concept's text as the refusal quotes it is
 /// that concept; a reworded concept cites it in `depends_on` and in
 /// `against` by the id the refusal shows, by its full id and by the name in
-/// any word order; and a reworded text is a new concept. A text declared
+/// any word order; and a reworded text is a new concept. The refused text
+/// itself is refused again when it cites the named concept. A text declared
 /// `Observation` is not offered the named concept's text.
 #[tokio::test]
 async fn every_way_out_of_the_name_refusal_works() {
@@ -1849,6 +1850,25 @@ async fn every_way_out_of_the_name_refusal_works() {
                 );
             }
             assert_eq!(with_key_of(&mem, STORE), vec![ruling], "{what}");
+
+            // The refused text with a citation is still the refused text.
+            for (depends_on, against) in [
+                (vec![short.clone()], vec![]),
+                (vec![], vec![short.clone()]),
+                (vec![], vec![NAME.to_string()]),
+            ] {
+                let cites = ConceptCitations {
+                    name: None,
+                    content: REVERSED.to_string(),
+                    depends_on,
+                    against,
+                };
+                let again = mem
+                    .derive_cited_as(&agent(), &[(REVERSED, kind)], &ParentOf::none(), &[cites])
+                    .await
+                    .unwrap_err();
+                assert_eq!(again.to_string(), message, "{what}");
+            }
 
             // An Observation is not offered the text.
             let err = derive(&mem, &[(REVERSED, Observation)], &[])
