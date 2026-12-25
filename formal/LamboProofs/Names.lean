@@ -15,7 +15,9 @@ collected."
   key, which never changes.
 * `declare k t` is `declare_name` after normalization: the target must be a
   live concept, the key must be unbound or already bound to this target, and
-  no *other* live concept may have `k` as its canonical key.
+  no *other* live concept may have `k` as its canonical key. For an action
+  (#385) that is the canonical key of its text, the half of its stored key
+  before the word order (`Concept::lookup_key`, `src/graph/stored_key.rs`).
 * `setLive` stands for every change to which concepts exist: creation, and
   removal by garbage collection or alias upgrade. `Graph::remove_node` does not
   touch `names`, so this step leaves them alone.
