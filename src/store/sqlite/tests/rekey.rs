@@ -1224,6 +1224,85 @@ mod outer_marks {
         }
     }
 
+    /// Every changed row is parked first. Two actions under the key one
+    /// synonym row gave both, with and without a full stop: the second is
+    /// set aside, and the first, whose order half is written again, takes
+    /// the stored key the second had. Written without parking, the first
+    /// update breaks the unique index and provision fails.
+    #[tokio::test]
+    async fn an_action_takes_the_stored_key_another_is_leaving() {
+        let (_dir, store) = fresh().await;
+        let sid = SessionId::from(SESSION);
+        let ts = Timestamp::new(1_752_000_000, 0).unwrap();
+        let origin = NodeId::new();
+        let mut ids = [NodeId::new(), NodeId::new()];
+        ids.sort_by_key(|id| id.to_string());
+        let stored = |text: &str| action_key("release", &untrimmed_ordered_stems(text));
+        let mut mutations = vec![plant_interaction(&sid, origin, None, ts)];
+        for (id, text) in ids.iter().zip(["ship it.", "ship it"]) {
+            let mut m = plant_concept(&sid, *id, origin, text, ConceptType::Resource, ts);
+            if let Mutation::UpsertNode {
+                node: NodeKind::Concept(c),
+            } = &mut m
+            {
+                c.canonical_key = stored(text);
+            }
+            mutations.push(m);
+        }
+        store
+            .flush(
+                &MutationBatch {
+                    mutation_epoch: 0,
+                    gc_mark: Default::default(),
+                    mutations,
+                },
+                None,
+            )
+            .await
+            .unwrap();
+        set_marker(&store, Some(MARKER_301)).await;
+        let plan = store.rekey_canonical_keys(false).await.unwrap();
+        assert_eq!(plan.set_aside, [ids[1].to_string()], "{plan:?}");
+        assert_eq!(plan.changes.len(), 2, "{plan:?}");
+        assert_eq!(key_of(&store, "ship it.").await, stored("ship it"));
+        assert_eq!(
+            key_of(&store, "ship it").await,
+            action_key(
+                &placeholder_key(&ids[1].to_string()),
+                &ordered_stems("ship it")
+            )
+        );
+    }
+
+    /// A synonym row whose target was the stored key of a concept, and
+    /// which the current rule would read as another text, is pointed at the
+    /// concept's content. A second provision finds nothing to do.
+    #[tokio::test]
+    async fn a_synonym_row_is_pointed_at_the_concept_it_led_to() {
+        let (_dir, store) = store_before_374(&[("b (x y)", Logic)]).await;
+        assert_eq!(key_of(&store, "b (x y)").await, "(x b y)");
+        sqlx::query(
+            "INSERT INTO synonyms (session_id, source_key, canonical_key) VALUES (?, ?, ?)",
+        )
+        .bind(SESSION)
+        .bind("the pair")
+        .bind("(x b y)")
+        .execute(store.pool())
+        .await
+        .unwrap();
+        let plan = store.rekey_canonical_keys(false).await.unwrap();
+        assert!(plan.is_clean(), "{plan:?}");
+        assert_eq!(plan.synonym_changes.len(), 1, "{plan:?}");
+        assert_eq!(
+            table(&store, "SELECT source_key, canonical_key FROM synonyms").await,
+            [("the pair".to_string(), "b (x y)".to_string())]
+        );
+        assert_eq!(
+            store.rekey_canonical_keys(true).await.unwrap(),
+            Default::default()
+        );
+    }
+
     /// A blocked session does not hold back another session of the store.
     #[tokio::test]
     async fn a_blocked_session_does_not_block_another() {

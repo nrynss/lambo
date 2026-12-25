@@ -910,6 +910,18 @@ fn non_finite_vectors_are_refused_at_build_time() {
     assert!(build_split(&plan, &bad).is_err());
 }
 
+/// #374: the re-key may point a synonym row at the text of the concept it
+/// leads to, where older rows hold the concept's key. Such a row is placed
+/// with the concept its text is keyed to.
+#[test]
+fn a_synonym_row_that_holds_its_targets_text_is_placed() {
+    let mut source = source();
+    assert_eq!(source.synonyms[1].canonical_key, "readme.md");
+    source.synonyms[1].canonical_key = "README.md".into();
+    let plan = plan_for(&source);
+    build_validated(&plan, &source).expect("the row's text finds its concept");
+}
+
 #[test]
 fn unplaceable_or_unrepresentable_sources_are_refused() {
     let mut source = source();
