@@ -110,7 +110,7 @@ impl Graph {
     /// name's target and on nothing else the graph holds or a call creates,
     /// so an ack and its commit agree. Lean: `Statement.accepts`,
     /// `Statement.named_match`, `Statement.refused_iff`,
-    /// `Statement.sentence_own_order`, `Statement.named_answer_stable`.
+    /// `Statement.sentence_match_order`, `Statement.named_answer_stable`.
     pub fn name_accepts(
         &self,
         kind: impl Into<TextKind>,
@@ -147,9 +147,8 @@ impl Graph {
     /// the target is an `Observation`, which no text matches, or when that
     /// text has a synonym row of its own. A text declared `Observation` is
     /// never offered it: the `Canonical` strategy refuses one as a repeat
-    /// whenever an Observation holds the target's key. Nor is the text of an
-    /// image concept: MCP and the CLI refuse any concept text that holds an
-    /// image suffix.
+    /// whenever an Observation holds the target's key. Nor is a text that MCP
+    /// and the CLI refuse as content, such as an image concept's.
     pub fn name_order_refusal(
         &self,
         kind: impl Into<TextKind>,
@@ -174,7 +173,7 @@ impl Graph {
                 if kind != TextKind::Concept(ConceptType::Observation)
                     && !(kind == TextKind::Action
                         && crate::graph::resource::is_path_like(&t.content))
-                    && !crate::graph::image::holds_image_suffix(&t.content) =>
+                    && crate::surface::validate::is_writable_content(&t.content) =>
             {
                 let reaches = match self.name_for_text(&t.content) {
                     Some(own) => own.node_id == t.id,

@@ -1035,21 +1035,47 @@ fn a_reversed_statement_under_a_name_is_the_same_refusal_on_the_cli_and_over_mcp
         .nth(1)
         .and_then(|rest| rest.split(' ').next())
         .expect("the named concept's id");
-    for (n, concept) in [
-        r#"{"content":"the store depends on the embedder","concept_type":"logic"}"#.to_string(),
-        format!(
-            r#"{{"content":"the embedder comes first, not the store","concept_type":"logic","against":["{id}"]}}"#
+    let matched = "0 created (0 embedded), 1 matched existing";
+    for (n, (concept, outcome)) in [
+        (
+            r#"{"content":"the store depends on the embedder","concept_type":"logic"}"#.to_string(),
+            matched,
         ),
-        r#"{"content":"width checks follow from the dependency ruling","concept_type":"logic","depends_on":["embedder-depends-store"]}"#.to_string(),
-        r#"{"content":"the embedder depends on the store","concept_type":"entity"}"#.to_string(),
+        (
+            format!(
+                r#"{{"content":"the embedder comes first, not the store","concept_type":"logic","against":["{id}"]}}"#
+            ),
+            "1 contradiction(s) recorded",
+        ),
+        (
+            r#"{"content":"width checks follow from the dependency ruling","concept_type":"logic","depends_on":["embedder-depends-store"]}"#.to_string(),
+            "1 citation(s) recorded",
+        ),
+        (
+            r#"{"content":"the embedder depends on the store","concept_type":"entity"}"#.to_string(),
+            matched,
+        ),
     ]
     .iter()
     .enumerate()
     {
-        let id = 3 + n as u64;
+        let id = 3 + 2 * n as u64;
         mcp.send(&call(concept).replace("ID", &id.to_string()));
         let ok = mcp.read_response(id);
         assert!(ok.contains("\"isError\":false"), "{concept}: {ok}");
+        // The ack only admits the write: wait until it is applied.
+        let ack: serde_json::Value = serde_json::from_str(&ok).expect("a JSON-RPC frame");
+        let receipt = &ack["result"]["structuredContent"]["receipt"];
+        mcp.send(&format!(
+            r#"{{"jsonrpc":"2.0","id":{},"method":"tools/call","params":{{"name":"lambo_stats","arguments":{{"agent_id":"repro","receipt":{receipt},"wait_ms":10000}}}}}}"#,
+            id + 1
+        ));
+        let settled: serde_json::Value =
+            serde_json::from_str(&mcp.read_response(id + 1)).expect("a JSON-RPC frame");
+        let settled = &settled["result"]["structuredContent"]["receipt"];
+        assert_eq!(settled["state"], "applied", "{concept}: {settled}");
+        let detail = settled["detail"].as_str().expect("a detail");
+        assert!(detail.contains(outcome), "{concept}: {detail}");
     }
     mcp.shutdown();
 

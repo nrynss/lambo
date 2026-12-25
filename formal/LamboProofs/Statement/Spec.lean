@@ -69,7 +69,7 @@ Results:
 * `same_order`: a match with a sentence on either side has that sentence's word order;
   `label_same_iff`, `label_match_by_key`: labels match by key alone, as before #375, unless a
   sentence holds the same key or the text reaches a durable name.
-* `sentence_own_order`: with the durable names counted in, a sentence is matched to a stored
+* `sentence_match_order`: with the durable names counted in, a sentence is matched to a stored
   concept only when that concept has its word order. No name and no synonym row is an exception.
 * `matched_iff`: a text that reaches no durable name is matched to a concept exactly when that is
   the only matchable concept it is the same as, so the match is decided by which concepts exist,
@@ -646,7 +646,7 @@ abbrev Spec.named_answer_stable : Prop :=
 When `canonicalize` answers a stored concept for a Logic, Constraint or Observation text, that
 concept has the text's order sequence, whether the text reached it by its key or through a durable
 name, and whatever synonym row gave the text its key. -/
-abbrev Spec.sentence_own_order : Prop :=
+abbrev Spec.sentence_match_order : Prop :=
   ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
     (named : κ → Option (Name ι)) (s : St ι κ τ) (raw : κ) (a : Item κ τ)
     (i : ι),

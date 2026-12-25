@@ -116,7 +116,8 @@ pub struct TextMatch {
     /// names that repository's path and not this concept.
     path_like: bool,
     /// Whether a write of the text itself is this concept. A legacy synonym
-    /// row on the text gives it another text's key.
+    /// row on the text gives it another text's key, and MCP and the CLI refuse
+    /// an old text that holds an invisible character.
     reached: bool,
     /// Whether the concept is an action (#385): a `Resource` that is a
     /// sentence, which no text declared `resource` reaches.
@@ -134,7 +135,7 @@ impl TextMatch {
             verbatim: display == format!("\"{content}\""),
             content: display,
             path_like: crate::graph::resource::is_path_like(content),
-            reached: true,
+            reached: crate::surface::validate::check_size("", content).is_ok(),
             action: false,
         }
     }
@@ -149,9 +150,10 @@ impl TextMatch {
         self.action
     }
 
-    /// The same, where `reached` says whether a write of the text is this
-    /// concept.
+    /// The same, where `reached` says whether the text, as a write looks it
+    /// up, is this concept.
     pub(crate) fn reached(self, reached: bool) -> Self {
+        let reached = self.reached && reached;
         Self { reached, ..self }
     }
 }
@@ -163,9 +165,9 @@ impl TextMatch {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnWords {
     /// It would not, or the refused text is declared `Observation`, which
-    /// the `Canonical` strategy can refuse as a repeat, or the target is an
-    /// image concept, whose text MCP and the CLI refuse: the refusal does
-    /// not offer it.
+    /// the `Canonical` strategy can refuse as a repeat, or MCP and the CLI
+    /// refuse the target's text as content (an image concept's, or an old one
+    /// that holds an invisible character): the refusal does not offer it.
     No,
     /// It would, and the target's content as the refusal shows it, without
     /// its quotes, is that text.

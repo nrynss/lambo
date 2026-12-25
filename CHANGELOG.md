@@ -65,7 +65,8 @@
   - The refusal gives the ways out, and each one works in the field it names.
     To restate the named concept, it quotes that concept's text when sending
     it would be taken as the concept; it does not for a text declared
-    `observation`, for an image concept, or when the text shown was shortened.
+    `observation`, for a text that MCP and the CLI refuse, such as an image
+    concept's, or when the text shown was shortened.
     Otherwise it says to reword, and gives the id for the reworded concept's
     `depends_on` or `against`. The text still cannot be stored as a concept of its own while the
     name holds its key.
@@ -161,7 +162,7 @@
   `accepts` reads the order sequence of the name's target and nothing else, a
   name has no spelling in the model, and `rowLeads` and `rowCands` are gone.
   - A sentence is matched to a stored concept only when that concept has its
-    word order, through a name or not (`sentence_own_order`, which replaces
+    word order, through a name or not (`sentence_match_order`, which replaces
     `sentence_fold`). `named_match`, `refused_iff`, `refused_writes_nothing`,
     `named_answer_stable` and `match_stays` are restated for the rule.
   - Gone with the earlier rule: `rowLeads_mono`, and from the examples
@@ -169,9 +170,10 @@
     `second_spelling_without_row`, whose cases are now refusals in `issue402`
     (was `issue402_planned`) and `strict_name_costs`, which takes in
     `named_refusal_costs`. Gone from `Planned.lean`, as the same results now
-    stand in the model: `ownOrder_iff`, `judge_noName`, `judge_match_stays`,
-    `nameOrder_iff` and `refusal_writes_nothing`; and `planned_only_refuses`,
-    which compared the planned rule with the one it has replaced.
+    stand in the model, about its own lookup: `sentence_own_order`,
+    `ownOrder_iff`, `judge_noName`, `judge_match_stays`, `nameOrder_iff` and
+    `refusal_writes_nothing`; and `planned_only_refuses`, which compared the
+    planned rule with the one it has replaced.
   - The `accepts` oracle vectors are regenerated
     (`formal/oracle/Statement.json`): the Rust replay binds the text itself as
     the name and, in half the cases, adds a synonym row from the text to the
