@@ -428,15 +428,20 @@ pub fn identifier_tokens(folded: &str) -> Vec<&str> {
 /// * `<-5` is read as the arrow, so it has no comparison. `< -5`, `>-5` and
 ///   `<=-5` compare with `-5`.
 /// * What stands before the operator is not looked at, except for the `-` of
-///   an arrow: `a<5`, `Vec<5>` and `<5e3` all give `<` with `5`.
+///   an arrow: `a<5`, `Vec<5>` and `<5e3` all give `<` with `5`. So a `>`
+///   that closes a type or a tag (`Vec<u8> 16 deep`, `<id> 5`), marks a quoted
+///   line (`> 5`), is part of `~> 1.2` or ends an arrow made with a dash
+///   (`—> 1024`) counts as a comparison too, which can only make the guard
+///   refuse more.
 /// * Invisible characters ([`is_invisible`]) between the operator and the
 ///   number count as whitespace.
 ///
 /// **Not covered**, and answered as before #374:
 ///
 /// * Anything else between the operator and the number hides the comparison:
-///   `<$5`, `<~5`, `>=v18`. So `node >=v18` and `node <v18` name the same
-///   identifiers.
+///   `<$5`, `<~5`, `<+5`, `>=v18`, and `<−5` with the minus sign U+2212. So
+///   `node >=v18` and `node <v18` name the same identifiers.
+/// * Another sign is no comparison: `≦5`, `＜5`.
 /// * A comparison in words is not read. `at most 5` and `at least 5` name the
 ///   same identifiers, and `<= 5` and `at most 5` do not, because only one
 ///   side has a comparison.
