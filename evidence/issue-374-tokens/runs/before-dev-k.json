@@ -1,0 +1,493 @@
+{
+  "cache": {
+    "hits": 1487,
+    "misses": 0
+  },
+  "embedder_kind": "Candle",
+  "issue": 173,
+  "model": {
+    "device": "cpu",
+    "dim": 1024,
+    "gemini_model": null,
+    "llama_model": null,
+    "repo": "BAAI/bge-m3",
+    "revision": "5617a9f61b028005a4858fdac845db406aefb181",
+    "weights_file": "pytorch_model.bin"
+  },
+  "splits": [
+    "dev"
+  ],
+  "top_k": 10,
+  "variants": {
+    "rrf": {
+      "fusion": {
+        "k": 3.0,
+        "keyword_weight": 1.0,
+        "kind": "rrf",
+        "recent_weight": 0.3,
+        "vector_weight": 1.0
+      },
+      "metrics": {
+        "dev/family/contrast": {
+          "hit@1": 0.8182,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.9015,
+          "n": 22,
+          "ndcg@10": 0.9253
+        },
+        "dev/family/exact-identifier": {
+          "hit@1": 0.8889,
+          "hit@10": 1.0,
+          "hit@5": 0.9444,
+          "mrr@10": 0.9144,
+          "n": 18,
+          "ndcg@10": 0.9302
+        },
+        "dev/family/fact-lookup": {
+          "hit@1": 0.7625,
+          "hit@10": 0.975,
+          "hit@5": 0.95,
+          "mrr@10": 0.8395,
+          "n": 80,
+          "ndcg@10": 0.8767
+        },
+        "dev/family/multi-hop": {
+          "hit@1": 0.5,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.75,
+          "n": 2,
+          "ndcg@10": 0.8529
+        },
+        "dev/family/rationale": {
+          "hit@1": 0.8889,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.9444,
+          "n": 9,
+          "ndcg@10": 0.9801
+        },
+        "dev/family/superseded": {
+          "hit@1": 0.75,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.875,
+          "n": 4,
+          "ndcg@10": 0.8635
+        },
+        "dev/family/vocabulary-mismatch": {
+          "hit@1": 0.5333,
+          "hit@10": 0.8,
+          "hit@5": 0.7333,
+          "mrr@10": 0.6231,
+          "n": 30,
+          "ndcg@10": 0.6568
+        },
+        "split/dev": {
+          "hit@1": 0.7455,
+          "hit@10": 0.9515,
+          "hit@5": 0.9212,
+          "mrr@10": 0.8221,
+          "n": 165,
+          "ndcg@10": 0.8541
+        }
+      },
+      "no_answer": {
+        "dev": {
+          "auc_top1": 0.6723,
+          "distinct_top1_values": {
+            "answerable": 45,
+            "no_answer": 42
+          },
+          "gate_alpha": 0.1,
+          "gate_pass_answerable": 0.9091,
+          "gate_pass_no_answer": 0.7838,
+          "gate_tau_from_dev": 0.7141,
+          "median_top1_answerable": 0.8597,
+          "median_top1_no_answer": 0.7847
+        }
+      },
+      "recall_weights": {
+        "w_daemon": 0.5,
+        "w_query": 0.5
+      }
+    },
+    "rrf:k=1": {
+      "fusion": {
+        "k": 1.0,
+        "keyword_weight": 1.0,
+        "kind": "rrf",
+        "recent_weight": 0.3,
+        "vector_weight": 1.0
+      },
+      "metrics": {
+        "dev/family/contrast": {
+          "hit@1": 0.8636,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.9242,
+          "n": 22,
+          "ndcg@10": 0.9421
+        },
+        "dev/family/exact-identifier": {
+          "hit@1": 0.8889,
+          "hit@10": 0.9444,
+          "hit@5": 0.9444,
+          "mrr@10": 0.9167,
+          "n": 18,
+          "ndcg@10": 0.9199
+        },
+        "dev/family/fact-lookup": {
+          "hit@1": 0.775,
+          "hit@10": 0.9625,
+          "hit@5": 0.95,
+          "mrr@10": 0.8442,
+          "n": 80,
+          "ndcg@10": 0.8772
+        },
+        "dev/family/multi-hop": {
+          "hit@1": 0.5,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.75,
+          "n": 2,
+          "ndcg@10": 0.8115
+        },
+        "dev/family/rationale": {
+          "hit@1": 0.8889,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.9444,
+          "n": 9,
+          "ndcg@10": 0.9801
+        },
+        "dev/family/superseded": {
+          "hit@1": 0.75,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.875,
+          "n": 4,
+          "ndcg@10": 0.8635
+        },
+        "dev/family/vocabulary-mismatch": {
+          "hit@1": 0.5333,
+          "hit@10": 0.7667,
+          "hit@5": 0.7333,
+          "mrr@10": 0.6181,
+          "n": 30,
+          "ndcg@10": 0.6453
+        },
+        "split/dev": {
+          "hit@1": 0.7576,
+          "hit@10": 0.9333,
+          "hit@5": 0.9212,
+          "mrr@10": 0.8267,
+          "n": 165,
+          "ndcg@10": 0.8528
+        }
+      },
+      "no_answer": {
+        "dev": {
+          "auc_top1": 0.6844,
+          "distinct_top1_values": {
+            "answerable": 39,
+            "no_answer": 38
+          },
+          "gate_alpha": 0.1,
+          "gate_pass_answerable": 0.9091,
+          "gate_pass_no_answer": 0.8243,
+          "gate_tau_from_dev": 0.6923,
+          "median_top1_answerable": 0.8372,
+          "median_top1_no_answer": 0.751
+        }
+      },
+      "recall_weights": {
+        "w_daemon": 0.5,
+        "w_query": 0.5
+      }
+    },
+    "rrf:k=10": {
+      "fusion": {
+        "k": 10.0,
+        "keyword_weight": 1.0,
+        "kind": "rrf",
+        "recent_weight": 0.3,
+        "vector_weight": 1.0
+      },
+      "metrics": {
+        "dev/family/contrast": {
+          "hit@1": 0.7727,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.8674,
+          "n": 22,
+          "ndcg@10": 0.9011
+        },
+        "dev/family/exact-identifier": {
+          "hit@1": 0.8333,
+          "hit@10": 1.0,
+          "hit@5": 0.9444,
+          "mrr@10": 0.8876,
+          "n": 18,
+          "ndcg@10": 0.9096
+        },
+        "dev/family/fact-lookup": {
+          "hit@1": 0.6,
+          "hit@10": 0.9625,
+          "hit@5": 0.95,
+          "mrr@10": 0.7525,
+          "n": 80,
+          "ndcg@10": 0.8142
+        },
+        "dev/family/multi-hop": {
+          "hit@1": 0.5,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.75,
+          "n": 2,
+          "ndcg@10": 0.8549
+        },
+        "dev/family/rationale": {
+          "hit@1": 0.7778,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.8704,
+          "n": 9,
+          "ndcg@10": 0.9505
+        },
+        "dev/family/superseded": {
+          "hit@1": 0.25,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.625,
+          "n": 4,
+          "ndcg@10": 0.695
+        },
+        "dev/family/vocabulary-mismatch": {
+          "hit@1": 0.4,
+          "hit@10": 0.8,
+          "hit@5": 0.7,
+          "mrr@10": 0.5339,
+          "n": 30,
+          "ndcg@10": 0.5903
+        },
+        "split/dev": {
+          "hit@1": 0.6121,
+          "hit@10": 0.9455,
+          "hit@5": 0.9152,
+          "mrr@10": 0.7461,
+          "n": 165,
+          "ndcg@10": 0.8005
+        }
+      },
+      "no_answer": {
+        "dev": {
+          "auc_top1": 0.6372,
+          "distinct_top1_values": {
+            "answerable": 65,
+            "no_answer": 53
+          },
+          "gate_alpha": 0.1,
+          "gate_pass_answerable": 0.9091,
+          "gate_pass_no_answer": 0.8108,
+          "gate_tau_from_dev": 0.7683,
+          "median_top1_answerable": 0.8597,
+          "median_top1_no_answer": 0.8217
+        }
+      },
+      "recall_weights": {
+        "w_daemon": 0.5,
+        "w_query": 0.5
+      }
+    },
+    "rrf:k=2": {
+      "fusion": {
+        "k": 2.0,
+        "keyword_weight": 1.0,
+        "kind": "rrf",
+        "recent_weight": 0.3,
+        "vector_weight": 1.0
+      },
+      "metrics": {
+        "dev/family/contrast": {
+          "hit@1": 0.8182,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.9015,
+          "n": 22,
+          "ndcg@10": 0.9253
+        },
+        "dev/family/exact-identifier": {
+          "hit@1": 0.8889,
+          "hit@10": 1.0,
+          "hit@5": 0.9444,
+          "mrr@10": 0.9144,
+          "n": 18,
+          "ndcg@10": 0.9302
+        },
+        "dev/family/fact-lookup": {
+          "hit@1": 0.7625,
+          "hit@10": 0.975,
+          "hit@5": 0.95,
+          "mrr@10": 0.8386,
+          "n": 80,
+          "ndcg@10": 0.8759
+        },
+        "dev/family/multi-hop": {
+          "hit@1": 0.5,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.75,
+          "n": 2,
+          "ndcg@10": 0.8115
+        },
+        "dev/family/rationale": {
+          "hit@1": 0.8889,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.9444,
+          "n": 9,
+          "ndcg@10": 0.9801
+        },
+        "dev/family/superseded": {
+          "hit@1": 0.75,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.875,
+          "n": 4,
+          "ndcg@10": 0.8635
+        },
+        "dev/family/vocabulary-mismatch": {
+          "hit@1": 0.5333,
+          "hit@10": 0.7667,
+          "hit@5": 0.7333,
+          "mrr@10": 0.6198,
+          "n": 30,
+          "ndcg@10": 0.6471
+        },
+        "split/dev": {
+          "hit@1": 0.7455,
+          "hit@10": 0.9455,
+          "hit@5": 0.9212,
+          "mrr@10": 0.8211,
+          "n": 165,
+          "ndcg@10": 0.8514
+        }
+      },
+      "no_answer": {
+        "dev": {
+          "auc_top1": 0.6842,
+          "distinct_top1_values": {
+            "answerable": 44,
+            "no_answer": 38
+          },
+          "gate_alpha": 0.1,
+          "gate_pass_answerable": 0.9091,
+          "gate_pass_no_answer": 0.7973,
+          "gate_tau_from_dev": 0.6977,
+          "median_top1_answerable": 0.8553,
+          "median_top1_no_answer": 0.7727
+        }
+      },
+      "recall_weights": {
+        "w_daemon": 0.5,
+        "w_query": 0.5
+      }
+    },
+    "rrf:k=5": {
+      "fusion": {
+        "k": 5.0,
+        "keyword_weight": 1.0,
+        "kind": "rrf",
+        "recent_weight": 0.3,
+        "vector_weight": 1.0
+      },
+      "metrics": {
+        "dev/family/contrast": {
+          "hit@1": 0.7727,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.8727,
+          "n": 22,
+          "ndcg@10": 0.905
+        },
+        "dev/family/exact-identifier": {
+          "hit@1": 0.8889,
+          "hit@10": 1.0,
+          "hit@5": 0.9444,
+          "mrr@10": 0.9144,
+          "n": 18,
+          "ndcg@10": 0.9291
+        },
+        "dev/family/fact-lookup": {
+          "hit@1": 0.725,
+          "hit@10": 0.975,
+          "hit@5": 0.95,
+          "mrr@10": 0.8228,
+          "n": 80,
+          "ndcg@10": 0.8644
+        },
+        "dev/family/multi-hop": {
+          "hit@1": 0.5,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.75,
+          "n": 2,
+          "ndcg@10": 0.8549
+        },
+        "dev/family/rationale": {
+          "hit@1": 0.8889,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.9259,
+          "n": 9,
+          "ndcg@10": 0.9731
+        },
+        "dev/family/superseded": {
+          "hit@1": 0.25,
+          "hit@10": 1.0,
+          "hit@5": 1.0,
+          "mrr@10": 0.625,
+          "n": 4,
+          "ndcg@10": 0.695
+        },
+        "dev/family/vocabulary-mismatch": {
+          "hit@1": 0.5,
+          "hit@10": 0.8,
+          "hit@5": 0.7,
+          "mrr@10": 0.6085,
+          "n": 30,
+          "ndcg@10": 0.6453
+        },
+        "split/dev": {
+          "hit@1": 0.703,
+          "hit@10": 0.9515,
+          "hit@5": 0.9152,
+          "mrr@10": 0.8004,
+          "n": 165,
+          "ndcg@10": 0.8388
+        }
+      },
+      "no_answer": {
+        "dev": {
+          "auc_top1": 0.6548,
+          "distinct_top1_values": {
+            "answerable": 53,
+            "no_answer": 50
+          },
+          "gate_alpha": 0.1,
+          "gate_pass_answerable": 0.9091,
+          "gate_pass_no_answer": 0.8108,
+          "gate_tau_from_dev": 0.7303,
+          "median_top1_answerable": 0.8597,
+          "median_top1_no_answer": 0.7916
+        }
+      },
+      "recall_weights": {
+        "w_daemon": 0.5,
+        "w_query": 0.5
+      }
+    }
+  }
+}

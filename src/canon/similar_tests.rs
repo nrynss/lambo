@@ -216,6 +216,47 @@ fn identifier_pairs_are_never_suggested_by_text_or_vector() {
     assert!(r.guarded.digits_differ + r.guarded.identifiers_differ >= IDENTIFIER_PAIRS.len());
 }
 
+/// #374: the comparison before a number is part of the identifier, so a
+/// pair that differs only in it is never suggested, and a pair that writes
+/// one comparison in two spellings still is.
+#[test]
+fn a_different_comparison_before_a_number_is_never_suggested() {
+    let v: Vec<f32> = (0..16).map(|k| if k == 0 { 1.0 } else { 0.1 }).collect();
+    let with = |name, text| {
+        let mut s = spec(name, E, text);
+        s.embedding = Some(v.clone());
+        s
+    };
+    let params = SimilarParams {
+        jaccard: 0.5,
+        ..SimilarParams::default()
+    };
+    let r = detect_similar(
+        &graph(
+            &[
+                with("lt", "the retry limit is <5 per minute"),
+                with("gt", "the retry limit is >5 per minute"),
+            ],
+            &[],
+        ),
+        &params,
+    );
+    assert!(r.pairs.is_empty(), "{:#?}", r.pairs);
+    assert_eq!(r.guarded.identifiers_differ, 1);
+
+    let r = detect_similar(
+        &graph(
+            &[
+                with("le", "the retry limit is <=5 per minute"),
+                with("le2", "the retry limit is ≤ 5 per minute"),
+            ],
+            &[],
+        ),
+        &params,
+    );
+    assert_eq!(unordered(&r), BTreeSet::from([both("le", "le2")]));
+}
+
 #[test]
 fn types_must_match_unless_the_text_is_the_same() {
     let g = graph(

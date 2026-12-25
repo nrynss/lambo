@@ -55,18 +55,24 @@ fn node_of(mem: &Memory, content: &str) -> NodeId {
 
 /// Write OLD, then NEW a moment later, and return their ids.
 async fn write_pair(mem: &Memory) -> (NodeId, NodeId) {
-    mem.derive(&[(OLD, ConceptType::Logic)], &ParentOf::none())
+    write_texts(mem, OLD, NEW).await
+}
+
+/// Write `old`, then `new` a moment later, which must be refused as a merge
+/// and recorded as a suspicion, and return their ids.
+async fn write_texts(mem: &Memory, old: &str, new: &str) -> (NodeId, NodeId) {
+    mem.derive(&[(old, ConceptType::Logic)], &ParentOf::none())
         .await
         .unwrap();
     tokio::time::sleep(Duration::from_millis(5)).await;
     let out = mem
-        .derive(&[(NEW, ConceptType::Logic)], &ParentOf::none())
+        .derive(&[(new, ConceptType::Logic)], &ParentOf::none())
         .await
         .unwrap();
     assert_eq!(out.suspected, 1, "{out:?}");
     assert!(out.semantic_merged.is_empty());
     mem.settle_daemon().await;
-    (node_of(mem, OLD), node_of(mem, NEW))
+    (node_of(mem, old), node_of(mem, new))
 }
 
 #[tokio::test]
@@ -92,6 +98,26 @@ async fn a_validated_contract_shows_the_line() {
     assert!(r.warnings.contains(&line), "{:?}", r.warnings);
     assert!(r.context.contains(&line), "{}", r.context);
     assert!(super::contradiction::kinds(&r, new).is_empty());
+    mem.close().await.unwrap();
+}
+
+/// #374: the identifier guard reads a comparison sign and not the same
+/// comparison in words, so the two are no merge but a suspected pair, and
+/// the older one is shown as possibly superseded though both say the same.
+/// Accepted: the line is a hint, and the docs say so.
+#[tokio::test]
+async fn a_limit_restated_in_words_is_shown_as_a_possible_replacement() {
+    const SIGN: &str = "the retry limit is <= 5";
+    const WORDS: &str = "the retry limit is at most 5";
+    let mem = hybrid("suspected-words", "bge_m3", SuspectedLine::Validated).await;
+    let (old, new) = write_texts(&mem, SIGN, WORDS).await;
+    let r = mem.recall_detailed(query("retry limit")).await.unwrap();
+    let line = format::possibly_superseded_warning(new, WORDS);
+    assert!(r.context.contains(&line), "{}", r.context);
+    assert_eq!(
+        super::contradiction::kinds(&r, old),
+        vec![AnnotationKind::PossiblySuperseded]
+    );
     mem.close().await.unwrap();
 }
 

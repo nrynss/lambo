@@ -29,6 +29,22 @@
 //! and `wd=` (the daemon's share of the final score; `w_query = 1 − wd`).
 //! A trailing `@label` names a repeat of the same variant (a noise check).
 //!
+//! `keyword` (#374) ranks by the keyword leg alone: it is
+//! `rrf:vector=0,recent=0,wd=0`, and takes the same `:k=` suffix. A leg with
+//! weight 0 still proposes candidates, at a fused value of 0, so they fill
+//! what is left of the top 10 after the concepts the keyword leg matched, in
+//! tie-break order. The report therefore carries two sets of numbers for
+//! this variant: `metrics`, over the ten hits as recall returns them, and
+//! `metrics_scored_only`, over the hits with a score above 0, which is the
+//! keyword leg's own ranking; `zero_score_hits_in_top_10` is how many of the
+//! ten the other legs filled in, on average.
+//!
+//! The embedder comes from the environment, as in `eval_measure`. To use
+//! settings the environment cannot carry (candle's `repo`, `revision`,
+//! `weights_file`, `offline`), name a `lambo.toml` in
+//! `EVAL_EMBEDDER_CONFIG`: its `[embedder]` table is the base and the
+//! environment is laid over it.
+//!
 //! With `--out X.json`, per-query results (top three concept ids and the top
 //! score, per variant) go to `X.queries.jsonl` beside it. Neither names a
 //! path, URL or concept text: query ids, families and numbers only.
@@ -54,6 +70,32 @@ use serde_json::{json, Value};
 const SESSION: &str = "eval-fusion";
 const TOP_K: usize = 10;
 const ALPHA: f64 = 0.10;
+/// The variant that ranks by the keyword leg alone (#374).
+const KEYWORD_ONLY: &str = "keyword";
+/// Names a `lambo.toml` whose `[embedder]` table is the base the
+/// environment is laid over.
+const EMBEDDER_CONFIG_ENV: &str = "EVAL_EMBEDDER_CONFIG";
+
+/// Whether `spec` is the keyword-only variant, whatever its suffix or label.
+fn is_keyword_only(spec: &str) -> bool {
+    let spec = spec.split_once('@').map_or(spec, |(s, _)| s);
+    spec.split_once(':').map_or(spec, |(k, _)| k) == KEYWORD_ONLY
+}
+
+/// The embedder settings: the `[embedder]` table of the file
+/// [`EMBEDDER_CONFIG_ENV`] names, if it is set, under the environment.
+fn embedder_config() -> Result<EmbedderConfig, String> {
+    let base = match std::env::var(EMBEDDER_CONFIG_ENV) {
+        Ok(path) if !path.is_empty() => {
+            let text = std::fs::read_to_string(&path).map_err(|e| format!("{path}: {e}"))?;
+            LamboFile::from_toml_str(&text)
+                .map_err(|e| format!("{path}: {e}"))?
+                .embedder
+        }
+        _ => EmbedderConfig::default(),
+    };
+    base.overlay_env().map_err(|e| e.to_string())
+}
 
 struct Args {
     cache: Option<PathBuf>,
@@ -96,12 +138,18 @@ fn parse_variant(spec: &str) -> Result<(RecallFusion, RecallWeights), String> {
     let mut fusion = RecallFusion {
         kind: match kind {
             "max" => FusionKind::Max,
-            "rrf" => FusionKind::Rrf,
-            _ => return Err(format!("variant {spec}: kind is max or rrf")),
+            "rrf" | KEYWORD_ONLY => FusionKind::Rrf,
+            _ => return Err(format!("variant {spec}: kind is max, rrf or keyword")),
         },
         ..RecallFusion::default()
     };
     let mut weights = RecallWeights::default();
+    if kind == KEYWORD_ONLY {
+        fusion.vector_weight = 0.0;
+        fusion.recent_weight = 0.0;
+        weights.w_daemon = 0.0;
+        weights.w_query = 1.0;
+    }
     for kv in rest.split(',').filter(|s| !s.is_empty()) {
         let (k, v) = kv
             .split_once('=')
@@ -268,7 +316,7 @@ async fn open(
         toml_string(&db.display().to_string())
     );
     let mut file = LamboFile::from_toml_str(&toml).map_err(|e| e.to_string())?;
-    file.embedder = file.embedder.overlay_env().map_err(|e| e.to_string())?;
+    file.embedder = embedder_config()?;
     let mut resolved = lambo::resolve::resolve_backends(file).map_err(|e| e.to_string())?;
     // `lambo provision` for SQLite: idempotent, so a reopened copy is fine.
     resolved
@@ -341,11 +389,11 @@ async fn run() -> Result<(), String> {
         return Err(format!("the eval set fails its schema: {problems:?}"));
     }
 
-    let cfg = EmbedderConfig::from_env().map_err(|e| e.to_string())?;
+    let cfg = embedder_config()?;
     let kind = format!("{:?}", cfg.kind);
     if kind.to_ascii_lowercase().contains("fixture") && !args.allow_fixture {
         return Err(
-            "LAMBO_EMBEDDER is the fixture embedder; pass --allow-fixture for a smoke run".into(),
+            "the embedder is the fixture embedder; pass --allow-fixture for a smoke run".into(),
         );
     }
     let inner: Arc<dyn Embedder> =
@@ -462,6 +510,12 @@ async fn run() -> Result<(), String> {
         }
         let depth = mem.config().default_traversal_depth;
         let mut acc: BTreeMap<String, Acc> = BTreeMap::new();
+        // #374, the keyword-only variant: the same numbers over the hits
+        // with a score above 0, and how many of the ten had none.
+        let scored_only = is_keyword_only(name);
+        let mut acc_scored: BTreeMap<String, Acc> = BTreeMap::new();
+        let mut zero_score_hits = 0usize;
+        let mut answerable = 0usize;
         let mut top1: BTreeMap<String, Vec<f64>> = BTreeMap::new();
         let mut per_query = Vec::new();
         for q in &queries {
@@ -477,6 +531,12 @@ async fn run() -> Result<(), String> {
             let ranked: Vec<&str> = result
                 .hits
                 .iter()
+                .filter_map(|h| node_of.get(&h.node_id).map(String::as_str))
+                .collect();
+            let scored: Vec<&str> = result
+                .hits
+                .iter()
+                .filter(|h| h.score > 0.0)
                 .filter_map(|h| node_of.get(&h.node_id).map(String::as_str))
                 .collect();
             let first_score = result.hits.first().map_or(0.0, |h| h.score);
@@ -496,16 +556,6 @@ async fn run() -> Result<(), String> {
                 .iter()
                 .map(|r| (r.concept.as_str(), r.grade))
                 .collect();
-            let first = ranked.iter().position(|id| grade.get(id) == Some(&2));
-            let dcg: f64 = ranked
-                .iter()
-                .take(10)
-                .enumerate()
-                .map(|(i, id)| {
-                    let g = f64::from(*grade.get(id).unwrap_or(&0));
-                    (2f64.powf(g) - 1.0) / ((i + 2) as f64).log2()
-                })
-                .sum();
             let mut ideal: Vec<u8> = q.relevant.iter().map(|r| r.grade).collect();
             ideal.sort_unstable_by(|a, b| b.cmp(a));
             let idcg: f64 = ideal
@@ -514,38 +564,58 @@ async fn run() -> Result<(), String> {
                 .enumerate()
                 .map(|(i, g)| (2f64.powf(f64::from(*g)) - 1.0) / ((i + 2) as f64).log2())
                 .sum();
-            for key in [
-                format!("split/{}", q.split),
-                format!("{}/family/{}", q.split, q.family),
-            ] {
-                let a = acc.entry(key).or_default();
-                a.n += 1;
-                if let Some(r) = first {
-                    a.hit1 += usize::from(r < 1);
-                    a.hit5 += usize::from(r < 5);
-                    a.hit10 += usize::from(r < 10);
-                    a.rr += 1.0 / (r + 1) as f64;
+            let score = |ranked: &[&str], acc: &mut BTreeMap<String, Acc>| {
+                let first = ranked.iter().position(|id| grade.get(id) == Some(&2));
+                let dcg: f64 = ranked
+                    .iter()
+                    .take(10)
+                    .enumerate()
+                    .map(|(i, id)| {
+                        let g = f64::from(*grade.get(id).unwrap_or(&0));
+                        (2f64.powf(g) - 1.0) / ((i + 2) as f64).log2()
+                    })
+                    .sum();
+                for key in [
+                    format!("split/{}", q.split),
+                    format!("{}/family/{}", q.split, q.family),
+                ] {
+                    let a = acc.entry(key).or_default();
+                    a.n += 1;
+                    if let Some(r) = first {
+                        a.hit1 += usize::from(r < 1);
+                        a.hit5 += usize::from(r < 5);
+                        a.hit10 += usize::from(r < 10);
+                        a.rr += 1.0 / (r + 1) as f64;
+                    }
+                    a.ndcg += if idcg > 0.0 { dcg / idcg } else { 0.0 };
                 }
-                a.ndcg += if idcg > 0.0 { dcg / idcg } else { 0.0 };
+            };
+            score(&ranked, &mut acc);
+            if scored_only {
+                score(&scored, &mut acc_scored);
+                zero_score_hits += ranked.len() - scored.len();
+                answerable += 1;
             }
         }
         mem.close().await.map_err(|e| e.to_string())?;
-        let metrics: BTreeMap<String, Value> = acc
-            .into_iter()
-            .map(|(k, a)| {
-                (
-                    k,
-                    json!({
-                        "n": a.n,
-                        "hit@1": fraction(a.hit1, a.n),
-                        "hit@5": fraction(a.hit5, a.n),
-                        "hit@10": fraction(a.hit10, a.n),
-                        "mrr@10": r4(a.rr / a.n as f64),
-                        "ndcg@10": r4(a.ndcg / a.n as f64),
-                    }),
-                )
-            })
-            .collect();
+        let table = |acc: BTreeMap<String, Acc>| -> BTreeMap<String, Value> {
+            acc.into_iter()
+                .map(|(k, a)| {
+                    (
+                        k,
+                        json!({
+                            "n": a.n,
+                            "hit@1": fraction(a.hit1, a.n),
+                            "hit@5": fraction(a.hit5, a.n),
+                            "hit@10": fraction(a.hit10, a.n),
+                            "mrr@10": r4(a.rr / a.n as f64),
+                            "ndcg@10": r4(a.ndcg / a.n as f64),
+                        }),
+                    )
+                })
+                .collect()
+        };
+        let metrics = table(acc);
         let no_answer: BTreeMap<String, Value> = ["dev", "held_out"]
             .iter()
             .filter_map(|split| {
@@ -560,20 +630,26 @@ async fn run() -> Result<(), String> {
             q["variant"] = json!(name);
             query_lines.push(q.to_string());
         }
-        report.insert(
-            name.clone(),
-            json!({
-                "fusion": {
-                    "kind": fusion.kind.to_string(), "k": fusion.k,
-                    "keyword_weight": fusion.keyword_weight,
-                    "vector_weight": fusion.vector_weight,
-                    "recent_weight": fusion.recent_weight,
-                },
-                "recall_weights": {"w_daemon": weights.w_daemon, "w_query": weights.w_query},
-                "metrics": metrics,
-                "no_answer": no_answer,
-            }),
-        );
+        let mut entry = json!({
+            "fusion": {
+                "kind": fusion.kind.to_string(), "k": fusion.k,
+                "keyword_weight": fusion.keyword_weight,
+                "vector_weight": fusion.vector_weight,
+                "recent_weight": fusion.recent_weight,
+            },
+            "recall_weights": {"w_daemon": weights.w_daemon, "w_query": weights.w_query},
+            "metrics": metrics,
+            "no_answer": no_answer,
+        });
+        if scored_only {
+            entry["metrics_scored_only"] = json!(table(acc_scored));
+            entry["zero_score_hits_in_top_10"] = json!(r4(if answerable == 0 {
+                0.0
+            } else {
+                zero_score_hits as f64 / answerable as f64
+            }));
+        }
+        report.insert(name.clone(), entry);
     }
     let _ = std::fs::remove_dir_all(&work);
     if let Some(e) = embedder.write_error.lock().expect("write error").take() {

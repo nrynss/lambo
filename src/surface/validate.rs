@@ -36,12 +36,12 @@ use crate::graph::canonical::{is_invisible, is_text_required_invisible};
 /// changing what the model reads or what the canonical key becomes — and on
 /// that criterion the line separators do not qualify for `content`: they render
 /// as visible line breaks (that is their entire function), and they cannot fork
-/// a canonical key, because [`crate::graph::canonical::normalize_tokens`]
+/// a canonical key, because [`crate::graph::canonical::key_tokens`]
 /// splits tokens on `char::is_whitespace()`, whose Unicode `White_Space` set
 /// contains both — two contents differing only in `\u{2028}` vs `\n` normalize
 /// to one key. Where a *single-line* invariant is the whole point they are
 /// refused at the door that promises it — `mcp::server`'s `breaks_one_line`,
-/// which guards `agent_id`. **Revisit trigger:** if `normalize_tokens` ever
+/// which guards `agent_id`. **Revisit trigger:** if `key_tokens` ever
 /// stops splitting on `is_whitespace()` (a narrower splitter re-opens the
 /// key-forking question), or if any renderer starts treating them as other
 /// than a line break — not merely if `content`'s `\n` policy changes.
@@ -78,7 +78,7 @@ fn is_disallowed_format(c: char) -> bool {
 /// check delivered neither).
 ///
 /// This function is **only half** of the invisible-character policy. It
-/// decides what may be *stored*; [`crate::graph::canonical::normalize_tokens`]
+/// decides what may be *stored*; [`crate::graph::canonical::key_tokens`]
 /// decides what may reach a *canonical key*, and strips the whole table
 /// including the exceptions. Neither is sufficient alone: refusing everything
 /// would reject legitimate Persian, Indic and emoji text, and stripping alone
@@ -691,7 +691,7 @@ mod tests {
     /// that looks like the first and can never be merged with it.
     ///
     /// This is the half of the policy that lives in
-    /// [`crate::graph::canonical::normalize_tokens`]; it is asserted here too
+    /// [`crate::graph::canonical::key_tokens`]; it is asserted here too
     /// because the surface's decision to accept these characters is only
     /// defensible in combination with it.
     #[test]

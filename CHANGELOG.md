@@ -118,9 +118,69 @@
     `stored_key::tie_form`; and a check that a durable name's key is no other
     concept's key must compare the name with `stored_key::lookup_key`. A key of
     an action is about twice as long as its text's canonical key.
+- **Breaking (library API):** `graph::canonical::normalize_tokens` is now the
+  rule for search terms: it drops the punctuation at the edges of each word
+  (#374). It returned the words of the canonical key, and it still compiles
+  where that was meant. Use the new `graph::canonical::key_tokens` for anything
+  compared with a stored key.
 - No schema change, no migration, and nothing stored changes.
 
 ### Fixed
+
+- **A query word now finds a stored word that ends a sentence or sits beside
+  punctuation (#374).** Recall's keyword leg kept the punctuation at the edges
+  of a word, so `Recall must never block on the embedder.` was indexed under
+  `embedder.`, unstemmed, and the query `embedder` gave it no keyword credit;
+  `leases` did not find `renew the writer lease.` either. The keyword index
+  and the query now drop the punctuation at the edges of each word (a final
+  `.` `,` `;` `:` `!` `?` or `。` `，` `、` `；` `：` `！` `？`, a leading `,` `;`
+  `¿` or `¡`, and quotes, backticks, dashes, `…` and round, square or curly
+  brackets on either side) before the word is tested as a stopword and stemmed.
+  - What a name carries stays: `C#`, `#198`, `<5`, `50%`, `.env`, `./x`,
+    `::1`, `v0.5.0`, `src/main.rs` and `2001:db8::/32` are still one term each
+    and match only themselves. So do other marks: `**lease**`, `（lease）`,
+    `「lease」` and `lease．` are still not found by the word `lease`.
+  - Nothing stored changes and there is no migration step: the index is built
+    in memory from the stored text when a session loads. Canonical keys, order
+    sequences, action keys and name keys are derived as before (the library's
+    new `graph::canonical::key_tokens`; `normalize_tokens` is now the search
+    rule), so `renew the writer lease` and `renew the writer lease.` are still
+    two concepts. That part of #374 is not in this change.
+  - Keyword scores move. More stored words match, so BM25 values, `top_legs`
+    and the provisional `confidence` of a recall differ from 0.17.0 for the
+    same store and query, and under the default `max` fusion more hits are
+    ranked by their keyword score. The measurements are in
+    `evidence/issue-374-tokens/`.
+
+- **`limit <5` and `limit >5` no longer merge by vector (#374).** The
+  identifier guard, which refuses a merge of two texts that name different
+  identifiers however close their vectors, dropped a `<` or `>` written
+  before a number, so two facts that differ only in the comparison could be
+  merged into one. A comparison before a number (`<`, `>`, `<=`, `>=`, `≤`,
+  `≥`, with or without a space) is now part of what the guard compares.
+  `<=` and `≤` are one comparison, and so are `>=` and `≥`.
+  - The guard only refuses more: no pair it refused can merge now. A text
+    that writes a comparison no longer merges into one that writes the
+    number without it or says it in words (`a >512-token input` against `an
+    input longer than 512 tokens`); the second is stored as its own concept.
+  - Two such texts can say the same and still be shown as a suspected
+    replacement (#198): with `the retry limit is <= 5` stored, deriving `the
+    retry limit is at most 5` makes a second concept, and recall can print
+    `⚠ Possibly superseded by "the retry limit is at most 5"` on the first.
+    The line is a hint, as before. Citing one from the other in `depends_on`
+    removes it.
+  - Only those six are compared. An arrow, a shift or an equals sign before a
+    number (`->`, `<-`, `=>`, `<<`, `=`) is not, so `raised from 512 -> 1024`
+    and `raised from 512 to 1024` may merge as before.
+  - Not covered, and as before: a comparison with something else between it and
+    the number (`<$5`, `<~5`, `>=v18` against `<v18`), and one in words (`at
+    most 5` against `at least 5`).
+  - `lambo canon alias-preview --similar` applies the same rule to its
+    suggestions, and so does recall's check for repeats, which includes the
+    guard.
+  - On the 547 labelled pairs of the evaluation set the guard passed 70 and
+    now passes 69; the one it newly refuses is a rewording
+    (`evidence/issue-374-tokens/`).
 
 - **Two actions that differ only in direction are no longer one concept
   (#385).** `lambo record-action --action "moved lease from store to graph"`

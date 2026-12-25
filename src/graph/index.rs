@@ -25,7 +25,8 @@ const BM25_B: f64 = 0.75;
 
 /// Inverted index over concept content.
 ///
-/// Terms are produced by [`normalize_tokens`] (the canonical-normalizer contract);
+/// Terms are produced by [`normalize_tokens`], the search rule (#374): the
+/// canonical key's words with the punctuation at each word's edges dropped;
 /// each term maps to a posting list of `(concept id -> in-document frequency)`.
 /// Document lengths (token counts) are kept per concept for BM25's length
 /// normalization; totals are maintained for `avgdl`.
@@ -191,13 +192,15 @@ impl InvertedIndex {
     }
 }
 
-/// Tokenizer for indexing and querying: the shared canonical normalizer
+/// Tokenizer for indexing and querying: the search rule
 /// (`src/graph/canonical.rs::normalize_tokens`) — split camelCase
-/// boundaries on the original case, split on `-`, `_` and whitespace,
-/// lowercase, drop stopwords, stem with Snowball English (Porter2) except
-/// identifier tokens (#148), drop empty stems (#301). Duplicate
-/// tokens are retained so in-document term frequency counts occurrences.
-/// Imported, never forked (the local seam copy was removed at integration).
+/// boundaries on the original case, split on `-`, `_` and whitespace, drop
+/// the punctuation at each word's edges (#374), lowercase, drop stopwords,
+/// stem with Snowball English (Porter2) except identifier tokens (#148),
+/// drop empty stems (#301). Duplicate tokens are retained so in-document
+/// term frequency counts occurrences. Documents and queries go through the
+/// same function, so a term can only match itself. Canonical keys read
+/// `key_tokens`, which trims nothing.
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -454,6 +457,198 @@ mod tests {
         for c in &snap.concepts {
             assert!(idx.doc_tokens.contains_key(&c.id));
         }
+    }
+
+    /// #374: punctuation at the edge of a word is not part of the search
+    /// term, so every mark of the issue's acceptance list gives the bare
+    /// word's term at the end of a word, and the ones that open a clause or a
+    /// quotation do at the start too.
+    #[test]
+    fn edge_punctuation_is_not_part_of_a_search_term() {
+        let bare = normalize_tokens("renew the writer lease");
+        assert_eq!(bare, vec!["renew", "writer", "leas"]);
+        // At the end of the last word, and of a word inside the text.
+        for mark in [
+            ".", ",", ";", ":", "?", "!", ")", "]", "}", "\"", "'", "`", "”", "’", "»", "…", "—",
+            "。", "，", "；", "：", "？", "！", "?!", ").", "\",", "`.",
+        ] {
+            assert_eq!(
+                normalize_tokens(&format!("renew the writer lease{mark}")),
+                bare,
+                "trailing {mark:?}"
+            );
+            assert_eq!(
+                normalize_tokens(&format!("renew{mark} the writer lease")),
+                bare,
+                "trailing {mark:?} inside the text"
+            );
+        }
+        // At the start of the first word, and of a word inside the text.
+        for mark in [
+            ",", ";", "(", "[", "{", "\"", "'", "`", "“", "‘", "«", "¿", "—", "(\"", "[`",
+        ] {
+            assert_eq!(
+                normalize_tokens(&format!("{mark}renew the writer lease")),
+                bare,
+                "leading {mark:?}"
+            );
+            assert_eq!(
+                normalize_tokens(&format!("renew the writer {mark}lease")),
+                bare,
+                "leading {mark:?} inside the text"
+            );
+        }
+        // Both edges at once.
+        for (open, close) in [
+            ("(", ")"),
+            ("[", "]"),
+            ("{", "}"),
+            ("\"", "\""),
+            ("'", "'"),
+            ("`", "`"),
+            ("“", "”"),
+            ("‘", "’"),
+            ("«", "»"),
+            ("(", ")."),
+            ("\"", ",\""),
+        ] {
+            assert_eq!(
+                normalize_tokens(&format!("renew the writer {open}leases{close}")),
+                bare,
+                "{open}leases{close}"
+            );
+            assert_eq!(
+                normalize_tokens(&format!("{open}renew the writer lease{close}")),
+                bare,
+                "{open}...{close} around the text"
+            );
+        }
+    }
+
+    /// #374: the last word of a sentence is stemmed like any other. Before,
+    /// the full stop made it an identifier, stored as `lease.`.
+    #[test]
+    fn a_sentence_final_word_is_stemmed() {
+        assert_eq!(normalize_tokens("lease."), vec!["leas"]);
+        assert_eq!(normalize_tokens("leases,"), vec!["leas"]);
+        assert_eq!(
+            normalize_tokens("Recall must never block on the embedder."),
+            vec!["recal", "must", "never", "block", "embedd"]
+        );
+    }
+
+    /// #374: a stopword is tested after the trim, and a word that is only
+    /// marks gives no term.
+    #[test]
+    fn a_trimmed_stopword_and_a_bare_mark_give_no_term() {
+        assert_eq!(normalize_tokens("(the lease is on.)"), vec!["leas"]);
+        assert_eq!(normalize_tokens("`or`"), Vec::<String>::new());
+        assert_eq!(
+            normalize_tokens("lease — store ... \"\" ()"),
+            vec!["leas", "store"]
+        );
+    }
+
+    /// #374: what a word carries inside it, and the edge characters that
+    /// are part of a name, stay. Each of these is one term, unchanged, with
+    /// and without sentence punctuation after it.
+    #[test]
+    fn characters_that_carry_meaning_stay_on_a_search_term() {
+        for word in [
+            "c#",
+            "c++",
+            "#198",
+            "<5",
+            ">5",
+            "<=5",
+            "50%",
+            "$home",
+            "@owner",
+            "~512",
+            "+1",
+            ".env",
+            "./x",
+            "::1",
+            "!ok",
+            "v0.5.0",
+            "src/main.rs",
+            "main.rs",
+            "2001:db8::/32",
+            "2122de39e47e",
+            "a=b",
+            "*.rs",
+            "vec<t>",
+            "arr[0",
+            "foo(",
+        ] {
+            assert_eq!(normalize_tokens(word), vec![word], "{word:?} alone");
+            for (before, after) in [("", "."), ("", ","), ("(", ")"), ("\"", "\";"), ("`", "`:")] {
+                assert_eq!(
+                    normalize_tokens(&format!("{before}{word}{after}")),
+                    vec![word],
+                    "{before}{word}{after}"
+                );
+            }
+        }
+        // Different names stay different terms.
+        for (a, b) in [
+            ("C#", "C"),
+            ("C++", "C"),
+            ("#198", "198"),
+            ("<5", ">5"),
+            ("<5", "5"),
+            ("50%", "50"),
+            (".env", "env"),
+            ("::1", "1"),
+            ("v0.5.0", "v0.5.1"),
+        ] {
+            assert_ne!(normalize_tokens(a), normalize_tokens(b), "{a:?} / {b:?}");
+        }
+        // Interior punctuation is untouched; only the final dot goes.
+        assert_eq!(normalize_tokens("main.rs."), vec!["main.rs"]);
+        assert_eq!(
+            normalize_tokens("see src/main.rs, v0.5.0."),
+            vec!["see", "src/main.rs", "v0.5.0"]
+        );
+    }
+
+    /// #374: only the listed marks are dropped. Markdown's `*`, the
+    /// full-width round brackets and full stop, and the corner brackets stay
+    /// on the word, so the bare word is another term. The docs name them.
+    #[test]
+    fn marks_outside_the_lists_stay_on_a_search_term() {
+        let bare = normalize_tokens("lease");
+        for word in ["**lease**", "（lease）", "「lease」", "lease．"] {
+            let terms = normalize_tokens(word);
+            assert_eq!(terms.len(), 1, "{word:?}: {terms:?}");
+            assert_ne!(terms, bare, "{word:?}");
+        }
+    }
+
+    /// #374 through the index: a query word finds a document whose word
+    /// carries edge punctuation, in its stemmed form too, and a query with
+    /// edge punctuation finds the bare word.
+    #[test]
+    fn a_query_word_finds_a_word_with_edge_punctuation() {
+        let mut idx = InvertedIndex::new();
+        let recall = concept(1, "Recall must never block on the embedder.");
+        let lease = concept(2, "renew the writer lease.");
+        let quoted = concept(3, "the \"store\", (not the cache)");
+        let issue = concept(4, "tracked as #198; limit <5.");
+        let other = concept(5, "issue 198 raised the limit to 5");
+        for c in [&recall, &lease, &quoted, &issue, &other] {
+            idx.add(c);
+        }
+        assert_eq!(ids(idx.search("embedder", 10)), vec![recall.id]);
+        assert_eq!(ids(idx.search("leases", 10)), vec![lease.id]);
+        assert_eq!(ids(idx.search("store", 10)), vec![quoted.id]);
+        assert_eq!(ids(idx.search("cache", 10)), vec![quoted.id]);
+        assert_eq!(ids(idx.search("what about the lease?", 10)), vec![lease.id]);
+        assert_eq!(ids(idx.search("(embedders)", 10)), vec![recall.id]);
+        // An issue number and a comparison are exact terms on both sides.
+        assert_eq!(ids(idx.search("#198", 10)), vec![issue.id]);
+        assert_eq!(ids(idx.search("<5", 10)), vec![issue.id]);
+        assert_eq!(ids(idx.search("198", 10)), vec![other.id]);
     }
 
     /// #148: the keyword index tokenizes through `normalize_tokens`, so an

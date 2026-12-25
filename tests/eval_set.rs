@@ -168,6 +168,75 @@ fn the_identifier_guard_refuses_every_in_regime_pair() {
     );
 }
 
+/// What `fixtures/identifier-guard-pins.json` holds: for the pairs of the
+/// evaluation set, what the identifier guard answered before #374, and what
+/// #374 changed.
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+struct GuardPins {
+    note: String,
+    /// The ids of the pairs `same_identifiers` held to name the same
+    /// identifiers at origin/main 649ad475, sorted.
+    same_before: Vec<String>,
+    /// The ids of the pairs it refused then, sorted. A pair in neither list
+    /// was added to the set later and is not judged.
+    differ_before: Vec<String>,
+    /// Of `same_before`, the ones it now refuses (#374), sorted.
+    refused_since: Vec<String>,
+}
+
+/// #374 changed the identifier guard, and it may only refuse more: every
+/// pair it lets through now, it let through before. The answers of the
+/// build before the change are frozen in the file, so this never compares
+/// the function with itself. The pairs it newly refuses are pinned too, so
+/// a later change to the guard shows up here as a diff.
+///
+/// To write the file again after an intended change:
+/// `LAMBO_WRITE_GUARD_PINS=1 cargo test --test eval_set` rewrites
+/// `refused_since`. It never writes the answers of 649ad475, which only that
+/// build can give.
+#[test]
+fn the_identifier_guard_refuses_no_less_than_before() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("fixtures/identifier-guard-pins.json");
+    let s = set();
+    let same_now: std::collections::BTreeSet<&str> = s
+        .pairs
+        .iter()
+        .filter(|p| same_identifiers(&p.a, &p.b))
+        .map(|p| p.id.as_str())
+        .collect();
+    let mut pins: GuardPins = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+    let before: std::collections::BTreeSet<&str> =
+        pins.same_before.iter().map(String::as_str).collect();
+    let refused_since: Vec<String> = before
+        .difference(&same_now)
+        .map(|id| id.to_string())
+        .collect();
+    if std::env::var_os("LAMBO_WRITE_GUARD_PINS").is_some() {
+        pins.refused_since = refused_since;
+        let mut json = serde_json::to_string_pretty(&pins).unwrap();
+        json.push('\n');
+        std::fs::write(&path, json).unwrap();
+        return;
+    }
+
+    // The pins cover the set as it was frozen: 547 pairs.
+    assert_eq!(pins.same_before.len() + pins.differ_before.len(), 547);
+    let newly_allowed: Vec<&str> = pins
+        .differ_before
+        .iter()
+        .map(String::as_str)
+        .filter(|id| same_now.contains(id))
+        .collect();
+    assert!(
+        newly_allowed.is_empty(),
+        "the identifier guard lets through pairs it refused before: {newly_allowed:?}"
+    );
+    assert_eq!(
+        refused_since, pins.refused_since,
+        "the pairs the guard refuses since #374 changed"
+    );
+}
+
 /// The export is what `[embedder] related_pairs` reads: the canary's own
 /// type, with unknown fields refused.
 #[test]

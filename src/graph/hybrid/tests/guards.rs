@@ -93,6 +93,11 @@ async fn differing_identifiers_never_merge() {
             "the embedder listens on port 8080",
             "the embedder listens on port 8081",
         ),
+        // #374: the comparison before a number is part of the identifier.
+        ("the retry limit is <5", "the retry limit is >5"),
+        ("the retry limit is < 5", "the retry limit is > 5"),
+        ("the retry limit is <=5", "the retry limit is <5"),
+        ("the test holds at p < .05", "the test holds at p > .05"),
     ] {
         let (graph, interaction, ids) = seeded(&[old]).await;
         let out = derive_one(
@@ -135,6 +140,40 @@ async fn a_paraphrase_with_the_same_identifiers_still_merges() {
     .await;
     assert_eq!(out.semantic_merged, vec![ids[0]]);
     assert!(semantic(&graph, ids[0], out.created[0]));
+    assert!(out.merge_guarded.is_empty());
+}
+
+/// #374: two spellings of one comparison are the same identifier, so the
+/// paraphrase still merges.
+#[tokio::test]
+async fn a_paraphrase_with_the_same_comparison_still_merges() {
+    let (graph, interaction, ids) = seeded(&["the retry limit is <=5"]).await;
+    let out = derive_one(
+        &graph,
+        interaction,
+        "retries are limited to ≤ 5",
+        vec![hit(ids[0], 0.95)],
+        &PinnedCitations::default(),
+    )
+    .await;
+    assert_eq!(out.semantic_merged, vec![ids[0]]);
+    assert!(out.merge_guarded.is_empty());
+}
+
+/// #374: an arrow before a number is no comparison, so a rewording without
+/// it still merges.
+#[tokio::test]
+async fn a_paraphrase_without_the_arrow_still_merges() {
+    let (graph, interaction, ids) = seeded(&["batch size raised from 512 -> 1024"]).await;
+    let out = derive_one(
+        &graph,
+        interaction,
+        "the batch size was raised from 512 to 1024",
+        vec![hit(ids[0], 0.95)],
+        &PinnedCitations::default(),
+    )
+    .await;
+    assert_eq!(out.semantic_merged, vec![ids[0]]);
     assert!(out.merge_guarded.is_empty());
 }
 

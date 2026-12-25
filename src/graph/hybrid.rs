@@ -191,7 +191,8 @@
 //! check rescores (`plan_still_holds`), so a retried write is guarded alike:
 //!
 //! * **Identifiers.** The new content and the hit must name the same
-//!   identifiers: equal digit runs and identifier tokens once folded
+//!   identifiers: equal digit runs and identifier tokens once folded, and
+//!   the same comparison before each number (`<5` is not `>5`, #374)
 //!   ([`crate::graph::canonical::same_identifiers`], the guard of
 //!   `canon alias-preview --similar`, #178). Since #148 the canonical keys of
 //!   `release v0.5.0` and `release v0.6.0` differ, so the exact-key path no
@@ -2094,8 +2095,9 @@ const MAX_PLAN_RESCORES_FINAL: usize = 32 * MAX_PLAN_RESCORES;
 /// Why a merge guard refused a vector hit (#193).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum MergeGuard {
-    /// The two texts name different identifiers: digit runs or
-    /// identifier tokens differ ([`crate::graph::canonical::same_identifiers`]).
+    /// The two texts name different identifiers: digit runs, identifier
+    /// tokens or the comparisons before a number differ
+    /// ([`crate::graph::canonical::same_identifiers`]).
     Identifiers,
     /// The content is declared `against` the hit.
     Contradicts,

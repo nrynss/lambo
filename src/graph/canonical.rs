@@ -5,7 +5,7 @@
 //!    spellings of the same word must not become two concepts), split camelCase
 //!    boundaries, lowercase, split `[-_ ]` + whitespace, strip stopwords
 //!    (`STOPWORDS`, pinned to the fixture convention
-//!    `scripts/gen-fixtures.py`). See [`normalize_tokens`] for why NFC and not
+//!    `scripts/gen-fixtures.py`). See [`key_tokens`] for why NFC and not
 //!    NFKC.
 //! 2. Stem — Snowball English (Porter2, not the original Porter algorithm)
 //!    via `rust-stemmers` (`Algorithm::English`), the only stemmer. Spec
@@ -29,7 +29,7 @@
 //! currently lowercases before splitting (a latent drift in that script); the
 //! checked-in cases table is the frozen truth and this module matches it.
 //!
-//! Pure by design (the graph owns no lock, spec §6.4): [`normalize_tokens`] and
+//! Pure by design (the graph owns no lock, spec §6.4): [`key_tokens`] and
 //! [`canonical_key`] have no `Graph` dependency, and [`canonicalize`] only reads
 //! through `Graph::synonym` (the graph's own storage — no new synonym storage
 //! here).
@@ -81,7 +81,7 @@ static STEMMER: LazyLock<Stemmer> = LazyLock::new(|| Stemmer::create(Algorithm::
 ///   duplicate/shadow-concept vector, and refusing the character is not the only
 ///   cure: erasing it *before tokenizing* makes the key invariant under it.
 ///
-/// So this table is the **strip** set — [`normalize_tokens`] removes every
+/// So this table is the **strip** set — [`key_tokens`] removes every
 /// codepoint in it, so no invisible character can ever fork a key — and
 /// [`crate::surface::validate`] refuses the whole table **except**
 /// [`TEXT_REQUIRED_INVISIBLE`]. The two rules compose: whatever a caller is
@@ -166,7 +166,7 @@ pub const INVISIBLE_RANGES: &[(char, char)] = &[
 /// None of them can reorder or conceal a visible character — they only join,
 /// separate or restyle adjacent glyphs — so the concealment half of the threat
 /// does not apply. The key-forking half does, and is handled by the fact that
-/// [`normalize_tokens`] strips them like everything else in the table: they are
+/// [`key_tokens`] strips them like everything else in the table: they are
 /// preserved in `content` and erased from `canonical_key`.
 pub const TEXT_REQUIRED_INVISIBLE: &[(char, char)] = &[
     ('\u{034F}', '\u{034F}'),
@@ -182,7 +182,7 @@ fn in_ranges(c: char, ranges: &[(char, char)]) -> bool {
 }
 
 /// Is `c` invisible — see [`INVISIBLE_RANGES`]? Stripped by
-/// [`normalize_tokens`]; refused by the surface unless
+/// [`key_tokens`]; refused by the surface unless
 /// [`is_text_required_invisible`].
 pub fn is_invisible(c: char) -> bool {
     in_ranges(c, INVISIBLE_RANGES)
@@ -210,7 +210,11 @@ fn split_camel_case(s: &str) -> String {
     out
 }
 
-/// Spec §7.1 steps 1–2 — normalize + stem.
+/// Spec §7.1 steps 1–2 — normalize + stem: the words that decide identity.
+/// The canonical key ([`canonical_key`], `canonicalize`), and so the name
+/// key and the key half of an action key, are these words sorted. Whatever
+/// changes them changes stored keys and needs a re-key in `lambo provision`.
+/// Recall's keyword index reads [`normalize_tokens`] instead (#374).
 ///
 /// **Invisible codepoints stripped and Unicode NFC first**, then split
 /// camelCase boundaries on the original case, split on `-`, `_` and
@@ -219,7 +223,7 @@ fn split_camel_case(s: &str) -> String {
 /// camelCase split comes before lowercasing, which would erase the boundary
 /// (module docs, ordering note). NO sort, NO synonym
 /// lookup, NO join (those are [`canonical_key`]'s job). Pure — no `Graph`
-/// dependency, so recall's keyword index can tokenize without a graph.
+/// dependency.
 ///
 /// ## Why NFC
 ///
@@ -228,9 +232,12 @@ fn split_camel_case(s: &str) -> String {
 /// same word typed by two agents on two platforms produced two concepts that
 /// canonicalization could never merge. macOS filesystems hand back NFD while
 /// most editors and HTTP clients emit NFC, so both reach the same session.
-/// Normalizing at the head of the tokenizer fixes **both** `canonical_key`
-/// paths, [`canonicalize`] included, and recall's keyword index with them —
-/// they all tokenize through here, so key and index agree by construction.
+/// Normalizing at the head of the tokenizer (`written`) fixes **both**
+/// `canonical_key` paths, [`canonicalize`] included, and recall's keyword
+/// index with them: [`normalize_tokens`] starts from the same head, so a
+/// composed and a decomposed spelling are one key and one search term. Key
+/// and search term are not the same words otherwise (#374): the index trims
+/// punctuation at the edges of each word and the key does not.
 ///
 /// NFC, not NFKC: NFKC folds compatibility characters (`ﬁ` → `fi`, `²` → `2`,
 /// full-width forms to ASCII), which changes what the content *says*. Canonical
@@ -284,10 +291,76 @@ fn split_camel_case(s: &str) -> String {
 /// which `name_key`, `derive` and `record_action` refuse. Text without an
 /// empty stem keys exactly as before (Lean `Canonical.keyF_eq_key`,
 /// `Canonical.keyF_tidy`).
-pub fn normalize_tokens(content: &str) -> Vec<String> {
+pub fn key_tokens(content: &str) -> Vec<String> {
     let mut out = tokens(content, true);
     out.retain(|t| !t.is_empty());
     out
+}
+
+/// Characters dropped from the start of a word by [`normalize_tokens`]:
+/// quotes, opening brackets, dashes, and the marks that end the clause
+/// before the word. A leading `.`, `:`, `!` and `?` stay (`.env`, `./x`,
+/// `::1`, `!enabled`), and so do `# + $ % @ ~ < > * / =`.
+const SEARCH_LEAD: &[char] = &[
+    '"', '\'', '`', '“', '”', '„', '‘', '’', '‚', '«', '»', '‹', '›', '(', '[', '{', '¿', '¡', '…',
+    '—', '–', '―', ',', ';',
+];
+
+/// Characters dropped from the end of a word by [`normalize_tokens`]:
+/// sentence and clause marks, quotes, closing brackets and dashes.
+/// `# + $ % @ ~ < > * / =` stay (`C#`, `50%`).
+const SEARCH_TRAIL: &[char] = &[
+    '.', ',', ';', ':', '!', '?', '"', '\'', '`', '“', '”', '„', '‘', '’', '‚', '«', '»', '‹', '›',
+    ')', ']', '}', '…', '—', '–', '―', '。', '，', '、', '；', '：', '！', '？',
+];
+
+/// The terms recall's keyword index reads from a text, for stored content
+/// and for a query alike (`src/graph/index.rs`). Never an input to a
+/// canonical key, an order sequence, an action key or a name key: those read
+/// [`key_tokens`] and [`ordered_stems`] (#374).
+///
+/// The same words as [`key_tokens`] (invisible codepoints stripped, NFC,
+/// camelCase split, split on `-`, `_` and whitespace), and then each word
+/// loses the punctuation at its edges (`SEARCH_LEAD`, `SEARCH_TRAIL`)
+/// before it is lowercased, tested as a stopword, tested as an identifier
+/// and stemmed. So `lease.`, `(lease)` and `"leases",` are all the term
+/// `leas`, which the query `lease` or `leases` matches; without the trim a
+/// final full stop made the last word of a sentence an identifier
+/// ([`is_identifier_token`]), stored unstemmed with the stop attached, and
+/// no query word matched it.
+///
+/// Only edges are trimmed, so `v0.5.0`, `src/main.rs` and `2001:db8::/32`
+/// stay whole, and `main.rs.` is `main.rs`. A word that is only marks
+/// (`—`, `...`) gives no term. An opening bracket at the end of a word and a
+/// closing one at its start stay: `foo()` is the term `foo(` on both sides.
+/// A mark in neither list stays too, so the query `lease` does not match
+/// Markdown's `**lease**`, the full-width `（lease）` and `lease．`, or
+/// `「lease」`.
+///
+/// Pure, with no `Graph` dependency, so the index can tokenize without one.
+///
+/// This rule only ranks. It may be loose where the key may not: two texts
+/// with the same terms are still two concepts unless their keys and word
+/// orders are equal.
+pub fn normalize_tokens(content: &str) -> Vec<String> {
+    written(content)
+        .split(is_separator)
+        .map(|w| {
+            w.trim_start_matches(SEARCH_LEAD)
+                .trim_end_matches(SEARCH_TRAIL)
+        })
+        .filter(|w| !w.is_empty())
+        .map(str::to_lowercase)
+        .filter(|t| !STOPWORDS.contains(&t.as_str()))
+        .map(|t| {
+            if is_identifier_token(&t) {
+                t
+            } else {
+                STEMMER.stem(&t).into_owned()
+            }
+        })
+        .filter(|t| !t.is_empty())
+        .collect()
 }
 
 /// Whether `token` is identifier-like and therefore not stemmed (#148).
@@ -336,11 +409,95 @@ pub fn identifier_tokens(folded: &str) -> Vec<&str> {
         .collect()
 }
 
+/// The comparisons written before a number, in order (#374): for each number
+/// with a `<`, `>`, `<=`, `>=`, `≤` or `≥` before it, with or without
+/// whitespace between, that comparison and the number. `<=` is `≤` and `>=`
+/// is `≥`. The number is a run of ASCII digits as written, with one `.`, a
+/// `-` or both directly before it (`.05`, `-5`, `-.5`). Read from the text
+/// itself, not from [`fold`]ed text, which turns a `-` into a space.
+///
+/// [`identifier_tokens`] trims the operator off, so without this `limit <5`
+/// and `limit >5` name the same identifiers. A comparison only ever makes
+/// [`same_identifiers`] refuse; where there is none, the guard answers as it
+/// did before.
+///
+/// * Only those six are comparisons. An arrow (`->`, `<-`) and every other
+///   run of `<`, `>`, `=`, `≤` and `≥` (`=>`, `<<`, `>>`, `=`, `==`, `<=>`)
+///   is none, so `raised from 512 -> 1024` and `raised from 512 to 1024` name
+///   the same identifiers. `=>5` and `>=5` do not: one side has a comparison.
+/// * `<-5` is read as the arrow, so it has no comparison. `< -5`, `>-5` and
+///   `<=-5` compare with `-5`.
+/// * What stands before the operator is not looked at, except for the `-` of
+///   an arrow: `a<5`, `Vec<5>` and `<5e3` all give `<` with `5`. So a `>`
+///   that closes a type or a tag (`Vec<u8> 16 deep`, `<id> 5`), marks a quoted
+///   line (`> 5`), is part of `~> 1.2` or ends an arrow made with a dash
+///   (`—> 1024`) counts as a comparison too, which can only make the guard
+///   refuse more.
+/// * Invisible characters ([`is_invisible`]) between the operator and the
+///   number count as whitespace.
+///
+/// **Not covered**, and answered as before #374:
+///
+/// * Anything else between the operator and the number hides the comparison:
+///   `<$5`, `<~5`, `<+5`, `>=v18`, and `<−5` with the minus sign U+2212. So
+///   `node >=v18` and `node <v18` name the same identifiers.
+/// * Another sign is no comparison: `≦5`, `＜5`.
+/// * A comparison in words is not read. `at most 5` and `at least 5` name the
+///   same identifiers, and `<= 5` and `at most 5` do not, because only one
+///   side has a comparison.
+pub fn number_comparisons(content: &str) -> Vec<(String, String)> {
+    let chars: Vec<char> = content.nfc().collect();
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < chars.len() {
+        if !chars[i].is_ascii_digit() {
+            i += 1;
+            continue;
+        }
+        let mut start = i;
+        while i < chars.len() && chars[i].is_ascii_digit() {
+            i += 1;
+        }
+        for mark in ['.', '-'] {
+            if start > 0 && chars[start - 1] == mark {
+                start -= 1;
+            }
+        }
+        let mut end = start;
+        while end > 0 && (chars[end - 1].is_whitespace() || is_invisible(chars[end - 1])) {
+            end -= 1;
+        }
+        let mut op = end;
+        while op > 0 && matches!(chars[op - 1], '<' | '>' | '=' | '≤' | '≥') {
+            op -= 1;
+        }
+        let comparison = match &chars[op..end] {
+            ['<'] => "<",
+            ['>'] => ">",
+            ['≤'] | ['<', '='] => "≤",
+            ['≥'] | ['>', '='] => "≥",
+            _ => continue,
+        };
+        let arrow = (chars[op] == '>' && op > 0 && chars[op - 1] == '-')
+            || (comparison == "<" && end == start && chars[start] == '-');
+        if !arrow {
+            out.push((comparison.to_string(), chars[start..i].iter().collect()));
+        }
+    }
+    out
+}
+
 /// Whether two texts name the same identifiers: once [`fold`]ed, their
-/// [`digit_runs`] and their [`identifier_tokens`] are equal lists. Two
-/// texts that differ in a version, hash, path, port or issue number are
-/// different facts however close their vectors (#148, #178, #193).
+/// [`digit_runs`] and their [`identifier_tokens`] are equal lists, and
+/// their [`number_comparisons`] are equal too (#374). Two texts that differ
+/// in a version, hash, path, port or issue number, or in the comparison
+/// before a number (`<5` against `>5`), are different facts however close
+/// their vectors (#148, #178, #193). [`number_comparisons`] says which
+/// comparisons it does not read (`<$5`, `>=v18`, `at most 5`).
 pub fn same_identifiers(a: &str, b: &str) -> bool {
+    if number_comparisons(a) != number_comparisons(b) {
+        return false;
+    }
     let (a, b) = (fold(a), fold(b));
     digit_runs(&a) == digit_runs(&b) && identifier_tokens(&a) == identifier_tokens(&b)
 }
@@ -382,14 +539,14 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
 /// decides whether two statements with one canonical key are one concept
 /// ([`same_concept`]).
 ///
-/// The same pipeline as [`normalize_tokens`] (invisible codepoints stripped,
+/// The same pipeline as [`key_tokens`] (invisible codepoints stripped,
 /// NFC, camelCase split, split on `-`, `_` and whitespace, lowercase,
 /// stopwords dropped, Snowball English stems except for identifier tokens,
 /// empty stems dropped) with one change: a word written exactly `A` that is
 /// not the text's first word is kept, as the stem `a`. The case is read
 /// before the lowercasing, and "first" counts the words after the split,
 /// stopwords included. So `migrate A to B` (`migrat a b`) and
-/// `migrate B to A` (`migrat b a`) differ, where [`normalize_tokens`] gives
+/// `migrate B to A` (`migrat b a`) differ, where [`key_tokens`] gives
 /// `migrat b` for both; a lowercase article (`store holds a lease`) and a
 /// first-word `A` (`A lease expires`) are still dropped.
 ///
@@ -398,7 +555,7 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
 /// written, so a sequence read through one could make two stored statements
 /// the same concept with no write to either. Lean: `Statement.orderF`
 /// (`formal/LamboProofs/Statement/Spec.lean`); `Statement.orderF_eq_tokensF`
-/// says it is [`normalize_tokens`] for text with no `A` after its first
+/// says it is [`key_tokens`] for text with no `A` after its first
 /// word.
 pub fn ordered_stems(content: &str) -> Vec<String> {
     written(content)
@@ -517,7 +674,7 @@ fn tokens_to_key(stems: &mut [String]) -> String {
 /// Spec §7.1 steps 1–4 — full canonical-key derivation.
 ///
 /// RAW-input synonym lookup FIRST (trimmed, as-is, per the pinned fixture
-/// convention), then [`normalize_tokens`], token-sort, join with single spaces.
+/// convention), then [`key_tokens`], token-sort, join with single spaces.
 ///
 /// Synonym keys are matched EXACTLY on the trimmed input: case-sensitive, no
 /// case folding, no whitespace collapsing beyond the leading/trailing trim.
@@ -525,7 +682,7 @@ fn tokens_to_key(stems: &mut [String]) -> String {
 pub fn canonical_key(content: &str, synonyms: impl Fn(&str) -> Option<&str>) -> String {
     let raw = content.trim();
     let effective = synonyms(raw).unwrap_or(raw);
-    tokens_to_key(&mut normalize_tokens(effective))
+    tokens_to_key(&mut key_tokens(effective))
 }
 
 /// Outcome of step 5 — matching a derived key against the graph.
@@ -670,12 +827,15 @@ pub(crate) fn name_leg(
 pub(crate) fn text_key(content: &str, graph: &Graph) -> String {
     let raw = content.trim();
     match graph.synonym(raw) {
-        Some(mapped) => tokens_to_key(&mut normalize_tokens(mapped)),
-        None => tokens_to_key(&mut normalize_tokens(raw)),
+        Some(mapped) => tokens_to_key(&mut key_tokens(mapped)),
+        None => tokens_to_key(&mut key_tokens(raw)),
     }
 }
 #[cfg(test)]
 mod proptests;
+
+#[cfg(test)]
+mod guard_tests;
 
 #[cfg(test)]
 mod statement_tests;
@@ -849,18 +1009,18 @@ mod tests {
     #[test]
     fn normalize_splits_camel_case_on_original_case() {
         // Boundary must be seen before lowercasing ("UserSchema" -> user + schema).
-        assert_eq!(normalize_tokens("UserSchema"), vec!["user", "schema"]);
-        assert_eq!(normalize_tokens("registerUser"), vec!["regist", "user"]);
+        assert_eq!(key_tokens("UserSchema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("registerUser"), vec!["regist", "user"]);
     }
 
     #[test]
     fn normalize_splits_hyphen_underscore_mix() {
-        assert_eq!(normalize_tokens("user-schema"), vec!["user", "schema"]);
-        assert_eq!(normalize_tokens("user_schema"), vec!["user", "schema"]);
-        assert_eq!(normalize_tokens("user-_schema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("user-schema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("user_schema"), vec!["user", "schema"]);
+        assert_eq!(key_tokens("user-_schema"), vec!["user", "schema"]);
         // '.' is not a split char — "v1.2" stays one token.
         assert_eq!(
-            normalize_tokens("auth-middleware_v1.2"),
+            key_tokens("auth-middleware_v1.2"),
             vec!["auth", "middlewar", "v1.2"]
         );
     }
@@ -868,23 +1028,23 @@ mod tests {
     #[test]
     fn normalize_strips_stopwords_and_lowercases() {
         assert_eq!(
-            normalize_tokens("THE user schema api"),
+            key_tokens("THE user schema api"),
             vec!["user", "schema", "api"]
         );
         // Stopword-only input -> empty (sort/join downstream yields "").
-        assert!(normalize_tokens("the and of").is_empty());
+        assert!(key_tokens("the and of").is_empty());
     }
 
     #[test]
     fn normalize_empty_input_yields_empty_vec() {
-        assert!(normalize_tokens("").is_empty());
-        assert!(normalize_tokens("   ").is_empty());
-        assert!(normalize_tokens("-_").is_empty());
+        assert!(key_tokens("").is_empty());
+        assert!(key_tokens("   ").is_empty());
+        assert!(key_tokens("-_").is_empty());
     }
 
     #[test]
     fn normalize_keeps_input_order_no_sort() {
-        assert_eq!(normalize_tokens("schema user"), vec!["schema", "user"]);
+        assert_eq!(key_tokens("schema user"), vec!["schema", "user"]);
     }
 
     #[test]
@@ -955,7 +1115,7 @@ mod tests {
             canonical_key(nfd, no_synonym),
             "canonical equivalence must collapse to one key"
         );
-        assert_eq!(normalize_tokens(nfc), normalize_tokens(nfd));
+        assert_eq!(key_tokens(nfc), key_tokens(nfd));
 
         // Step 5 follows: the decomposed spelling matches the concept created
         // from the composed one. Pre-fix this was Unmatched — a duplicate.
@@ -1391,11 +1551,11 @@ mod tests {
         assert!(is_identifier_token("v2"));
         assert!(!is_identifier_token("schemas"));
         assert_eq!(
-            normalize_tokens("Release 2122de39e47e schemas"),
+            key_tokens("Release 2122de39e47e schemas"),
             vec!["releas", "2122de39e47e", "schema"]
         );
         assert_eq!(
-            normalize_tokens("configs/release.yaml"),
+            key_tokens("configs/release.yaml"),
             vec!["configs/release.yaml"]
         );
         assert_ne!(
@@ -1432,7 +1592,7 @@ mod tests {
             "",
             "the stemmer still yields an empty stem"
         );
-        assert_eq!(normalize_tokens("''s-lease"), vec!["leas"]);
+        assert_eq!(key_tokens("''s-lease"), vec!["leas"]);
         assert_eq!(canonical_key("''s-lease", no_synonym), "leas");
         assert_eq!(
             canonical_key("''s-lease", no_synonym),

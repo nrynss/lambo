@@ -54,7 +54,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
-use crate::graph::canonical::normalize_tokens;
+use crate::graph::canonical::key_tokens;
 use crate::graph::Graph;
 use crate::surface::resolve::{resolve_reference, Leg, Resolved};
 use crate::types::{CanonizationStatus, ConceptType, Edge, EdgeType, GraphSnapshot, Node, NodeId};
@@ -229,7 +229,7 @@ fn phrase_tokens(content: &str) -> Vec<String> {
             }
         })
         .collect();
-    normalize_tokens(&cleaned)
+    key_tokens(&cleaned)
 }
 
 fn is_ruling(t: ConceptType) -> bool {

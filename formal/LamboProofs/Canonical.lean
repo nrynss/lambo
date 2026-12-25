@@ -6,8 +6,8 @@ and the fix for #301, item 1, which drops empty stems):
 
 * `split_camel_case`: a space before every ASCII uppercase letter whose
   predecessor is an ASCII lowercase letter, on the original case;
-* `tokens(content, true)` (`normalize_tokens` before the #301 fix; after it,
-  `normalize_tokens` is `tokensF`): split on `-`, `_` and
+* `tokens(content, true)` (`key_tokens` before the #301 fix; after it,
+  `key_tokens` is `tokensF`): split on `-`, `_` and
   `char::is_whitespace`, drop empty pieces, lowercase, drop `STOPWORDS`, then
   stem every token with Snowball English (Porter2, `rust-stemmers`
   `Algorithm::English`; the Rust docs called it "Porter" until #302) except
@@ -44,6 +44,10 @@ UUID, or exactly 8 ASCII hex digits).
   by UTF-8 bytes, which is the same order.
 * `check_size` and `uuid::Uuid::parse_str` are parameters of `nameKey`
   (`sizeOk`, `isUuid`); the 8-hex-digit rule is modelled exactly.
+
+Since #374 the keyword index has a rule of its own (`normalize_tokens`, which
+also drops punctuation at the edges of a word). It decides no key and is not
+modelled here, and neither is the identifier guard (`same_identifiers`).
 
 The old `key` is also exactly `unfiltered_canonical_key`, which the
 `lambo provision` re-key uses to recognise a key written between #148 and the
@@ -402,7 +406,7 @@ theorem words_good (s : Text) : ∀ w ∈ words s, Good w := by
 /-- Identifier tokens are kept; every other token is stemmed. -/
 def stemOrKeep (stem : Token → Token) (t : Token) : Token := if isIdent t then t else stem t
 
-/-- `tokens(content, true)` after the invisible strip and NFC: `normalize_tokens` before the
+/-- `tokens(content, true)` after the invisible strip and NFC: `key_tokens` before the
 fix for #301 (after it, `tokensF`). -/
 def tokens (stop : Token → Bool) (stem : Token → Token) (s : Text) : List Token :=
   (((words (camel false s)).map (List.map lowerA)).filter (fun t => !stop t)).map (stemOrKeep stem)
@@ -933,7 +937,7 @@ theorem nameKey_all_stop {s : Text}
 
 /-! ## The fix for #301, item 1: empty stems are dropped
 
-`normalize_tokens` after the fix drops every empty stem
+`key_tokens` after the fix drops every empty stem
 (`.filter(|t| !t.is_empty())` after stemming). `tokens`, `key` and `nameKey`
 above stay as they are and describe the previous version; `tokensF`, `keyF`
 and `nameKeyF` are the fixed ones. The fix needs only that the stemmer never
@@ -947,7 +951,7 @@ def NoSep (stop : Token → Bool) (stem : Token → Token) : Prop :=
 /-- `.filter(|t| !t.is_empty())`. -/
 def dropEmpty (ts : List Token) : List Token := ts.filter (fun t => !t.isEmpty)
 
-/-- `normalize_tokens` after the fix. -/
+/-- `key_tokens` after the fix. -/
 def tokensF (stop : Token → Bool) (stem : Token → Token) (s : Text) : List Token :=
   dropEmpty (tokens stop stem s)
 
