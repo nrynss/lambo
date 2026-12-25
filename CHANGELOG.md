@@ -65,7 +65,8 @@
   - The refusal gives the ways out, and each one works in the field it names.
     To restate the named concept, it quotes that concept's text when sending
     it would be taken as the concept; it does not for a text declared
-    `observation`, for an image concept, or when the text shown was shortened.
+    `observation`, for a text that MCP and the CLI refuse, such as an image
+    concept's, or when the text shown was shortened.
     Otherwise it says to reword, and gives the id for the reworded concept's
     `depends_on` or `against`. The text still cannot be stored as a concept of its own while the
     name holds its key.

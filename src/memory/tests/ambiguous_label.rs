@@ -748,6 +748,26 @@ async fn a_full_id_whose_text_matches_two_concepts_still_cites_its_node() {
     }
 }
 
+/// A label written before MCP and the CLI refused invisible characters: they
+/// refuse its spelling, so the refusal does not offer it.
+#[tokio::test]
+async fn a_label_that_holds_an_invisible_character_is_not_offered_by_its_spelling() {
+    for r in RIGS {
+        let mem = rig(r, "ambiguous-invisible").await;
+        let label = stored(&mem, "schema\u{202E} user", Entity).await;
+        let logic = stored(&mem, TEXT, Logic).await;
+        let err = derive(&mem, &[(TEXT, Entity)], &[]).await.unwrap_err();
+        assert_eq!(sides(&err), both(label, logic), "{r:?}");
+        let err = err.to_string();
+        assert!(!err.contains("write it"), "{err}");
+        assert!(
+            err.contains("to mean the label, use its durable name if it has one;"),
+            "{err}"
+        );
+        mem.close().await.unwrap();
+    }
+}
+
 /// A legacy synonym row on the label's own text gives it another key, so its
 /// spelling is not offered: written, it would be a new concept.
 #[tokio::test]

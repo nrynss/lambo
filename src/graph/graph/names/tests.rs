@@ -661,6 +661,12 @@ fn the_refusal_offers_the_targets_words_only_where_they_reach_it() {
     g.declare_name("writer-lease", t).unwrap();
     assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::No);
 
+    // A text from before MCP and the CLI refused invisible characters.
+    let (mut g, i) = graph("own-words-invisible");
+    let t = concept(&mut g, i, "one holder\u{202E} at a time", Logic);
+    g.declare_name("writer-lease", t).unwrap();
+    assert_eq!(own_words(&g, Logic, "lease writer"), OwnWords::No);
+
     // An image concept: MCP and the CLI refuse its text.
     let (mut g, i) = graph("own-words-image");
     let t = concept(&mut g, i, "one holder at a time [image:r17]", Resource);

@@ -210,6 +210,14 @@ pub fn check_no_image_suffix(field: &str, value: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Whether MCP and the CLI take `value` as a derived concept's own content:
+/// the checks each runs on it. A stored text can fail them, being older than
+/// a check or written by the library or `lambo_derive_image`, and a refusal
+/// must not tell a caller to send it.
+pub(crate) fn is_writable_content(value: &str) -> bool {
+    check_size("", value).is_ok() && !is_blank(value) && check_no_image_suffix("", value).is_ok()
+}
+
 /// Is `entry` a bare relative file path (#33 PR 4, design-33 section 3)?
 ///
 /// A shared layer such as `general` is read by every project, so a
