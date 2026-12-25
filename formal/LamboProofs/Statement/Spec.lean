@@ -61,8 +61,9 @@ Rust: every place that decides identity by key or by a durable name.
   (`src/graph/resource.rs`), `resolve`, `resolve_dependency`, `unresolved_ids`, `own_action` and
   `Call::refuse_ambiguous` (`src/graph/action.rs`); the name checks of
   a derive over the dry run's ends (`validate_planned`, `src/graph/cite.rs`);
-* `resolve_reference_scoped` (`src/surface/resolve.rs`) and the retract target
-  (`resolve_concept`, `src/memory/writes.rs`);
+* `resolve_reference_scoped` and its key leg `concepts_by_text` (`src/surface/resolve.rs`), which
+  the match of a root goal asks too, and the retract target (`resolve_concept`,
+  `src/memory/writes.rs`);
 * the cross-layer dedupe (`HitIdentity`, `merge`, `src/recall/layered.rs`), the type guard of
   `canon alias-preview --similar` (`detect_similar`, `src/canon/similar.rs`);
 * the re-key of `lambo provision`, `plan_rekey` and `plan_session` with `Held::same` (`same` on
@@ -167,9 +168,10 @@ Boundary: the order sequence is computed from content at compare time and is a p
 where the Rust also trims the final marks of other scripts and curly quotes and guillemets, after
 it has erased invisible characters and applied NFC; whitespace alone is trimmed at the ends, so a
 `-` or `_` behind a final mark keeps it; the Rust stops after `MAX_OUTER_ROUNDS` (32) rounds and
-then reads the text as typed, where `outer` here runs every round; both path tests are parameters
-(`PathTests`), and every result but `outer_bare_path` holds for any two; a scoped path's key
-skips `outer`; the search rule of #374 (`normalize_tokens`) only ranks and is not modelled. Of the
+then reads the text as typed, where `outer` here runs every round, so `outer_final_mark` does not
+hold for the Rust past the bound (`x` and 32 `;` is `x`, and with 33 it is not); both path tests
+are parameters (`PathTests`), and every result but `outer_bare_path` holds for any two; a scoped
+path's key skips `outer`; the search rule of #374 (`normalize_tokens`) only ranks and is not modelled. Of the
 re-key: the rows are given in id order; a name's stored key is taken to be the new key or an old
 form of its spelling; synonym rows, the marker and the attach gate are not modelled. A text's
 synonym row is an input: `a.key`
@@ -520,7 +522,7 @@ def refCands (ord : τ → ω) (g : List (Concept ι κ τ)) (key : κ) (text : 
   g.filter (fun c => eligible ([] : List ι) c &&
     same ord { kind := .entity, key := key, content := text } c.toItem)
 
-/-- The key leg of `resolve_reference_scoped`: exactly one candidate resolves; none is missing,
+/-- The key leg of `resolve_reference_scoped` (`concepts_by_text`): exactly one candidate resolves; none is missing,
 several are refused as ambiguous. -/
 def resolveRef (ord : τ → ω) (g : List (Concept ι κ τ)) (key : κ) (text : τ) : Resolved ι :=
   match refCands ord g key text with

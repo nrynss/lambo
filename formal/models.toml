@@ -149,8 +149,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Gc.lean"
-read_against = "50fc193a"
-read_digest = "v2:sha256:037e52e8a4d60636aeebce5675a033f233285eeea9c4b5e1b6b77be822ccf421"
+read_against = "8819f5a9"
+read_digest = "v2:sha256:9d4f44a68860985f20a6fc634c93ecc7134a747514403f49d7d936b747a200f9"
 rust = [
   "src/daemon/gc.rs",
   "src/graph/graph/transitions.rs#bump_gc_survived",
@@ -184,8 +184,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "667046dc"
-read_digest = "v2:sha256:111fb81840a990ecc855f62698a3576f4e63a39eaaf2d5cf32f8e5a6fa84c777"
+read_against = "8819f5a9"
+read_digest = "v2:sha256:db827f1acb6952d4dd66d3c2009c9488b30ca14f2d0869afc27095bbc255f8ce"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -947,8 +947,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "667046dc"
-read_digest = "v2:sha256:ed360a45f36686bd85ec30ceda4d4bd7778e6560e95889f03c5bc41b12ecd61d"
+read_against = "8819f5a9"
+read_digest = "v2:sha256:ce35d0ddcdc564876becf49f9f19b8831b00b2eb984522f0b4658f2e4c62bd8d"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
@@ -1033,6 +1033,7 @@ rust = [
   "src/graph/action.rs#unresolved_ids",
   "src/graph/action.rs#Call",
   "src/surface/resolve.rs#resolve_reference_scoped",
+  "src/surface/resolve.rs#concepts_by_text",
   "src/memory/writes.rs#resolve_concept",
   "src/recall/layered.rs#HitIdentity",
   "src/recall/layered.rs#merge",

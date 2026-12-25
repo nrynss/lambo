@@ -59,7 +59,8 @@ keys of `issue385`.
 * `rekey_plan_cases`: rows may trade keys, and two statements in different orders may take one
   new key.
 * `order_rule_change_breaks_uniq`: `Uniq` depends on the order function, so a tokenizer change
-  can break it without any key changing, and no re-key round notices.
+  can break it without any key changing. The rounds, which look only at rows that move, do not
+  notice; step 4 of the re-key checks the rows that stay and sets the later one aside.
 
 The stored key of an action (#385):
 * `issue385`, `old_action_rows`: the two reversed actions are two concepts with two stored
