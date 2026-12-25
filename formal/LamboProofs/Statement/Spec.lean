@@ -66,8 +66,9 @@ Rust: every place that decides identity by key or by a durable name.
   `src/memory/writes.rs`);
 * the cross-layer dedupe (`HitIdentity`, `merge`, `src/recall/layered.rs`), the type guard of
   `canon alias-preview --similar` (`detect_similar`, `src/canon/similar.rs`);
-* the re-key of `lambo provision`, `plan_rekey` and `plan_session` with `Held::same` (`same` on
-  rows), `placeholder_key` and `NameRow` (`src/store/rekey.rs`): names take the key their spelling
+* the re-key of `lambo provision`, `plan_rekey`, `plan_rekey_from` (which adds only what a later
+  run does with synonym rows) and `plan_session` with `Held::same` (`same` on rows),
+  `placeholder_key` and `NameRow` (`src/store/rekey.rs`): names take the key their spelling
   has now (`planNames`, or the session is blocked, `nameBlocked`), plain rows move by rounds
   (`newlyRefused`), of two rows that stay and are one concept the later is set aside (`setAside`,
   `planRows`), and an action key gets its order half again (`storedAfter`, or is reported,

@@ -164,8 +164,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "37d4e74e"
-read_digest = "v2:sha256:d08047231a697ad59468ee2aa8c180e052a519ab0dda6a6db9d65e8a4cc48fde"
+read_against = "0748d40d"
+read_digest = "v2:sha256:35c726447ec700eede85c25d7e7838faafae990357b08659f37e2e9625727124"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -931,7 +931,7 @@ rust = [
 # ref cannot name; the SQLite preflight items that pin its name, columns and
 # predicate stand for it, and a change to the PostgreSQL or CockroachDB DDL is
 # not seen here. Left out: `ReferenceRefusalKind` (the model has the refusal,
-# not its text) and the stores' callers of `plan_rekey`.
+# not its text) and the stores' callers of `plan_rekey_from`.
 # For the stored key of an action (#385) it reads the whole of
 # src/graph/stored_key.rs, the one reader of a stored key, and the prefix of a
 # repository-scoped path's key, which an action's key must differ from; the
@@ -947,8 +947,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "8819f5a9"
-read_digest = "v2:sha256:ce35d0ddcdc564876becf49f9f19b8831b00b2eb984522f0b4658f2e4c62bd8d"
+read_against = "0748d40d"
+read_digest = "v2:sha256:9b8f33f45e055c51bd49ee6266508cef657454db6bc2f3e62162fae746601361"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
@@ -968,6 +968,7 @@ rust = [
   "src/graph/derive.rs#reject_empty_key",
   "src/graph/resource.rs#scoped_key_unchecked",
   "src/store/rekey.rs#plan_rekey",
+  "src/store/rekey.rs#plan_rekey_from",
   "src/store/rekey.rs#plan_session",
   "src/store/rekey.rs#KeyRow",
   "src/store/rekey.rs#Held",
