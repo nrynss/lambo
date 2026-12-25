@@ -76,9 +76,11 @@ def Late.ev : Late → Ev
 /-- The session whose release is left in flight, `none` when the case does not
 exist: no such detach, erase of an attached session or load is under way, or
 the detached handle is fenced, whose close releases nothing. The row is not
-looked at, because the Rust does not look at it before these releases: a lease
-lost during the load or the erase still has its release sent
-(`lostEraseRun`, `lostLoadRun`). -/
+looked at. A lease lost during the load still has its release sent
+(`lostLoadRun`); one lost during the erase only when the store answers the
+erase with an error (`lostEraseRun`). On `Held`, its answer when it reads
+another writer's live row, `registry/erase.rs` sends none, so the model is
+wider there: it lets a release be in flight after that answer too. -/
 def Late.of (s : St) : Late → Option Nat
   | .detach i =>
     match s.slots i with
@@ -515,9 +517,9 @@ flag that the first answer clears is clear here with one release in flight. -/
 example : (runP false cfgEx p0 lateLoadRun).any (fencedAt · 3) = true := by decide
 
 /-- An erase of the attached session `1` during which the lease lapses and
-another writer takes it. The erase fails and its release is still sent; that
-writer's lease lapses, session `1` is attached again, and then the release
-lands. -/
+another writer takes it. The store answers the erase with an error, not with
+`Held`, so the release is still sent; that writer's lease lapses, session `1`
+is attached again, and then the release lands. -/
 def lostEraseRun : List EvP :=
   bases attach1 ++ [.base (.eClaim 1), .base (.rowLapse 1), .base (.otherTake 1),
     .late (.erase 1), .base (.strayDrop 0), .base (.rowLapse 1)] ++
