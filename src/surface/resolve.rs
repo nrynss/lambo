@@ -51,7 +51,7 @@ use super::limits::MAX_INSPECT_CANDIDATES;
 use crate::graph::canonical::{canonical_key, ordered_stems, same_concept};
 use crate::graph::Graph;
 use crate::types::{
-    shown, tie_break_by_key, ConceptType, LamboError, Node, NodeId, ReferenceCandidate,
+    shown, tie_break_by_key, Concept, ConceptType, LamboError, Node, NodeId, ReferenceCandidate,
     ReferenceField, ReferenceRefusal, ReferenceRefusalKind,
 };
 
@@ -156,6 +156,53 @@ pub(crate) fn short_id_matches(g: &Graph, prefix: &str) -> Vec<NodeId> {
     found.into_iter().map(|c| c.id).collect()
 }
 
+/// The key leg of a reference (leg 3 of the module docs): the concepts of
+/// `g` that `reference` is by its text. The key is read without the synonym
+/// lookup. #375: a reference has no type, so it is asked as a label is. A
+/// stored label answers on the key; a stored statement only when the
+/// reference has its word order. A text without a key reaches nothing.
+fn concepts_by_text<'g>(g: &'g Graph, reference: &str) -> Vec<&'g Concept> {
+    let key = canonical_key(reference, |_| None);
+    if key.is_empty() {
+        return Vec::new();
+    }
+    let order = ordered_stems(reference);
+    g.concepts_by_key(&key)
+        .iter()
+        .filter_map(|&node| match g.node(node) {
+            Some(Node::Concept(c)) if same_concept(ConceptType::Entity, &key, &order, c) => Some(c),
+            _ => None,
+        })
+        .collect()
+}
+
+/// The concepts a content reference with this text reaches in `g`, read
+/// without a repository scope: the target of the durable name it spells, in
+/// any word order, and the concepts the key leg finds
+/// (`concepts_by_text`). A text is never read as an id here. A name whose
+/// target is gone or retired reaches nothing, as a reference to it is
+/// refused.
+///
+/// For a reader that wants every concept a text names, such as the session's
+/// root goal ([`Graph::root_goal_concepts`], #374), and not for a write: where
+/// [`resolve_reference`] refuses a text that reaches two concepts, this
+/// returns both.
+pub(crate) fn concepts_named_by_text(g: &Graph, text: &str) -> Vec<NodeId> {
+    let named = g.name_target(text);
+    if let Some(node) = named
+        && (g.retired_alias(node).is_some() || !matches!(g.node(node), Some(Node::Concept(_))))
+    {
+        return Vec::new();
+    }
+    let mut found: Vec<NodeId> = named.into_iter().collect();
+    for c in concepts_by_text(g, text) {
+        if !found.contains(&c.id) {
+            found.push(c.id);
+        }
+    }
+    found
+}
+
 /// Resolve `reference` against `g`, the target session's graph. See the
 /// module docs for the legs. Read-only; the caller holds the graph's lock
 /// (read for a pre-pass, write at a commit) and no other. Unscoped: a path
@@ -237,12 +284,7 @@ pub(crate) fn resolve_reference_scoped(
             push(node, Leg::ShortId);
         }
     }
-    // The key without the synonym lookup (see the module docs).
-    let legacy = canonical_key(reference, |_| None);
-    // #375: a reference has no type, so it is asked as a label is. A stored
-    // label answers on the key; a stored statement only when the reference
-    // has its word order.
-    let order = ordered_stems(reference);
+    let by_text = concepts_by_text(g, reference);
     match crate::graph::resource::scoped_resource_key(reference, repo_scope) {
         // #129 (review M1): under a repo scope, path text names the scoped
         // path, and also an existing non-Resource concept under its legacy
@@ -253,26 +295,15 @@ pub(crate) fn resolve_reference_scoped(
             for &node in g.concepts_by_key(&scoped) {
                 push(node, Leg::Key);
             }
-            if !legacy.is_empty() {
-                for &node in g.concepts_by_key(&legacy) {
-                    if matches!(g.node(node), Some(Node::Concept(c))
-                        if !crate::graph::resource::is_path_hub(c)
-                            && same_concept(ConceptType::Entity, &legacy, &order, c))
-                    {
-                        push(node, Leg::Key);
-                    }
+            for c in by_text {
+                if !crate::graph::resource::is_path_hub(c) {
+                    push(c.id, Leg::Key);
                 }
             }
         }
         None => {
-            if !legacy.is_empty() {
-                for &node in g.concepts_by_key(&legacy) {
-                    if matches!(g.node(node), Some(Node::Concept(c))
-                        if same_concept(ConceptType::Entity, &legacy, &order, c))
-                    {
-                        push(node, Leg::Key);
-                    }
-                }
+            for c in by_text {
+                push(c.id, Leg::Key);
             }
         }
     }

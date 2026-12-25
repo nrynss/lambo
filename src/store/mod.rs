@@ -472,15 +472,18 @@ pub trait GraphStore: Send + Sync {
         Ok(())
     }
 
-    /// #148, #301: re-key every stored concept whose key an older rule
-    /// (stemming identifiers, or keeping empty stems) wrote, run by `lambo provision` after the
-    /// schema. Refuses while a session lease is live; idempotent. Default: an
-    /// adapter with no durable keys (`MemoryStore`, test doubles) has nothing
-    /// to re-key.
+    /// #148, #301, #374: re-key every stored concept and durable name whose
+    /// key an older rule wrote, run by `lambo provision` after the schema.
+    /// Refuses while a session lease is live, before any change, the marker
+    /// included ([`rekey::RekeyPlan::changes_store`]); a run that changes
+    /// nothing only reports. Idempotent. Default: an adapter with no
+    /// durable keys (`MemoryStore`, test doubles) has nothing to re-key.
     ///
-    /// #171: a re-key that finishes with no collision records
-    /// [`rekey::REKEY_MARKER_KEY`] in `store_meta`, and a later call returns
-    /// at once with [`rekey::RekeyPlan::skipped`] set, reading no concept.
+    /// #171: a re-key that leaves nothing behind records
+    /// [`rekey::REKEY_MARKER_VALUE`] under [`rekey::REKEY_MARKER_KEY`] in
+    /// `store_meta`, and a later call returns at once with
+    /// [`rekey::RekeyPlan::skipped`] set, reading no concept and no lease.
+    /// One that reports something records [`rekey::REKEY_MARKER_OPEN`].
     /// `force` ignores the marker and checks every concept (`lambo provision
     /// --rekey`).
     async fn rekey_canonical_keys(&self, force: bool) -> Result<rekey::RekeyPlan, StoreError> {

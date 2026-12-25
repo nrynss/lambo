@@ -28,8 +28,8 @@ impl Graph {
     /// Declare the session's root goal (spec §9 drift anchor).
     ///
     /// Spec §9: "Root goal nodes are automatically `Venerable`" — **every**
-    /// concept the goal names (matched by `content` or `canonical_key`) is
-    /// promoted to `Venerable` through the T2.1 mutation path
+    /// concept the goal names ([`Graph::root_goal_concepts`] has the matching
+    /// rule) is promoted to `Venerable` through the T2.1 mutation path
     /// ([`Graph::apply_canonization_transition`]: audit row +
     /// `Mutation::CanonizationTransition`), so the promotion is durable and
     /// visible to the §10 state machine — not a bare field flip. The goal itself
@@ -59,22 +59,7 @@ impl Graph {
         let texts = root_goal_texts(goal.as_ref());
         if !texts.is_empty() {
             let occurred_at = self.logical_now();
-            let mut matches: Vec<NodeId> = self
-                .nodes
-                .iter()
-                .filter_map(|(id, n)| match n {
-                    Node::Concept(c)
-                        if texts
-                            .iter()
-                            .any(|t| c.content == *t || c.lookup_key() == *t) =>
-                    {
-                        Some(*id)
-                    }
-                    _ => None,
-                })
-                .collect();
-            matches.sort_by_key(|id| id.0);
-            for cid in matches {
+            for cid in self.concepts_goal_names(&texts) {
                 let status = match self.nodes.get(&cid) {
                     Some(Node::Concept(c)) => c.canonization_status,
                     _ => continue,
@@ -177,6 +162,57 @@ impl Graph {
     /// three cannot disagree about what "the root goal" names (ALGO-6).
     pub fn root_goal_texts(&self) -> Vec<String> {
         root_goal_texts(self.root_goal.as_ref())
+    }
+
+    /// The concepts the session's root goal names, id-ascending: none when
+    /// the goal is unset, has a shape [`root_goal_texts`] does not read, or
+    /// matches no concept. [`Graph::set_root_goal`], drift detection and GC's
+    /// exclusion list all ask this, so the three cannot disagree about which
+    /// concepts "the root goal" is. It scans the session once, so a caller
+    /// asks it once per run and not once per concept.
+    ///
+    /// A goal text names a concept when
+    ///
+    /// * it is the concept's `content` or the key the concept is stored
+    ///   under ([`crate::types::Concept::lookup_key`]), character for
+    ///   character; or
+    /// * a content reference with this text reaches the concept (#374), as a
+    ///   `depends_on` text would: a durable name in any word order, an
+    ///   `Entity` or `Resource` in any word order, and a `Logic`, a
+    ///   `Constraint` or an action in its own. So the goal
+    ///   `Ship the release.` names the stored `Ship the release`, and the
+    ///   goal `the embedder depends on the store` does not name the
+    ///   statement `the store depends on the embedder`.
+    ///
+    /// A text that names two concepts, which a reference would be refused
+    /// for, names both: a goal is not one citation, and every match counts.
+    /// A goal text is never read as an id, and a stored `Observation` is
+    /// named only the first way or through a durable name, as no reference
+    /// reaches one by its text.
+    pub fn root_goal_concepts(&self) -> Vec<NodeId> {
+        self.concepts_goal_names(&self.root_goal_texts())
+    }
+
+    /// [`Graph::root_goal_concepts`] for goal texts that are not stored yet.
+    fn concepts_goal_names(&self, texts: &[String]) -> Vec<NodeId> {
+        if texts.is_empty() {
+            return Vec::new();
+        }
+        let mut named: Vec<NodeId> = self
+            .concepts()
+            .filter(|c| {
+                texts
+                    .iter()
+                    .any(|t| c.content == *t || c.lookup_key() == *t)
+            })
+            .map(|c| c.id)
+            .collect();
+        for text in texts {
+            named.extend(crate::surface::resolve::concepts_named_by_text(self, text));
+        }
+        named.sort_by_key(|id| id.0);
+        named.dedup();
+        named
     }
 }
 

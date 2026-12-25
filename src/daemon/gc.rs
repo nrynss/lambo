@@ -495,13 +495,13 @@ pub fn run(graph: &mut Graph, params: GcParams) -> GcOutcome {
 
     // Protected classes: Venerable / Canonical / root-goal. Computed once —
     // canonization statuses and the root goal do not change during a GC run.
-    let goal_texts = graph.root_goal_texts();
+    let goals: HashSet<NodeId> = graph.root_goal_concepts().into_iter().collect();
     // #19(c) owner decision 1C: a concept contradicting a Venerable or
     // Canonical target is protected while the target holds that status.
     let mut protected: HashSet<NodeId> = graph
         .concepts()
         .filter(|c| {
-            is_protected(c, &goal_texts) || contradicts_a_promoted_concept(graph, c.id, params.now)
+            is_protected(c, &goals) || contradicts_a_promoted_concept(graph, c.id, params.now)
         })
         .map(|c| c.id)
         .collect();
@@ -1038,29 +1038,18 @@ fn eviction_score(
 /// A concept is protected when it is Venerable or Canonical, or it is one of
 /// the session's root-goal nodes (spec §9 step 2's exclusion list).
 ///
-/// `goal_texts` is [`Graph::root_goal_texts`], resolved **once per run** by the
-/// caller: the goal cannot change mid-run, and re-parsing it per concept would
-/// allocate once per concept.
-fn is_protected(c: &Concept, goal_texts: &[String]) -> bool {
+/// `goals` is [`Graph::root_goal_concepts`], the one matching rule GC, drift
+/// and `set_root_goal` share, so an **array** goal (spec §6.1's own example)
+/// protects every concept it names. The caller resolves it **once per run**:
+/// the goal cannot change mid-run, and resolving it scans the session.
+/// `set_root_goal` also marks the concepts it names Venerable, so for a
+/// concept that was there when the goal was set this is the second guard; for
+/// one stored later it is the only one.
+fn is_protected(c: &Concept, goals: &HashSet<NodeId>) -> bool {
     matches!(
         c.canonization_status,
         CanonizationStatus::Venerable | CanonizationStatus::Canonical
-    ) || is_root_goal_concept(c, goal_texts)
-}
-
-/// A root-goal concept is one whose content (or canonical key) is named by the
-/// session's `root_goal`. The fixture carries `root_goal: "launch the
-/// product"` matching concept content; `set_root_goal` additionally marks it
-/// Venerable — this is belt-and-suspenders per spec §9 step 2's
-/// "excluding Venerable/Canonical/root-goal".
-///
-/// The goal shape is read by [`Graph::root_goal_texts`], the one
-/// parser GC, drift and `set_root_goal` share — so an **array** goal (spec
-/// §6.1's own example) protects all of its concepts here instead of none.
-fn is_root_goal_concept(c: &Concept, goal_texts: &[String]) -> bool {
-    goal_texts
-        .iter()
-        .any(|t| c.content == *t || c.lookup_key() == *t)
+    ) || goals.contains(&c.id)
 }
 
 /// Edge ids qualifying for step-1 removal, id-ascending and deduplicated.

@@ -49,6 +49,12 @@ Since #374 the keyword index has a rule of its own (`normalize_tokens`, which
 also drops punctuation at the edges of a word). It decides no key and is not
 modelled here, and neither is the identifier guard (`same_identifiers`).
 
+Also since #374, identity reads a text without its outside marks: `canonical_key`
+is this pipeline on `outer(content)`, and the pipeline itself is
+`untrimmed_canonical_key`. So `tokensF`, `keyF` and `nameKeyF` here are about the
+trimmed text. `outer`, and the key, the order sequence and the name key read
+through it (`keyO`, `orderO`, `nameKeyO`), are in `Statement/Spec.lean`.
+
 The old `key` is also exactly `unfiltered_canonical_key`, which the
 `lambo provision` re-key uses to recognise a key written between #148 and the
 #301 fix.

@@ -1,12 +1,21 @@
-//! #374: what decides identity did not move when the tokenizer was split.
+//! #374: what decides identity moves only when a change means it to.
 //!
 //! `fixtures/identity-pins.json` holds the canonical key and the order
 //! sequence of every input of `fixtures/canonicalization-cases.json` and of
 //! every text of the evaluation set (`fixtures/eval/`: corpus texts, both
 //! sides of each pair, queries), as the build at the commit the file names
-//! derived them. The first pins are those of origin/main at 649ad475, before
-//! the split. A store written by that build opens and matches the same way
-//! only while these stay equal.
+//! derived them. A store written by that build opens and matches the same
+//! way only while these stay equal.
+//!
+//! The first pins were those of origin/main at 649ad475, taken when the
+//! tokenizer was split into a search rule and an identity rule, and that
+//! split moved none. The identity half of #374 then moved them on purpose:
+//! identity reads a text without its outside marks, so each of the 588
+//! evaluation texts that end in a full stop which may go has the key and the
+//! order sequence of the text without it. No other pin moved: none of the
+//! inputs of `canonicalization-cases.json`, and not the two evaluation texts
+//! that end in `companion_of.`, where the last word would become a stopword.
+//! `lambo provision` re-keys a store written under the earlier pins.
 //!
 //! The values are frozen in the file; nothing here compares the function
 //! with itself. The small fixture is pinned in full. An evaluation text is

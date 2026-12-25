@@ -15,10 +15,11 @@ use crate::types::{Concept, ConceptType, EdgeType, LamboError, Node, NodeId};
 impl Graph {
     /// Verify every §5.7 invariant, collecting all violations into one error:
     /// session consistency, edge endpoints, natural-key uniqueness, one
-    /// concept per canonical key and word order (#375), finite
-    /// non-negative weights, the temporal chain, Derives coverage, and
-    /// acyclicity of `Causal ∪ Dependency` and, separately, of `Hierarchical`.
-    /// `Ok(())` when the graph is well-formed.
+    /// concept per canonical key and word order (#375), no concept on the
+    /// re-key placeholder of another (#374), finite non-negative weights, the
+    /// temporal chain, Derives coverage, and acyclicity of
+    /// `Causal ∪ Dependency` and, separately, of `Hierarchical`. `Ok(())`
+    /// when the graph is well-formed.
     pub fn assert_invariants(&self) -> Result<(), LamboError> {
         let mut v: Vec<String> = Vec::new();
         for (key, name) in &self.names {
@@ -199,6 +200,26 @@ impl Graph {
             }
         }
 
+        // The placeholder of another concept is no key a write gives. The
+        // re-key leaves such a session as it was (`Blocked::PlaceholderTaken`),
+        // so its other keys can be those of an older rule, which no other
+        // check sees (#374).
+        for c in self.concepts() {
+            if let Some(owner) = crate::store::rekey::placeholder_owner(c.lookup_key())
+                && self
+                    .concepts()
+                    .any(|other| other.id != c.id && other.id.to_string() == owner)
+            {
+                v.push(format!(
+                    "concept {} is stored under the re-key placeholder of concept {owner}, and \
+                     the re-key leaves such a session as it was. Stop every process on the \
+                     store and run `lambo provision --rekey`; its report gives the statement \
+                     that ends this",
+                    c.id
+                ));
+            }
+        }
+
         // One concept per canonical key and word order (#375, Lean
         // `Statement.LoadOk`): among the non-Observations under one lookup
         // key, no two are labels and no two have the same word order. An
@@ -238,13 +259,18 @@ impl Graph {
                                 "have the same word order"
                             },
                             // A build that does not read action keys misses
-                            // the action and writes its text again (#385).
+                            // the action and writes its text again (#385),
+                            // and one that reads a final full stop finds
+                            // another word order (#374). The re-key sets one
+                            // of the two aside.
                             if first.is_action() != second.is_action() {
                                 "; only one of them has an action key, so lambo 0.17.0 or \
-                                 earlier wrote to this session after a newer version did: stop \
-                                 it, and see \"Actions and word order\" in the migration guide"
+                                 earlier wrote to this session after a newer version did. \
+                                 Stop every process on the store and run `lambo provision \
+                                 --rekey`, which sets one of the two aside"
                             } else {
-                                ""
+                                ". Stop every process on the store and run `lambo provision \
+                                 --rekey`, which sets one of the two aside"
                             }
                         ));
                     }

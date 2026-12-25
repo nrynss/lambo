@@ -19,7 +19,7 @@ Run every step as written. Where a step names a placeholder in angle brackets, r
 - **The store, the ledger and the backups live outside the repository.** The ledger carries recall queries and concept text, so it has the store's hygiene rules (`docs/reference/cli.mdx`, "stdio versus HTTP for several clients"). Nothing from a rig reaches `evidence/` except through a curated export of aggregates.
 - **One supervised HTTP writer per rig, and no client starts a `serve`.** The supervisor (launchd or systemd) owns the writer's lifetime, so no client's exit takes memory away from the others. Every client is registered as a URL. A client registered with `command` instead of `url` starts its own stdio `serve`, which either proxies to the writer or, if it starts while the writer is restarting, takes the lease itself and couples the session to that client's lifetime.
 - **The writer binds loopback only.** On `127.0.0.1` with no `[[serve.credential]]` the serve needs no token. Binding anywhere else makes `lambo serve` refuse to start without a credential (`docs/reference/config.mdx`, "Authentication"); that is a separate change, not part of this runbook.
-- **The writer is stopped for any offline verb.** `lambo provision` refuses while any session is held (`docs/reference/cli.mdx`, "Provision a store"), and the session tools (`classify`, `split`, `verify`) read only a completed backup copy.
+- **The writer is stopped for any offline verb.** `lambo provision` refuses to change a store while any session is held (`docs/reference/cli.mdx`, "Provision a store"), and the session tools (`classify`, `split`, `verify`) read only a completed backup copy.
 
 ## Configuration
 
@@ -252,7 +252,7 @@ Open the backup with `?immutable=1` when checking it; `mode=ro` can fail with er
 "$RIG/bin/lambo-$V" --config "$RIG/lambo.toml" provision
 ```
 
-It is idempotent. It prints `sqlite schema provisioned (init_schema, idempotent)` and any re-key it did or skipped (`docs/reference/cli.mdx`, "Provision a store"). A refusal that names a held session means a writer still holds it: go back to step 3. Run any post-provision verb that step 1 of "Before you start" found, now, while the writer is stopped.
+It is idempotent. It prints `sqlite schema provisioned (init_schema, idempotent)` and any re-key it did or skipped (`docs/reference/cli.mdx`, "Provision a store"). From the version that stops reading outside marks (#374) on, this step is not optional: that binary refuses to start on a store it has not re-keyed, and a pre-#374 binary must not write to the store afterwards. Read the whole line. If it contains `BLOCKED`, a session will not load: settle the block as the line says and provision again before step 7. If it lists concepts or synonym rows it left, decide what to do with each. `docs/reference/migration.mdx`, "Outside marks", has each case. A refusal that names a held session means a writer still holds it: go back to step 3. Run any post-provision verb that step 1 of "Before you start" found, now, while the writer is stopped.
 
 7. Replace the first launch argument with the new binary path. The
    `plutil -replace ProgramArguments.0` command can insert a second path

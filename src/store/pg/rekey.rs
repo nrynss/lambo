@@ -1,4 +1,4 @@
-//! #148, #301 on Postgres and Cockroach: read, plan
+//! #148, #301, #374 on Postgres and Cockroach: read, plan
 //! ([`crate::store::rekey::plan_rekey`]) and write the re-key in one
 //! transaction. `lambo provision` runs it on both, after the schema.
 
@@ -8,8 +8,8 @@ use super::codec::backend;
 use super::dialect::Dialect;
 use super::PgStore;
 use crate::store::rekey::{
-    live_lease_err, placeholder_key, plan_rekey, KeyRow, NameRow, RekeyPlan, REKEY_MARKER_KEY,
-    REKEY_MARKER_VALUE,
+    live_lease_err, name_placeholder_key, placeholder_key, plan_rekey, KeyRow, NameRow, RekeyPlan,
+    REKEY_MARKER_KEY, REKEY_MARKER_VALUE,
 };
 use crate::types::StoreError;
 
@@ -20,20 +20,18 @@ impl<D: Dialect> PgStore<D> {
         // #171. `FOR UPDATE` on the marker row, when there is one, so a
         // concurrent forced re-key cannot withdraw it between this read and
         // the skip; without a row the concept scan below locks every concept.
-        if !force {
-            let marker: Option<String> =
-                sqlx::query_scalar("SELECT value FROM store_meta WHERE key = $1 FOR UPDATE")
-                    .bind(REKEY_MARKER_KEY)
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(backend)?;
-            if marker.as_deref() == Some(REKEY_MARKER_VALUE) {
-                tx.rollback().await.map_err(backend)?;
-                return Ok(RekeyPlan {
-                    skipped: true,
-                    ..RekeyPlan::default()
-                });
-            }
+        let marker: Option<String> =
+            sqlx::query_scalar("SELECT value FROM store_meta WHERE key = $1 FOR UPDATE")
+                .bind(REKEY_MARKER_KEY)
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(backend)?;
+        if !force && marker.as_deref() == Some(REKEY_MARKER_VALUE) {
+            tx.rollback().await.map_err(backend)?;
+            return Ok(RekeyPlan {
+                skipped: true,
+                ..RekeyPlan::default()
+            });
         }
         let rows: Vec<(uuid::Uuid, String, String, String, String)> = sqlx::query_as(
             "SELECT id, session_id, content, canonical_key, concept_type FROM concepts \
@@ -61,25 +59,26 @@ impl<D: Dialect> PgStore<D> {
                 .map_err(backend)?;
         let synonyms: HashMap<(String, String), String> =
             synonyms.into_iter().map(|(s, k, v)| ((s, k), v)).collect();
-        let names: Vec<(String, String, uuid::Uuid)> =
-            sqlx::query_as("SELECT session_id, name_key, node_id FROM concept_names")
+        let names: Vec<(String, String, uuid::Uuid, String)> =
+            sqlx::query_as("SELECT session_id, name_key, node_id, name FROM concept_names")
                 .fetch_all(&mut *tx)
                 .await
                 .map_err(backend)?;
         let names: Vec<NameRow> = names
             .into_iter()
-            .map(|(session_id, name_key, node_id)| NameRow {
+            .map(|(session_id, name_key, node_id, name)| NameRow {
                 session_id,
                 name_key,
                 node_id: node_id.to_string(),
+                name,
             })
             .collect();
         let plan = plan_rekey(&rows, &synonyms, &names);
-        if plan.changes.is_empty() {
-            record_marker(&mut tx, &plan).await?;
-            tx.commit().await.map_err(backend)?;
+        if !plan.changes_store(marker.as_deref()) {
+            tx.rollback().await.map_err(backend)?;
             return Ok(plan);
         }
+        // Before any change, the marker included.
         let live: Vec<(String, String)> = sqlx::query_as(
             "SELECT session_id, holder FROM session_leases WHERE expires_at > now()",
         )
@@ -87,31 +86,71 @@ impl<D: Dialect> PgStore<D> {
         .await
         .map_err(backend)?;
         if let Some((session, holder)) = crate::store::rekey::first_live_holder(&live) {
-            return Err(live_lease_err(session, holder, plan.changes.len()));
+            return Err(live_lease_err(session, holder));
         }
+        // Every changed row parks on its placeholder first, then takes its
+        // new key. A row that is already there (set aside by an earlier run)
+        // or that ends there (set aside by this one) skips that pass.
         for last in [false, true] {
             for change in &plan.changes {
+                let parked = placeholder_key(&change.id);
                 let (from, to) = if last {
-                    (placeholder_key(&change.id), change.new_key.clone())
+                    (&parked, &change.new_key)
                 } else {
-                    (change.old_key.clone(), placeholder_key(&change.id))
+                    (&change.old_key, &parked)
                 };
+                if from == to {
+                    continue;
+                }
                 let id = uuid::Uuid::parse_str(&change.id).map_err(backend)?;
                 let done = sqlx::query(
                     "UPDATE concepts SET canonical_key = $1 WHERE id = $2 AND canonical_key = $3",
                 )
-                .bind(&to)
+                .bind(to)
                 .bind(id)
-                .bind(&from)
+                .bind(from)
                 .execute(&mut *tx)
                 .await
                 .map_err(backend)?;
-                if done.rows_affected() != 1 {
-                    return Err(StoreError::Backend(format!(
-                        "rekey: concept {} changed under the re-key",
-                        change.id
-                    )));
-                }
+                changed_one(done.rows_affected(), || format!("concept {}", change.id))?;
+            }
+        }
+        for folded in &plan.folded_names {
+            let done = sqlx::query(
+                "DELETE FROM concept_names WHERE session_id = $1 AND name_key = $2 AND name = $3",
+            )
+            .bind(&folded.session_id)
+            .bind(&folded.old_key)
+            .bind(&folded.name)
+            .execute(&mut *tx)
+            .await
+            .map_err(backend)?;
+            changed_one(done.rows_affected(), || {
+                format!("durable name {:?}", folded.name)
+            })?;
+        }
+        for last in [false, true] {
+            for change in &plan.name_changes {
+                let parked = name_placeholder_key(&change.old_key);
+                let (from, to) = if last {
+                    (&parked, &change.new_key)
+                } else {
+                    (&change.old_key, &parked)
+                };
+                let done = sqlx::query(
+                    "UPDATE concept_names SET name_key = $1 \
+                     WHERE session_id = $2 AND name_key = $3 AND name = $4",
+                )
+                .bind(to)
+                .bind(&change.session_id)
+                .bind(from)
+                .bind(&change.name)
+                .execute(&mut *tx)
+                .await
+                .map_err(backend)?;
+                changed_one(done.rows_affected(), || {
+                    format!("durable name {:?}", change.name)
+                })?;
             }
         }
         record_marker(&mut tx, &plan).await?;
@@ -120,24 +159,34 @@ impl<D: Dialect> PgStore<D> {
     }
 }
 
-/// Record the clean re-key, or withdraw a stale record when this pass left a
-/// collision or a row kept from an empty key (#171, #301, [`REKEY_MARKER_KEY`]). Plain `INSERT .. ON CONFLICT`
-/// works on both Postgres and Cockroach.
+/// A guarded write must change exactly one row, or something wrote to the
+/// store under the re-key.
+fn changed_one(rows: u64, what: impl FnOnce() -> String) -> Result<(), StoreError> {
+    if rows == 1 {
+        return Ok(());
+    }
+    Err(StoreError::Backend(format!(
+        "rekey: {} changed under the re-key",
+        what()
+    )))
+}
+
+/// Record what this pass did (#171, #374, [`REKEY_MARKER_KEY`]): the clean
+/// value, or the open one when it reported something it left behind. Plain
+/// `INSERT .. ON CONFLICT` works on both Postgres and Cockroach.
 async fn record_marker(
     tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
     plan: &RekeyPlan,
 ) -> Result<(), StoreError> {
-    let query = if plan.is_clean() {
-        sqlx::query(
-            "INSERT INTO store_meta (key, value) VALUES ($1, $2) \
-             ON CONFLICT (key) DO UPDATE SET value = excluded.value",
-        )
-        .bind(REKEY_MARKER_KEY)
-        .bind(REKEY_MARKER_VALUE)
-    } else {
-        sqlx::query("DELETE FROM store_meta WHERE key = $1").bind(REKEY_MARKER_KEY)
-    };
-    query.execute(&mut **tx).await.map_err(backend)?;
+    sqlx::query(
+        "INSERT INTO store_meta (key, value) VALUES ($1, $2) \
+         ON CONFLICT (key) DO UPDATE SET value = excluded.value",
+    )
+    .bind(REKEY_MARKER_KEY)
+    .bind(plan.marker())
+    .execute(&mut **tx)
+    .await
+    .map_err(backend)?;
     Ok(())
 }
 

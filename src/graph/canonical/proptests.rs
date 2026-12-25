@@ -94,13 +94,61 @@ proptest! {
     /// joined by any runs of `-`, `_` or whitespace, have the same
     /// `canonical_key`. The model leaves out the invisible strip and NFC;
     /// the pieces here exercise both.
+    ///
+    /// Since #374 this is about the text once its outside marks are trimmed
+    /// (`Statement.keyO_eq_iff_perm`): [`canonical_key`] is the frozen
+    /// function on [`outer`] of the text, and the frozen function has the
+    /// property for every text. The key itself has it only for a text
+    /// `outer` leaves alone: `'x y'` loses its quotes and `y' 'x` does not,
+    /// and `lease.` loses its full stop where `lease.-` does not.
     #[test]
     fn canonical_key_ignores_order_and_separator_spelling(
         (pieces, shuffled, seps_a, seps_b, [lead_a, trail_a, lead_b, trail_b]) in spellings()
     ) {
         let a = join(&pieces, &seps_a, &lead_a, &trail_a);
         let b = join(&shuffled, &seps_b, &lead_b, &trail_b);
-        prop_assert_eq!(canonical_key(&a, |_| None), canonical_key(&b, |_| None), "{:?} vs {:?}", a, b);
+        let frozen = |s: &str| untrimmed_canonical_key(s, |_| None);
+        prop_assert_eq!(frozen(&a), frozen(&b), "{:?} vs {:?}", a, b);
+        for s in [&a, &b] {
+            prop_assert_eq!(canonical_key(s, |_| None), frozen(&outer(s)), "{:?}", s);
+            prop_assert_eq!(ordered_stems(s), untrimmed_ordered_stems(&outer(s)), "{:?}", s);
+        }
+        if outer(&a) == normal_form(&a).trim() && outer(&b) == normal_form(&b).trim() {
+            prop_assert_eq!(canonical_key(&a, |_| None), canonical_key(&b, |_| None), "{:?} vs {:?}", a, b);
+        }
+    }
+
+    /// `Statement.outer_words`, `outer_key`, `outer_idem` and
+    /// `outer_final_mark` (`formal/LamboProofs/Statement/Proofs.lean`), with
+    /// the real stemmer, stopwords and path test, on texts dense in outside
+    /// marks: a trim keeps every word of the order sequence, never empties a
+    /// key, is done once, and takes at most `MAX_OUTER_ROUNDS + 1` rounds.
+    /// A final mark that came off leaves the text it was added to.
+    #[test]
+    fn outer_keeps_words_and_keys_and_is_idempotent(
+        text in "[ \\\\_a-zA-Z0-9/'\"`().,;:!?\u{E9}\u{301}\u{200D}\u{3002}\u{201C}\u{201D}-]{0,24}",
+        mark in proptest::sample::select(&[".", ",", ";", "\u{3002}"][..]),
+    ) {
+        let trimmed = outer(&text);
+        prop_assert_eq!(&outer(&trimmed), &trimmed, "not idempotent for {:?}", text);
+        prop_assert_eq!(
+            ordered_stems(&text).len(),
+            untrimmed_ordered_stems(&text).len(),
+            "a word was lost from {:?}", text
+        );
+        prop_assert_eq!(
+            canonical_key(&text, |_| None).is_empty(),
+            untrimmed_canonical_key(&text, |_| None).is_empty(),
+            "the key of {:?}", text
+        );
+        let normal = normal_form(&text);
+        prop_assert!(outer_rounds(&normal).1 <= MAX_OUTER_ROUNDS + 1);
+        // One more final mark: if it comes off, what is left is the text.
+        let with = format!("{}{mark}", normal.trim());
+        let (after, rounds) = outer_rounds(&with);
+        if after != with && rounds <= MAX_OUTER_ROUNDS {
+            prop_assert_eq!(after, trimmed.as_str(), "{:?} with {:?}", text, mark);
+        }
     }
 
     /// The key is not degenerate: `Canonical.joinSp_ne_nil` (a text with a

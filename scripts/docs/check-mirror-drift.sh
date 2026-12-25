@@ -13,6 +13,7 @@
 #   docs/reference/mcp-transports.mdx <-> site/src/content/docs/mcp-transports.mdx
 #   docs/reference/operate-http-writer.mdx <-> site/src/content/docs/operate-http-writer.mdx
 #   docs/reference/troubleshoot-missing-memory.mdx <-> site/src/content/docs/troubleshoot-missing-memory.mdx
+#   docs/reference/agent-skill.mdx  <-> site/src/content/docs/agent-skill.mdx
 # The two copies of each pair are meant to carry the SAME shared prose, but they
 # are deliberately NOT byte-identical files: the site copies add Astro component
 # imports and a `/lambo/...` link prefix, and mcp.mdx's site copy carries a whole
@@ -33,6 +34,8 @@
 # reference, both copies already agreed, and nothing kept them that way.
 # macos.mdx (the macOS onboarding guide, #277) joined it when it was written,
 # so its two copies were never allowed to differ.
+# agent-skill.mdx joined it with #374, after a change to the name rule reached
+# the reference copy only.
 #
 # ## The normalisation's one asymmetric input (JE2E-10)
 #
@@ -151,6 +154,7 @@ check_pair formal-verification docs/reference/formal-verification.mdx site/src/c
 check_pair mcp-transports docs/reference/mcp-transports.mdx site/src/content/docs/mcp-transports.mdx
 check_pair operate-http-writer docs/reference/operate-http-writer.mdx site/src/content/docs/operate-http-writer.mdx
 check_pair troubleshoot-missing-memory docs/reference/troubleshoot-missing-memory.mdx site/src/content/docs/troubleshoot-missing-memory.mdx
+check_pair agent-skill docs/reference/agent-skill.mdx site/src/content/docs/agent-skill.mdx
 
 printf '\n'
 if [ "$fail" -eq 0 ]; then

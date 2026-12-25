@@ -402,6 +402,12 @@ mod imp {
         // `filename`, not a URL: a path holding `?` or `%` is a path (L5).
         let options = SqliteConnectOptions::new().filename(&copy).read_only(true);
         let store = SqliteStore::new(options);
+        // What an attach checks (#374): a store that was not provisioned
+        // for this build holds keys it does not read.
+        store
+            .preflight_schema()
+            .await
+            .map_err(|e| CliError::Runtime(redact_store(&e)))?;
         let session = SessionId::new(&c.session);
         let snapshot = match store.load_session(&session).await {
             Ok(s) => s,
@@ -449,7 +455,11 @@ mod imp {
     /// A store error, with an invariant message's text withheld (L3).
     pub(super) fn redact_store(e: &StoreError) -> String {
         match e {
-            StoreError::Invariant(m) => format!("store invariant: {}", redact(m)),
+            StoreError::Invariant(m) => format!(
+                "store invariant: {}; if an earlier version wrote to this store, `lambo \
+                 provision --rekey` repairs its keys or says what to do",
+                redact(m)
+            ),
             other => other.to_string(),
         }
     }

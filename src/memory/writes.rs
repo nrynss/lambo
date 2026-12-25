@@ -178,7 +178,9 @@ impl Memory {
 
     /// Declare the session's root goal (spec §9 drift anchor). Concepts the
     /// goal names are promoted to `Venerable` through the audited transition
-    /// path, so the promotion is durable.
+    /// path, so the promotion is durable. A goal text names a concept by its
+    /// exact content or stored key, or as a content reference with that text
+    /// would reach it ([`crate::graph::Graph::root_goal_concepts`]).
     pub fn set_root_goal(&self, goals: &[&str]) -> Result<(), LamboError> {
         let _writing = self.begin_write_sync()?;
         let value = serde_json::to_value(goals)

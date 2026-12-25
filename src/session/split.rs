@@ -12,7 +12,9 @@
 //!   in it, so each placed concept keeps its `origin_interaction` local.
 //! * **Identity.** Every row gets a new id per target, derived from the
 //!   split's inputs by SHA-256 ([`target_id`]). Ids are globally unique keys
-//!   in the SQL stores, so even a primary placement is remapped.
+//!   in the SQL stores, so even a primary placement is remapped. A concept
+//!   keeps its key, except one the re-key set aside: that key is the
+//!   placeholder of its id, and the copy gets that of the new id (#374).
 //! * **Edge ledger.** Every source edge gets exactly one category, computed
 //!   from the original primary assignments, never from final placements:
 //!   intra, cross-session Temporal (rebuilt), hub reattached, Derives
@@ -43,8 +45,9 @@
 //! * **Write intents.** Pending intents are refused (they are owed a
 //!   replay). Consumed ones are receipts only, so they are not migrated:
 //!   they are counted, and no payload text crosses into a target.
-//! * **Refusals.** Pending write intents, a canonization event or synonym
-//!   that resolves to no concept, sub-millisecond timestamps, non-finite
+//! * **Refusals.** Pending write intents, a canonization event that names no
+//!   concept, a synonym whose text leads to no label (an entity or a
+//!   resource that is not an action), sub-millisecond timestamps, non-finite
 //!   vectors or weights, a hard-provenance replica and any target that fails
 //!   [`Graph::from_snapshot`] stop the split before any write.
 
@@ -58,9 +61,10 @@ use uuid::Uuid;
 use super::plan::digest;
 use super::{validate_plan, ClassificationPlan, ClassifyError, ItemKind, ItemRef};
 use crate::graph::Graph;
+use crate::store::rekey::{placeholder_key, DELETE_SYNONYM_ROW};
 use crate::types::{
-    CanonizationEvent, Concept, ConceptType, DemotionReason, Edge, EdgeType, GcMark, GraphSnapshot,
-    Interaction, NodeId, SessionId, Synonym,
+    CanonizationEvent, Concept, DemotionReason, Edge, EdgeType, GcMark, GraphSnapshot, Interaction,
+    NodeId, SessionId, Synonym,
 };
 
 /// Version of the split transform. It is part of every derived id and of the
@@ -79,10 +83,10 @@ pub enum SplitError {
     Plan(#[from] ClassifyError),
     #[error("split refused: {0}")]
     Refused(String),
-    /// A refusal whose message lists ids (`message`), with an id-free
-    /// version (`counts`, by session) for callers that must not print ids,
-    /// such as `lambo session verify` with `--aggregate-only`. Displays
-    /// exactly as [`SplitError::Refused`] with `message`.
+    /// A refusal whose message lists ids or stored text (`message`), with a
+    /// version without them (`counts`, by session) for callers that must not
+    /// print them, such as `lambo session verify` with `--aggregate-only`.
+    /// Displays exactly as [`SplitError::Refused`] with `message`.
     #[error("split refused: {message}")]
     Withheld { message: String, counts: String },
     #[error("split report: {0}")]
@@ -435,35 +439,49 @@ fn chain_order(s: &GraphSnapshot) -> Vec<Uuid> {
     out
 }
 
-/// Resolve a synonym's alias chain to the concept it names.
-fn resolve_synonym<'a>(
-    start: &'a str,
-    aliases: &BTreeMap<&'a str, &'a str>,
-    by_key: &HashMap<&'a str, Vec<&'a Concept>>,
-) -> Result<Uuid, SplitError> {
+/// The label a synonym row's text reaches (#374): the one under the canonical
+/// key of the row's target, or of the next row's when the target is itself
+/// the text of a row. The target can be a key or a text. Only a label counts,
+/// since a text matches a statement or an action in its own word order only
+/// (#375). `None` when there is none.
+fn resolve_synonym(
+    start: &str,
+    aliases: &BTreeMap<&str, &str>,
+    labels: &HashMap<&str, Uuid>,
+) -> Result<Option<Uuid>, SplitError> {
     let mut seen = BTreeSet::new();
-    let mut key = start;
-    while let Some(next) = aliases.get(key) {
-        if !seen.insert(key) {
+    let mut text = start;
+    while let Some(&next) = aliases.get(text) {
+        if !seen.insert(text) {
             return refuse("a synonym alias chain is cyclic");
         }
-        key = *next;
+        text = next;
+        let key = crate::graph::canonical::canonical_key(text, |_| None);
+        if let Some(&label) = labels.get(key.as_str()) {
+            return Ok(Some(label));
+        }
     }
-    let candidates = by_key.get(key).map(Vec::as_slice).unwrap_or_default();
-    let mut rulings: Vec<_> = candidates
-        .iter()
-        .filter(|c| c.concept_type != ConceptType::Observation)
-        .collect();
-    // An action (#385) is the target only when no other concept is: rows are
-    // older than action keys.
-    if rulings.iter().any(|c| !c.is_action()) {
-        rulings.retain(|c| !c.is_action());
-    }
-    match (rulings.as_slice(), candidates) {
-        ([only], _) => Ok(only.id.0),
-        ([], [only]) => Ok(only.id.0),
-        ([], []) => refuse("a synonym resolves to no concept; it cannot be placed"),
-        _ => refuse("a synonym resolves to more than one concept; it cannot be placed"),
+    Ok(None)
+}
+
+/// The refusal for synonym rows whose text reaches no label. Binding the
+/// text as a durable name, the other remedy `lambo provision` gives, does not
+/// help here: a source with durable names is refused.
+fn unplaced_synonyms(session: &SessionId, sources: &[&str]) -> SplitError {
+    let refusal = |rows: &str| {
+        format!(
+            "a synonym resolves to no concept; it cannot be placed: the text of {} row(s) of \
+             session {session} leads to no entity or resource{rows}. Run `lambo provision` on \
+             the source if this version has not done so yet, delete each row that still leads \
+             nowhere ({}), then take a new backup and reclassify",
+            sources.len(),
+            DELETE_SYNONYM_ROW
+        )
+    };
+    let texts: Vec<String> = sources.iter().map(|s| format!("{s:?}")).collect();
+    SplitError::Withheld {
+        message: refusal(&format!(": {}", texts.join(", "))),
+        counts: refusal(""),
     }
 }
 
@@ -703,11 +721,13 @@ pub(super) fn build_validated(
         .filter(|e| e.edge_type == EdgeType::Temporal)
         .map(|e| ((e.source.0, e.target.0), e))
         .collect();
-    let mut by_key: HashMap<&str, Vec<&Concept>> = HashMap::new();
-    for c in &source.concepts {
-        // #385: an action is found under the canonical key of its text.
-        by_key.entry(c.lookup_key()).or_default().push(c);
-    }
+    // One label per key: the source graph was validated.
+    let labels: HashMap<&str, Uuid> = source
+        .concepts
+        .iter()
+        .filter(|c| c.is_label())
+        .map(|c| (c.lookup_key(), c.id.0))
+        .collect();
     let aliases: BTreeMap<&str, &str> = source
         .synonyms
         .iter()
@@ -722,8 +742,15 @@ pub(super) fn build_validated(
     let mut events: Vec<&CanonizationEvent> = source.canonization_events.iter().collect();
     events.sort_by_key(|e| (e.occurred_at, e.id.0));
     let mut synonym_concept: Vec<(&Synonym, Uuid)> = Vec::with_capacity(synonyms.len());
+    let mut unplaced: Vec<&str> = Vec::new();
     for s in synonyms {
-        synonym_concept.push((s, resolve_synonym(&s.source_key, &aliases, &by_key)?));
+        match resolve_synonym(&s.source_key, &aliases, &labels)? {
+            Some(concept) => synonym_concept.push((s, concept)),
+            None => unplaced.push(&s.source_key),
+        }
+    }
+    if !unplaced.is_empty() {
+        return Err(unplaced_synonyms(&source.session_id, &unplaced));
     }
     for ev in &source.canonization_events {
         if !concepts.contains_key(&ev.node_id.0) {
@@ -836,8 +863,19 @@ pub(super) fn build_validated(
                 counts.hub_copies += 1;
             }
             counts.vectors += usize::from(c.embedding.is_some());
+            let id = map("concept", c.id.0);
+            // #374: a row the re-key set aside is on the placeholder of its
+            // id, and only there does the next provision look at it again.
+            let own = placeholder_key(&c.id.to_string());
+            let canonical_key = if c.lookup_key() == own {
+                let new = placeholder_key(&id.to_string());
+                c.canonical_key.replacen(&own, &new, 1)
+            } else {
+                c.canonical_key.clone()
+            };
             snap_concepts.push(Concept {
-                id: map("concept", c.id.0),
+                id,
+                canonical_key,
                 session_id: sid.clone(),
                 origin_interaction: map("interaction", c.origin_interaction.0),
                 ..(*c).clone()

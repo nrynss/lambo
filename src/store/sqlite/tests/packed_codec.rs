@@ -114,6 +114,11 @@ async fn a_text_codec_store_is_refused_then_transcoded_once() {
 
     store.init_schema().await.unwrap();
     assert_eq!(codec(&store).await.as_deref(), Some(SQLITE_VECTOR_CODEC));
+    // #374: the store holds concepts and no re-key is recorded, so the
+    // attach is refused until provision's second half has run.
+    let err = store.preflight_schema().await.unwrap_err();
+    assert!(err.to_string().contains("were not re-keyed"), "{err}");
+    store.rekey_canonical_keys(false).await.unwrap();
     store.preflight_schema().await.unwrap();
     let after = blobs(&store).await;
     assert_eq!(after.len(), written.len());

@@ -1,8 +1,8 @@
 //! `formal/oracle/Statement.json`: Lean `Statement.orderF`, `same`,
-//! `accepts`, `actionKey` and `readKey`
-//! (`formal/LamboProofs/Statement/Spec.lean`, #375, #385, #402), with the
+//! `accepts`, `actionKey`, `readKey` and `outer`
+//! (`formal/LamboProofs/Statement/Spec.lean`, #375, #385, #402, #374), with the
 //! `Canonical` model's tables `stop0` and `stem0`, against `ordered_stems`,
-//! `same_concept` (`src/graph/canonical.rs`), `Graph::name_accepts`
+//! `same_concept` and `outer` (`src/graph/canonical.rs`), `Graph::name_accepts`
 //! (`src/graph/graph/names.rs`), `action_key` and `StoredKey::of`
 //! (`src/graph/stored_key.rs`). The model's kind `action` is
 //! `TextKind::Action` for a text, and for a stored concept a Resource under
@@ -15,12 +15,18 @@
 //! the replay binds the text itself as the name, which the rule must not
 //! read, and half of the cases give the text a synonym row to the target's
 //! content, which it must not follow.
+//!
+//! The model takes the two path tests of `outer` as parameters, and the
+//! vectors set both to false. So the replay first checks that
+//! `is_path_like` refuses every piece of an input that taking characters
+//! off its two ends can leave, which covers whatever a round could reach.
 
 use rust_stemmers::{Algorithm, Stemmer};
 use serde::Deserialize;
 
 use super::{precondition, vectors, Vectors};
-use crate::graph::canonical::{canonical_key, ordered_stems, same_concept, TextKind};
+use crate::graph::canonical::{canonical_key, ordered_stems, outer, same_concept, TextKind};
+use crate::graph::resource::is_path_like;
 use crate::graph::stored_key::{action_key, StoredKey};
 use crate::test_util::citations::{concept_with_id, graph};
 use crate::types::{Concept, ConceptName, ConceptType, Node, NodeId};
@@ -74,6 +80,16 @@ fn stored(content: &str, kind: TextKind) -> (crate::graph::Graph, Concept) {
     (g, c)
 }
 
+/// Whether any piece of `s` left by taking characters off its two ends is a
+/// path to `is_path_like`.
+fn reaches_a_path(s: &str) -> bool {
+    let cuts: Vec<usize> = s.char_indices().map(|(i, _)| i).chain([s.len()]).collect();
+    cuts.iter().any(|&from| {
+        cuts.iter()
+            .any(|&to| from < to && is_path_like(&s[from..to]))
+    })
+}
+
 /// Replay this model's vectors; run by `super::oracle`, not a test of its
 /// own, so it cannot be ignored or gated alone.
 pub(super) fn replay() {
@@ -118,6 +134,13 @@ pub(super) fn replay() {
 
     v.replay("Lambo.Statement.actionKey", |s: &String| {
         action_key(&canonical_key(s, |_| None), &ordered_stems(s))
+    });
+
+    v.replay("Lambo.Statement.outer", |s: &String| {
+        precondition("Statement", !s.contains('\'') && !reaches_a_path(s), || {
+            format!("{s:?} has an apostrophe or reaches a path, which the vectors leave out")
+        });
+        outer(s)
     });
 
     v.replay(

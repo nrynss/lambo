@@ -1,5 +1,5 @@
 /-
-# Statement identity: when a canonical-key hit is the same concept (#375, #385, #402, #403)
+# Statement identity: when a canonical-key hit is the same concept (#374, #375, #385, #402, #403)
 
 The rule #375's Rust implements. Before #375 every key hit was a match: `canonicalize` returned
 the key's holder without reading its content, so a Logic `the embedder depends on the store` was
@@ -19,8 +19,19 @@ between a label in another word order and a sentence in its own. A sentence that
 name is the name's target only in the word order of the target's own content, and is refused
 otherwise (#402).
 
+Identity reads a text without its outside marks (#374). `outer` trims the whole text before the
+key or the order sequence reads it: a final `.`, `,` or `;`, and one pair of quotes, backticks or
+round brackets around everything, again and again; marks inside the text stay. One round
+(`trimStep`) keeps its candidate only if the order sequence keeps its length (`wordsKept`), the key
+is not empty (`keyKept`) and what is left is not a path (`pathLeft`). The key, the order sequence,
+the name key and both halves of an action key are `Canonical.keyF` and `orderF` on the trimmed text
+(`keyO`, `orderO`, `nameKeyO`), so every result below that takes the order sequence as a parameter
+holds for `orderO`, and `orderF_eq_tokensF` and `actionKey_iff` are about the trimmed text.
+
 Rust: every place that decides identity by key or by a durable name.
-* `ordered_stems` (`orderF`), `TextKind` (`Kind`), `is_label`, `same_concept` (`same`) and
+* `outer` with `outer_rounds` and `outer_candidate`, `canonical_key` (`keyO`), and `name_key`
+  (`nameKeyO`, `src/graph/graph/names.rs`);
+* `ordered_stems` (`orderO`; `untrimmed_ordered_stems` is `orderF`), `TextKind` (`Kind`), `is_label`, `same_concept` (`same`) and
   `canonicalize` with its
   write-step form `canonicalize_in_call` and its name leg `name_leg` (`lookup`), in
   `src/graph/canonical.rs`; `Graph::match_concept` (`matchText`), its answer `ConceptMatch` and
@@ -50,11 +61,17 @@ Rust: every place that decides identity by key or by a durable name.
   (`src/graph/resource.rs`), `resolve`, `resolve_dependency`, `unresolved_ids`, `own_action` and
   `Call::refuse_ambiguous` (`src/graph/action.rs`); the name checks of
   a derive over the dry run's ends (`validate_planned`, `src/graph/cite.rs`);
-* `resolve_reference_scoped` (`src/surface/resolve.rs`) and the retract target
-  (`resolve_concept`, `src/memory/writes.rs`);
+* `resolve_reference_scoped` and its key leg `concepts_by_text` (`src/surface/resolve.rs`), which
+  the match of a root goal asks too, and the retract target (`resolve_concept`,
+  `src/memory/writes.rs`);
 * the cross-layer dedupe (`HitIdentity`, `merge`, `src/recall/layered.rs`), the type guard of
-  `canon alias-preview --similar` (`detect_similar`, `src/canon/similar.rs`) and `plan_rekey`
-  with `Held::same` (`same` on rows, `src/store/rekey.rs`);
+  `canon alias-preview --similar` (`detect_similar`, `src/canon/similar.rs`);
+* the re-key of `lambo provision`, `plan_rekey` and `plan_session` with `Held::same` (`same` on
+  rows), `placeholder_key` and `NameRow` (`src/store/rekey.rs`): names take the key their spelling
+  has now (`planNames`, or the session is blocked, `nameBlocked`), plain rows move by rounds
+  (`newlyRefused`), of two rows that stay and are one concept the later is set aside (`setAside`,
+  `planRows`), and an action key gets its order half again (`storedAfter`, or is reported,
+  `stale`);
 * the stored key of an action (`src/graph/stored_key.rs`): `action_key` (`actionKey`),
   `StoredKey::of` (`readKey`), `Concept::lookup_key` and `Concept::is_action` (`ofRow`),
   `Concept::is_label`, and `action_key_error` (`ActionRowsOk`), which the insert gate and the load
@@ -82,9 +99,8 @@ Results:
   is a stored concept stays that concept, or is refused as ambiguous, whatever concepts and names
   are added later, as long as its key does not change, with two exceptions
   (`call_observation_moves`, `name_beside_row_moves_label` in `Examples.lean`).
-* `insert_uniq`, `create_uniq`, `uniq_mono`, `rekey_plan_uniq`: the invariant `Uniq` (the load
-  check, `LoadOk`) is kept by the insert gate, by match-or-create, by removal and by a whole
-  re-key plan. `create_names_ok`: match-or-create never makes a concept whose key a durable name
+* `insert_uniq`, `create_uniq`, `uniq_mono`: the invariant `Uniq` (the load check, `LoadOk`) is
+  kept by the insert gate, by match-or-create and by removal. `create_names_ok`: match-or-create never makes a concept whose key a durable name
   holds, whether the name's text was matched or refused, so the insert gate's name check never
   refuses one.
 * `sentence_match_unique`, `two_matches`: a sentence has at most one match; a label can have
@@ -110,6 +126,18 @@ Results:
   name is the name's target only in the target's word order. `actionKey_iff`, `actionKey_apart`:
   its stored key determines its canonical key and word order, and is no other concept's key.
   `write_keyOk`, `ofRow_toRow`: it reads back as the same action.
+* `outer_words`, `outer_key`: the trim drops no word of the order sequence and leaves no key
+  empty. `outer_path`, `outer_bare_path`: a trim leaves a path only by taking a final mark off one
+  with whitespace in it. `outer_idem`: once is enough. `outer_final_mark`: a text with and without
+  one final mark is one text, when the mark may go. `keyO_eq_iff_perm`: two texts share a key
+  exactly when the stems of their trimmed texts form one multiset. `nameKeyO_none_iff`: a name
+  loses its key only when it trims to an id.
+* The re-key. `rekey_plan_load`: the concept rows pass the load check, with nothing asked of the
+  rows that stay. `rekey_turn`: a row is refused, or set aside, exactly when at its turn it is the
+  same concept as a row already held. `rekey_names_load`, `blocked_never_loads`: the names pass
+  when none is blocked, and with a blocked name no keys of the name rows load the session.
+  `rekey_action_rows`, `rekey_reads_back`: the action rows pass exactly when none was reported,
+  and the stores then read back the plan's rows.
 * `index_of_load`: rows that pass the load check satisfy the stores' unique index. The load check
   has two parts for this: `LoadOk` of the rows as read, and that each action key is on a Resource
   and carries the word order of its row's content (`ActionRowsOk`). Writes make only such rows
@@ -135,11 +163,20 @@ stay key-only: each is asked as a label, and so are the `produces`, `modifies` a
 texts of a `record_action`.
 
 Boundary: the order sequence is computed from content at compare time and is a parameter
-(`ord`) of the graph results, so a change of tokenizer (#374) changes it for every stored
-concept at once; nothing here says `Uniq` survives that, and `rekey_plan_uniq` asks for the new
-sequence to be checked on the rows that keep their key. A text's synonym row is an input: `a.key`
-is the key the row's target text gives, and the row itself is not modelled, nor is the import of
-legacy rows (`upgrade`). Not modelled either: that a refusal of one text refuses its whole call; what a
+(`ord`) of the graph results, so a change of rule changes it for every stored concept at once;
+`Uniq` survives that only through the re-key (`rekey_plan_load`). Of `outer`: ASCII marks only,
+where the Rust also trims the final marks of other scripts and curly quotes and guillemets, after
+it has erased invisible characters and applied NFC; whitespace alone is trimmed at the ends, so a
+`-` or `_` behind a final mark keeps it; the Rust stops after `MAX_OUTER_ROUNDS` (32) rounds and
+then reads the text as typed, where `outer` here runs every round, so `outer_final_mark` does not
+hold for the Rust past the bound (`x` and 32 `;` is `x`, and with 33 it is not); both path tests
+are parameters (`PathTests`), and every result but `outer_bare_path` holds for any two; a scoped
+path's key skips `outer`; the search rule of #374 (`normalize_tokens`) only ranks and is not modelled. Of the
+re-key: the rows are given in id order; a name's stored key is taken to be the new key or an old
+form of its spelling; the list of synonym rows whose text reaches no label, the marker, the attach
+gate and the load check that refuses a session with a taken placeholder (`placeholderTaken`) are
+not modelled. A text's synonym row is an input: `a.key` is the key the row's target text gives, and
+the row itself is not modelled, nor is the import of legacy rows (`upgrade`). Not modelled either: that a refusal of one text refuses its whole call; what a
 name's refusal tells the caller besides the target (`stored_as`, `own_words`); the
 rule that one text listed under two types in a call is one concept or the call is refused
 (`ReferenceRefusalKind::TypedTwice`), and that a call's label texts are asked again once all of it
@@ -164,7 +201,8 @@ import LamboProofs.Canonical
 
 namespace Lambo.Statement
 
-open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty joinSp canonicalKeyF)
+open Lambo.Canonical (Text Token words camel lowerA stemOrKeep dropEmpty joinSp canonicalKeyF isWs
+  trim tokensF keyF idShaped)
 
 /-! ## The order sequence -/
 
@@ -183,11 +221,119 @@ def keepOrder (stop : Token → Bool) : List Token → List Token
     ([w].filter (fun t => !stop (lower t)) ++
       ws.filter (fun t => !stop (lower t) || t == ['A'])).map lower
 
-/-- `ordered_stems` (`src/graph/canonical.rs`): the kept words in the order
-written, stemmed as `key_tokens` stems them, empty stems dropped. Never sorted, and no
-synonym lookup. -/
+/-- `untrimmed_ordered_stems` (`src/graph/canonical.rs`), which `ordered_stems` asks with the
+trimmed text (`orderO`): the kept words in the order written, stemmed as `key_tokens` stems them,
+empty stems dropped. Never sorted, and no synonym lookup. -/
 def orderF (stop : Token → Bool) (stem : Token → Token) (s : Text) : List Token :=
   dropEmpty ((keepOrder stop (written s)).map (stemOrKeep stem))
+
+/-! ## The outside marks (#374)
+
+Identity reads a text through `outer`. One round takes the candidate (`dropFinal`, else `unwrap`)
+and keeps it only if no word is lost, the key is not empty and no path is left. -/
+
+/-- A mark that ends a text (`FINAL_MARKS`, its ASCII part). -/
+def finalMark (c : Char) : Bool := c == '.' || c == ',' || c == ';'
+
+/-- A final `.` stays after another `.`, a `/`, a `\` or whitespace: `./...`, `HEAD..`, `docs/.`,
+`cd .`. -/
+def dotStays (p : Char) : Bool := p == '.' || p == '/' || p == '\\' || isWs p
+
+/-- A quote that opens and closes a pair (`QUOTE_PAIRS`, its ASCII part). -/
+def isQuote (c : Char) : Bool := c == '"' || c == '`' || c == '\''
+
+/-- Round brackets balance from depth `d`: never below zero, zero at the end. -/
+def balanced : Nat → Text → Bool
+  | d, [] => d == 0
+  | d, c :: cs =>
+    if c == '(' then balanced (d + 1) cs
+    else if c == ')' then d != 0 && balanced (d - 1) cs
+    else balanced d cs
+
+/-- The text without its final mark, when it has one that may go and a character before it
+(`outer_candidate`, first half). -/
+def dropFinal (t : Text) : Option Text :=
+  match t.getLast?, t.dropLast.getLast? with
+  | some c, some p => if finalMark c && !(c == '.' && dotStays p) then some t.dropLast else none
+  | _, _ => none
+
+/-- The inside of a text that one pair wraps: quotes with no such quote inside, or round brackets
+whose inside balances (`outer_candidate`, second half). -/
+def unwrap : Text → Option Text
+  | [] => none
+  | o :: rest =>
+    match rest.getLast? with
+    | none => none
+    | some c =>
+      if (isQuote o && c == o && !rest.dropLast.contains o) ||
+          (o == '(' && c == ')' && balanced 0 rest.dropLast)
+      then some rest.dropLast else none
+
+/-- One round on a trimmed text: the candidate, if the test `ok cand t` lets it through. -/
+def trimStep (ok : Text → Text → Bool) (t : Text) : Option Text :=
+  ((dropFinal t).or (unwrap t)).filter (fun cand => ok cand t)
+
+/-- Rounds until none applies; the number bounds them. -/
+def outerGo (ok : Text → Text → Bool) : Nat → Text → Text
+  | 0, s => trim s
+  | n + 1, s =>
+    match trimStep ok (trim s) with
+    | some cand => outerGo ok n cand
+    | none => trim s
+
+/-- The trim under a test `ok`. Every round shortens the text, so its length bounds them. -/
+def outerWith (ok : Text → Text → Bool) (s : Text) : Text := outerGo ok s.length s
+
+/-- The word test: the order sequence keeps its length, so no word is lost. -/
+def wordsKept (stop : Token → Bool) (stem : Token → Token) (cand t : Text) : Bool :=
+  (orderF stop stem cand).length == (orderF stop stem t).length
+
+/-- The key test: the trimmed text still has a key. -/
+def keyKept (stop : Token → Bool) (stem : Token → Token) (cand : Text) : Bool :=
+  !(tokensF stop stem cand).isEmpty
+
+/-- The two path tests, each asked of the trimmed candidate: what may not be left when a pair is
+taken off, and what may not be left when a final mark is. -/
+structure PathTests where
+  inPair : Text → Bool
+  beforeMark : Text → Bool
+
+/-- The two tests `outer_rounds` makes from `is_path_like`, which is `isPath` here. It accepts an
+anchored path with spaces in it, and so any sentence that starts with such a path. A sentence must
+still lose its final mark, so there the test also asks that no whitespace is left. -/
+def pathTests (isPath : Text → Bool) : PathTests where
+  inPair := isPath
+  beforeMark := fun t => !t.any isWs && isPath t
+
+/-- Whether the round that takes `t` to `cand` leaves a path, by the test of its step. -/
+def pathLeft (path : PathTests) (cand t : Text) : Bool :=
+  if (dropFinal t).isSome then path.beforeMark (trim cand) else path.inPair (trim cand)
+
+/-- `outer` (`src/graph/canonical.rs`): the text identity reads, for a text of at most
+`MAX_OUTER_ROUNDS` rounds. -/
+def outer (path : PathTests) (stop : Token → Bool) (stem : Token → Token) : Text → Text :=
+  outerWith (fun cand t =>
+    wordsKept stop stem cand t && (keyKept stop stem cand && !pathLeft path cand t))
+
+/-- `ordered_stems`: `orderF` on the trimmed text. -/
+def orderO (path : PathTests) (stop : Token → Bool) (stem : Token → Token) (s : Text) :
+    List Token :=
+  orderF stop stem (outer path stop stem s)
+
+/-- `canonical_key(s, |_| None)`: `Canonical.keyF` on the trimmed text. -/
+def keyO (path : PathTests) (stop : Token → Bool) (stem : Token → Token) (s : Text) : Text :=
+  keyF stop stem (outer path stop stem s)
+
+/-- `name_key` (`src/graph/graph/names.rs`): the size check, the key of the trimmed name, and the
+id check on the name as typed and on the trimmed name, so `deadbeef.` is refused as `deadbeef`
+is. -/
+def nameKeyO (path : PathTests) (sizeOk isUuid : Text → Bool) (stop : Token → Bool)
+    (stem : Token → Token) (s : Text) : Option Text :=
+  if sizeOk s = false then none
+  else
+    let k := keyO path stop stem s
+    if k.isEmpty || idShaped isUuid (trim s) || idShaped isUuid (outer path stop stem s) then none
+    else some k
 
 /-! ## Concepts and the match -/
 
@@ -376,7 +522,7 @@ def refCands (ord : τ → ω) (g : List (Concept ι κ τ)) (key : κ) (text : 
   g.filter (fun c => eligible ([] : List ι) c &&
     same ord { kind := .entity, key := key, content := text } c.toItem)
 
-/-- The key leg of `resolve_reference_scoped`: exactly one candidate resolves; none is missing,
+/-- The key leg of `resolve_reference_scoped` (`concepts_by_text`): exactly one candidate resolves; none is missing,
 several are refused as ambiguous. -/
 def resolveRef (ord : τ → ω) (g : List (Concept ι κ τ)) (key : κ) (text : τ) : Resolved ι :=
   match refCands ord g key text with
@@ -425,6 +571,99 @@ def newlyRefused (ord : τ → ω) (new : ι → Option κ) (refused : List ι)
   let live := rows.filter (eligible ([] : List ι))
   rekeyRound ord ((live.filter (fun c => !moves new refused c)).map (·.toItem))
     ((live.filter (moves new refused)).map (rekeyed new refused))
+
+/-- The rows a round holds from its start: every non-Observation that does not move. -/
+def stayers (new : ι → Option κ) (refused : List ι) (rows : List (Concept ι κ τ)) :
+    List (Concept ι κ τ) :=
+  (rows.filter (eligible ([] : List ι))).filter (fun c => !moves new refused c)
+
+/-- Step 4: the rows that stay, taken in id order under the new order sequence. One that is the
+same concept as an earlier one is set aside. -/
+def setAside (ord : τ → ω) (new : ι → Option κ) (refused : List ι)
+    (rows : List (Concept ι κ τ)) : List ι :=
+  rekeyRound ord [] (stayers new refused rows)
+
+/-- A row after the plan: on its placeholder key if it was set aside, else as step 2 leaves it.
+An action that is set aside is still an action, with the placeholder as its canonical key. -/
+def planned (ph : ι → κ) (new : ι → Option κ) (refused aside : List ι) (c : Concept ι κ τ) :
+    Concept ι κ τ :=
+  if c.id ∈ aside then { c with key := ph c.id } else rekeyed new refused c
+
+/-- The key a row may move to in step 2: the one its text has now, when its stored key is another
+and is an old form of its text's key (`old`) or the row's own placeholder. So a row an earlier run
+set aside is taken up again, and gets its key once no other row is the same concept. -/
+def candidate (old : τ → κ → Bool) (now : τ → κ) (ph : ι → κ) (c : Concept ι κ τ) : Option κ :=
+  if (old c.content c.key || decide (c.key = ph c.id)) && decide (c.key ≠ now c.content)
+  then some (now c.content) else none
+
+/-- The new keys of a session's rows, by id. -/
+def newOf (old : τ → κ → Bool) (now : τ → κ) (ph : ι → κ) (rows : List (Concept ι κ τ)) (i : ι) :
+    Option κ :=
+  (rows.find? (fun c => decide (c.id = i))).bind (candidate old now ph)
+
+/-- Whether a row holds the placeholder of another. A row's own does not count: an earlier run put
+it there. -/
+def placeholderTaken (ph : ι → κ) (rows : List (Concept ι κ τ)) : Bool :=
+  rows.any (fun c => rows.any (fun d => decide (d.id ≠ c.id) && decide (d.key = ph c.id)))
+
+/-- Steps 2 and 4 for one session: the rows the plan writes, or `none` for a session blocked by a
+taken placeholder, of which nothing is written. -/
+def planRows (ord : τ → ω) (ph : ι → κ) (new : ι → Option κ) (refused : List ι)
+    (rows : List (Concept ι κ τ)) : Option (List (Concept ι κ τ)) :=
+  if placeholderTaken ph rows then none
+  else some (rows.map (planned ph new refused (setAside ord new refused rows)))
+
+/-- What a round holds once it has taken the rows `cs`: what it held, and each row not refused. -/
+def heldAfter (ord : τ → ω) : List (Item κ τ) → List (Concept ι κ τ) → List (Item κ τ)
+  | held, [] => held
+  | held, c :: cs =>
+    if held.any (same ord c.toItem) then heldAfter ord held cs
+    else heldAfter ord (c.toItem :: held) cs
+
+section Names
+
+variable {ι κ τ σ : Type} [DecidableEq ι] [DecidableEq κ]
+
+/-- A row of `concept_names`: the key, the concept the name is bound to, and the spelling the key
+is derived from. A store holds one row per key. -/
+structure NameRow (ι κ σ : Type) where
+  key : κ
+  target : ι
+  spelling : σ
+  deriving DecidableEq
+
+/-- What `Graph::assert_invariants` asks of the durable names: each key is the one `name_key`
+derives from the spelling (`nk`, `none` when it refuses the spelling), no two rows share a key,
+and no concept but the target holds a name's key. `g` is the concepts as read, an action under its
+canonical key. -/
+def NamesLoad (nk : σ → Option κ) (g : List (Concept ι κ τ)) (names : List (NameRow ι κ σ)) :
+    Prop :=
+  (∀ r ∈ names, nk r.spelling = some r.key) ∧
+    (∀ r ∈ names, ∀ r' ∈ names, r.key = r'.key → r = r') ∧
+    ∀ r ∈ names, ∀ c ∈ g, c.key = r.key → c.id = r.target
+
+/-- A name the re-key cannot move, the three blocked cases: `name_key` refuses its spelling now,
+which happens when the spelling trims to an id (`Spec.nameKeyO_none_iff`); another name, bound to another
+concept, has the same new key; or a concept other than its target holds that key after steps 2 to
+4. -/
+def nameBlocked (nk : σ → Option κ) (g : List (Concept ι κ τ)) (names : List (NameRow ι κ σ))
+    (r : NameRow ι κ σ) : Bool :=
+  match nk r.spelling with
+  | none => true
+  | some k =>
+    names.any (fun r' => decide (nk r'.spelling = some k) && decide (r'.target ≠ r.target)) ||
+      g.any (fun c => decide (c.key = k) && decide (c.id ≠ r.target))
+
+/-- The first row of each key: a second spelling of one name is folded into the first. -/
+def foldNames : List (NameRow ι κ σ) → List (NameRow ι κ σ)
+  | [] => []
+  | r :: rs => r :: (foldNames rs).filter (fun r' => decide (r'.key ≠ r.key))
+
+/-- Step 1, for a session with no blocked name: every name on the key its spelling has now. -/
+def planNames (nk : σ → Option κ) (names : List (NameRow ι κ σ)) : List (NameRow ι κ σ) :=
+  foldNames (names.map (fun r => { r with key := (nk r.spelling).getD r.key }))
+
+end Names
 
 /-! ## The stored key of an action (#385)
 
@@ -485,6 +724,22 @@ no concept's key is: a synonym row that is gone since may have given it. -/
 def ActionRowsOk (ord : τ → List Token) (rows : List (Concept ι Text τ)) : Prop :=
   ∀ r ∈ rows, ∀ k o, readKey r.key = some (k, o) →
     r.kind = .resource ∧ o = joinSp (ord r.content)
+
+/-- Step 3's report: a stored key of the action form that is not on a Resource, or whose order
+half is neither the old order sequence of the row's content nor the new one. The row is left. -/
+def stale (ordOld ordNew : τ → List Token) (r : Concept ι Text τ) : Bool :=
+  match readKey r.key with
+  | none => false
+  | some (_, o) =>
+    decide (r.kind ≠ .resource) ||
+      (decide (o ≠ joinSp (ordOld r.content)) && decide (o ≠ joinSp (ordNew r.content)))
+
+/-- A stored row after the re-key: read (`ofRow`), given the plan's key, and written back with the
+new order sequence (`toRow`), so an action's order half is always the new one. A reported row is
+left as it is. -/
+def storedAfter (ordOld ordNew : τ → List Token) (plan : Concept ι Text τ → Concept ι Text τ)
+    (r : Concept ι Text τ) : Concept ι Text τ :=
+  if stale ordOld ordNew r then r else toRow ordNew (plan (ofRow r))
 
 /-- A stemmer that puts no separator in a stem, the stem of `a` included: `orderF` stems an `A`
 that `NoSep` does not cover, because `a` is a stopword. -/
@@ -577,19 +832,6 @@ abbrev Spec.uniq_mono : Prop :=
     (∀ c ∈ g', c ∈ g) →
     (∀ i ∈ call', i ∈ call) →
     Uniq ord call' g'
-
-/-- A whole re-key plan keeps the load check. When a round refuses nothing more (`plan_rekey`'s
-loop exit), the plan's result passes it, rows that trade or share new keys included, provided the
-rows that keep their key pass it among themselves. `ord` is the order sequence after the change:
-if only keys change, the rows passed the check before, so those that stay do too (`uniq_mono`);
-if the tokenizer changes (#374), the planner has to check the rows that stay. Whatever else
-refuses a row first (its placeholder, a durable name) only adds to `refused`. -/
-abbrev Spec.rekey_plan_uniq : Prop :=
-  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
-    (new : ι → Option κ) (refused : List ι) (rows : List (Concept ι κ τ)),
-    LoadOk ord (rows.filter (fun c => !moves new refused c)) →
-    newlyRefused ord new refused rows = [] →
-    LoadOk ord (rows.map (rekeyed new refused))
 
 /-- What a durable name accepts. A text that reaches a name, by its key read without synonyms or
 else through them, is that name's target, and nothing is created, when it is a label (any order,
@@ -875,5 +1117,138 @@ abbrev Spec.index_of_load : Prop :=
     LoadOk ord (rows.map ofRow) →
     ActionRowsOk ord rows →
     IndexOk rows
+
+/-- The trim never drops a word: the order sequence is as long as that of the text as typed, so a
+text whose last word would become a stopword (`the flag is on.`) or an empty stem keeps its
+mark. -/
+abbrev Spec.outer_words : Prop :=
+  ∀ (path : PathTests) (stop : Token → Bool) (stem : Token → Token) (s : Text),
+    (orderO path stop stem s).length = (orderF stop stem s).length
+
+/-- No key becomes empty: a text that has a key as typed has one after the trim, so
+`reject_empty_key` refuses nothing the trim made. -/
+abbrev Spec.outer_key : Prop :=
+  ∀ {stop : Token → Bool} {stem : Token → Token} (path : PathTests),
+    Lambo.Canonical.NoSep stop stem →
+    ∀ (s : Text), keyF stop stem s ≠ [] →
+    keyO path stop stem s ≠ []
+
+/-- When the trimmed text is a path, the text as typed was that path, or the last round took a
+final mark off it and the test of that step let it through. A pair taken off never leaves a
+path. -/
+abbrev Spec.outer_path : Prop :=
+  ∀ (path : PathTests) (stop : Token → Bool) (stem : Token → Token) (s : Text),
+    path.inPair (outer path stop stem s) = true →
+    outer path stop stem s = trim s ∨
+      (path.beforeMark (outer path stop stem s) = false ∧
+        ∃ t, (dropFinal t).map trim = some (outer path stop stem s))
+
+/-- With the Rust's two tests no trim leaves a path without whitespace, so the Entity
+`src/foo.rs.` is not taken for the file `src/foo.rs`. -/
+abbrev Spec.outer_bare_path : Prop :=
+  ∀ (isPath : Text → Bool) (stop : Token → Bool) (stem : Token → Token) (s : Text),
+    isPath (outer (pathTests isPath) stop stem s) = true →
+    (outer (pathTests isPath) stop stem s).any isWs = false →
+    outer (pathTests isPath) stop stem s = trim s
+
+/-- Trimming once is enough: every caller may trim a text that was trimmed before. -/
+abbrev Spec.outer_idem : Prop :=
+  ∀ (path : PathTests) (stop : Token → Bool) (stem : Token → Token) (s : Text),
+    outer path stop stem (outer path stop stem s) = outer path stop stem s
+
+/-- A text with and without one final mark is one text to identity, so one key and one order,
+when the mark may go: a `.` does not follow a `.`, `/`, `\` or whitespace, no word is lost, the
+text has a key and it is no path the test of the final mark keeps. -/
+abbrev Spec.outer_final_mark : Prop :=
+  ∀ (path : PathTests) (stop : Token → Bool) (stem : Token → Token) {s : Text} {c p : Char},
+    finalMark c = true →
+    (s.dropWhile isWs).getLast? = some p →
+    (c == '.' && dotStays p) = false →
+    (orderF stop stem s).length = (orderF stop stem (s ++ [c])).length →
+    tokensF stop stem s ≠ [] →
+    path.beforeMark (trim s) = false →
+    outer path stop stem (s ++ [c]) = outer path stop stem s
+
+/-- Two texts share a key exactly when the nonempty stems of their trimmed texts form the same
+multiset. -/
+abbrev Spec.keyO_eq_iff_perm : Prop :=
+  ∀ {stop : Token → Bool} {stem : Token → Token} (path : PathTests),
+    Lambo.Canonical.NoSep stop stem →
+    ∀ (a b : Text), (keyO path stop stem a = keyO path stop stem b ↔
+      (tokensF stop stem (outer path stop stem a)).Perm
+        (tokensF stop stem (outer path stop stem b)))
+
+/-- A name that had a key as typed has none exactly when its trimmed text has the shape of an id
+(`deadbeef.`). It never gets an empty key. -/
+abbrev Spec.nameKeyO_none_iff : Prop :=
+  ∀ {stop : Token → Bool} {stem : Token → Token} (path : PathTests) (sizeOk isUuid : Text → Bool),
+    Lambo.Canonical.NoSep stop stem →
+    ∀ {s k : Text}, Lambo.Canonical.nameKeyF sizeOk isUuid stop stem s = some k →
+    (nameKeyO path sizeOk isUuid stop stem s = none ↔
+      idShaped isUuid (outer path stop stem s) = true)
+
+/-- Which row keeps its old key: a round refuses the row `c` exactly when, at its turn, `c` is the
+same concept as a row it holds, one held from the start or an earlier one it did not refuse. By
+the same test in `setAside`, of two rows that stay and are one concept the later is set aside. -/
+abbrev Spec.rekey_turn : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (held : List (Item κ τ)) (pre post : List (Concept ι κ τ)) (c : Concept ι κ τ),
+    (∀ d ∈ pre ++ post, d.id ≠ c.id) →
+    (c.id ∈ rekeyRound ord held (pre ++ c :: post) ↔
+      ∃ x ∈ heldAfter ord held pre, same ord c.toItem x = true)
+
+/-- After the plan the concept rows pass the load check, whatever the rows that stay: when a
+round refuses nothing more (`plan_rekey`'s loop exit), two rows have two placeholders and no rule
+derives one (`placeholder_key`). `ord` is the order sequence of the current rule. -/
+abbrev Spec.rekey_plan_load : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω) (ph : ι → κ)
+    (new : ι → Option κ) (refused : List ι) (rows rows' : List (Concept ι κ τ)),
+    newlyRefused ord new refused rows = [] →
+    (∀ c ∈ rows, ∀ d ∈ rows, c.id = d.id → c = d) →
+    (∀ i j, ph i = ph j → i = j) →
+    (∀ i k, new i = some k → ∀ j, k ≠ ph j) →
+    planRows ord ph new refused rows = some rows' →
+    LoadOk ord rows'
+
+/-- With no name blocked, the names pass the load check and no name loses its target: the only
+rows that go are second spellings of one name on one concept. `g` is the concept rows after the
+plan. -/
+abbrev Spec.rekey_names_load : Prop :=
+  ∀ {ι κ τ σ : Type} [DecidableEq ι] [DecidableEq κ] (nk : σ → Option κ)
+    (g : List (Concept ι κ τ)) (names : List (NameRow ι κ σ)),
+    (∀ r ∈ names, nameBlocked nk g names r = false) →
+    NamesLoad nk g (planNames nk names) ∧
+      ∀ r ∈ names, ∃ r' ∈ planNames nk names, nk r.spelling = some r'.key ∧
+        r'.target = r.target
+
+/-- With a blocked name, no keys of the name rows load the session while the concepts are as the
+plan leaves them and every name keeps its spelling and its target. The way out is to remove one
+name row and provision again. -/
+abbrev Spec.blocked_never_loads : Prop :=
+  ∀ {ι κ τ σ : Type} [DecidableEq ι] [DecidableEq κ] (nk : σ → Option κ)
+    (g : List (Concept ι κ τ)) (names names' : List (NameRow ι κ σ)) (r : NameRow ι κ σ),
+    r ∈ names →
+    nameBlocked nk g names r = true →
+    (∀ x ∈ names, ∃ x' ∈ names', x'.spelling = x.spelling ∧ x'.target = x.target) →
+    ¬ NamesLoad nk g names'
+
+/-- The action rows pass the load check exactly when step 3 reported none: after the re-key every
+action key carries the current order sequence of its row's content, which `action_key_error`
+asks at a load. The keys the plan gives must be keys a write makes (`KeyOk`). -/
+abbrev Spec.rekey_action_rows : Prop :=
+  ∀ {ι τ : Type} (ordOld ordNew : τ → List Token) (plan : Concept ι Text τ → Concept ι Text τ)
+    (rows : List (Concept ι Text τ)),
+    (∀ r ∈ rows, stale ordOld ordNew r = false → KeyOk (plan (ofRow r))) →
+    (ActionRowsOk ordNew (rows.map (storedAfter ordOld ordNew plan)) ↔
+      ∀ r ∈ rows, stale ordOld ordNew r = false)
+
+/-- The stores read back the rows the plan made: with no row reported, what a load reads after
+the re-key is the plan applied to what it read before. -/
+abbrev Spec.rekey_reads_back : Prop :=
+  ∀ {ι τ : Type} (ordOld ordNew : τ → List Token) (plan : Concept ι Text τ → Concept ι Text τ)
+    (rows : List (Concept ι Text τ)),
+    (∀ r ∈ rows, KeyOk (plan (ofRow r))) →
+    (∀ r ∈ rows, stale ordOld ordNew r = false) →
+    (rows.map (storedAfter ordOld ordNew plan)).map ofRow = (rows.map ofRow).map plan
 
 end Lambo.Statement

@@ -149,8 +149,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Gc.lean"
-read_against = "50fc193a"
-read_digest = "v2:sha256:037e52e8a4d60636aeebce5675a033f233285eeea9c4b5e1b6b77be822ccf421"
+read_against = "8819f5a9"
+read_digest = "v2:sha256:9d4f44a68860985f20a6fc634c93ecc7134a747514403f49d7d936b747a200f9"
 rust = [
   "src/daemon/gc.rs",
   "src/graph/graph/transitions.rs#bump_gc_survived",
@@ -164,8 +164,8 @@ rust = [
 # load check's two cycle passes (#325).
 [[model]]
 lean = "formal/LamboProofs/Cite.lean"
-read_against = "37d4e74e"
-read_digest = "v2:sha256:d08047231a697ad59468ee2aa8c180e052a519ab0dda6a6db9d65e8a4cc48fde"
+read_against = "43a813de"
+read_digest = "v2:sha256:1f0dbc6d1fe715afdf6694657577368d3f8918bdf62fc3c65cd1697365620818"
 rust = [
   "src/canon/alias.rs#plan",
   "src/canon/alias.rs#reaches",
@@ -184,11 +184,12 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "9f97d057"
-read_digest = "v2:sha256:9d2cbf3d5b796b070cc769b816c033b1f5ae14078d39875dcc24a3d5d1b282de"
+read_against = "43a813de"
+read_digest = "v2:sha256:cbcf74754428771a827ec596e8a0a824a5ca341fe07e9beab9939f2a2389c174"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
+  "src/surface/resolve.rs#concepts_by_text",
 ]
 
 # The SQL adapters' lease upserts are listed because the header models the
@@ -368,8 +369,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Canonical.lean"
-read_against = "4f1b41d8"
-read_digest = "v2:sha256:82bf494c6d97884b045eb4c0f6bae11a3611a7bf237768e38eb27b0f8319701e"
+read_against = "667046dc"
+read_digest = "v2:sha256:faf903f1d3765a7f150d7655aa7a884039290b7e59268e40663f3d148ca29766"
 rust = [
   "src/graph/canonical.rs",
   "src/graph/graph/names.rs#name_key",
@@ -826,8 +827,8 @@ rust = [
 # Serve preflight and main's routing.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Serve.lean"
-read_against = "bff83b0f"
-read_digest = "v2:sha256:773626edac60686ba7c979291be256cd2acab7e2e54b667b4450ddaea9027986"
+read_against = "667046dc"
+read_digest = "v2:sha256:cb8c5011b09459401dc561d287d71097a86dc184c541d28315914ad6403ac131"
 rust = [
   "src/main.rs",
   "src/mcp/serve/pinned.rs#pin_sessions",
@@ -847,8 +848,8 @@ rust = [
 # The --auth-token parsers and what their refusals print (#315).
 [[model]]
 lean = "formal/LamboProofs/Resolve/Auth.lean"
-read_against = "bff83b0f"
-read_digest = "v2:sha256:72edc85c33ace56bca9bce909bd9bad67a62f1178fa955f63d941276d2652fe0"
+read_against = "667046dc"
+read_digest = "v2:sha256:2d1253406616bf79feb849b6a97f49285b5062f2268c6a5a80dbc355d24907b8"
 rust = [
   "src/main.rs",
   "src/mcp/serve/http_guards.rs#SecretToken",
@@ -858,8 +859,8 @@ rust = [
 # The per-command clap rules.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Args.lean"
-read_against = "bff83b0f"
-read_digest = "v2:sha256:4e6341463e6fcf28510fca45d5d48922a75ae94a781aef257c57738504b31d82"
+read_against = "667046dc"
+read_digest = "v2:sha256:48d60bd064338cc6cfc3f6c0db83be65ab49a2581a9f8fe95845d03c63f4bb64"
 rust = [
   "src/main.rs",
 ]
@@ -937,12 +938,18 @@ rust = [
 # repository-scoped path's key, which an action's key must differ from; the
 # stores' labels-only unique index it states as `IndexOk`, for which the
 # SQLite preflight items stand as above.
+# Since #374 it also reads the trim of the outside marks (`outer` and the
+# functions that read a text through it: the key, the order sequence, the
+# name key), the check that refuses an empty key, which the trim must never
+# newly trip, the scoped key of a path, which does not go through it, and the
+# re-key planner with its rows, its placeholder and its blocked cases. The
+# search rule (`normalize_tokens`) is not modelled.
 # Statement/Proofs.lean proves this file's propositions and
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "dfc2dce5"
-read_digest = "v2:sha256:1cfbbffde96aea09ca46ae28f026898073d404606a7698993c7fbbc3816ea8fd"
+read_against = "43a813de"
+read_digest = "v2:sha256:569942bf92f1c99ad33c7052ae1d4c16a0670a740867b94f90224668dc296124"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
@@ -950,6 +957,30 @@ rust = [
   "src/graph/canonical.rs#name_leg",
   "src/graph/canonical.rs#text_key",
   "src/graph/canonical.rs#ordered_stems",
+  "src/graph/canonical.rs#canonical_key",
+  "src/graph/canonical.rs#untrimmed_ordered_stems",
+  "src/graph/canonical.rs#untrimmed_key_tokens",
+  "src/graph/canonical.rs#untrimmed_canonical_key",
+  "src/graph/canonical.rs#normal_form",
+  "src/graph/canonical.rs#outer",
+  "src/graph/canonical.rs#outer_rounds",
+  "src/graph/canonical.rs#outer_candidate",
+  "src/graph/canonical.rs#word_stats",
+  "src/graph/canonical.rs#FINAL_MARKS",
+  "src/graph/canonical.rs#QUOTE_PAIRS",
+  "src/graph/canonical.rs#MAX_OUTER_ROUNDS",
+  "src/graph/graph/names.rs#name_key",
+  "src/graph/derive.rs#reject_empty_key",
+  "src/graph/resource.rs#scoped_key_unchecked",
+  "src/store/rekey.rs#plan_rekey",
+  "src/store/rekey.rs#plan_session",
+  "src/store/rekey.rs#KeyRow",
+  "src/store/rekey.rs#Held",
+  "src/store/rekey.rs#NameRow",
+  "src/store/rekey.rs#Blocked",
+  "src/store/rekey.rs#placeholder_key",
+  "src/store/rekey.rs#placeholder_owner",
+  "src/store/rekey.rs#PLACEHOLDER",
   "src/graph/canonical.rs#written",
   "src/graph/canonical.rs#is_separator",
   "src/graph/canonical.rs#is_label",
@@ -1009,13 +1040,11 @@ rust = [
   "src/graph/action.rs#unresolved_ids",
   "src/graph/action.rs#Call",
   "src/surface/resolve.rs#resolve_reference_scoped",
+  "src/surface/resolve.rs#concepts_by_text",
   "src/memory/writes.rs#resolve_concept",
   "src/recall/layered.rs#HitIdentity",
   "src/recall/layered.rs#merge",
   "src/canon/similar.rs#detect_similar",
-  "src/store/rekey.rs#plan_rekey",
-  "src/store/rekey.rs#KeyRow",
-  "src/store/rekey.rs#Held",
   "src/store/sqlite/schema.rs#KEY_INDEX",
   "src/store/sqlite/schema.rs#REPLACED_KEY_INDEX",
   "src/store/sqlite/schema.rs#KeyIndex",
@@ -1033,47 +1062,6 @@ read_against = "649ad475"
 read_digest = "v2:sha256:52484235f0ab7adf514ec1b4cd98ae7f282152339406b14bfe3092969686642b"
 rust = [
   "src/mcp/server.rs#call_tool",
-]
-
-# The identity rule planned for #374, which the Rust does not follow yet: the
-# functions that will read a text through `outer` (the key, the order
-# sequence, the name key), the check that refuses an empty key, which the
-# trim must never newly trip, and the scoped key of a path, which does not go
-# through it. The tokenizer itself (`key_tokens`) it reads through
-# Canonical.lean and Statement/Spec.lean, whose entries cover it. The search
-# rule (`normalize_tokens`) is in the Rust and is not modelled.
-[[model]]
-lean = "formal/LamboProofs/Statement/Planned.lean"
-read_against = "f4bae319"
-read_digest = "v2:sha256:f170e11753c60413b009a8560139d2d0f7e5bede9956317981a9bf5b84d52a11"
-rust = [
-  "src/graph/canonical.rs#canonical_key",
-  "src/graph/canonical.rs#ordered_stems",
-  "src/graph/canonical.rs#key_tokens",
-  "src/graph/graph/names.rs#name_key",
-  "src/graph/stored_key.rs#action_key",
-  "src/graph/derive.rs#reject_empty_key",
-  "src/graph/resource.rs#scoped_key_unchecked",
-  "src/graph/resource.rs#is_path_like",
-]
-
-# The re-key planned for #374: today's planner, which moves plain rows only,
-# the placeholder a parked row holds, the name rows it reads, and the load
-# check the plan's result has to pass (names, one concept per key and order,
-# action keys).
-[[model]]
-lean = "formal/LamboProofs/Statement/Rekey/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:d203e1884e7d43029e1868a9fb86472254165d20c2f07cd0efdcf56477acbf61"
-rust = [
-  "src/store/rekey.rs#plan_rekey",
-  "src/store/rekey.rs#KeyRow",
-  "src/store/rekey.rs#Held",
-  "src/store/rekey.rs#NameRow",
-  "src/store/rekey.rs#placeholder_key",
-  "src/graph/graph/invariants.rs#Graph::assert_invariants",
-  "src/graph/graph/names.rs#name_key",
-  "src/graph/stored_key.rs",
 ]
 
 # The rule planned for #386: today's loop and its caller, the key it asks the

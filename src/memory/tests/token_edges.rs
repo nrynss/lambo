@@ -1,8 +1,8 @@
 //! #374 through `Memory::recall`: a word that ends a sentence, or sits
 //! beside a comma or inside brackets, is found by the bare query word and by
 //! another form of it. Before, the keyword leg gave such a concept no
-//! credit: its term was `embedder.` or `lease.`, unstemmed. What a write
-//! matches did not change with it: the key still carries the full stop.
+//! credit: its term was `embedder.` or `lease.`, unstemmed. And the identity
+//! half: a sentence with and without its full stop is one concept.
 
 use super::statement_order::{agent, derive, memory_with};
 use super::*;
@@ -69,42 +69,37 @@ async fn a_query_word_finds_the_last_word_of_a_stored_sentence() {
     mem.close().await.unwrap();
 }
 
-/// The search terms decide nothing about identity: the same sentence with
-/// and without its full stop is found by the same words and is two concepts,
-/// each under its own key. The entity is the stricter half: two labels are
-/// one concept on the key alone, so a key without the full stop would fold
-/// them, where a statement's word order would still tell them apart.
+/// #374, the identity half: the same sentence with and without its full
+/// stop is one concept, whatever its type. Before, the key carried the full
+/// stop (`lease. renew writer`), so the second write created a duplicate.
 #[tokio::test]
-async fn a_sentence_with_and_without_its_full_stop_is_two_concepts() {
+async fn a_sentence_with_and_without_its_full_stop_is_one_concept() {
     const BARE: &str = "renew the writer lease";
     for kind in [ConceptType::Entity, ConceptType::Logic] {
-        let mem = memory_with(
-            Arc::new(MemoryStore::new()),
-            &format!("token-edges-identity-{kind:?}"),
-            MatchStrategy::Canonical,
-            Arc::new(FixtureEmbedder::new()),
-        )
-        .await;
-        let mut keys = Vec::new();
-        for text in [BARE, LEASE] {
-            let out = derive(&mem, &[(text, kind)], &[]).await.unwrap();
-            assert_eq!(out.created.len(), 1, "{kind:?} {text:?}: {out:?}");
-            let graph = mem.graph().read();
-            let Some(crate::types::Node::Concept(c)) = graph.node(out.created[0]) else {
-                panic!("{text:?} is a concept");
-            };
-            keys.push(c.canonical_key.clone());
+        for (first, second) in [(BARE, LEASE), (LEASE, BARE)] {
+            let mem = memory_with(
+                Arc::new(MemoryStore::new()),
+                &format!("token-edges-identity-{kind:?}-{}", first.len()),
+                MatchStrategy::Canonical,
+                Arc::new(FixtureEmbedder::new()),
+            )
+            .await;
+            let out = derive(&mem, &[(first, kind)], &[]).await.unwrap();
+            assert_eq!(out.created.len(), 1, "{kind:?} {first:?}: {out:?}");
+            let again = derive(&mem, &[(second, kind)], &[]).await.unwrap();
+            assert_eq!(again.created, [], "{kind:?} {second:?}: {again:?}");
+            assert_eq!(again.matched, out.created, "{kind:?} {second:?}");
+            {
+                let graph = mem.graph().read();
+                let Some(crate::types::Node::Concept(c)) = graph.node(out.created[0]) else {
+                    panic!("{first:?} is a concept");
+                };
+                assert_eq!(c.canonical_key, "leas renew writer", "{kind:?}");
+                // The content keeps the spelling of its first write.
+                assert_eq!(c.content, first);
+            }
+            assert_eq!(keyword_hits(&mem, "leases").await, [first], "{kind:?}");
+            mem.close().await.unwrap();
         }
-        assert_eq!(
-            keys,
-            ["leas renew writer", "lease. renew writer"],
-            "{kind:?}"
-        );
-        assert_eq!(
-            keyword_hits(&mem, "leases").await,
-            [BARE, LEASE],
-            "{kind:?}"
-        );
-        mem.close().await.unwrap();
     }
 }

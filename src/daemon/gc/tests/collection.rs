@@ -359,6 +359,54 @@ fn array_root_goal_protects_every_named_concept() {
     );
 }
 
+/// #374: GC protects the concept a reference with the goal's text reaches,
+/// not only one stored in the goal's exact spelling. The goal is set before
+/// the concepts exist, so none is Venerable and the exclusion list is the
+/// only thing that can keep an island. A statement in another word order is
+/// another statement, and is collected.
+#[test]
+fn a_goal_with_a_full_stop_protects_the_concept_stored_without_it() {
+    let keyed = |id: u64, content: &str, ty: ConceptType| Concept {
+        canonical_key: crate::graph::canonical::canonical_key(content, |_| None),
+        ..concept(id, 1, content, ty)
+    };
+    let mut g = Graph::new(sid());
+    let i1 = interaction(1, None);
+    let iid = i1.id;
+    g.insert_interaction(i1).unwrap();
+    g.insert_concept(concept(10, 1, "anchored", ConceptType::Entity), iid)
+        .unwrap();
+    g.set_root_goal(Some(serde_json::json!([
+        "Ship the release.",
+        "the embedder depends on the store."
+    ])));
+
+    let label = insert_isolated(
+        &mut g,
+        keyed(20, "Ship the release", ConceptType::Entity),
+        1,
+    );
+    let statement = insert_isolated(
+        &mut g,
+        keyed(21, "the embedder depends on the store", ConceptType::Logic),
+        1,
+    );
+    let reversed = insert_isolated(
+        &mut g,
+        keyed(22, "the store depends on the embedder", ConceptType::Logic),
+        1,
+    );
+
+    let outcome = run(&mut g, default_params());
+    for id in [label, statement] {
+        assert!(g.node(id).is_some(), "a goal concept: {outcome:?}");
+    }
+    assert!(
+        g.node(reversed).is_none(),
+        "the reverse statement is not the goal: {outcome:?}"
+    );
+}
+
 #[test]
 fn protected_classes_survive_disconnected_component() {
     let mut g = Graph::new(sid());

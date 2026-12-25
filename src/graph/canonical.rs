@@ -1,10 +1,11 @@
 //! Canonicalization pipeline — spec §7.1 steps 1–5.
 //!
 //! Steps, in order:
-//! 1. Normalize — Unicode **NFC** (composed and decomposed
-//!    spellings of the same word must not become two concepts), split camelCase
-//!    boundaries, lowercase, split `[-_ ]` + whitespace, strip stopwords
-//!    (`STOPWORDS`, pinned to the fixture convention
+//! 1. Normalize — erase invisible codepoints, Unicode **NFC** (composed and
+//!    decomposed spellings of the same word must not become two concepts),
+//!    trim the outside marks of the whole text ([`outer`], #374), split
+//!    camelCase boundaries, split `[-_ ]` + whitespace, lowercase, strip
+//!    stopwords (`STOPWORDS`, pinned to the fixture convention
 //!    `scripts/gen-fixtures.py`). See [`key_tokens`] for why NFC and not
 //!    NFKC.
 //! 2. Stem — Snowball English (Porter2, not the original Porter algorithm)
@@ -216,7 +217,8 @@ fn split_camel_case(s: &str) -> String {
 /// changes them changes stored keys and needs a re-key in `lambo provision`.
 /// Recall's keyword index reads [`normalize_tokens`] instead (#374).
 ///
-/// **Invisible codepoints stripped and Unicode NFC first**, then split
+/// **Invisible codepoints stripped and Unicode NFC first**, then trim the
+/// outside marks of the whole text ([`outer`]), split
 /// camelCase boundaries on the original case, split on `-`, `_` and
 /// whitespace, lowercase, drop stopwords, stem with Snowball
 /// English (Porter2) except identifier tokens, and drop empty stems. The
@@ -237,7 +239,8 @@ fn split_camel_case(s: &str) -> String {
 /// index with them: [`normalize_tokens`] starts from the same head, so a
 /// composed and a decomposed spelling are one key and one search term. Key
 /// and search term are not the same words otherwise (#374): the index trims
-/// punctuation at the edges of each word and the key does not.
+/// punctuation at the edges of every word, and the key only the outside
+/// marks of the whole text ([`outer`]).
 ///
 /// NFC, not NFKC: NFKC folds compatibility characters (`ﬁ` → `fi`, `²` → `2`,
 /// full-width forms to ASCII), which changes what the content *says*. Canonical
@@ -291,10 +294,202 @@ fn split_camel_case(s: &str) -> String {
 /// which `name_key`, `derive` and `record_action` refuse. Text without an
 /// empty stem keys exactly as before (Lean `Canonical.keyF_eq_key`,
 /// `Canonical.keyF_tidy`).
+///
+/// ## The outside marks are trimmed first (#374)
+///
+/// The words are read from [`outer`] of the text: without a final `.`, `,`
+/// or `;` and without one pair of quotes, backticks or round brackets around
+/// everything. So `renew the lease.` and `renew the lease` have one key.
+/// Marks inside the text stay on their words, and so does an outside mark
+/// that [`outer`] leaves.
 pub fn key_tokens(content: &str) -> Vec<String> {
+    untrimmed_key_tokens(&outer(content))
+}
+
+/// [`key_tokens`] of a text as written, without [`outer`]: the rule from
+/// #301 up to #374.
+fn untrimmed_key_tokens(content: &str) -> Vec<String> {
     let mut out = tokens(content, true);
     out.retain(|t| !t.is_empty());
     out
+}
+
+/// A mark that ends a text, which [`outer`] takes off: `.`, `,`, `;` and
+/// the marks of other scripts that do the same work. Not `?`, `!` or `:`:
+/// a question is not its assertion, `vec!` is not `vec`, and `C:` is not `C`.
+/// Not an ellipsis either, which can mark a text that was cut short.
+const FINAL_MARKS: &[char] = &['.', ',', ';', '。', '，', '；', '、', '।', '۔', '،', '؛'];
+
+/// The quote pairs [`outer`] takes off, opening and closing character.
+/// Round brackets are the seventh pair; they may nest, so they are tested
+/// for balance instead.
+const QUOTE_PAIRS: &[(char, char)] = &[
+    ('"', '"'),
+    ('`', '`'),
+    ('\'', '\''),
+    ('“', '”'),
+    ('‘', '’'),
+    ('«', '»'),
+];
+
+/// The most rounds [`outer`] takes. A text with more outside marks than
+/// this is read as typed, so the work on a text of marks alone is bounded
+/// by this many passes over it and never grows with the square of its
+/// length.
+pub const MAX_OUTER_ROUNDS: usize = 32;
+
+/// Which step of [`outer`] made a candidate.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OuterStep {
+    /// A final mark came off.
+    Mark,
+    /// A pair of quotes or brackets came off.
+    Pair,
+}
+
+/// The text identity reads (#374): `content` without invisible codepoints,
+/// in NFC, trimmed of whitespace, and without its outside marks. The
+/// canonical key ([`key_tokens`]), the order sequence ([`ordered_stems`]),
+/// a durable name's key and both halves of an action key are all read from
+/// this text. Lean: `Statement.outer`
+/// (`formal/LamboProofs/Statement/Spec.lean`).
+///
+/// One round takes off either
+///
+/// * a final mark (`FINAL_MARKS`: `.`, `,`, `;`, and `。 ， ； 、 । ۔ ، ؛`)
+///   that has a character before it; a `.` stays after another `.`, a `/`,
+///   a `\` or whitespace (`./...`, `HEAD..`, `docs/.`, `cd .`); or
+/// * one pair around everything: quotes (`"…"`, `` `…` ``, `'…'`, `“…”`,
+///   `‘…’`, `«…»`) with no such quote inside, or round brackets whose inside
+///   balances.
+///
+/// Rounds repeat until none applies. A round is undone, and the trim stops,
+/// when
+///
+/// * **a word would be lost**: the order sequence would get shorter, because
+///   the word at the edge becomes a stopword or an empty stem. So
+///   `the flag is on.`, `` `or` `` and `a.` stay as typed, and so do quotes
+///   around a text that starts or ends with a stopword
+///   (`"the lease is safe"`). A mark that stands alone is a word too, so a
+///   mark with whitespace, `-` or `_` between it and the text never comes
+///   off, and neither does a pair with one just inside it: `renew lease ;`,
+///   `( renew lease )`, `« Renouveler le bail »`;
+/// * **the key would become empty** (`the A.`); so a text that has a key
+///   keeps one;
+/// * **a path would be left**: a pair never comes off anything
+///   [`is_path_like`](crate::graph::resource::is_path_like) accepts, and a
+///   final mark never comes off such a text that holds no whitespace. So
+///   `src/foo.rs.` and a path in backticks are not the file's label, while
+///   `the lease is in src/foo.rs.` loses its full stop.
+///
+/// Marks inside the text are never touched, so `No, changes are allowed`
+/// and `No changes are allowed` stay two texts.
+///
+/// **Known limits.** A final mark or a pair that is part of a literal comes
+/// off too: `x = 1.` is `x = 1`, `"null"` is `null`, `(1,)` is `1`,
+/// `example.com.` is `example.com`, `pytest --rootdir=.` is
+/// `pytest --rootdir=`. `./my notes.md.` is the path
+/// `./my notes.md`, because a sentence that starts with a path must lose its
+/// full stop. `TCP/IP.` keeps its full stop, because slash prose without
+/// whitespace is path-like. Quotes and brackets stay around a text that
+/// starts or ends with a stopword, or that starts with an anchored path
+/// (`"./run.sh starts the tests"`). A spaced mark or pair stays, as above,
+/// and so does every pair that is not in the list: `„…“`, `»…«`, the
+/// full-width `（…）`.
+///
+/// **Bound.** At most [`MAX_OUTER_ROUNDS`] rounds. A text that would take
+/// more is read as typed (trimmed of whitespace only), so the function is
+/// still idempotent, and `x` followed by 33 semicolons is not `x`.
+///
+/// Whatever changes this changes stored keys and needs a re-key in
+/// `lambo provision`.
+pub fn outer(content: &str) -> String {
+    outer_rounds(&normal_form(content)).0.to_string()
+}
+
+/// [`outer`] on text that is already without invisible codepoints and in
+/// NFC, and the number of rounds it tried: at most [`MAX_OUTER_ROUNDS`]
+/// plus one.
+fn outer_rounds(text: &str) -> (&str, usize) {
+    let typed = text.trim();
+    let mut t = typed;
+    let mut rounds = 0;
+    // Every accepted round keeps the number of words, so each candidate is
+    // compared with the text as typed.
+    let mut words = None;
+    while let Some((cand, step)) = outer_candidate(t) {
+        rounds += 1;
+        let words = *words.get_or_insert_with(|| word_stats(typed).0);
+        let (cand_words, keyed) = word_stats(cand);
+        let cand = cand.trim();
+        let path = crate::graph::resource::is_path_like(cand)
+            && (step == OuterStep::Pair || !cand.contains(char::is_whitespace));
+        if cand_words != words || !keyed || path {
+            break;
+        }
+        if rounds > MAX_OUTER_ROUNDS {
+            return (typed, rounds);
+        }
+        t = cand;
+    }
+    (t, rounds)
+}
+
+/// The candidate of one round of [`outer`] on trimmed text: the text
+/// without its final mark, else the inside of the pair around it. Lean:
+/// `Statement.dropFinal`, `Statement.unwrap`.
+fn outer_candidate(t: &str) -> Option<(&str, OuterStep)> {
+    let mut chars = t.chars();
+    let last = chars.next_back()?;
+    let before = chars.next_back()?;
+    let body = &t[..t.len() - last.len_utf8()];
+    if FINAL_MARKS.contains(&last) {
+        let stays = last == '.' && (matches!(before, '.' | '/' | '\\') || before.is_whitespace());
+        return (!stays).then_some((body, OuterStep::Mark));
+    }
+    let first = t.chars().next()?;
+    let inner = &body[first.len_utf8()..];
+    let quoted = QUOTE_PAIRS
+        .iter()
+        .any(|&(open, close)| first == open && last == close && !inner.contains([open, close]));
+    let bracketed = first == '(' && last == ')' && {
+        let mut depth = 0usize;
+        inner.chars().all(|c| match c {
+            '(' => {
+                depth += 1;
+                true
+            }
+            ')' => depth.checked_sub(1).map(|d| depth = d).is_some(),
+            _ => true,
+        }) && depth == 0
+    };
+    (quoted || bracketed).then_some((inner, OuterStep::Pair))
+}
+
+/// What [`outer`] asks of a candidate: how many words its order sequence
+/// has ([`untrimmed_ordered_stems`]), and whether it has a key token
+/// ([`untrimmed_key_tokens`]). `text` is without invisible codepoints and
+/// in NFC.
+fn word_stats(text: &str) -> (usize, bool) {
+    let mut ordered = 0;
+    let mut keyed = false;
+    for (i, word) in split_camel_case(text)
+        .split(is_separator)
+        .filter(|t| !t.is_empty())
+        .enumerate()
+    {
+        let lower = word.to_lowercase();
+        let stop = STOPWORDS.contains(&lower.as_str());
+        if stop && !(i > 0 && word == "A") {
+            continue;
+        }
+        if !is_identifier_token(&lower) && STEMMER.stem(&lower).is_empty() {
+            continue;
+        }
+        ordered += 1;
+        keyed |= !stop;
+    }
+    (ordered, keyed)
 }
 
 /// Characters dropped from the start of a word by [`normalize_tokens`]:
@@ -319,8 +514,9 @@ const SEARCH_TRAIL: &[char] = &[
 /// canonical key, an order sequence, an action key or a name key: those read
 /// [`key_tokens`] and [`ordered_stems`] (#374).
 ///
-/// The same words as [`key_tokens`] (invisible codepoints stripped, NFC,
-/// camelCase split, split on `-`, `_` and whitespace), and then each word
+/// The text is split as [`key_tokens`] splits it (invisible codepoints
+/// stripped, NFC, camelCase split, split on `-`, `_` and whitespace), but
+/// without the trim of the whole text ([`outer`]); instead each word
 /// loses the punctuation at its edges (`SEARCH_LEAD`, `SEARCH_TRAIL`)
 /// before it is lowercased, tested as a stopword, tested as an identifier
 /// and stemmed. So `lease.`, `(lease)` and `"leases",` are all the term
@@ -507,12 +703,17 @@ pub fn same_identifiers(a: &str, b: &str) -> bool {
 /// boundary. The words are this text split on `-`, `_` and whitespace
 /// ([`is_separator`]), empty pieces dropped.
 fn written(content: &str) -> String {
-    let nfc: String = content
+    split_camel_case(&normal_form(content))
+}
+
+/// `content` without invisible codepoints ([`is_invisible`]), in NFC: the
+/// text [`outer`] trims and [`written`] splits.
+fn normal_form(content: &str) -> String {
+    content
         .chars()
         .filter(|c| !is_invisible(*c))
         .nfc()
-        .collect();
-    split_camel_case(&nfc)
+        .collect()
 }
 
 fn is_separator(c: char) -> bool {
@@ -540,7 +741,8 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
 /// ([`same_concept`]).
 ///
 /// The same pipeline as [`key_tokens`] (invisible codepoints stripped,
-/// NFC, camelCase split, split on `-`, `_` and whitespace, lowercase,
+/// NFC, outside marks trimmed, camelCase split, split on `-`, `_` and
+/// whitespace, lowercase,
 /// stopwords dropped, Snowball English stems except for identifier tokens,
 /// empty stems dropped) with one change: a word written exactly `A` that is
 /// not the text's first word is kept, as the stem `a`. The case is read
@@ -558,6 +760,14 @@ fn tokens(content: &str, keep_identifiers: bool) -> Vec<String> {
 /// says it is [`key_tokens`] for text with no `A` after its first
 /// word.
 pub fn ordered_stems(content: &str) -> Vec<String> {
+    untrimmed_ordered_stems(&outer(content))
+}
+
+/// The order sequence as builds before #374 derived it: every character of
+/// the text is read, the outside marks too. Used only by the
+/// `lambo provision` re-key, to recognise the order half of an action key
+/// such a build wrote; nothing derives a new sequence with it.
+pub fn untrimmed_ordered_stems(content: &str) -> Vec<String> {
     written(content)
         .split(is_separator)
         .filter(|t| !t.is_empty())
@@ -663,6 +873,16 @@ pub fn unfiltered_canonical_key(content: &str, synonyms: impl Fn(&str) -> Option
     let raw = content.trim();
     let effective = synonyms(raw).unwrap_or(raw);
     tokens_to_key(&mut tokens(effective, true))
+}
+
+/// The canonical key as builds from #301 up to #374 derived it: every
+/// character of the text is read, the outside marks too ([`outer`] is not
+/// applied). Used only by the `lambo provision` re-key to recognise a stored
+/// key such a build wrote; nothing derives new keys with it.
+pub fn untrimmed_canonical_key(content: &str, synonyms: impl Fn(&str) -> Option<&str>) -> String {
+    let raw = content.trim();
+    let effective = synonyms(raw).unwrap_or(raw);
+    tokens_to_key(&mut untrimmed_key_tokens(effective))
 }
 
 /// Step 3 — sort stems and join with single spaces.
@@ -836,6 +1056,9 @@ mod proptests;
 
 #[cfg(test)]
 mod guard_tests;
+
+#[cfg(test)]
+mod outer_tests;
 
 #[cfg(test)]
 mod statement_tests;
