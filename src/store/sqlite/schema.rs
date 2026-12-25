@@ -328,7 +328,17 @@ impl SqliteStore {
     /// *column* is F5's exact consequence — attaches, acks, and loses
     /// everything, loud only at close — and the table check cannot see it
     /// (J3-R2R-3 measured it at the same magnitude as a missing table).
+    ///
+    /// The last check is the re-key marker's; [`Self::verify_schema_shape`]
+    /// is the rest.
     pub(super) async fn verify_schema(&self) -> Result<(), StoreError> {
+        self.verify_schema_shape().await?;
+        self.verify_rekeyed().await
+    }
+
+    /// Whether the store has this build's tables, columns, index and vector
+    /// codec, whatever rule its keys follow.
+    pub(super) async fn verify_schema_shape(&self) -> Result<(), StoreError> {
         let present: Vec<String> =
             sqlx::query_scalar("SELECT name FROM sqlite_master WHERE type = 'table'")
                 .fetch_all(self.pool())
@@ -401,8 +411,12 @@ impl SqliteStore {
                 ),
             )));
         }
-        // #374: keys written under an earlier rule are not found by this
-        // build, so a store `lambo provision` has not re-keyed is refused.
+        Ok(())
+    }
+
+    /// #374: keys written under an earlier rule are not found by this
+    /// build, so a store `lambo provision` has not re-keyed is refused.
+    async fn verify_rekeyed(&self) -> Result<(), StoreError> {
         let rule: Option<String> = sqlx::query_scalar("SELECT value FROM store_meta WHERE key = ?")
             .bind(crate::store::rekey::REKEY_MARKER_KEY)
             .fetch_optional(self.pool())

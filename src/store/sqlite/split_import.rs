@@ -355,6 +355,18 @@ async fn insert_target(
         .map_err(|e| map_write_err(e, |m| format!("split: insert synonym: {m}")))?;
     }
     step(hook, "synonyms")?;
+    // #374: the rows are written with the keys the source has. When an
+    // earlier rule wrote one of them, the file is not a re-keyed store: it
+    // loses the marker its schema was created with, so an attach refuses it
+    // until `lambo provision` has run. No later target gives it back.
+    if !crate::store::rekey::follows_current_rule(s) {
+        sqlx::query("DELETE FROM store_meta WHERE key = ?")
+            .bind(crate::store::rekey::REKEY_MARKER_KEY)
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| map_write_err(e, |m| format!("split: withdraw the re-key marker: {m}")))?;
+    }
+    step(hook, "rekey_marker")?;
     for ev in &s.canonization_events {
         // #20: the demotion reason goes with the row, through the same write
         // gate as every other insert of an audit event.
@@ -449,7 +461,10 @@ impl SqliteStore {
         split_sha256: &str,
         targets: &BTreeSet<String>,
     ) -> Result<BTreeSet<String>, StoreError> {
-        self.verify_schema().await?;
+        // Not the re-key marker: a target with keys of an earlier rule has
+        // withdrawn it, and a rerun and `session verify` read the file
+        // before it is provisioned.
+        self.verify_schema_shape().await?;
         let mut tx = self
             .pool()
             .begin()

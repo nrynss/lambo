@@ -83,7 +83,7 @@ use crate::graph::canonical::{
     untrimmed_canonical_key, untrimmed_ordered_stems,
 };
 use crate::graph::stored_key::{action_key, is_stored_label, StoredKey};
-use crate::types::ConceptType;
+use crate::types::{ConceptType, GraphSnapshot};
 
 /// One stored concept, as the re-key reads it. `id` is the adapter's id text.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -357,6 +357,47 @@ impl RekeyPlan {
             + self.folded_names.len()
             + self.synonym_changes.len()
     }
+}
+
+/// Whether every key of `snapshot` is one the current rule derives, so that
+/// a store that holds only this snapshot may record [`REKEY_MARKER_VALUE`]:
+/// provision would write nothing and report nothing. `lambo session split`
+/// asks it of each target, whose rows may come from a JSON export of any
+/// age.
+pub fn follows_current_rule(snapshot: &GraphSnapshot) -> bool {
+    let session = &snapshot.session_id.0;
+    let mut rows: Vec<KeyRow> = snapshot
+        .concepts
+        .iter()
+        .map(|c| KeyRow {
+            id: c.id.0.to_string(),
+            session_id: session.clone(),
+            content: c.content.clone(),
+            canonical_key: c.canonical_key.clone(),
+            concept_type: c.concept_type,
+        })
+        .collect();
+    rows.sort_by(|a, b| a.id.cmp(&b.id));
+    let synonyms = snapshot
+        .synonyms
+        .iter()
+        .map(|s| {
+            let key = (session.clone(), s.source_key.clone());
+            (key, s.canonical_key.clone())
+        })
+        .collect();
+    let names: Vec<NameRow> = snapshot
+        .names
+        .iter()
+        .map(|n| NameRow {
+            session_id: session.clone(),
+            name_key: n.name_key.clone(),
+            node_id: n.node_id.0.to_string(),
+            name: n.name.clone(),
+        })
+        .collect();
+    let plan = plan_rekey(&rows, &synonyms, &names);
+    plan.writes() == 0 && plan.is_clean()
 }
 
 /// One concept row during the plan of its session.

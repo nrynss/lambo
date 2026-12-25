@@ -426,6 +426,9 @@ struct SplitReport<'a> {
     plan_sha256: &'a str,
     split_sha256: &'a str,
     output_database: String,
+    /// A target holds keys an earlier rule wrote (#374), as the source did:
+    /// the output is refused at attach until `lambo provision` re-keys it.
+    needs_provision: bool,
     /// Session metadata rules applied to every target.
     metadata: &'static str,
     root_goal_cleared: bool,
@@ -440,6 +443,13 @@ struct SplitReport<'a> {
 const METADATA_RULES: &str = "root_goal cleared; created_at, mutation_epoch and GC watermark \
 inherited from the source; closed_at cleared; transient GC reset flag false; reservations, \
 leases and writer stats not migrated";
+
+fn needs_provision(split: &SplitOutput) -> bool {
+    split
+        .targets
+        .iter()
+        .any(|t| !crate::store::rekey::follows_current_rule(&t.snapshot))
+}
 
 fn summary(split: &SplitOutput, output: &Path, report: &Path, outcome: &str) -> String {
     let a = &split.accounting;
@@ -521,6 +531,14 @@ fn summary(split: &SplitOutput, output: &Path, report: &Path, outcome: &str) -> 
             split.low_confidence.len()
         ));
     }
+    if needs_provision(split) {
+        out.push_str(
+            "OLD KEYS: the source holds canonical keys an earlier version wrote, and the \
+             targets have them too, so the output is refused at attach until it is re-keyed. \
+             Run `lambo session verify` on it first if you want to, then `lambo provision` with \
+             a configuration whose store is the output\n",
+        );
+    }
     out.push_str(&format!(
         "report {}; source opened read-only",
         report.display()
@@ -577,6 +595,7 @@ pub async fn split_session(io: SplitIo, args: SplitArgs) -> Result<String, CliEr
         plan_sha256: &split.plan_sha256,
         split_sha256: &split.split_sha256,
         output_database: output.display().to_string(),
+        needs_provision: needs_provision(&split),
         metadata: METADATA_RULES,
         root_goal_cleared: split.root_goal_cleared,
         low_confidence_count: split.low_confidence.len(),
@@ -1344,6 +1363,75 @@ mod tests {
                 .iter()
                 .all(|t| t["outcome"] == "already_present" && t["rows_written"] == 0));
             std::fs::remove_dir_all(&i.dir).unwrap();
+        }
+
+        /// #374: the targets have the keys the source has. When an earlier
+        /// rule wrote one of them the output is no re-keyed store: it
+        /// records no finished re-key, an attach refuses it, and the summary
+        /// and the report say so. A rerun still verifies it, and after
+        /// `lambo provision` it opens.
+        #[cfg(feature = "store-sqlite")]
+        #[tokio::test(flavor = "multi_thread")]
+        async fn a_split_of_old_keys_must_be_provisioned_and_says_so() {
+            use crate::graph::canonical::{canonical_key, untrimmed_canonical_key};
+            use crate::store::rekey::{REKEY_MARKER_KEY, REKEY_MARKER_VALUE};
+            use crate::store::{GraphStore, SqliteStore};
+            const LATER: &str = "beta result is green.";
+            for old_keys in [true, false] {
+                let i = inputs();
+                let mut s = source();
+                for c in &mut s.concepts {
+                    if c.content == "beta result is green" {
+                        c.content = LATER.into();
+                    }
+                    c.canonical_key = canonical_key(&c.content, |_| None);
+                    if old_keys && c.content == LATER {
+                        c.canonical_key = untrimmed_canonical_key(LATER, |_| None);
+                    }
+                }
+                s.synonyms.clear();
+                std::fs::write(&i.snapshot, serde_json::to_vec(&s).unwrap()).unwrap();
+                std::fs::write(&i.args.plan, serde_json::to_vec(&plan_for(&s)).unwrap()).unwrap();
+                let output = i.dir.join("split.db");
+                let report = |name: &str| -> serde_json::Value {
+                    let path = i.args.report.with_file_name(name);
+                    serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap()
+                };
+                let mut summaries = Vec::new();
+                for (name, dry_run) in [("dry.json", true), ("1.json", false), ("2.json", false)] {
+                    let mut args = again(&i.args, name);
+                    args.dry_run = dry_run;
+                    summaries.push(run(&i, &output, args).await.unwrap());
+                    assert_eq!(report(name)["needs_provision"], old_keys, "{name}");
+                }
+                for summary in &summaries {
+                    assert_eq!(summary.contains("OLD KEYS"), old_keys, "{summary}");
+                    assert_eq!(summary.contains("`lambo provision`"), old_keys, "{summary}");
+                }
+                assert!(
+                    summaries[2].contains("3 already present and verified, 0 rows written"),
+                    "{}",
+                    summaries[2]
+                );
+
+                let store = SqliteStore::connect(output.to_str().unwrap()).unwrap();
+                let marker = store.read_store_meta(REKEY_MARKER_KEY).await.unwrap();
+                assert_eq!(marker.as_deref(), (!old_keys).then_some(REKEY_MARKER_VALUE));
+                let attach = store.preflight_schema().await;
+                assert_eq!(attach.is_err(), old_keys, "{attach:?}");
+                if old_keys {
+                    let refused = attach.unwrap_err().to_string();
+                    assert!(refused.contains("lambo provision"), "{refused}");
+                    store.init_schema().await.unwrap();
+                    let marker = store.read_store_meta(REKEY_MARKER_KEY).await.unwrap();
+                    assert_eq!(marker, None, "the schema step alone settles nothing");
+                    let plan = store.rekey_canonical_keys(false).await.unwrap();
+                    assert!(!plan.changes.is_empty() && plan.is_clean(), "{plan:?}");
+                    store.preflight_schema().await.unwrap();
+                }
+                store.finish_split_destination().await.unwrap();
+                std::fs::remove_dir_all(&i.dir).unwrap();
+            }
         }
 
         #[cfg(feature = "store-sqlite")]
