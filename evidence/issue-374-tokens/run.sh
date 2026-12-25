@@ -48,7 +48,8 @@ run() {
 }
 THREE="--variant max --variant rrf --variant keyword"
 SWEEP="--variant rrf:k=1 --variant rrf:k=2 --variant rrf --variant rrf:k=5 --variant rrf:k=10"
-# dev first, both rules; held-out once, after dev was read.
+# dev first, both rules; then held-out, once for each. It was not unseen: the
+# README says what had scored it before.
 # shellcheck disable=SC2086
 run "$BEFORE_BIN/eval_fusion" --cache "$CACHE_DIR/fusion.jsonl" $THREE --out "$OUT/before-dev.json"
 # shellcheck disable=SC2086
