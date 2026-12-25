@@ -32,6 +32,7 @@
 //! | path **cannot** be opened (`ENOENT`, `ENOTDIR`, `EACCES`) | one WARN from the writer thread, every batch drops, serve serves |
 //! | path's `open` **blocks** (a FIFO with no reader, a hung mount) | the writer thread parks; serve starts, serves, and shuts down normally. Lines **queue** (visible immediately as `ledger_queued_lines`, `written` and both drop counters still `0`); once the queue fills they drop as channel-full; any still queued at shutdown are counted as `dropped_write_failed` by the abandoned-lines path |
 //! | path unwritable mid-run | one WARN, `dropped_write_failed += batch`, keep dropping |
+//! | file ends inside a line (an append that failed half way, a process that died in one) | the next batch starts with a line feed, so the torn line stands alone and costs no line after it ([`write_batch`]) |
 //! | shutdown drain exceeds [`SHUTDOWN_DRAIN`] | give up waiting, log, count the abandoned lines as `dropped_write_failed`, exit |
 //!
 //! "Cannot open" and "open blocks" are deliberately separate rows: the first is
@@ -64,7 +65,7 @@
 
 use std::collections::HashMap;
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
@@ -728,11 +729,42 @@ fn writer_loop(
     }
 }
 
-/// One `open` + one `write_all` + one `flush` per batch.
+/// One `open` + one `write_all` + one `flush` per batch. A file that ends
+/// inside a line gets a line feed before the batch: joined to the torn line,
+/// the batch's first line would be lost to every reader and counted as written.
 fn write_batch(path: &Path, batch: &[u8]) -> std::io::Result<()> {
     let mut file = open_for_append(path)?;
-    file.write_all(batch)?;
+    if ends_inside_a_line(&file, path) {
+        file.write_all(&[b"\n", batch].concat())?;
+    } else {
+        file.write_all(batch)?;
+    }
     file.flush()
+}
+
+/// Whether `file`, which is open for appending at `path`, is a regular file
+/// whose last byte is not a line feed.
+///
+/// Best effort: `false` for whatever cannot be told, which appends as if the
+/// file were whole. A FIFO or a device is never opened for reading, and the
+/// open does not block should one take the path's place in between.
+fn ends_inside_a_line(file: &std::fs::File, path: &Path) -> bool {
+    let last_byte = || -> std::io::Result<Option<u8>> {
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.len() == 0 {
+            return Ok(None);
+        }
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+        let mut tail = options.open(path)?;
+        tail.seek(SeekFrom::End(-1))?;
+        let mut byte = [0];
+        tail.read_exact(&mut byte)?;
+        Ok(Some(byte[0]))
+    };
+    matches!(last_byte(), Ok(Some(byte)) if byte != b'\n')
 }
 
 // ---------------------------------------------------------------------------
@@ -1045,6 +1077,150 @@ mod tests {
             "the one pre-failure line stays written"
         );
         ledger.shutdown();
+    }
+
+    const TORN: &str = r#"{"v":1,"kind":"call","tool":"lambo_re"#;
+
+    /// The file at `path` after one batch of one line was appended to it.
+    fn after_a_batch(path: &Path) -> String {
+        write_batch(path, b"{\"v\":1}\n").expect("append");
+        std::fs::read_to_string(path).expect("read back")
+    }
+
+    /// A process that died in a write leaves half a line. The next one's first
+    /// line stands on a line of its own, and the torn one is left as it is.
+    #[test]
+    fn a_torn_tail_of_an_earlier_process_costs_no_line() {
+        for open in [Ledger::open, Ledger::open_feedback_events] {
+            let dir = temp_dir("torn");
+            let path = dir.join("lines.jsonl");
+            std::fs::write(&path, format!("{{\"v\":1}}\n{TORN}")).unwrap();
+            let ledger = open(path.clone());
+            ledger.append(&call_line("lambo_recall", "a", "ok", None, 1, None));
+            ledger.append(&call_line("lambo_stats", "a", "ok", None, 1, None));
+            ledger.shutdown();
+            assert_eq!(ledger.counters().written(), 2);
+
+            let text = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines[..2], [r#"{"v":1}"#, TORN], "{text}");
+            let tools: Vec<Value> = lines[2..]
+                .iter()
+                .map(|line| serde_json::from_str::<Value>(line).expect(line)["tool"].clone())
+                .collect();
+            assert_eq!(tools, ["lambo_recall", "lambo_stats"], "{text}");
+            assert!(text.ends_with('\n'));
+        }
+    }
+
+    /// The same within one run: the disk fills in the middle of a batch, and
+    /// has room again for the next.
+    #[test]
+    fn a_batch_that_failed_half_way_costs_only_itself() {
+        let dir = temp_dir("half-way");
+        let path = dir.join("lines.jsonl");
+        let failed = AtomicBool::new(false);
+        let sink: BatchSink = Arc::new(move |path: &Path, batch: &[u8]| {
+            if failed.swap(true, Ordering::Relaxed) {
+                return write_batch(path, batch);
+            }
+            write_batch(path, &batch[..batch.len() / 2])?;
+            Err(std::io::Error::other("no space left"))
+        });
+        let ledger = Ledger::open_with_sink(&path, &CALL_LEDGER, sink);
+        ledger.append(&call_line("lambo_recall", "a", "ok", None, 1, None));
+        assert!(until(Duration::from_secs(5), || ledger
+            .counters()
+            .dropped()
+            == 1));
+        ledger.append(&call_line("lambo_stats", "a", "ok", None, 1, None));
+        ledger.shutdown();
+        assert_eq!(ledger.counters().written(), 1);
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert!(serde_json::from_str::<Value>(lines[0]).is_err(), "{text}");
+        let whole: Value = serde_json::from_str(lines[1]).expect("the line that was written");
+        assert_eq!(whole["tool"], json!("lambo_stats"));
+    }
+
+    /// What is not torn gets the batch and nothing else: a file that is not
+    /// there, an empty one, and one that ends in a line feed, whatever its
+    /// lines hold.
+    #[test]
+    fn a_healthy_files_bytes_are_the_batches_alone() {
+        let dir = temp_dir("healthy");
+        let line = "{\"v\":1}\n";
+        assert_eq!(after_a_batch(&dir.join("new")), line);
+        let path = dir.join("lines.jsonl");
+        for before in ["", line, "\n", "not json\n\n"] {
+            std::fs::write(&path, before).unwrap();
+            assert_eq!(after_a_batch(&path), format!("{before}{line}"));
+            assert_eq!(after_a_batch(&path), format!("{before}{line}{line}"));
+        }
+    }
+
+    /// A file the serve may append to and not read is appended to as it is.
+    #[cfg(unix)]
+    #[test]
+    fn a_torn_file_that_cannot_be_read_is_appended_to() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("write-only");
+        let path = dir.join("lines.jsonl");
+        std::fs::write(&path, TORN).unwrap();
+        let mode = |mode| std::fs::set_permissions(&path, PermissionsExt::from_mode(mode)).unwrap();
+        mode(0o200);
+        // Root reads it all the same, and then the line is repaired.
+        let between = if std::fs::File::open(&path).is_ok() {
+            "\n"
+        } else {
+            ""
+        };
+        write_batch(&path, b"{\"v\":1}\n").expect("append");
+        mode(0o600);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            format!("{TORN}{between}{{\"v\":1}}\n")
+        );
+    }
+
+    /// What is not a regular file has no last byte to look at. A FIFO gets the
+    /// bytes of the batches and nothing blocks; a device takes them.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_that_is_not_a_regular_file_is_appended_to_as_it_is() {
+        write_batch(Path::new("/dev/null"), b"{\"v\":1}\n").expect("a device");
+
+        let dir = temp_dir("fifo-append");
+        let path = dir.join("lines.jsonl");
+        let made = std::process::Command::new("mkfifo").arg(&path).status();
+        if !made.is_ok_and(|status| status.success()) {
+            // As above: no FIFO here, so nothing to say about one.
+            return;
+        }
+        let (tx, rx) = sync_channel(1);
+        let fifo = path.clone();
+        std::thread::spawn(move || {
+            // Held open for both batches, so the second finds a reader too.
+            let mut reader = std::fs::File::open(&fifo).expect("open the FIFO");
+            let mut got = Vec::new();
+            while got.len() < TORN.len() + 8 {
+                let mut some = [0; 64];
+                let n = reader.read(&mut some).expect("read the FIFO");
+                got.extend_from_slice(&some[..n]);
+            }
+            let _ = tx.send(got);
+        });
+        write_batch(&path, TORN.as_bytes()).expect("a FIFO");
+        write_batch(&path, b"{\"v\":1}\n").expect("a FIFO");
+        let got = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("both batches arrive");
+        assert_eq!(
+            String::from_utf8(got).unwrap(),
+            format!("{TORN}{{\"v\":1}}\n")
+        );
     }
 
     /// What a writer that says `says` puts in the process log when its path

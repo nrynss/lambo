@@ -412,6 +412,14 @@
   because the refused call writes nothing, and sent back it was stored as a new
   concept. The refusal now says that the call creates one of the two, and to
   cite the stored one by its id.
+- **A torn line in the call ledger no longer costs the line after it (#380).**
+  A serve that dies in the middle of a write, or an append that fails half way,
+  leaves a file that ends inside a line. The next line was joined to it, so no
+  reader could use either, and `lambo_stats` counted it as written. `lambo serve
+  --ledger` now starts a new line first when the last byte of the file is not a
+  line feed. The torn line stays, alone on its line. A file that was never torn
+  gets the same bytes as before, and so does one the serve may not read, a FIFO
+  and a device. The file of `--feedback` has the same writer.
 
 ### Development
 
