@@ -84,7 +84,7 @@ impl FeedbackLog {
     pub fn open(path: impl Into<PathBuf>) -> Arc<Self> {
         Arc::new(Self {
             table: parking_lot::Mutex::new(Table::new()),
-            events: Ledger::open(path),
+            events: Ledger::open_feedback_events(path),
             #[cfg(test)]
             panic_next: std::sync::atomic::AtomicBool::new(false),
         })
