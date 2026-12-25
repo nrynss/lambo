@@ -149,12 +149,21 @@ impl Serve {
         out
     }
 
+    /// SIGTERM, then a clean exit, so that a serve that crashes at its end or
+    /// never gets there fails the test.
     fn stop(mut self) {
-        let _ = Command::new("kill")
+        let sent = Command::new("kill")
             .arg("-TERM")
             .arg(self.pid.to_string())
-            .status();
-        let _ = self.child.wait();
+            .status()
+            .expect("run kill");
+        assert!(sent.success(), "kill -TERM {}: {sent}", self.pid);
+        let exit = self
+            .child
+            .wait_with_output_within(Duration::from_secs(30))
+            .expect("the serve exits within 30 s of SIGTERM")
+            .expect("wait for the serve");
+        assert!(exit.status.success(), "after SIGTERM: {}", exit.status);
     }
 }
 
