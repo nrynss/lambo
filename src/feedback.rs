@@ -1,11 +1,12 @@
 //! Recall feedback, the rule (#380): the table of recall handles, and the
 //! judgement of a `feedback` object against it.
 //!
-//! **Experimental, and nothing calls it yet.** This module is the rule alone:
-//! it parses, keeps the table, and builds the event values. It does no I/O,
-//! reads no clock and draws no random number; the caller passes those in. The
-//! serve path that issues handles and carries feedback comes next, behind
-//! `lambo serve --feedback <PATH>`, and is off by default.
+//! **Experimental.** This module is the rule alone: it parses, keeps the
+//! table, and builds the event values. It does no I/O, reads no clock and
+//! draws no random number; the caller passes those in. Its caller is the
+//! serve path, `src/mcp/server/feedback.rs`, which issues a handle at each
+//! successful recall and carries feedback on later calls. That is behind
+//! `lambo serve --feedback <PATH>` and off by default.
 //!
 //! The module is public for one user, the replay example planned under
 //! `examples/feedback_replay/`: an example is another crate than this library,

@@ -516,14 +516,21 @@ impl Redundancy {
     }
 }
 
+/// The members of `skipped` a label names as `also <short id>`: the first
+/// [`ALSO_MENTIONS`]. The rest are behind `+N more`. [`also_meta`] and
+/// [`also_in_meta`] print exactly these, and recall feedback (#380) takes
+/// them as the ids the agent was shown.
+pub(crate) fn printed(skipped: &[RedundantSkip]) -> &[RedundantSkip] {
+    &skipped[..skipped.len().min(ALSO_MENTIONS)]
+}
+
 /// The label meta items naming `skipped` (`also <short id>`, at most
 /// [`ALSO_MENTIONS`], then `+N more`), in skip order. Empty for none, so a
 /// hit that skipped nothing renders as before. The ids are
 /// [`crate::recall::format::short_id`]s, valid inspect foci.
 pub(crate) fn also_meta(skipped: &[RedundantSkip]) -> Vec<String> {
-    let mut meta: Vec<String> = skipped
+    let mut meta: Vec<String> = printed(skipped)
         .iter()
-        .take(ALSO_MENTIONS)
         .map(|s| format!("also {}", crate::recall::format::short_id(s.node_id)))
         .collect();
     if skipped.len() > ALSO_MENTIONS {
@@ -537,9 +544,8 @@ pub(crate) fn also_meta(skipped: &[RedundantSkip]) -> Vec<String> {
 /// (at most [`ALSO_MENTIONS`], then `+N more in <session>`), so a reader
 /// knows which session each id resolves in. Empty for none.
 pub(crate) fn also_in_meta(skipped: &[RedundantSkip], session: &str) -> Vec<String> {
-    let mut meta: Vec<String> = skipped
+    let mut meta: Vec<String> = printed(skipped)
         .iter()
-        .take(ALSO_MENTIONS)
         .map(|s| {
             format!(
                 "also {} in {session}",

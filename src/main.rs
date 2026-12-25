@@ -98,6 +98,24 @@ enum Commands {
         /// binary's version and git sha. Requires --ledger. Off by default.
         #[arg(long, value_name = "SECS")]
         ledger_heartbeat: Option<u64>,
+        /// EXPERIMENTAL: turn recall feedback on and append its events to
+        /// this path (append-only JSONL, created if absent). Off by default.
+        ///
+        /// With it, every lambo_recall result carries a recall_id, and
+        /// lambo_recall, lambo_derive and lambo_record_action accept a
+        /// `feedback` object that says what an earlier recall did for the
+        /// agent (lambo_recall also an `intent`). Nothing is ranked by it:
+        /// the events are only recorded. Without the flag no tool accepts
+        /// either field and nothing about the serve changes.
+        ///
+        /// Never affects a tool call: lines are dropped, and counted in
+        /// `lambo_stats` as `feedback_dropped_lines`, rather than delaying
+        /// anything. The file holds ids, agent ids and the values of a
+        /// query's work tag, never query or memory text; keep it private,
+        /// like the ledger. A serve that proxies to another holder ignores
+        /// the flag.
+        #[arg(long, value_name = "PATH")]
+        feedback: Option<std::path::PathBuf>,
     },
     /// Serve the read-only page for one or more sessions: live recall, the canonization feed, and durable counts.
     ///
@@ -2269,6 +2287,7 @@ fn main() -> ExitCode {
                 allow_embedding_mismatch: _,
                 ledger,
                 ledger_heartbeat,
+                feedback,
             },
             Resolved::Full(backends),
         ) => {
@@ -2302,6 +2321,7 @@ fn main() -> ExitCode {
                 rate_limit_rps,
                 ledger,
                 ledger_heartbeat: ledger_heartbeat.map(std::time::Duration::from_secs),
+                feedback,
                 bounds,
                 layers,
             };

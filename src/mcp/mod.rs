@@ -22,7 +22,7 @@ pub use serve::{
     resolve_auth_token, resolve_serve_backends, serve, PinnedSessions, SecretToken, ServeOptions,
     SessionBounds, Transport, AUTH_TOKEN_ENV, DEFAULT_MAX_SESSIONS, DEFAULT_RATE_LIMIT_RPS,
 };
-pub use server::LamboServer;
+pub use server::{FeedbackLog, LamboServer};
 
 /// Initialise logging for a serve process.
 ///

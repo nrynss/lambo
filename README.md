@@ -327,6 +327,11 @@ against `store_meta` to catch silent model or quantization drift behind an uncha
   A/B benchmarking (`mcp_ab.py`), write-replay parity (`replay_parity.py`), concurrent load
   testing (`mcp_concurrent.py`), and conformal recall-quality drift detection
   (`ledger_drift.py`).
+- **Recall feedback (experimental, off by default):** `lambo serve --feedback <path>` gives
+  every recall a `recall_id` and lets a later `lambo_recall`, `lambo_derive` or
+  `lambo_record_action` say what that recall did for the agent. The events are recorded to
+  a private JSONL file, without query or memory text, and change no ranking. See "Recall
+  feedback (experimental)" in the MCP reference.
 
 ## Agent protocol and measured evidence
 

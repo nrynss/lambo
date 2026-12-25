@@ -374,6 +374,90 @@ impl LayeredRecall {
     }
 }
 
+impl LayeredHit {
+    /// The ids this hit's label prints as `also <id>`, in the order the
+    /// label prints them, each with the session it resolves in: the members
+    /// the hit's own session skipped as redundant with it, then each merged
+    /// copy and what its session skipped for it. Only the printed ones: the
+    /// members behind `+N more` are left out, by the same
+    /// [`printed`](crate::recall::redundancy::printed) the label is built
+    /// with. Recall feedback (#380) takes these as shown.
+    pub(crate) fn printed_also(&self) -> Vec<crate::feedback::Also> {
+        use crate::recall::redundancy::printed;
+        let id = |session: &SessionId, node: NodeId| crate::feedback::Also {
+            session: session.as_str().to_owned(),
+            node,
+        };
+        let own = printed(&self.skipped_redundant)
+            .iter()
+            .map(|s| id(&self.session, s.node_id));
+        let copies = self.also.iter().flat_map(|copy| {
+            std::iter::once(id(&copy.session, copy.node_id)).chain(
+                printed(&copy.skipped_redundant)
+                    .iter()
+                    .map(|s| id(&copy.session, s.node_id)),
+            )
+        });
+        own.chain(copies).collect()
+    }
+}
+
+impl LayeredRecall {
+    /// The hits this answer shows the agent, for recall feedback (#380),
+    /// read from what the answer is sent from and nothing else:
+    ///
+    /// * a hit whose whole block is in [`Self::context`], with the ids its
+    ///   label prints beside it ([`LayeredHit::printed_also`]);
+    /// * the first hit when its block is in the context truncated; its
+    ///   `also` ids only when the cut kept the label line;
+    /// * a hit whose block was cut, when one of its own warning lines is in
+    ///   [`Self::warnings`], the lines the wire sends. Its label was not
+    ///   printed, so no `also` id. A structural recall keeps a hit's line in
+    ///   its block only, so its cut hits are not shown.
+    ///
+    /// A hit cut by the budget without such a line is left out.
+    pub(crate) fn shown(&self) -> Vec<crate::feedback::Shown> {
+        use crate::feedback::{How, Shown};
+        let label_printed = self.detail.truncation.is_some_and(|t| t.keeps_label());
+        self.hits
+            .iter()
+            .zip(&self.detail.detailed)
+            .enumerate()
+            .filter_map(|(pos, (hit, detailed))| {
+                let warned = || {
+                    detailed.annotations.iter().any(|a| {
+                        let layer_line = prefixed(&hit.session, &a.text);
+                        self.warnings
+                            .iter()
+                            .any(|line| *line == a.text || *line == layer_line)
+                    })
+                };
+                let (how, also) = if hit.included_in_context {
+                    (How::Whole, hit.printed_also())
+                } else if hit.truncated_in_context {
+                    let also = if label_printed {
+                        hit.printed_also()
+                    } else {
+                        Vec::new()
+                    };
+                    (How::Truncated, also)
+                } else if warned() {
+                    (How::Warned, Vec::new())
+                } else {
+                    return None;
+                };
+                Some(Shown {
+                    pos,
+                    session: hit.session.as_str().to_owned(),
+                    node: hit.hit.node_id,
+                    also,
+                    how,
+                })
+            })
+            .collect()
+    }
+}
+
 /// Most holder-vector comparisons one merge makes before dedupe falls back
 /// to canonical keys alone (see the module docs' Cost section). 65,536
 /// comparisons of 1024-wide vectors is about 67 M multiply-adds.

@@ -29,20 +29,30 @@ use super::hub::{bind_hub, Hub, SessionEndpoint};
 use super::openers::{AttributingSessions, Openers};
 use super::shutdown::SessionClose;
 use crate::ledger::Ledger;
-use crate::mcp::server::LamboServer;
+use crate::mcp::server::{FeedbackLog, LamboServer};
 use crate::memory::Memory;
 
 /// The session's MCP server handle, built below the arming (see
 /// [`serve`](super::serve)).
-pub(super) fn session_server(mem: &Arc<Memory>, ledger: &Option<Arc<Ledger>>) -> LamboServer {
+pub(super) fn session_server(
+    mem: &Arc<Memory>,
+    ledger: &Option<Arc<Ledger>>,
+    feedback: &Option<Arc<FeedbackLog>>,
+) -> LamboServer {
     // I1/I2. `Ledger::open` never fails — a bad path warns once and counts
     // every line as a drop — so nothing here can stop a memory server from
     // serving memory. ONE server handle per session (the HTTP factory clones
     // it), so every transport appends to the same file and the heartbeat's
     // uptime is the session's, not a request's.
-    match ledger {
+    let server = match ledger {
         Some(ledger) => LamboServer::with_ledger(mem.clone(), Arc::clone(ledger)),
         None => LamboServer::new(mem.clone()),
+    };
+    // #380: the process's one feedback log, shared by every session's
+    // handle; `None` (no `--feedback`) leaves the handle as it was.
+    match feedback {
+        Some(log) => server.with_feedback(Arc::clone(log)),
+        None => server,
     }
 }
 

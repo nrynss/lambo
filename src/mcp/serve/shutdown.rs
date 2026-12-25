@@ -55,6 +55,7 @@ use std::time::Duration;
 use super::signals::{shutdown_signal, EarlyShutdown};
 use super::stages::{ShutdownProgress, Stage};
 use crate::ledger::Ledger;
+use crate::mcp::server::FeedbackLog;
 use crate::memory::Memory;
 use crate::store::flush::CatchUnwindPoll;
 use crate::store::lease;
@@ -853,4 +854,33 @@ pub(super) fn close_ledger(ledger: Option<Arc<Ledger>>) {
             "lambo serve: call ledger closed"
         );
     }
+}
+
+/// Stage 7 too: drain the recall feedback event file (#380) and report what
+/// it wrote. It has its own writer, with the call ledger's bound, so
+/// [`close_logs`] drains the two side by side and the stage keeps one
+/// `SHUTDOWN_DRAIN`. The table is in memory and is dropped with the process:
+/// every handle it held is unknown to the next one.
+pub(super) fn close_feedback(feedback: Option<Arc<FeedbackLog>>) {
+    if let Some(feedback) = feedback {
+        feedback.shutdown();
+        let events = feedback.events();
+        tracing::info!(
+            written = events.counters().written(),
+            dropped = events.counters().dropped(),
+            path = %events.path().display(),
+            "lambo serve: recall feedback event file closed"
+        );
+    }
+}
+
+/// Stage 7: [`close_ledger`] and [`close_feedback`] at once.
+pub(super) fn close_logs(ledger: Option<Arc<Ledger>>, feedback: Option<Arc<FeedbackLog>>) {
+    if feedback.is_none() {
+        return close_ledger(ledger);
+    }
+    std::thread::scope(|scope| {
+        scope.spawn(move || close_feedback(feedback));
+        close_ledger(ledger);
+    });
 }

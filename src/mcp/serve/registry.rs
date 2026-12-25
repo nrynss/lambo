@@ -357,6 +357,9 @@ pub(super) struct SessionAttacher {
     /// The process's ledger, unscoped; each session gets
     /// `ledger.for_session(id)`.
     pub(super) ledger: Option<Arc<Ledger>>,
+    /// The process's recall feedback log (#380), shared by every session's
+    /// server handle; `None` without `--feedback`.
+    pub(super) feedback: Option<Arc<crate::mcp::server::FeedbackLog>>,
     /// The per-session endpoint's MCP-session cap (`--max-sessions`).
     pub(super) max_sessions: usize,
     /// Each session's HTTP `Host` check (#32 PR 5).
@@ -1364,21 +1367,23 @@ impl SessionRegistry {
         mem: Arc<Memory>,
         endpoint: Option<SessionEndpoint>,
     ) -> Arc<AttachedSession> {
-        let (ledger, max_sessions, host_check, session_rps) = match &self.attacher {
+        let (ledger, feedback, max_sessions, host_check, session_rps) = match &self.attacher {
             Some(attacher) => (
                 attacher.ledger.clone(),
+                attacher.feedback.clone(),
                 attacher.max_sessions,
                 attacher.host_check,
                 attacher.session_rps,
             ),
             None => (
                 None,
+                None,
                 crate::mcp::DEFAULT_MAX_SESSIONS,
                 HostCheck::Loopback,
                 0,
             ),
         };
-        let mut server = session_server(&mem, &ledger);
+        let mut server = session_server(&mem, &ledger, &feedback);
         if let Some(attacher) = &self.attacher {
             // #33 PR 4: a layer's own writes refuse relative
             // paths, as a write scoped to it does.

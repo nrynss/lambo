@@ -31,6 +31,8 @@ mod against;
 mod citations;
 mod derive_image;
 mod errors;
+// #380 part 2: recall feedback on the wire.
+mod feedback;
 mod inspect;
 mod layered;
 mod ledger;

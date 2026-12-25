@@ -196,6 +196,16 @@ impl LamboServer {
                 json!(ledger.session_counters().queued()),
             );
         }
+        // #380: only with recall feedback on, like the `ledger_*` keys: the
+        // event file's dropped lines, the whole file's (its lines are not
+        // counted by session).
+        if let Some(log) = self.feedback_log() {
+            let obj = payload.as_object_mut().expect("json! built an object");
+            obj.insert(
+                "feedback_dropped_lines".into(),
+                json!(log.events().counters().dropped()),
+            );
+        }
         // J3. Unconditional, unlike the `ledger_*` keys above, and the
         // difference is not an inconsistency: the ledger is an optional
         // subsystem, so "off by default means no behaviour change" is a promise
