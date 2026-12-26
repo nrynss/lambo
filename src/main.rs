@@ -2782,6 +2782,7 @@ fn main() -> ExitCode {
                     drop_image_vectors,
                     rewrite_same_contract,
                     repin_canary,
+                    config: config.map(std::path::Path::to_path_buf),
                 },
             ),
         ),

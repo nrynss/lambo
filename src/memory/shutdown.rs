@@ -783,8 +783,10 @@ impl Memory {
     /// its write to renew it and after to learn whether it was kept.
     ///
     /// **The step is not bounded here.** A step that never returns keeps the
-    /// close from releasing the lease, which then lapses at its TTL once the
-    /// process is gone. `serve` bounds its closes and passes no step.
+    /// close from releasing the lease. It does not keep the lease: with the
+    /// heartbeat stopped, the lease lapses at its TTL while this process still
+    /// waits, and another writer can take it. `serve` bounds its closes and
+    /// passes no step.
     pub(crate) async fn close_with(
         &self,
         before_release: Option<BeforeRelease<'_>>,

@@ -111,7 +111,8 @@
 //!   holder to name;
 //! * the store did not answer: a warning, and the exit status the pin step
 //!   gives. If the refresh before the swap had already found the lease
-//!   lost, that counts, as one of the cases above.
+//!   lost, that counts, as one of the cases above. What it found is then
+//!   told as seen before: who holds the lease now is not known.
 //!
 //! A lease the first refresh finds lost does not stop the swap: the rewrite
 //! is durable, so the old pin is wrong whoever holds the lease. Canaries
@@ -131,8 +132,9 @@
 //! in the last 10 minutes (`CanaryVerdict::RecentlyVerified`).
 //!
 //! The step is not bounded: a store that never answers one of its calls
-//! hangs the command with the lease held, and the lease lapses at its TTL
-//! once the process is gone.
+//! hangs the command. That does not keep the lease. The heartbeat has
+//! stopped, so the lease lapses 45 s after its last renewal while the command
+//! still waits, and another writer can take it.
 
 use std::sync::Arc;
 
@@ -179,6 +181,11 @@ pub struct Args {
     /// refused before it writes, because the store's other sessions under
     /// that contract rest on the pin.
     pub repin_canary: bool,
+    /// The `lambo.toml` given with `--config`, `None` without the flag. The
+    /// run reads nothing from it (`backends` is resolved already); the
+    /// commands its report names carry the flag, so that they reach the same
+    /// store (#396).
+    pub config: Option<std::path::PathBuf>,
 }
 
 /// Run the re-embed migration for one session.
@@ -459,41 +466,55 @@ const ERASED_LOOK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(
 enum LeaseVerdict {
     /// The refresh after the swap answered the token of the attach.
     Kept,
-    /// Another writer holds the lease; its holder string.
-    LostTo(String),
+    /// Another writer held the lease at the last refresh that the store
+    /// answered; its holder string.
+    LostTo {
+        holder: String,
+        unanswered: Unanswered,
+    },
     /// The session was erased: its lease row is the erasure tombstone.
     Erased,
     /// The lease is this run's again at another token: a writer came and
     /// went, or an operator released the lease by hand
     /// ([`crate::store::lease::OPERATOR_OVERRIDE`]). There is none to name.
-    Retaken { attached: u64, now: u64 },
+    Retaken {
+        attached: u64,
+        now: u64,
+        unanswered: Unanswered,
+    },
     /// The store did not answer the refresh after the swap, and the one
     /// before it had not found the lease lost; the store's error.
     Unknown(String),
 }
+
+/// The store's error, when the loss was seen by the refresh before the swap
+/// and the store did not answer the one after it: then it is not known who
+/// holds the lease now.
+type Unanswered = Option<String>;
 
 impl LeaseVerdict {
     /// The refresh after the swap decides. Where the store did not answer
     /// it, a loss the refresh before the swap already found still counts:
     /// the token never comes back.
     fn of(renewed: LeaseCheck, confirmed: LeaseCheck) -> Self {
-        match (confirmed, renewed) {
-            (LeaseCheck::Ours, _) => Self::Kept,
-            (LeaseCheck::HeldBy(holder), _)
-            | (LeaseCheck::Unanswered(_), LeaseCheck::HeldBy(holder)) => {
-                if is_erased_holder(&holder) {
-                    Self::Erased
-                } else {
-                    Self::LostTo(holder)
-                }
-            }
-            (LeaseCheck::Retaken { attached, now }, _)
-            | (LeaseCheck::Unanswered(_), LeaseCheck::Retaken { attached, now }) => {
-                Self::Retaken { attached, now }
-            }
+        let (seen, unanswered) = match (confirmed, renewed) {
             (LeaseCheck::Unanswered(e), LeaseCheck::Ours | LeaseCheck::Unanswered(_)) => {
-                Self::Unknown(e)
+                return Self::Unknown(e);
             }
+            (LeaseCheck::Unanswered(e), lost) => (lost, Some(e)),
+            (answered, _) => (answered, None),
+        };
+        match seen {
+            LeaseCheck::Ours => Self::Kept,
+            // An erased session stays erased, so an older answer counts.
+            LeaseCheck::HeldBy(holder) if is_erased_holder(&holder) => Self::Erased,
+            LeaseCheck::HeldBy(holder) => Self::LostTo { holder, unanswered },
+            LeaseCheck::Retaken { attached, now } => Self::Retaken {
+                attached,
+                now,
+                unanswered,
+            },
+            LeaseCheck::Unanswered(e) => Self::Unknown(e),
         }
     }
 }
@@ -520,22 +541,59 @@ impl Report<'_> {
     /// A `lambo re-embed` of this session by this agent, to be pasted into a
     /// shell.
     fn command(&self, flags: &[&str]) -> String {
+        self.command_on(&shell_word(&self.args.session), flags)
+    }
+
+    /// [`Report::command`] on `session`, one word of a shell or a
+    /// placeholder. The `--config` of this run goes with it: without it the
+    /// command could reach another store that holds a session of this name.
+    fn command_on(&self, session: &str, flags: &[&str]) -> String {
         let flags: String = flags.iter().map(|f| format!("{f} ")).collect();
+        let config = match self.args.config.as_deref().map(std::path::Path::to_str) {
+            None => String::new(),
+            Some(Some(path)) => format!(" --config {}", shell_word(path)),
+            Some(None) => " --config <path>".to_string(),
+        };
         format!(
-            "lambo re-embed {flags}--session {} --agent {}",
-            shell_word(&self.args.session),
+            "lambo re-embed {flags}--session {session} --agent {}{config}",
             shell_word(&self.args.agent)
         )
     }
 
+    /// The last line of a report that names a command: what the command
+    /// line does not carry.
+    fn note(&self, switches_build: bool) -> String {
+        let mut note = "note: run each command named above in the same directory and with the \
+                        same environment variables as this one. LAMBO_* variables can choose the \
+                        store and the embedder too."
+            .to_string();
+        if switches_build {
+            note.push_str(" For the other build, change only the embedder settings.");
+        }
+        if self
+            .args
+            .config
+            .as_deref()
+            .is_some_and(|p| p.to_str().is_none())
+        {
+            note.push_str(
+                " <path> stands for the path this command was given with --config: it is not \
+                 valid UTF-8, so it is not printed.",
+            );
+        }
+        note
+    }
+
     /// The repair of the store's pin for a session that holds no vector.
     fn repair_elsewhere(&self) -> String {
+        let command = self.command_on(
+            "<other session>",
+            &["--rewrite-same-contract", "--repin-canary"],
+        );
         format!(
-            "run `lambo re-embed --rewrite-same-contract --repin-canary --session <other \
-             session> --agent {}` on another session under this contract that holds a vector. If \
+            "run `{command}` on another session under this contract that holds a vector. If \
              there is none, attach this one under canary = \"warn\", derive a text concept, and \
-             run that command on it",
-            shell_word(&self.args.agent),
+             run that command on it"
         )
     }
 
@@ -556,6 +614,7 @@ impl Report<'_> {
         let other_session = self.repair_elsewhere();
         let pinned = matches!(pin, Ok(Repin::Replaced { .. }));
         let mut failed = matches!(pin, Ok(Repin::Kept { .. }));
+        let note = self.note(failed && !self.no_vector);
 
         let erased = matches!(lease, LeaseVerdict::Erased);
         let not_pinned = |kind: &str, fact: String, repair: String| {
@@ -604,9 +663,10 @@ impl Report<'_> {
                 if self.no_vector {
                     format!(
                         "After the rewrite the session holds no vector, so there is none to mix. \
-                         To keep the other build, switch to it: there is nothing to rewrite. To \
-                         keep this embedder, {other_session}. Then re-embed the store's other \
-                         sessions under this contract with --rewrite-same-contract."
+                         To keep the other build, make it the configured embedder: there is \
+                         nothing to rewrite. To keep this embedder, {other_session}. Then \
+                         re-embed the store's other sessions under this contract with \
+                         --rewrite-same-contract."
                     )
                 } else {
                     format!(
@@ -615,7 +675,8 @@ impl Report<'_> {
                          its vectors with the ones just written, with nothing flagged. To keep \
                          this embedder, run `{again_and_repin}`, then re-embed the store's other \
                          sessions under this contract with --rewrite-same-contract. To keep the \
-                         other build, switch to it and run `{again}`."
+                         other build, keep the store, make that build the configured embedder, \
+                         and run `{again}`."
                     )
                 },
             ),
@@ -655,10 +716,10 @@ impl Report<'_> {
         let (is_lost, fact, stop) = match lease {
             LeaseVerdict::Kept => {
                 let said = format!("{rewritten}\n{pin_line}");
-                return if failed {
-                    Err(CliError::Runtime(said))
-                } else {
-                    Ok(said)
+                return match (pinned, failed) {
+                    (true, _) => Ok(said),
+                    (false, false) => Ok(format!("{said}\n{note}")),
+                    (false, true) => Err(CliError::Runtime(format!("{said}\n{note}"))),
                 };
             }
             LeaseVerdict::Erased => {
@@ -668,7 +729,10 @@ impl Report<'_> {
                      with it, so there is nothing left to repair in this session."
                 )));
             }
-            LeaseVerdict::LostTo(holder) => (
+            LeaseVerdict::LostTo {
+                holder,
+                unanswered: None,
+            } => (
                 true,
                 format!(
                     "{lost} of session '{session}' while it closed, {durable}: {holder} holds the \
@@ -676,16 +740,44 @@ impl Report<'_> {
                 ),
                 Some("that writer"),
             ),
-            LeaseVerdict::Retaken { attached, now } => (
+            LeaseVerdict::LostTo {
+                holder,
+                unanswered: Some(e),
+            } => (
                 true,
                 format!(
-                    "{lost} of session '{session}' while it closed, {durable}, and then got it \
-                     back (lease token {attached} before, {now} now). Another writer took the \
-                     lease and gave it up again, or it was released by hand, so there is no \
-                     holder to name."
+                    "{lost} of session '{session}' while it closed, {durable}: {holder} held it \
+                     when the store last answered. The store did not answer when asked again \
+                     ({e}), so it is not known who holds the lease now."
                 ),
-                None,
+                Some("any other writer of the session"),
             ),
+            LeaseVerdict::Retaken {
+                attached,
+                now,
+                unanswered,
+            } => {
+                let (when, since) = match &unanswered {
+                    None => ("now", String::new()),
+                    Some(e) => (
+                        "when the store last answered",
+                        format!(
+                            " The store did not answer when asked again ({e}), so another writer \
+                             may have taken the lease since."
+                        ),
+                    ),
+                };
+                (
+                    true,
+                    format!(
+                        "{lost} of session '{session}' while it closed, {durable}, and then got \
+                         it back (lease token {attached} before, {now} {when}). Another writer \
+                         took the lease and gave it up again, or it was released by hand, so \
+                         there is no holder to name.{since}"
+                    ),
+                    unanswered.map(|_| "any other writer of the session"),
+                )
+            }
             LeaseVerdict::Unknown(e) => (
                 false,
                 format!(
@@ -726,7 +818,7 @@ impl Report<'_> {
                 )
             }
         };
-        let said = format!("{rewritten}\n{pin_line}\n{kind}: {fact} {risk} {action}");
+        let said = format!("{rewritten}\n{pin_line}\n{kind}: {fact} {risk} {action}\n{note}");
         if failed {
             Err(CliError::Runtime(said))
         } else {
@@ -788,8 +880,9 @@ impl Report<'_> {
              the store, and the embedder canary was not pinned again. Do not attach the session \
              with another build of the model before this is repaired. Stop any other writer of \
              the session, wait {} seconds for this command's own writer lease to run out, and run \
-             the same command again: `{same}`.{then}",
-            crate::store::lease::LEASE_TTL.as_secs()
+             the same command again: `{same}`.{then}\n{}",
+            crate::store::lease::LEASE_TTL.as_secs(),
+            self.note(false)
         ))
     }
 }
@@ -1602,9 +1695,10 @@ mod tests {
                             false
                         }
                     };
-                    let stored = self.0.load_session(&session).await?;
-                    *stage.at_pin_write.lock().unwrap() =
-                        Some((refused, stored.embedding.map(|c| c.kind)));
+                    // `None` once the session was erased.
+                    let stored = self.0.load_session(&session).await.ok();
+                    let contract = stored.and_then(|s| s.embedding).map(|c| c.kind);
+                    *stage.at_pin_write.lock().unwrap() = Some((refused, contract));
                     self.meanwhile(stage.before_pin_write).await?;
                 }
             }
@@ -1729,6 +1823,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -1892,6 +1987,7 @@ mod tests {
             drop_image_vectors,
             rewrite_same_contract: false,
             repin_canary: false,
+            config: None,
         }
     }
 
@@ -2019,6 +2115,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -2043,6 +2140,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -2076,6 +2174,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -3066,19 +3165,29 @@ mod tests {
 
     /// What a run that lost its lease to [`other_writer`] must say and
     /// leave: exit 1 through the command's own result, the holder by name,
-    /// the command to run, the pin replaced all the same, and that writer's
+    /// that it holds the lease now or, if the store did not answer the
+    /// confirm (`unanswered`), that it did when the store last answered, the
+    /// command to run, the pin replaced all the same, and that writer's
     /// lease untouched by the release.
     async fn assert_lost_to_the_other_writer(
         store: &Arc<MemoryStore>,
         out: Result<String, CliError>,
         before: Option<String>,
+        unanswered: bool,
     ) {
         let err = out.expect_err("a lost lease is a failure that wrote");
         assert_eq!(err.exit_code(), 1, "{err}");
         let msg = err.to_string();
         let other = other_writer().token();
         assert!(msg.contains(&other), "the holder is named: {msg}");
-        assert!(msg.contains("holds the lease now"), "{msg}");
+        let now = msg.contains(&format!("{other} holds the lease now"));
+        let last = msg.contains(&format!("{other} held it when the store last answered"));
+        assert_eq!((now, last), (!unanswered, unanswered), "{msg}");
+        let unknown = msg.contains("not known who holds the lease now");
+        assert_eq!(unknown, unanswered, "{msg}");
+        let that = msg.contains("stop that writer");
+        let any = msg.contains("stop any other writer of the session");
+        assert_eq!((that, any), (!unanswered, unanswered), "{msg}");
         assert!(
             msg.contains(&format!(
                 "lambo re-embed --rewrite-same-contract --session {SESSION} --agent {AGENT}"
@@ -3118,7 +3227,7 @@ mod tests {
             },
         )
         .await;
-        assert_lost_to_the_other_writer(&store, out, before).await;
+        assert_lost_to_the_other_writer(&store, out, before, false).await;
     }
 
     /// #396: a lease that the renewal before the swap already finds lost
@@ -3137,7 +3246,7 @@ mod tests {
         )
         .await;
         assert_eq!(count(&stage.pin_writes), 1);
-        assert_lost_to_the_other_writer(&store, out, before).await;
+        assert_lost_to_the_other_writer(&store, out, before, false).await;
     }
 
     /// #396, the second answer of the confirm: another writer took the
@@ -3221,7 +3330,9 @@ mod tests {
 
     /// #396: the confirm decides, but a loss the renewal already found is
     /// not forgotten when the store then fails to answer the confirm: the
-    /// token never comes back. Exit 1 naming the holder, not a warning.
+    /// token never comes back. Exit 1 naming the holder, not a warning. That
+    /// writer may have gone since, so the text says when it was seen, and to
+    /// stop any other writer, not that one.
     #[tokio::test]
     async fn re_embed_reports_a_lease_lost_at_the_renewal_though_the_confirm_is_unanswered() {
         let store = Arc::new(MemoryStore::new());
@@ -3234,7 +3345,7 @@ mod tests {
             },
         )
         .await;
-        assert_lost_to_the_other_writer(&store, out, before).await;
+        assert_lost_to_the_other_writer(&store, out, before, true).await;
     }
 
     /// The live fixture embedder, counting the texts it is asked for once
@@ -3397,20 +3508,25 @@ mod tests {
         }
     }
 
+    /// The `--config` of the runs whose named commands are checked.
+    const CONFIG: &str = "/srv/lambo/lambo.toml";
+
     /// A migration into the fixture contract that ends with `pin` and meets
-    /// `lease` just before the confirm. With `vectors` the session has text
-    /// concepts, else only images, whose vectors are dropped.
+    /// `lease`: what happens just before the renewal and just before the
+    /// confirm. With `vectors` the session has text concepts, else only
+    /// images, whose vectors are dropped.
     async fn run_to(
         store: &Arc<MemoryStore>,
         pin: Pin,
-        lease: Meanwhile,
+        lease: (Meanwhile, Meanwhile),
         vectors: bool,
     ) -> Result<String, CliError> {
         let image = (!vectors).then(image_source);
         seed_session_with_sources(store, image.clone(), image).await;
         let old_build = OldBuild(FixtureEmbedder::new());
         let mut stage = Stage {
-            before_confirm: lease,
+            before_renewal: lease.0,
+            before_confirm: lease.1,
             ..Stage::default()
         };
         let mut embedder: Box<dyn Embedder> = Box::new(FixtureEmbedder::new());
@@ -3434,6 +3550,7 @@ mod tests {
         backends.store = Box::new(ArcStore(store.clone(), false, Some(Arc::new(stage))));
         let args = Args {
             repin_canary: pin == Pin::PinnedOver,
+            config: Some(CONFIG.into()),
             ..args(false, !vectors)
         };
         run(backends, args).await
@@ -3468,6 +3585,7 @@ mod tests {
                 "--drop-image-vectors" => parsed.drop_image_vectors = true,
                 "--session" => parsed.session = words.next().expect("a session").into(),
                 "--agent" => parsed.agent = words.next().expect("an agent").into(),
+                "--config" => parsed.config = Some(words.next().expect("a path").into()),
                 other => panic!("{other}: {command}"),
             }
         }
@@ -3493,7 +3611,8 @@ mod tests {
     /// named twice, every command named for this session works when it is run
     /// as printed (after the writer that the message says to stop has
     /// stopped), and it leaves the live embedder's pin and vectors. An
-    /// erased session has no command named for it.
+    /// erased session has no command named for it. Every command carries the
+    /// run's `--config`, and one line says what else must be the same.
     #[tokio::test]
     async fn every_outcome_of_a_re_embed_names_a_repair_that_works() {
         use Meanwhile::*;
@@ -3505,19 +3624,28 @@ mod tests {
             Pin::NotEmbedded,
         ];
         let leases = [
-            Nothing,
-            Taken,
-            TakenTwice,
-            Erased,
-            TakenAndReleased,
-            ReleasedByHand,
-            StoreErrs,
+            (Nothing, Nothing),
+            (Nothing, Taken),
+            (Nothing, TakenTwice),
+            (Nothing, Erased),
+            (Nothing, TakenAndReleased),
+            (Nothing, ReleasedByHand),
+            (Nothing, StoreErrs),
+            // A loss that only the renewal saw.
+            (Taken, StoreErrs),
+            (Erased, StoreErrs),
+            (TakenAndReleased, StoreErrs),
         ];
         for (pin, vectors) in pins.into_iter().flat_map(|p| [(p, true), (p, false)]) {
-            for lease in leases {
-                let case = format!("{pin:?}, vectors {vectors}, lease {lease:?}");
+            for steps in leases {
+                let case = format!("{pin:?}, vectors {vectors}, lease {steps:?}");
                 let store = Arc::new(MemoryStore::new());
-                let out = run_to(&store, pin, lease, vectors).await;
+                let out = run_to(&store, pin, steps, vectors).await;
+                // What the command knows, and whether it is what holds now.
+                let (lease, unanswered) = match steps {
+                    (Nothing, seen) => (seen, seen == StoreErrs),
+                    (seen, _) => (seen, true),
+                };
                 let status = out.as_ref().map_or_else(|e| e.exit_code(), |_| 0);
                 let said = out.unwrap_or_else(|e| e.to_string());
                 let case = format!("{case}:\n{said}");
@@ -3535,6 +3663,11 @@ mod tests {
                 let named = named_commands(&said);
                 let (other_session, here): (Vec<_>, Vec<_>) =
                     named.iter().partition(|c| c.contains("<other session>"));
+                for command in &named {
+                    assert!(command.ends_with(&format!(" --config {CONFIG}")), "{case}");
+                }
+                let notes = said.lines().filter(|l| l.starts_with("note: "));
+                assert_eq!(notes.count(), usize::from(!named.is_empty()), "{case}");
                 let mut once = here.clone();
                 once.sort();
                 once.dedup();
@@ -3551,6 +3684,20 @@ mod tests {
                                 released by hand, so there is no holder to name";
                     assert!(said.contains(both), "{case}");
                 }
+                assert_eq!(said.contains("store did not answer"), unanswered, "{case}");
+                // A writer is told to stop by name only if it holds the
+                // lease now.
+                let said_to_stop = said.to_lowercase();
+                assert_eq!(
+                    said_to_stop.contains("stop that writer"),
+                    matches!(lease, Taken | TakenTwice) && !unanswered,
+                    "{case}"
+                );
+                assert_eq!(
+                    said_to_stop.contains("stop any other writer of the session"),
+                    unanswered,
+                    "{case}"
+                );
                 if pinned && lease != Nothing {
                     // Not on the build of the one writer it can name.
                     let whose = "If every writer of this session runs the same build of the model";
@@ -3558,8 +3705,13 @@ mod tests {
                 }
                 if matches!(lease, Taken | TakenTwice) {
                     let other = other_writer();
-                    assert!(said.contains(&other.token()), "{case}");
-                    assert!(said.to_lowercase().contains("stop that writer"), "{case}");
+                    let seen = if unanswered {
+                        "held it when the store last answered"
+                    } else {
+                        "holds the lease now"
+                    };
+                    let named = format!("{} {seen}", other.token());
+                    assert!(said.contains(&named), "{case}");
                     for command in &here {
                         run_named(&store, command, FixtureEmbedder::new())
                             .await
@@ -3660,6 +3812,7 @@ mod tests {
             let args = Args {
                 rewrite_same_contract: in_place,
                 repin_canary: true,
+                config: Some(CONFIG.into()),
                 ..args(false, !vectors)
             };
             let err = run(backends, args).await.expect_err("the close failed");
@@ -3676,6 +3829,10 @@ mod tests {
             assert!(!lease_is_free(&store).await, "{case}");
 
             let named = named_commands(&said);
+            for command in &named {
+                assert!(command.ends_with(&format!(" --config {CONFIG}")), "{case}");
+            }
+            assert_eq!(said.matches("\nnote: ").count(), 1, "{case}");
             let again = run_named(&store, &named[0], FixtureEmbedder::new()).await;
             if landed && !(in_place && vectors) {
                 let answer = again.expect_err("it landed").to_string();
@@ -3744,7 +3901,8 @@ mod tests {
     #[tokio::test]
     async fn re_embed_that_left_a_pin_exits_1_though_the_confirm_is_unanswered() {
         let store = Arc::new(MemoryStore::new());
-        let err = run_to(&store, Pin::Kept, Meanwhile::StoreErrs, true)
+        let unanswered = (Meanwhile::Nothing, Meanwhile::StoreErrs);
+        let err = run_to(&store, Pin::Kept, unanswered, true)
             .await
             .expect_err("the pin was left in place");
         assert_eq!(err.exit_code(), 1, "{err}");
@@ -3773,7 +3931,42 @@ mod tests {
         assert_eq!(err.exit_code(), 1, "{err}");
         let msg = err.to_string();
         assert!(msg.contains("no holder to name"), "{msg}");
+        assert!(!msg.contains("warning:"), "{msg}");
+        assert!(
+            msg.contains("lease token 2 before, 4 when the store last answered"),
+            "{msg}"
+        );
+        assert!(
+            msg.contains("another writer may have taken the lease since"),
+            "{msg}"
+        );
+        assert!(
+            msg.contains("stop any other writer of the session"),
+            "{msg}"
+        );
+    }
+
+    /// #396: an erased session stays erased, so a tombstone that only the
+    /// renewal saw still counts: exit 1, nothing to repair, no command.
+    #[tokio::test]
+    async fn re_embed_whose_session_was_erased_at_the_renewal_says_so_though_the_confirm_is_unanswered(
+    ) {
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, _) = run_staged(
+            &store,
+            Stage {
+                before_renewal: Meanwhile::Erased,
+                before_confirm: Meanwhile::StoreErrs,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let err = out.expect_err("the session was erased");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        let msg = err.to_string();
+        assert!(msg.contains("was erased (lambo erase-session)"), "{msg}");
         assert!(!msg.contains("did not answer"), "{msg}");
+        assert_eq!(named_commands(&msg), Vec::<String>::new(), "{msg}");
     }
 
     /// #396: a rewrite that the graph refuses is not appended, so the close
@@ -3814,6 +4007,44 @@ mod tests {
         );
         assert_eq!(durable_state(&store).await.0.as_deref(), Some("legacy"));
         assert!(lease_is_free(&store).await, "released at once");
+    }
+
+    /// #396: a `--config` path that is not text cannot be printed. The
+    /// commands then hold a placeholder, which no shell takes for a path,
+    /// and the note says what it stands for.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_config_path_that_is_not_utf8_is_a_placeholder_in_the_named_commands() {
+        use std::os::unix::ffi::OsStrExt;
+        let store = Arc::new(MemoryStore::new());
+        seed_damaged_session(&store).await;
+        let stage = Stage {
+            before_pin_write: Meanwhile::StoreErrs,
+            ..Stage::default()
+        };
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Warn,
+        );
+        backends.store = Box::new(ArcStore(store.clone(), false, Some(Arc::new(stage))));
+        let path = std::ffi::OsStr::from_bytes(b"/srv/caf\xe9/lambo.toml");
+        let args = Args {
+            config: Some(path.into()),
+            ..args(false, false)
+        };
+        let said = run(backends, args).await.expect("the pin is a warning");
+        assert_eq!(
+            named_commands(&said),
+            [format!(
+                "lambo re-embed --rewrite-same-contract --repin-canary --session {SESSION} \
+                 --agent {AGENT} --config <path>"
+            )]
+        );
+        assert!(said.contains("<path> stands for the path"), "{said}");
+        assert!(
+            !said.contains("caf") && !said.contains('\u{fffd}'),
+            "{said}"
+        );
     }
 
     /// A printed command is one a shell reads as it was meant.
@@ -3885,6 +4116,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -4022,6 +4254,7 @@ mod postgres_live {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
