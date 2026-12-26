@@ -14,9 +14,9 @@
 //!    A cached negative answer (absent, erased, failed) is given at once.
 //!    With [`unplaced_cap`] attaches already waiting for their probe, the
 //!    request gets 503 `Retry-After` and starts nothing (review L-b).
-//! 2. The attach task waits for any release of the session an abandoned
-//!    attach left with the store ([`PendingReleases`], #313), holding
-//!    nothing meanwhile. Then it takes a permit and probes the session's
+//! 2. The attach task waits for any release of the session's lease this
+//!    process left with the store ([`PendingReleases`], #313 and #395),
+//!    holding nothing meanwhile. Then it takes a permit and probes the session's
 //!    lease row: erased, absent without `create`, or held by another live
 //!    writer each end the attach **here, before anything is evicted**.
 //! 3. Only then is a place reserved under the slots' lock: a free one, or
@@ -49,6 +49,10 @@ use crate::mcp::serve::session::AttachedSession;
 /// answered that release ([`PendingReleases`], #313). A minute is far above
 /// a normal load (seconds for thousands of concepts) and far below a
 /// client's patience. The pinned background retry is bounded by it too.
+///
+/// It is also how long a lease release may stay unanswered before
+/// [`LeaseReleases::issue_release`] says so at ERROR (#395): a session whose
+/// release is pending has by then refused a whole attach.
 pub(in crate::mcp::serve) const ATTACH_TIMEOUT: Duration = Duration::from_secs(60);
 
 /// The longest the existence probe (one lease-row read) may take inside an
@@ -289,33 +293,64 @@ pub(super) fn takes_a_place(slot: &Slot) -> bool {
     )
 }
 
-/// The abandoned-attach releases this process has issued and the store has
-/// not answered yet, by session (#313).
+/// The lease releases this process has issued and the store has not answered
+/// yet, by session (#313, #395).
 ///
-/// `SessionRegistry::release_abandoned` releases, by holder, the lease an
-/// attach that was given up may have taken. The row that attach left and the
-/// row a later attach of the same session holds are the same row under the
-/// same holder (a same-holder acquire is a refresh and keeps the token), so
+/// Every release is by holder, and every handle this process attaches to a
+/// session has the same holder. The row a release was meant for and the row
+/// a later attach of the same session holds are the same row under the same
+/// holder (a same-holder acquire is a refresh and keeps the token), so
 /// nothing in the row tells the store which of the two a release is for. A
 /// release that lands after the next attach has been granted the lease takes
 /// that attach's lease: its next heartbeat finds the row released and fences
 /// a healthy handle. So while a release of a session is pending here, this
 /// process does not ask the store for that session's lease:
 ///
-/// - pending is from [`PendingReleases::begin`], which runs before the slot
-///   of the attach that issues the release is given up, until the store's
-///   `release_lease` call has returned (the [`PendingRelease`] is dropped);
-/// - the store call is never dropped by its caller: `LEASE_RELEASE_GRACE`
-///   bounds only how long the caller waits for it. The rule trusts that a
-///   call which has returned, `Ok` or `Err`, changes nothing later;
+/// - **every** release goes through [`LeaseReleases::issue_release`]: an
+///   abandoned attach's (`SessionRegistry::release_abandoned`, #313), a
+///   failed erase's (`registry/erase.rs`), and each handle's own, which the
+///   handle issues through the [`LeaseReleaser`](crate::memory::LeaseReleaser)
+///   the registry put on its builder: the last step of its close, the release
+///   after a close that was abandoned, and the one after a failed startup
+///   load (#395);
+/// - pending is from [`PendingReleases::begin`], which runs while whatever
+///   issues the release still owns the session's slot (an attach's
+///   `Attaching`, a detach's `Detaching`, an erase's `Erasing`), so before
+///   that slot can be given up, until the store's `release_lease` call has
+///   returned (the [`PendingRelease`] is dropped);
+/// - the store call runs on a task of its own and is never dropped by its
+///   caller: a close's deadline, `ATTACH_TIMEOUT`, `LEASE_RELEASE_GRACE`, a
+///   second signal and a panic of the caller each end only the wait for the
+///   answer;
+/// - the store's answer ends the pending release, `Ok` or `Err`. **An `Err`
+///   that is the connection's and not the statement's is a gap that is left**
+///   (PostgreSQL, CockroachDB): the connection is gone, but the server may
+///   still be running the `UPDATE`, for up to its `statement_timeout` (20 s),
+///   and one that commits after the next attach was granted the lease takes
+///   that lease. SQLite has no such gap: the statement runs in this process,
+///   and its answer is final;
+/// - it is a count, not a flag: two releases of one session can be pending at
+///   once (a failed load's own, and `release_abandoned`'s for the attach that
+///   was cut off while it waited for that one), and the session is free when
+///   both are answered;
+/// - there is no timer that gives up. A pending release does not expire with
+///   the lease row: the row's expiry says nothing about a statement still in
+///   flight. A session whose release the store never answers is not attached
+///   by this process again (503); see [`LeaseReleases::issue_release`] for
+///   the line that says so;
 /// - an on-demand attach waits for [`PendingReleases::settled`] before it
-///   takes an attach permit, a pinned retry is pushed back while
+///   takes an attach permit or a place, a pinned retry is pushed back while
 ///   [`PendingReleases::pending`], and `SessionRegistry::acquire` waits
-///   again as a backstop.
+///   again as a backstop. The wait refuses no other session's attach, but
+///   the waiting attach is in its slot, unplaced, and counts toward
+///   [`unplaced_cap`]: enough sessions waiting at once use that cap up, and
+///   the first request for another session then gets 503 until one of them
+///   stops waiting.
 ///
 /// The model is `gated` in `formal/LamboProofs/Registry/Step.lean`:
 /// `gated_release_no_handle` (a session with a pending release has no
-/// handle in its slot) and `gated_release_spares_handles`.
+/// handle in its slot) and `gated_release_spares_handles`, and the late
+/// releases of #395 are `formal/LamboProofs/Registry/Late.lean`.
 ///
 /// Locked after the slots' lock, never before.
 #[derive(Default)]
@@ -362,10 +397,9 @@ impl PendingReleases {
     }
 }
 
-/// One pending abandoned-attach release ([`PendingReleases`]), held by
-/// whatever runs the store call until that call has returned. Dropping it
-/// ends the release: the count goes down and the attaches waiting for the
-/// session are woken.
+/// One pending release ([`PendingReleases`]), held by whatever runs the
+/// store call until that call has returned. Dropping it ends the release:
+/// the count goes down and the attaches waiting for the session are woken.
 pub(super) struct PendingRelease {
     releases: Arc<PendingReleases>,
     id: String,
@@ -383,6 +417,204 @@ impl Drop for PendingRelease {
             }
         }
         self.releases.settled.notify_waiters();
+    }
+}
+
+/// What a release is issued for: it picks the lines that report the store's
+/// answer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum ReleaseOf {
+    /// An attach that was given up (`SessionRegistry::release_abandoned`).
+    /// Its task always logs the answer: the caller may have stopped waiting.
+    AbandonedAttach,
+    /// An attached session whose erase failed (`registry/erase.rs`).
+    FailedErase,
+    /// A handle's own, through its [`LeaseReleaser`](crate::memory::LeaseReleaser):
+    /// its close, the release after an abandoned close, or a failed load.
+    Handle,
+}
+
+impl ReleaseOf {
+    /// What the caller was, in a line about an answer it did not wait for.
+    fn caller(self) -> &'static str {
+        match self {
+            Self::AbandonedAttach => "an abandoned attach",
+            Self::FailedErase => "a failed erase",
+            Self::Handle => "a session close or a failed attach",
+        }
+    }
+}
+
+/// The tasks the process shutdown joins (`SessionRegistry::join_detaches`),
+/// behind an `Arc` of their own so [`LeaseReleases`] can track a release's
+/// store call without holding the registry.
+pub(super) type TrackedTasks = Arc<parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>>;
+
+/// Keep `task` in `tasks` for the shutdown to join.
+pub(super) fn track_in(tasks: &TrackedTasks, task: tokio::task::JoinHandle<()>) {
+    let mut tasks = tasks.lock();
+    tasks.retain(|task| !task.is_finished());
+    tasks.push(task);
+}
+
+/// The one place this process issues a lease release from
+/// ([`LeaseReleases::issue_release`], #395), and the hook it puts on every
+/// builder so that a handle's own releases are issued here too.
+///
+/// It holds the pending count and the task list and nothing else: neither
+/// the registry nor any `Memory`. A `Memory` keeps an `Arc` of it for its
+/// whole life, and the registry keeps every live `Memory`, so an `Arc` of
+/// the registry in here would be a cycle.
+pub(super) struct LeaseReleases {
+    pending: Arc<PendingReleases>,
+    tasks: TrackedTasks,
+}
+
+impl LeaseReleases {
+    pub(super) fn new(pending: Arc<PendingReleases>, tasks: TrackedTasks) -> Self {
+        Self { pending, tasks }
+    }
+
+    /// Issue `store.release_lease(session, holder)`; the return is the
+    /// store's answer, for whoever cares to wait for it.
+    ///
+    /// When this returns, the release is pending ([`PendingReleases`]; from
+    /// `pending` when the caller opened it earlier, under the slots' lock)
+    /// and its store call is on a tracked task. So a caller that still owns
+    /// the session's slot when it calls this has the release counted before
+    /// the slot can be given up, and no `await` lies between the two.
+    /// Dropping the receiver drops the wait: the task goes on until the
+    /// store has answered and only then ends the pending release. Nothing
+    /// aborts the task; the process shutdown joins it for as long as its own
+    /// bound allows (`join_tracked_tasks`) and then exits, which drops it with the
+    /// runtime: the lease then lapses at its TTL.
+    ///
+    /// A release the store has not answered after [`ATTACH_TIMEOUT`] gets
+    /// one line at ERROR, once, naming the session and what to do. The line
+    /// is per release, so a session with two of them pending gets two. Until
+    /// the answers come the session is not attached by this process.
+    ///
+    /// An `Err` is an answer. On PostgreSQL and CockroachDB one that says the
+    /// connection failed does not say that the statement did; see
+    /// [`PendingReleases`] for what that leaves open.
+    ///
+    /// Needs a Tokio runtime, as every caller has: each is an `async fn`
+    /// being polled.
+    pub(super) fn issue_release(
+        &self,
+        store: Arc<dyn crate::store::GraphStore>,
+        session: crate::types::SessionId,
+        holder: crate::store::lease::LeaseHolder,
+        pending: Option<PendingRelease>,
+        of: ReleaseOf,
+    ) -> tokio::sync::oneshot::Receiver<Result<(), crate::types::StoreError>> {
+        let pending = pending.unwrap_or_else(|| self.pending.begin(session.as_str()));
+        let (answer, answered) = tokio::sync::oneshot::channel();
+        let task = tokio::spawn(async move {
+            let call = store.release_lease(&session, &holder);
+            tokio::pin!(call);
+            let released = match tokio::time::timeout(ATTACH_TIMEOUT, call.as_mut()).await {
+                Ok(released) => released,
+                Err(_) => {
+                    tracing::error!(
+                        session = %session,
+                        waited_secs = ATTACH_TIMEOUT.as_secs(),
+                        lease_ttl_secs = crate::store::lease::LEASE_TTL.as_secs(),
+                        "lambo serve: the store has not answered the release of this session's \
+                         lease. Requests for this session get 503 until it does: this serve \
+                         does not attach the session again while the release is in flight, \
+                         because a release that landed afterwards would take the new attach's \
+                         lease. Other sessions do not wait for this release, but a call that \
+                         needs the same store connection does, and a SQLite store has only one. \
+                         If the store's connection is dead the answer never comes: restart this \
+                         serve. The session can then be attached once its lease has lapsed \
+                         (lease_ttl_secs after its last renewal)"
+                    );
+                    // Still not dropped: there is no timer that gives up.
+                    call.await
+                }
+            };
+            // The store has answered: the release is no longer pending.
+            // Before the caller is woken, so it finds the gate open, unless
+            // another release of the session is still with the store.
+            let releases = Arc::clone(&pending.releases);
+            drop(pending);
+            let then = if releases.pending(session.as_str()) {
+                "attaches of the session wait for another release the store has not answered yet"
+            } else {
+                "the session can be attached again"
+            };
+            match of {
+                // Logged here and not by the caller, which may have stopped
+                // waiting.
+                ReleaseOf::AbandonedAttach => {
+                    match &released {
+                        Ok(()) => tracing::info!(
+                            session = %session,
+                            "lambo serve: an attach was abandoned (shutdown or timeout); its \
+                             lease, if it took one, is released"
+                        ),
+                        Err(e) => tracing::warn!(
+                            session = %session,
+                            error = %e,
+                            "lambo serve: an attach was abandoned (shutdown or timeout) and its \
+                             lease could not be released; it will lapse at TTL"
+                        ),
+                    }
+                    let _ = answer.send(released);
+                }
+                // The caller reports the answer it hears. One it stopped
+                // waiting for is reported here: the last of them is when
+                // the session can be attached again.
+                ReleaseOf::FailedErase | ReleaseOf::Handle => {
+                    if let Err(unheard) = answer.send(released) {
+                        match unheard {
+                            Ok(()) => tracing::info!(
+                                session = %session,
+                                after = of.caller(),
+                                "lambo serve: the store answered a lease release its caller had \
+                                 stopped waiting for; the lease is released, and {then}"
+                            ),
+                            Err(e) => tracing::warn!(
+                                session = %session,
+                                after = of.caller(),
+                                error = %e,
+                                "lambo serve: the store answered a lease release its caller had \
+                                 stopped waiting for with an error; the lease, if it is still \
+                                 this serve's, lapses at TTL, and {then}"
+                            ),
+                        }
+                    }
+                }
+            }
+        });
+        track_in(&self.tasks, task);
+        answered
+    }
+}
+
+impl crate::memory::LeaseReleaser for LeaseReleases {
+    fn release(
+        &self,
+        store: Arc<dyn crate::store::GraphStore>,
+        session: &crate::types::SessionId,
+        holder: &crate::store::lease::LeaseHolder,
+    ) -> crate::memory::LeaseReleaseAnswer {
+        // Issued now, before the future below is ever polled.
+        let answered = self.issue_release(
+            store,
+            session.clone(),
+            holder.clone(),
+            None,
+            ReleaseOf::Handle,
+        );
+        Box::pin(async move {
+            answered.await.unwrap_or_else(|_| {
+                Err(crate::types::StoreError::Other(anyhow::anyhow!(
+                    "the release of the lease ended without an answer from the store"
+                )))
+            })
+        })
     }
 }
 
@@ -557,6 +789,42 @@ mod tests {
             cache.get(&format!("s{}", NEGATIVE_CACHE_MAX + 9), false),
             Some(Negative::Failed)
         );
+    }
+
+    /// #395: a release is counted when it is issued, before its task has
+    /// run and before its answer is asked for. Its caller may give the
+    /// session's slot up right after, and the next attach reads the count.
+    ///
+    /// Asserted with no `await` between: on this one-thread runtime the
+    /// release's task cannot have run.
+    ///
+    /// Mutation: open the mark inside the task and both counts are short.
+    #[cfg(feature = "store-memory")]
+    #[tokio::test]
+    async fn a_release_is_counted_when_it_is_issued() {
+        use crate::memory::LeaseReleaser;
+        use crate::store::lease::LeaseHolder;
+        use crate::types::{AgentId, SessionId};
+        let store: Arc<dyn crate::store::GraphStore> = Arc::new(crate::store::MemoryStore::new());
+        let pending = Arc::new(PendingReleases::default());
+        let releases = LeaseReleases::new(Arc::clone(&pending), TrackedTasks::default());
+        let session = SessionId::new("counted");
+        let holder = LeaseHolder::for_this_process(&AgentId::new("agent-a"));
+
+        let issued = releases.issue_release(
+            Arc::clone(&store),
+            session.clone(),
+            holder.clone(),
+            None,
+            ReleaseOf::FailedErase,
+        );
+        assert_eq!(pending.count("counted"), 1, "an erase's");
+        let hooked = releases.release(store, &session, &holder);
+        assert_eq!(pending.count("counted"), 2, "and a handle's own");
+
+        issued.await.expect("an answer").expect("released");
+        hooked.await.expect("released");
+        assert_eq!(pending.count("counted"), 0, "until the store has answered");
     }
 
     #[test]

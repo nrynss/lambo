@@ -249,8 +249,8 @@ rust = [
 # before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "27b07c1f"
-read_digest = "v2:sha256:8881effafc0180ed5582caabc2f7c93e841c4e56f46999978c97cd9b078b4924"
+read_against = "81714ff8"
+read_digest = "v2:sha256:e17ab1b7a03619a6194928133f52bc3e656ccd3ed7135da516f540b3cf6114ec"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
@@ -287,8 +287,8 @@ rust = [
 # moves into Reembed.lean.
 [[model]]
 lean = "formal/LamboProofs/Contract/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:268800a74860a1fe27b469d63e0ddb15b6cf8f0524dd424c2e46e3af6bf6fc53"
+read_against = "81714ff8"
+read_digest = "v2:sha256:3111ca197db6b655deb2e650827638cd38049bb3512571836df9704a597db761"
 rust = [
   "src/memory/builder.rs#build_attach",
   "src/graph/graph/embeddings.rs#replace_embedding_with_operator_override",
@@ -644,8 +644,8 @@ rust = [
 # worker panics after `WriteCtx::run`'s commit) and where the lookup streak resets (#346, at the commit).
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Close.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:c3f72a793f2aecb575ae7d167cda2d32ebcb435e60900fb2d207f34e202bbd22"
+read_against = "81714ff8"
+read_digest = "v2:sha256:375b66359a327111798a7a42563fc4c9532111a942d42fef801adbbce4d5a3dc"
 rust = [
   "src/writeq/drain.rs",
   "src/memory/shutdown.rs#Memory::close",
@@ -683,12 +683,12 @@ rust = [
 # The flush loop before #293, after it, and with #301's two store calls.
 [[model]]
 lean = "formal/LamboProofs/Flush/Loop.lean"
-read_against = "34e4a35d"
-read_digest = "v2:sha256:da60870754a33f128fc3e370fa8284d9b40b1ca5e0215847a91449ae4844b4e3"
+read_against = "81714ff8"
+read_digest = "v2:sha256:234ebec45652ca816d51ab1d2be0285bf403bd780ea2c4797976a689c5242c2a"
 rust = [
   "src/memory/shutdown.rs#Memory::close",
   "src/memory/shutdown.rs#Memory::finish_close",
-  "src/memory/shutdown.rs#CloseState::result",
+  "src/memory/shutdown.rs#CloseVerdict::result",
   "src/store/flush.rs",
   "src/store/replay_flush.rs",
 ]
@@ -737,8 +737,8 @@ rust = [
 # wake-up. Flush/Loop.lean handles the write-behind consequences.
 [[model]]
 lean = "formal/LamboProofs/Registry/Step.lean"
-read_against = "5e73f478"
-read_digest = "v2:sha256:39efa00ebb69810a2369f92c703a555a0652faeeb25c4b83329aa7c6e80d9e22"
+read_against = "81714ff8"
+read_digest = "v2:sha256:4b31a385ae74e672f347b48e0f351ef7431355f3273d211569f9dda4ac2b295f"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -751,8 +751,8 @@ rust = [
 # The registry's stateless functions.
 [[model]]
 lean = "formal/LamboProofs/Registry/Pure.lean"
-read_against = "2b5375cf"
-read_digest = "v2:sha256:47fe66320a31ab3221f57764fcd81b7f2ad37a1a134bb3cc2d87dbd43a4c8c58"
+read_against = "81714ff8"
+read_digest = "v2:sha256:ab296ee3b082e3194446e3f38eda0297be00a6a50a8b1f3f2fb71d178dfebda0"
 rust = [
   "src/mcp/serve/registry/on_demand.rs",
   "src/mcp/serve/registry/views.rs",
@@ -768,8 +768,8 @@ rust = [
 # Concrete runs of the step relation.
 [[model]]
 lean = "formal/LamboProofs/Registry/Runs.lean"
-read_against = "5e73f478"
-read_digest = "v2:sha256:500b52d13170c17cb32a32f99678bc12b0008ecfd4b3518c1811dfeb00a2ea25"
+read_against = "81714ff8"
+read_digest = "v2:sha256:25f89f68982649c9fea3f369d32a76a2f3af615024deeb3a85a9dcdd0aafe104"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -779,14 +779,13 @@ rust = [
   "src/memory/tests/leases.rs#issue303_a_stale_flush_wakes_a_parked_lease_waiter_before_the_heartbeat",
 ]
 
-# The rule planned for #395, which the Rust does not follow yet: the three
-# sites whose release can land late and is not counted today, and the count
-# they are to be entered in. The rest it reads through Registry/Step.lean,
-# whose entry covers it.
+# The rule of #395: the three sites whose release can land late, and the
+# count every release of the serve is entered in (`issue_release`). The rest
+# it reads through Registry/Step.lean, whose entry covers it.
 [[model]]
-lean = "formal/LamboProofs/Registry/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:ac76056a02375d4cebf0added90386ce5f0d20ee1f3852814585b6ba9639e9ca"
+lean = "formal/LamboProofs/Registry/Late.lean"
+read_against = "fa58ae0a"
+read_digest = "v2:sha256:2e7dbf4820f32bcce587348302e29c686b43eea5d4e39d55f5a168f3181a0ef0"
 rust = [
   "src/mcp/serve/shutdown.rs#close_bounded_until",
   "src/mcp/serve/shutdown.rs#release_lease_bounded",
@@ -794,10 +793,15 @@ rust = [
   "src/memory/leases.rs#Memory::release_lease_after_abandoned_close",
   "src/mcp/serve/registry/erase.rs",
   "src/memory/builder.rs#MemoryBuilder::build",
+  "src/memory/builder.rs#issue_lease_release",
   "src/mcp/serve/registry/on_demand.rs#PendingReleases",
+  "src/mcp/serve/registry/on_demand.rs#LeaseReleases",
   "src/mcp/serve/registry.rs#SessionRegistry::release_abandoned",
+  "src/mcp/serve/registry.rs#SessionRegistry::issue_erase_release",
+  "src/mcp/serve/registry.rs#SessionRegistry::acquire",
   "src/mcp/serve/registry.rs#SessionRegistry::attach_outcome",
   "src/mcp/serve/registry/on_demand.rs#unplaced_cap",
+  "src/mcp/serve/tests/registry/on_demand/late_release.rs",
 ]
 
 # What each command builds, and from which lambo.toml. Left out: the

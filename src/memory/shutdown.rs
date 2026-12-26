@@ -56,12 +56,19 @@ use crate::types::{LamboError, MutationBatch, SessionId, StoreError};
 #[derive(Default)]
 pub(super) struct CloseState {
     finished: bool,
+    verdict: CloseVerdict,
+}
+
+/// What a close answers once its surviving tail is durable: `Ok`, unless the
+/// flush task panicked and may have taken mutations with it.
+#[derive(Clone, Copy, Default)]
+pub(super) struct CloseVerdict {
     // The last published depth can include log entries in addition to the
     // task's pending batch. The exact amount lost is unknown.
     flush_panic_depth: Option<usize>,
 }
 
-impl CloseState {
+impl CloseVerdict {
     fn result(&self, session: &SessionId) -> Result<(), LamboError> {
         match self.flush_panic_depth {
             Some(depth) => Err(StoreError::Backend(format!(
@@ -470,6 +477,21 @@ impl Memory {
         self.lease_lost_error()
     }
 
+    /// The result of a [`Memory::close`] that reached its last step, the
+    /// lease release (step 10); `None` while none has (#395).
+    ///
+    /// For a caller that dropped the close at a deadline. The result is
+    /// decided before that step starts: the flush is over, and a release that
+    /// is late, or fails, does not change it. So a close dropped there has
+    /// lost nothing it would have kept, and this says what it would have
+    /// returned. It says nothing about the release, which the store may not
+    /// have answered.
+    pub(crate) fn close_result_before_release(&self) -> Option<Result<(), LamboError>> {
+        self.close_verdict
+            .get()
+            .map(|verdict| verdict.result(&self.session))
+    }
+
     async fn abort_and_join_tasks(&self) {
         for slot in [&self.canon_handle, &self.daemon_handle, &self.flush_handle] {
             let mut task = HandleCustody::take(slot);
@@ -713,7 +735,7 @@ impl Memory {
         let mut state = self.close_state.lock().await;
         if state.finished {
             step.done();
-            return state.result(&self.session);
+            return state.verdict.result(&self.session);
         }
 
         // 0 — the writers gate. Latch first so new writes are refused,
@@ -818,7 +840,7 @@ impl Memory {
             // Nothing can retrieve the task's pending buffer now. Record
             // this before a final flush or cancellation can hide the join.
             let depth = self.flush.stats().depth;
-            state.flush_panic_depth = Some(depth);
+            state.verdict.flush_panic_depth = Some(depth);
             tracing::error!(
                 error = %err,
                 session = %self.session,
@@ -980,7 +1002,7 @@ impl Memory {
             self.flush_handle.lock().is_none(),
             "close() finished with an un-joined flush task still in its slot"
         );
-        let result = state.result(&self.session);
+        let result = state.verdict.result(&self.session);
         let durability = if result.is_ok() {
             crate::writeq::CloseFlush::Durable
         } else {
@@ -988,6 +1010,11 @@ impl Memory {
         };
         self.pipeline.settle_deferred(durability);
 
+        // Only the release is left, and it cannot change the result. Recorded
+        // before the first `await` of that step, so a caller that drops this
+        // close in it can still say what became of the tail (#395). Anything
+        // that can change the result belongs above this line.
+        let _ = self.close_verdict.set(state.verdict);
         let step = CloseStep::start(&self.session, 10, "lease_release");
         self.release_lease_once().await;
         state.finished = true;

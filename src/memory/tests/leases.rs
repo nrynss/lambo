@@ -1005,3 +1005,161 @@ async fn the_builder_wires_the_sessions_token_into_the_heartbeat() {
     let err = mem.close().await.expect_err("a fenced close refuses");
     assert!(matches!(err, LamboError::Conflict(_)), "{err:?}");
 }
+
+/// A process's [`LeaseReleaser`](super::builder::LeaseReleaser) that issues
+/// nothing and never answers: it counts how often it was asked.
+#[derive(Default)]
+struct NeverAnswers(AtomicUsize);
+
+impl crate::memory::LeaseReleaser for NeverAnswers {
+    fn release(
+        &self,
+        _store: Arc<dyn GraphStore>,
+        _session: &SessionId,
+        _holder: &crate::store::lease::LeaseHolder,
+    ) -> crate::memory::LeaseReleaseAnswer {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Box::pin(std::future::pending())
+    }
+}
+
+/// #395: a handle built with a `LeaseReleaser` hands every release of its
+/// lease to it and never calls the store itself, and it has done so by the
+/// time a close that is cut in its last step is dropped. So the release
+/// after that abandoned close issues nothing more: the first one is on its
+/// way, with whoever counts it.
+///
+/// Mutation: call the store in `release_lease_once` and `releases()` is 1.
+#[tokio::test(start_paused = true)]
+async fn a_close_cut_in_its_release_has_handed_it_to_the_releaser_once() {
+    let store = Arc::new(RoundTripStore::new(
+        Arc::new(MemoryStore::new()),
+        CostModel::PerMutation,
+        Duration::from_millis(1),
+    ));
+    let releaser = Arc::new(NeverAnswers::default());
+    let mem = Memory::builder()
+        .session("issue395-releaser")
+        .agent("agent-a")
+        .flush_interval(Duration::from_secs(3_600))
+        .store(store.clone() as Arc<dyn GraphStore>)
+        .embedder(Arc::new(FixtureEmbedder::new()) as Arc<dyn Embedder>)
+        .embedding_contract(contract("fixture", 1024))
+        .lease_releaser(releaser.clone())
+        .build()
+        .await
+        .expect("build");
+    assert!(mem.lease_release_is_counted());
+
+    assert!(
+        tokio::time::timeout(crate::mcp::serve::CLOSE_FLUSH_GRACE, mem.close())
+            .await
+            .is_err(),
+        "the close waits for the release's answer, which never comes"
+    );
+    assert_eq!(
+        releaser.0.load(Ordering::SeqCst),
+        1,
+        "the release was handed over before the close was dropped"
+    );
+    // Bounded, so a handle that forgot its release fails here: the second
+    // answer would never come either.
+    assert!(
+        tokio::time::timeout(
+            Duration::from_secs(1),
+            mem.release_lease_after_abandoned_close()
+        )
+        .await
+        .is_ok(),
+        "the release after the abandoned close issued a second one and waits for it"
+    );
+    assert_eq!(
+        releaser.0.load(Ordering::SeqCst),
+        1,
+        "at most once: the release after the abandoned close hands over nothing more"
+    );
+    assert_eq!(
+        store.releases(),
+        0,
+        "the handle never calls the store itself"
+    );
+}
+
+/// #395: a close cut in its lease release answers with the close's own
+/// result, which is not always `Ok`. The flush task panicked with a batch in
+/// its buffer, so the close ends in an error, whether or not the store
+/// answers the release: the error is returned and the "tail lost" line is
+/// logged, as for the same close when it is not cut.
+///
+/// Mutation: record `CloseVerdict::default()` in `finish_close` and the lost
+/// batch is reported as a durable tail.
+#[tokio::test(start_paused = true)]
+async fn a_close_cut_in_its_release_after_a_flush_panic_returns_the_error() {
+    const TAIL_LOST: &str = "final flush failed — tail lost on exit";
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::INFO);
+    let mem = Memory::builder()
+        .session("issue395-panicked")
+        .agent("agent-a")
+        .flush_interval(Duration::from_millis(50))
+        .store(Arc::new(MemoryStore::new()) as Arc<dyn GraphStore>)
+        .embedder(Arc::new(FixtureEmbedder::new()) as Arc<dyn Embedder>)
+        .embedding_contract(contract("fixture", 1024))
+        .lease_releaser(Arc::new(NeverAnswers::default()))
+        .build()
+        .await
+        .expect("build");
+    let drained = Arc::new(tokio::sync::Notify::new());
+    let resume = Arc::new(tokio::sync::Notify::new());
+    mem.flush
+        .pause_next_drain(drained.clone(), resume.clone(), true);
+    mem.set_root_goal(&["lost with the flush task"])
+        .expect("write");
+    tokio::time::timeout(Duration::from_secs(5), drained.notified())
+        .await
+        .expect("the flush task took the write");
+    resume.notify_one();
+
+    let started = tokio::time::Instant::now();
+    let err = crate::mcp::serve::run_and_close(
+        Arc::new(mem),
+        async { Ok(()) },
+        tokio::spawn(async {}),
+        &[],
+        &crate::mcp::serve::EarlyShutdown::unarmed(),
+        &crate::mcp::serve::ShutdownProgress::new(),
+    )
+    .await
+    .expect_err("the batch the flush task held is lost");
+    assert!(
+        started.elapsed() >= crate::mcp::serve::CLOSE_FLUSH_GRACE,
+        "control: the close was cut at its deadline"
+    );
+    assert!(
+        logs.contains("step 10/10 lease_release abandoned"),
+        "control: in its lease release: {}",
+        logs.contents()
+    );
+    assert!(err.to_string().contains("flush task panicked"), "{err}");
+    assert!(logs.contains(TAIL_LOST), "{}", logs.contents());
+    assert!(
+        !logs.contains("tail is durable") && !logs.contains("session closed, tail durable"),
+        "nothing says the tail is durable: {}",
+        logs.contents()
+    );
+}
+
+/// #395: a handle built without a `LeaseReleaser` (the library, every CLI
+/// verb, a one-session serve) releases as it always has: the store call is
+/// made where the release is awaited.
+#[tokio::test]
+async fn a_handle_without_a_releaser_calls_the_store_on_close() {
+    let store = Arc::new(RoundTripStore::new(
+        Arc::new(MemoryStore::new()),
+        CostModel::PerMutation,
+        Duration::ZERO,
+    ));
+    let mem = memory_on(store.clone(), "issue395-inline").await;
+    assert!(!mem.lease_release_is_counted());
+    mem.close().await.expect("close");
+    assert_eq!(store.releases(), 1);
+}

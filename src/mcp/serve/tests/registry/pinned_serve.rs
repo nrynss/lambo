@@ -60,6 +60,11 @@ pub(super) struct ReleaseGate {
     landed: std::sync::atomic::AtomicUsize,
     /// While set, a parked release that is let go fails, releasing nothing.
     fails: std::sync::atomic::AtomicBool,
+    /// While set, only the first release of the session parks; the later
+    /// ones are answered at once ([`StoreCalls::park_the_next_release_of`]).
+    first_only: std::sync::atomic::AtomicBool,
+    /// How many releases have parked since the gate was last set.
+    parked: std::sync::atomic::AtomicUsize,
 }
 
 /// What a [`Shared`] store does wrong on purpose (#32 PR 7 review).
@@ -69,6 +74,8 @@ pub(super) struct Faults {
     erase: std::sync::atomic::AtomicU8,
     /// While set, every `read_lease` fails.
     read_lease: std::sync::atomic::AtomicBool,
+    /// While set, every `load_session` fails (#395).
+    load: std::sync::atomic::AtomicBool,
     /// [`StoreCalls::parked_flushes`] as each `erase_session` found it on
     /// entry.
     parked_at_erase: parking_lot::Mutex<Vec<usize>>,
@@ -163,7 +170,26 @@ impl StoreCalls {
     /// stops waiting does not recall it, and it lands when the gate opens
     /// whether or not anyone still awaits it.
     pub(super) fn park_releases_of(&self, session: &str) {
+        use std::sync::atomic::Ordering;
+        self.3.first_only.store(false, Ordering::SeqCst);
+        self.3.parked.store(0, Ordering::SeqCst);
         *self.3.session.lock() = Some(session.to_string());
+    }
+
+    /// [`StoreCalls::park_releases_of`] for the next `release_lease` of
+    /// `session` only (#395): the ones after it are answered at once, while
+    /// the first stays parked. Two releases of one session, of which the
+    /// store answers the later one first.
+    pub(super) fn park_the_next_release_of(&self, session: &str) {
+        self.park_releases_of(session);
+        self.3
+            .first_only
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    /// Make every later `load_session` fail (`fail`) or not (#395).
+    pub(super) fn fail_loads(&self, fail: bool) {
+        self.2.load.store(fail, std::sync::atomic::Ordering::SeqCst);
     }
 
     /// Let every parked `release_lease` (and every later one) through.
@@ -187,7 +213,12 @@ impl StoreCalls {
     }
 
     fn parks_release(&self, session: &SessionId) -> bool {
-        self.3.session.lock().as_deref() == Some(session.as_str())
+        use std::sync::atomic::Ordering;
+        if self.3.session.lock().as_deref() != Some(session.as_str()) {
+            return false;
+        }
+        let earlier = self.3.parked.fetch_add(1, Ordering::SeqCst);
+        earlier == 0 || !self.3.first_only.load(Ordering::SeqCst)
     }
 
     /// Park while the release gate is closed.
@@ -312,6 +343,9 @@ impl GraphStore for Shared {
         self.2.note("load_session", session.as_str());
         while self.1.load(std::sync::atomic::Ordering::SeqCst) {
             tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        if self.2 .2.load.load(std::sync::atomic::Ordering::SeqCst) {
+            return Err(StoreError::Backend("test: the load failed".into()));
         }
         self.0.load_session(session).await
     }

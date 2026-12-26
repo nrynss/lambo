@@ -2082,6 +2082,9 @@ async fn an_attach_that_times_out_at_the_gate_issues_no_release() {
     od.close().await;
 }
 
+/// #395: the releases #313's rule did not cover.
+mod late_release;
+
 /// #380: one serve, a pinned session and one attached on demand, one feedback
 /// log. Each session's recalls carry handles and take feedback, a handle of
 /// one is refused in the other, every line is in the one file, and the

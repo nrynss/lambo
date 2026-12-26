@@ -146,8 +146,10 @@ impl SessionRegistry {
     /// once the shutdown has taken the attached set, the erase gets
     /// [`ERASE_SHUTDOWN_GRACE`] more, which ends inside that wait, and is
     /// then cut short with an unknown outcome (the store's transaction is
-    /// atomic, and a repeat finishes it). An erase asked for once the
-    /// shutdown has begun is 503.
+    /// atomic, and a repeat finishes it). A second shutdown signal ends the
+    /// wait `LEASE_RELEASE_GRACE` later, and an erase still running then goes
+    /// with the process (#395), its outcome as unknown. An erase asked for
+    /// once the shutdown has begun is 503.
     pub(in crate::mcp::serve) async fn erase(self: &Arc<Self>, id: &str) -> EraseAnswer {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let registry = Arc::clone(self);
@@ -305,7 +307,9 @@ impl SessionRegistry {
         // signal) never reached that branch, so its tasks are stopped and
         // joined here before the erase (#32 PR 7 review M1): a flush past
         // its store commit must not mirror into the recall index after the
-        // erase swept it.
+        // erase swept it. A fenced close releases nothing, so it is never cut
+        // in its lease release, which `close_bounded` answers without that
+        // error (#395).
         if let Err(LamboError::Config(why)) = close_bounded(&session.mem, &self.early).await {
             tracing::warn!(
                 session = %id,
@@ -384,15 +388,37 @@ impl SessionRegistry {
                 // Hand the lease back so the session can be served again
                 // from what is durable (holder-scoped: a no-op if it lapsed,
                 // or if the erase did commit and the row is the tombstone).
-                let released =
-                    tokio::time::timeout(LEASE_RELEASE_GRACE, store.release_lease(&sid, &holder))
-                        .await;
-                if !matches!(released, Ok(Ok(()))) {
-                    tracing::warn!(
+                // Only here, where the store erred: on `Held` above the row
+                // was read as another writer's, and nothing is sent.
+                //
+                // Issued while the slot is still this erase's `Erasing`, and
+                // pending from then until the store has answered (#395).
+                // `LEASE_RELEASE_GRACE` bounds this wait and nothing else:
+                // the store call is not dropped with it, and an attach of
+                // the session waits for the answer once the slot is given up
+                // below.
+                let released = self.issue_erase_release(store, id, holder);
+                match tokio::time::timeout(LEASE_RELEASE_GRACE, released).await {
+                    Ok(Ok(Ok(()))) => {}
+                    Ok(Ok(Err(release_error))) => tracing::warn!(
                         session = %id,
+                        error = %release_error,
                         "lambo serve: could not release the lease after a failed erase; it will \
                          lapse at TTL"
-                    );
+                    ),
+                    // A panic in the store call; its pending mark went with it.
+                    Ok(Err(_)) => tracing::warn!(
+                        session = %id,
+                        "lambo serve: the release of the lease after a failed erase ended \
+                         without an answer; it will lapse at TTL"
+                    ),
+                    Err(_) => tracing::warn!(
+                        session = %id,
+                        grace_secs = LEASE_RELEASE_GRACE.as_secs(),
+                        "lambo serve: the store has not answered the release of the lease after \
+                         a failed erase; the release is still in flight, and a later attach of \
+                         this session waits until the store has answered it"
+                    ),
                 }
                 // A retry, or the next request, reads the row and finds out.
                 self.after_failed_attached(id, previous);

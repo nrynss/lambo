@@ -52,7 +52,7 @@ import LamboProofs.BatchQueue.Runs
 import LamboProofs.Registry.Step
 import LamboProofs.Registry.Pure
 import LamboProofs.Registry.Runs
-import LamboProofs.Registry.Planned
+import LamboProofs.Registry.Late
 import LamboProofs.Resolve.Construction
 import LamboProofs.Resolve.Serve
 import LamboProofs.Resolve.Auth
@@ -776,9 +776,10 @@ open Lambo
 -- The rule for #313
 #print axioms Lambo.Registry.gated_release_no_handle
 #print axioms Lambo.Registry.gated_release_spares_handles
--- The rule planned for #395, not in the Rust yet
+-- Every release counted (#395)
 #print axioms Lambo.Registry.counted_release_no_handle
 #print axioms Lambo.Registry.counted_release_spares_handles
+#print axioms Lambo.Registry.late_detach_release
 #print axioms Lambo.Registry.unanswered_stays_unattachable
 #print axioms Lambo.Registry.gate_refuses_iff
 #print axioms Lambo.Registry.chooseVictim_max

@@ -482,6 +482,89 @@ mod folds {
         );
     }
 
+    /// #395: a one-session serve's close (a handle without the registry's
+    /// release hook) that is cut in its lease release, by its deadline or by
+    /// a second signal. The flush is over, so nothing is lost: the shutdown
+    /// is `Ok`, which is the process's exit code 0, the write is in the
+    /// store, and one line says that the store had not answered the release
+    /// and that the call was given up.
+    ///
+    /// Mutation: drop the record in `Memory::finish_close` and both report a
+    /// lost tail.
+    #[tokio::test(start_paused = true)]
+    async fn a_one_session_close_cut_in_its_release_has_lost_nothing() {
+        for (session, second_signal) in [
+            ("serve-cut-release-deadline", false),
+            ("serve-cut-release-signal", true),
+        ] {
+            let (logs, _guard) = capture_logs(tracing::Level::INFO);
+            let m = mem(
+                session,
+                Store {
+                    release_delay: Duration::from_secs(3_600),
+                    ..store()
+                },
+            )
+            .await;
+            assert!(!m.lease_release_is_counted(), "no registry, no hook");
+            m.record_action(&action("a write the close must flush"))
+                .expect("write before the close");
+
+            let started = tokio::time::Instant::now();
+            let (out, took) = if second_signal {
+                let signal = tokio::time::sleep(Duration::from_secs(1));
+                let out = close_bounded_until(&m, signal).await;
+                (out, Duration::from_secs(1))
+            } else {
+                (close_set(&[&m], Ok(())).await, CLOSE_FLUSH_GRACE)
+            };
+            assert!(out.is_ok(), "{session}: {out:?}");
+            assert!(
+                (took..took + Duration::from_millis(100)).contains(&started.elapsed()),
+                "{session}: the close was cut, and nothing waited after it: {:?}",
+                started.elapsed()
+            );
+            let stored = m
+                .store()
+                .load_session(&SessionId::new(session))
+                .await
+                .expect("load");
+            assert!(
+                stored
+                    .concepts
+                    .iter()
+                    .any(|c| c.content == "a write the close must flush"),
+                "{session}: the write is durable"
+            );
+
+            let said = logs.contents();
+            assert!(
+                !said.contains("LOST") && !said.contains("tail lost"),
+                "{session}: {said}"
+            );
+            let warned: Vec<String> = logs
+                .lines()
+                .iter()
+                .map(|l| plain(l))
+                .filter(|l| l.contains("had not answered the release"))
+                .collect();
+            assert_eq!(warned.len(), 1, "{session}: {said}");
+            let line = &warned[0];
+            assert!(
+                line.contains("WARN")
+                    && line.contains("its tail is durable")
+                    && line.contains("the call is given up")
+                    && !line.contains("still in flight"),
+                "{session}: {line}"
+            );
+            assert_eq!(
+                line.contains("a second shutdown signal"),
+                second_signal,
+                "{session}: {line}"
+            );
+        }
+    }
+
     /// One session's failure does not stop the others: every session is
     /// closed, each outcome is logged in set order with its session, and the
     /// FIRST error is the one returned.

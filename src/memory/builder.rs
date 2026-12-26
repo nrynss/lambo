@@ -69,6 +69,70 @@ pub(crate) trait AttachShutdown: Send + Sync {
     fn fired(&self) -> Pin<Box<dyn Future<Output = ()> + Send + '_>>;
 }
 
+/// Where a serving process has every release of a session's lease issued, so
+/// that it can count the release as pending until the store has answered
+/// (#395).
+///
+/// A release is scoped by holder, and every handle one process attaches to a
+/// session shares that holder. So a release that reaches the store after the
+/// same process has attached the session again takes the new handle's lease.
+/// A process that attaches a session more than once (`lambo serve` with more
+/// than one session) therefore must not start an attach while a release of
+/// that session is still with the store, and it can only know that if the
+/// release is never dropped: its caller is. A close cut at its deadline, an
+/// attach cut by its timeout, a second signal and a panic each drop whatever
+/// future the caller was polling.
+///
+/// A trait so `memory` does not depend on the serving layer, as
+/// [`AttachShutdown`]: `serve` implements it
+/// (`crate::mcp::serve::registry::LeaseReleases`) and installs it on the
+/// builder of every session its registry attaches. The builder uses it for
+/// the release after a failed startup load, and the `Memory` it builds keeps
+/// it for the release of its close. Without one (the library, every CLI
+/// verb, a one-session serve) the store is called where the release is
+/// awaited, as before.
+pub(crate) trait LeaseReleaser: Send + Sync {
+    /// Issue `store.release_lease(session, holder)`.
+    ///
+    /// **Everything that matters happens before this returns**: the release
+    /// is counted as pending and its store call is running on a task of its
+    /// own, which nothing drops. The returned future only waits for the
+    /// store's answer; dropping it drops the wait and nothing else. The
+    /// caller calls this in the same poll in which it decided to release,
+    /// with no `await` between, so no cancellation can fall between "this
+    /// handle has released" and "the release is counted".
+    fn release(
+        &self,
+        store: Arc<dyn GraphStore>,
+        session: &SessionId,
+        holder: &LeaseHolder,
+    ) -> LeaseReleaseAnswer;
+}
+
+/// The store's answer to a lease release that was issued already.
+pub(crate) type LeaseReleaseAnswer = Pin<Box<dyn Future<Output = Result<(), StoreError>> + Send>>;
+
+/// Issue the release of `session`'s lease: through `releaser` when the
+/// process has one ([`LeaseReleaser`]), else by the store call itself, which
+/// then runs only while the answer is awaited, as it always has.
+///
+/// Synchronous on purpose: with a releaser the release is issued when this
+/// returns, whatever becomes of the answer.
+pub(super) fn issue_lease_release(
+    releaser: Option<&Arc<dyn LeaseReleaser>>,
+    store: &Arc<dyn GraphStore>,
+    session: &SessionId,
+    holder: &LeaseHolder,
+) -> LeaseReleaseAnswer {
+    match releaser {
+        Some(releaser) => releaser.release(Arc::clone(store), session, holder),
+        None => {
+            let (store, session, holder) = (Arc::clone(store), session.clone(), holder.clone());
+            Box::pin(async move { store.release_lease(&session, &holder).await })
+        }
+    }
+}
+
 /// What a session lease refusal tells the loser.
 ///
 /// The refusal has always carried this information; it was once formatted
@@ -173,6 +237,11 @@ pub struct MemoryBuilder {
     /// disposition. See [`AttachShutdown`]; `serve`'s implementation is
     /// `crate::mcp::serve::EarlyShutdown`.
     pub(super) early_shutdown: Option<Arc<dyn AttachShutdown>>,
+    /// #395. Where this attach, and the `Memory` it builds, have the release
+    /// of the session's lease issued. `None` (the default) calls the store
+    /// where the release is awaited. See [`LeaseReleaser`]; set by the
+    /// registry of a `serve` that attaches sessions itself.
+    pub(super) lease_releaser: Option<Arc<dyn LeaseReleaser>>,
     /// #32 PR 3. The process-wide write-queue calibration this session's
     /// pipeline reads its probe from. `None` (the default) spawns a probe of
     /// the pipeline's own, as every session did before.
@@ -364,6 +433,15 @@ impl MemoryBuilder {
     /// never arms" the same statement as "a proxy never takes the lease".
     pub(crate) fn early_shutdown(mut self, early: impl AttachShutdown + 'static) -> Self {
         self.early_shutdown = Some(Arc::new(early));
+        self
+    }
+
+    /// Have every release of this session's lease issued through `releaser`
+    /// (#395): the one after a failed startup load, and the built handle's
+    /// own at its close. Crate-private, and set by `crate::mcp::serve`'s
+    /// registry alone. See [`LeaseReleaser`].
+    pub(crate) fn lease_releaser(mut self, releaser: Arc<dyn LeaseReleaser>) -> Self {
+        self.lease_releaser = Some(releaser);
         self
     }
 
@@ -838,7 +916,19 @@ impl MemoryBuilder {
             Err(startup_error) => {
                 // Stop beating before releasing, so no refresh races the release.
                 drop(heartbeat_guard);
-                if let Err(release_error) = store.release_lease(&session, &lease_holder).await {
+                // Issued here, in the poll that found the load failed, and
+                // only then awaited (#395): a caller that drops this attach
+                // while the store has the release (`serve`'s `ATTACH_TIMEOUT`,
+                // its shutdown, a panic) drops the wait, and a process with a
+                // `LeaseReleaser` still counts the release until it is
+                // answered.
+                let released = issue_lease_release(
+                    self.lease_releaser.as_ref(),
+                    &store,
+                    &session,
+                    &lease_holder,
+                );
+                if let Err(release_error) = released.await {
                     tracing::warn!(
                         session = %session,
                         holder = %lease_holder,
@@ -1009,11 +1099,13 @@ impl MemoryBuilder {
             accesses,
             writers: AsyncRwLock::new(()),
             close_state: Default::default(),
+            close_verdict: Default::default(),
             closed: AtomicBool::new(false),
             registered: AtomicBool::new(true),
             lease_holder,
             lease_token,
             lease_released: AtomicBool::new(false),
+            lease_releaser: self.lease_releaser.clone(),
             lease_lost,
             lease_lost_signal,
             clock,

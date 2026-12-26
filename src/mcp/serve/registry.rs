@@ -69,8 +69,8 @@ pub(super) use erase::ERASE_PERMIT_WAIT;
 #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
 pub(super) use on_demand::NEGATIVE_TTL;
 use on_demand::{
-    choose_victim, place_share, takes_a_place, unplaced_cap, Flight, Negative, NegativeCache,
-    PendingRelease, PendingReleases,
+    choose_victim, place_share, takes_a_place, unplaced_cap, Flight, LeaseReleases, Negative,
+    NegativeCache, PendingRelease, PendingReleases, ReleaseOf, TrackedTasks,
 };
 pub(super) use on_demand::{
     Requester, Routed, ATTACH_BUSY_RETRY, ATTACH_TIMEOUT, ATTACH_WAIT, EVICT_MIN_IDLE,
@@ -425,10 +425,14 @@ pub(super) struct SessionRegistry {
     /// Negative on-demand attach outcomes, answered without the store for
     /// a while (#32 PR 6). Locked after `slots`, never before.
     negative: parking_lot::Mutex<NegativeCache>,
-    /// The abandoned-attach releases the store has not answered yet
-    /// (#313): while one of a session is pending, no attach of that session
-    /// asks the store for its lease. Locked after `slots`, never before.
+    /// The lease releases the store has not answered yet (#313, #395):
+    /// while one of a session is pending, no attach of that session asks the
+    /// store for its lease. Locked after `slots`, never before.
     releasing: Arc<PendingReleases>,
+    /// Where every lease release of this process is issued (#395): over
+    /// `releasing` and `detaches`, and the hook on each attach's builder.
+    /// It holds neither this registry nor a `Memory`.
+    releases: Arc<LeaseReleases>,
     /// Opened once the startup sessions are in, so the heartbeat's first
     /// line sees them (the process tasks are spawned before the session
     /// parts, to keep the startup's log order).
@@ -442,9 +446,10 @@ pub(super) struct SessionRegistry {
     sweeper: parking_lot::Mutex<Option<tokio::task::JoinHandle<()>>>,
     /// Detaches and on-demand attaches in flight, joined by the process
     /// shutdown. An in-serve erase (#32 PR 7) runs here too, so the
-    /// shutdown waits for it, and so does the store call of an abandoned
-    /// attach's release (#313).
-    detaches: parking_lot::Mutex<Vec<tokio::task::JoinHandle<()>>>,
+    /// shutdown waits for it, and so does the store call of every lease
+    /// release (#313, #395), which `releases` tracks here itself: hence the
+    /// `Arc`.
+    detaches: TrackedTasks,
     /// The store every session shares (one `GraphStore`, Level B), from
     /// construction (#32 PR 7): the template builder's, else the
     /// one the caller hands a one-session registry. What an erase of a
@@ -489,6 +494,12 @@ impl SessionRegistry {
                 share_among: bounds.share_among.max(1),
                 ..bounds
             });
+        let releasing = Arc::new(PendingReleases::default());
+        let detaches: TrackedTasks = Arc::default();
+        let releases = Arc::new(LeaseReleases::new(
+            Arc::clone(&releasing),
+            Arc::clone(&detaches),
+        ));
         Arc::new(Self {
             order,
             default,
@@ -502,12 +513,13 @@ impl SessionRegistry {
             previous: parking_lot::Mutex::new(HashMap::new()),
             owners: parking_lot::Mutex::new(HashMap::new()),
             negative: parking_lot::Mutex::new(NegativeCache::default()),
-            releasing: Arc::new(PendingReleases::default()),
+            releasing,
+            releases,
             started: tokio::sync::watch::channel(false).0,
             early,
             retry: parking_lot::Mutex::new(None),
             sweeper: parking_lot::Mutex::new(None),
-            detaches: parking_lot::Mutex::new(Vec::new()),
+            detaches,
             store,
             #[cfg(test)]
             panic_after_admit: std::sync::atomic::AtomicBool::new(false),
@@ -779,11 +791,13 @@ impl SessionRegistry {
     /// permit, the existence probe, the place (and the eviction that frees
     /// one), the acquire and the admission, each raced against the shutdown.
     ///
-    /// The wait comes first (#313), while the attach holds nothing another
-    /// session could need: no permit, no place, and nothing evicted. Only
-    /// the attach that owns a session's slot opens a pending release of it,
-    /// and does so before it gives the slot up, so none can open between
-    /// this wait and the acquire but this attach's own.
+    /// The wait comes first (#313, #395), while the attach holds nothing
+    /// another session could need: no permit, no place, and nothing evicted.
+    /// It does hold its slot, unplaced, which counts toward `unplaced_cap`.
+    /// Only whatever owns a session's slot opens a pending release of it
+    /// (an attach, a detach, an erase), and does so before it gives the slot
+    /// up, so none can open between this wait and the acquire but this
+    /// attach's own.
     ///
     /// Nothing is evicted until the probe says the attach will go ahead
     /// (#32 PR 6): an erased session, one that does not exist
@@ -802,7 +816,8 @@ impl SessionRegistry {
         let Some(attacher) = &self.attacher else {
             return AttachOutcome::Failed;
         };
-        // #313: not while an abandoned attach's release of this session is
+        // #313, #395: not while a release of this session's lease (an
+        // abandoned attach's, a detach's, a failed erase's, a failed load's) is
         // still with the store. Bounded by the caller's `ATTACH_TIMEOUT`; an
         // attach that times out here has not set `acquiring`, so it issues
         // no release of its own.
@@ -1086,9 +1101,7 @@ impl SessionRegistry {
 
     /// Keep `task` for the shutdown to join (stage 3).
     fn track(&self, task: tokio::task::JoinHandle<()>) {
-        let mut tasks = self.detaches.lock();
-        tasks.retain(|task| !task.is_finished());
-        tasks.push(task);
+        on_demand::track_in(&self.detaches, task);
     }
 
     /// Spawn a task with `spawn` and keep it for the shutdown to join,
@@ -1156,8 +1169,8 @@ impl SessionRegistry {
         }
     }
 
-    /// How many abandoned-attach releases of `id` the store has not
-    /// answered yet (#313). Gated like its reader, the registry tests.
+    /// How many releases of `id`'s lease the store has not answered yet
+    /// (#313, #395). Gated like its reader, the registry tests.
     #[cfg(all(test, unix, feature = "store-memory", feature = "embed-fixture"))]
     pub(super) fn pending_releases(&self, id: &str) -> usize {
         self.releasing.count(id)
@@ -1274,7 +1287,7 @@ impl SessionRegistry {
     /// pre-arm on the first one), the load raced against it, the contract
     /// check and the background tasks — `build_attach`, unchanged.
     ///
-    /// Not while an abandoned attach's release of `id` is pending (#313):
+    /// Not while a release of `id`'s lease is pending (#313, #395):
     /// the lease is asked for only once the store has answered it. Every
     /// caller has checked before it took its permit (`attach_outcome`,
     /// `retry`), and the startup attach runs before any release, so this
@@ -1286,10 +1299,15 @@ impl SessionRegistry {
             .as_ref()
             .ok_or_else(|| LamboError::Config("this serve attaches no session itself".into()))?;
         let endpoint = derive_endpoint(id, &attacher.store_cfg);
+        // #395: the attach's own release after a failed load, and the built
+        // handle's at its close, are issued by this registry, which counts
+        // each as pending until the store has answered it.
+        let releaser: Arc<dyn crate::memory::LeaseReleaser> = self.releases.clone();
         let mut builder = attacher
             .template
             .clone()
             .session(id)
+            .lease_releaser(releaser)
             .ledger(attacher.ledger.as_ref().map(|l| l.for_session(id)));
         if let Some(endpoint) = &endpoint {
             builder = builder.endpoint(endpoint.published());
@@ -1349,8 +1367,8 @@ impl SessionRegistry {
             tracing::warn!(
                 session = %session.id(),
                 error = %e,
-                "lambo serve: closing an attach that was not admitted failed; its lease lapses \
-                 at TTL"
+                "lambo serve: closing an attach that was not admitted failed; its lease, if it \
+                 is not released, lapses at TTL"
             );
         }
         None
@@ -1524,8 +1542,9 @@ impl SessionRegistry {
         false
     }
 
-    /// Whether an abandoned retry's release of pinned session `id` is still
-    /// pending (#313; see `on_demand::PendingReleases`). When it is, the
+    /// Whether a release of pinned session `id`'s lease (an abandoned
+    /// retry's, #313; its last detach's or failed erase's, #395) is still
+    /// pending (see `on_demand::PendingReleases`). When it is, the
     /// retry is pushed back by [`ELECTION_RETRY`], as for a previous handle
     /// still alive ([`SessionRegistry::awaiting_previous`]).
     fn awaiting_release(&self, id: &str) -> bool {
@@ -1537,8 +1556,8 @@ impl SessionRegistry {
         }
         tracing::debug!(
             session = %id,
-            "lambo serve: a pinned session's retry is put off: the release of its abandoned \
-             attach has not returned"
+            "lambo serve: a pinned session's retry is put off: the store has not answered \
+             the last release of its lease"
         );
         true
     }
@@ -1551,8 +1570,8 @@ impl SessionRegistry {
     /// its own: logged once at ERROR, and the slot becomes
     /// [`Slot::Failed`] (#32).
     async fn retry(self: &Arc<Self>, id: &str) {
-        // #313: not while the release of an earlier, abandoned retry of
-        // this session is still with the store. Put off before the permit,
+        // #313, #395: not while a release of this session's lease is still
+        // with the store. Put off before the permit,
         // and without waiting, so the round goes on to the next session.
         if self.awaiting_release(id) {
             return;
@@ -1736,14 +1755,43 @@ impl SessionRegistry {
         self.releasing.begin(id)
     }
 
-    /// Whether an abandoned attach's release of `id` is pending (#313).
+    /// Whether a release of `id`'s lease is pending (#313, #395).
     fn release_pending(&self, id: &str) -> bool {
         self.releasing.pending(id)
     }
 
-    /// Resolve once no abandoned attach's release of `id` is pending (#313).
+    /// Resolve once no release of `id`'s lease is pending (#313, #395).
     async fn release_settled(&self, id: &str) {
         self.releasing.settled(id).await;
+    }
+
+    /// Issue the release of `id`'s lease after a failed erase, as `holder`
+    /// (#395), through [`LeaseReleases::issue_release`], which every release
+    /// of the registry goes through. The return is the store's answer;
+    /// dropping it drops only the wait.
+    ///
+    /// Pending when this returns, and so called while the slot is still the
+    /// erase's `Erasing`: given up first, the slot could be attached again
+    /// before the release is counted. The assertion holds the caller to that
+    /// order; without it the wrong order shows only when an attach wins the
+    /// race.
+    fn issue_erase_release(
+        &self,
+        store: Arc<dyn crate::store::GraphStore>,
+        id: &str,
+        holder: crate::store::lease::LeaseHolder,
+    ) -> tokio::sync::oneshot::Receiver<Result<(), crate::types::StoreError>> {
+        debug_assert!(
+            matches!(self.slots.lock().get(id), Some(Slot::Erasing)),
+            "a failed erase issues its release before it gives its slot up"
+        );
+        self.releases.issue_release(
+            store,
+            crate::types::SessionId::new(id),
+            holder,
+            None,
+            ReleaseOf::FailedErase,
+        )
     }
 
     /// Release the lease an attach of `id` may have taken before it was
@@ -1774,34 +1822,16 @@ impl SessionRegistry {
         let holder = crate::store::lease::LeaseHolder::for_this_process(
             &crate::types::AgentId::new(&attacher.agent),
         );
-        let session = crate::types::SessionId::new(id);
-        let (answer, answered) = tokio::sync::oneshot::channel();
-        let task = tokio::spawn(async move {
-            let released = store.release_lease(&session, &holder).await;
-            // The store has answered: the release is no longer pending.
-            // Before the caller is woken, so it finds the gate open.
-            drop(pending);
-            // Logged here and not by the caller, which may have stopped
-            // waiting.
-            match released {
-                Ok(()) => tracing::info!(
-                    session = %session,
-                    "lambo serve: an attach was abandoned (shutdown or timeout); its lease, if \
-                     it took one, is released"
-                ),
-                Err(e) => tracing::warn!(
-                    session = %session,
-                    error = %e,
-                    "lambo serve: an attach was abandoned (shutdown or timeout) and its lease \
-                     could not be released; it will lapse at TTL"
-                ),
-            }
-            let _ = answer.send(());
-        });
-        self.track(task);
+        let answered = self.releases.issue_release(
+            store,
+            crate::types::SessionId::new(id),
+            holder,
+            Some(pending),
+            ReleaseOf::AbandonedAttach,
+        );
         match tokio::time::timeout(LEASE_RELEASE_GRACE, answered).await {
-            // Logged by the task.
-            Ok(Ok(())) => {}
+            // Logged by the task, released or not.
+            Ok(Ok(_)) => {}
             // The task ended without an answer: a panic in the store call
             // (or a test's abort). Its guard went with it.
             Ok(Err(_)) => tracing::warn!(
@@ -1909,6 +1939,9 @@ impl SessionRegistry {
         progress.end(Stage::TransportDrain);
         // Stages 3 and 4. A fenced handle's close refuses to flush or
         // release, so its outcome is the honest "tail lost" line, named.
+        // An `Ok` says the tail is durable, not that the lease is released
+        // (`close_bounded`, #395): a release still with the store is pending,
+        // and the next attach waits for that, not for this outcome.
         let _ = close_sessions(&[session.closing()], &self.early, &progress)
             .await
             .named()
@@ -2055,13 +2088,20 @@ impl SessionRegistry {
 
     /// Wait for every detach (and on-demand attach) in flight, so its close
     /// and lease release finish before the process exits (stage 3, beside
-    /// the closes), and for every abandoned attach's release the store has
-    /// not answered yet (#313: its store call is tracked and never dropped,
-    /// so one the store does not answer holds this for as long as the caller
+    /// the closes), and for every lease release the store has not answered
+    /// yet (#313, #395: its store call is tracked and never dropped, so one
+    /// the store does not answer holds this for as long as the caller
     /// allows). A task joined here can track another, as a dead flight's does
-    /// for its release's store call, so the list is taken again until it is
-    /// empty. The caller bounds the wait (`close_holder`: until
-    /// `CLOSE_GRACE` after it called [`SessionRegistry::close_set`]).
+    /// for its release's store call and a detach does for its close's, so the
+    /// list is taken again until it is empty.
+    ///
+    /// It does not wait for a task tracked after it has returned. A shutdown
+    /// close issues its own release in its last step, so the shutdown calls
+    /// this beside the closes and again after them (`join_tracked_tasks` in
+    /// `serve.rs`), and bounds both calls: `CLOSE_GRACE` after it called
+    /// [`SessionRegistry::close_set`], or `LEASE_RELEASE_GRACE` after a
+    /// second signal. Dropped at that bound, it aborts nothing, but the
+    /// tasks it had taken are no longer in the list.
     pub(super) async fn join_detaches(&self) {
         loop {
             let detaches = std::mem::take(&mut *self.detaches.lock());

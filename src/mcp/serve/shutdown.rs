@@ -134,9 +134,13 @@ const _: () = assert!(
 /// (L82-1).
 ///
 /// One `UPDATE ... WHERE session_id = $1 AND holder = $2` against a cluster the
-/// flush was just talking to. Two seconds is several round-trips' worth; if it
-/// does not land in that, the row lapses at TTL exactly as it did before this
-/// existed, and the process still exits.
+/// flush was just talking to. Two seconds is several round-trips' worth. It
+/// bounds the wait for the answer, so the caller goes on and the process still
+/// exits. Whether it also ends the store call depends on who issued it
+/// ([`release_lease_bounded`], #395): a release the registry counts goes on and
+/// may still land, and one issued by a handle without the registry's hook is
+/// dropped, after which the row lapses at TTL unless the store applies it all
+/// the same.
 pub(super) const LEASE_RELEASE_GRACE: Duration = Duration::from_secs(2);
 
 /// Build-time invariant: the close phase's two halves add up to its budget.
@@ -717,6 +721,7 @@ pub(super) async fn join_all_catching<F: Future>(futures: Vec<F>) -> Vec<Result<
 /// path abandons the `close()` future, which is safe *for liveness*: the drained
 /// tail returns to the front of the (in-memory) graph log, the session stays
 /// closed to writers, and no success is latched — so the returned `Err` is honest.
+/// A close cut after its flush, in the lease release, is the one exception, below.
 ///
 /// It is **not** durable. Because `serve` exits right after abandoning close and
 /// there is no on-disk WAL, the abandoned tail is LOST — the in-memory log dies
@@ -734,8 +739,32 @@ pub(super) async fn join_all_catching<F: Future>(futures: Vec<F>) -> Vec<Result<
 ///
 /// So both abandon paths below run [`Memory::release_lease_after_abandoned_close`]
 /// under [`LEASE_RELEASE_GRACE`] before returning. It cannot rescue the tail and
-/// does not pretend to: the returned error is unchanged, and a release that
-/// itself times out leaves the row to lapse at TTL, which is where this started.
+/// does not pretend to: the returned error is unchanged. What a release that
+/// itself outlives that window becomes is [`release_lease_bounded`]'s to say.
+///
+/// ## A close cut in its last step has lost nothing (#395)
+///
+/// The deadline covers the whole close, its lease release (step 10) included,
+/// and every idle detach and eviction of `lambo serve` closes through here. By
+/// that step the flush is over and the close's result is decided
+/// ([`Memory::close_result_before_release`]), so a close cut there returns that
+/// result, as a close whose release the store answered with an error does: `Ok`
+/// when the tail is durable, and the close's own error when it is not. One WARN
+/// says what is missing, which is the store's answer to the release
+/// (`report_cut_in_release`).
+///
+/// **So `Ok` does not say that the lease is released**, here or from
+/// [`Memory::close`] itself. A caller that needs the lease back asks the store,
+/// and the registry waits for its pending releases before it attaches the
+/// session again.
+///
+/// A close dropped in that step has already marked its lease released, so
+/// nothing is released a second time. For a handle the registry attached that
+/// is right, because the handle issued the release through the registry in the
+/// same poll that marked it (`Memory::release_lease_once`): the store call is
+/// on a task of its own, the drop ended only the wait, and the registry starts
+/// no attach of the session until the store has answered. For any other handle
+/// the drop gave the call up.
 pub(super) async fn close_bounded(mem: &Memory, early: &EarlyShutdown) -> Result<(), LamboError> {
     close_bounded_until(mem, early.second_signal()).await
 }
@@ -780,29 +809,43 @@ pub(crate) async fn close_bounded_until(
         biased;
         r = tokio::time::timeout(CLOSE_FLUSH_GRACE, &mut close) => match r {
             Ok(r) => r,
-            Err(_) => {
-                tracing::error!(
-                    grace_secs = CLOSE_FLUSH_GRACE.as_secs(),
-                    "lambo serve: close() did not finish within the grace window — abandoning \
-                     it and exiting; the un-flushed tail is LOST (the write-behind log is \
-                     in-memory only, there is no on-disk WAL, and a restart will NOT recover it)"
-                );
-                Err(LamboError::Config(format!(
-                    "close timed out after {}s; tail lost on exit, not durable",
-                    CLOSE_FLUSH_GRACE.as_secs()
-                )))
-            }
+            Err(_) => match mem.close_result_before_release() {
+                Some(result) => {
+                    report_cut_in_release(mem, &result, "when the close's window ended");
+                    result
+                }
+                None => {
+                    tracing::error!(
+                        grace_secs = CLOSE_FLUSH_GRACE.as_secs(),
+                        "lambo serve: close() did not finish within the grace window — \
+                         abandoning it and exiting; the un-flushed tail is LOST (the \
+                         write-behind log is in-memory only, there is no on-disk WAL, and a \
+                         restart will NOT recover it)"
+                    );
+                    Err(LamboError::Config(format!(
+                        "close timed out after {}s; tail lost on exit, not durable",
+                        CLOSE_FLUSH_GRACE.as_secs()
+                    )))
+                }
+            },
         },
-        () = shutdown => {
-            tracing::warn!(
-                "lambo serve: a second shutdown signal arrived during close — abandoning it \
-                 and exiting; the un-flushed tail is LOST (in-memory write-behind log, no \
-                 on-disk WAL, not recoverable on restart)"
-            );
-            Err(LamboError::Config(
-                "close interrupted by a second shutdown signal; tail lost on exit, not durable"
-                    .into(),
-            ))
+        () = shutdown => match mem.close_result_before_release() {
+            Some(result) => {
+                report_cut_in_release(mem, &result, "when a second shutdown signal arrived");
+                result
+            }
+            None => {
+                tracing::warn!(
+                    "lambo serve: a second shutdown signal arrived during close — abandoning it \
+                     and exiting; the un-flushed tail is LOST (in-memory write-behind log, no \
+                     on-disk WAL, not recoverable on restart)"
+                );
+                Err(LamboError::Config(
+                    "close interrupted by a second shutdown signal; tail lost on exit, not \
+                     durable"
+                        .into(),
+                ))
+            }
         }
         }
     };
@@ -813,12 +856,44 @@ pub(crate) async fn close_bounded_until(
     outcome
 }
 
+/// The one line of a close that was cut in its last step, the lease release
+/// (#395): what became of the tail, by the close's own `result`, and what
+/// becomes of the release. `when` says what ended the wait.
+fn report_cut_in_release(mem: &Memory, result: &Result<(), LamboError>, when: &str) {
+    let tail = match result {
+        Ok(()) => "the session's close finished and its tail is durable, but",
+        Err(_) => "the session's close finished with the error reported for it, and",
+    };
+    let release = if mem.lease_release_is_counted() {
+        "the release is still in flight, and a later attach of this session waits until the \
+         store has answered it. If this process exits first, the row lapses at LEASE_TTL unless \
+         the store still applies it"
+    } else {
+        "the call is given up, and unless the store still applies it the row lapses at \
+         LEASE_TTL, and until then this session refuses new writers"
+    };
+    tracing::warn!(
+        session = %mem.session(),
+        "lambo serve: {tail} the store had not answered the release of the single-writer lease \
+         {when}; {release}"
+    );
+}
+
 /// Best-effort lease release on the way out of an abandoned close (L82-1).
 ///
 /// Bounded so a store that is *why* the close hung cannot hang the exit too. A
 /// timeout is logged, not returned: the caller's error is already the honest
 /// account of what went wrong, and "we also could not tidy the lease" does not
 /// change what an operator must do.
+///
+/// What the bound ends depends on who issued the release (#395). A handle the
+/// registry attached issues it through the registry
+/// ([`Memory::lease_release_is_counted`]): the timeout then ends this wait
+/// only, the store call goes on, and the session is not attached again until
+/// the store has answered. A close that was cut in its own last step has
+/// issued that release already, so the call below returns at once and the
+/// same holds. Any other handle (a one-session serve's, which exits next)
+/// calls the store from here, and the timeout drops that call.
 pub(super) async fn release_lease_bounded(mem: &Memory) {
     if tokio::time::timeout(
         LEASE_RELEASE_GRACE,
@@ -827,12 +902,23 @@ pub(super) async fn release_lease_bounded(mem: &Memory) {
     .await
     .is_err()
     {
-        tracing::warn!(
-            grace_secs = LEASE_RELEASE_GRACE.as_secs(),
-            "lambo serve: could not release the single-writer lease within its window after an \
-             abandoned close; the row will lapse at LEASE_TTL instead, and until then this \
-             session refuses new writers"
-        );
+        if mem.lease_release_is_counted() {
+            tracing::warn!(
+                session = %mem.session(),
+                grace_secs = LEASE_RELEASE_GRACE.as_secs(),
+                "lambo serve: the store has not answered the release of the single-writer \
+                 lease within its window after an abandoned close; the release is still in \
+                 flight, and a later attach of this session waits until the store has answered \
+                 it. If this process exits first, the row lapses at LEASE_TTL"
+            );
+        } else {
+            tracing::warn!(
+                grace_secs = LEASE_RELEASE_GRACE.as_secs(),
+                "lambo serve: could not release the single-writer lease within its window after \
+                 an abandoned close; the call is given up, and unless the store still applies \
+                 it the row lapses at LEASE_TTL, and until then this session refuses new writers"
+            );
+        }
     }
 }
 
