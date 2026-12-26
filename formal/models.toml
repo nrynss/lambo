@@ -784,8 +784,8 @@ rust = [
 # it reads through Registry/Step.lean, whose entry covers it.
 [[model]]
 lean = "formal/LamboProofs/Registry/Late.lean"
-read_against = "81714ff8"
-read_digest = "v2:sha256:cba702f96bb5d692b61c149bb5c6dfb84407c442b7d459ad410edb304d9e93b8"
+read_against = "fa58ae0a"
+read_digest = "v2:sha256:2e7dbf4820f32bcce587348302e29c686b43eea5d4e39d55f5a168f3181a0ef0"
 rust = [
   "src/mcp/serve/shutdown.rs#close_bounded_until",
   "src/mcp/serve/shutdown.rs#release_lease_bounded",
