@@ -747,7 +747,9 @@ fn write_batch(path: &Path, batch: &[u8]) -> std::io::Result<()> {
 ///
 /// Best effort: `false` for whatever cannot be told, which appends as if the
 /// file were whole. A FIFO or a device is never opened for reading, and the
-/// open does not block should one take the path's place in between.
+/// open does not block should one take the path's place in between. Nor is the
+/// last byte of another file taken for this one's, when a log rotation puts one
+/// at `path` in between (checked on Unix).
 fn ends_inside_a_line(file: &std::fs::File, path: &Path) -> bool {
     let last_byte = || -> std::io::Result<Option<u8>> {
         let meta = file.metadata()?;
@@ -759,6 +761,14 @@ fn ends_inside_a_line(file: &std::fs::File, path: &Path) -> bool {
         #[cfg(unix)]
         std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
         let mut tail = options.open(path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let other = tail.metadata()?;
+            if (other.dev(), other.ino()) != (meta.dev(), meta.ino()) {
+                return Ok(None);
+            }
+        }
         tail.seek(SeekFrom::End(-1))?;
         let mut byte = [0];
         tail.read_exact(&mut byte)?;
@@ -1159,6 +1169,23 @@ mod tests {
             assert_eq!(after_a_batch(&path), format!("{before}{line}"));
             assert_eq!(after_a_batch(&path), format!("{before}{line}{line}"));
         }
+    }
+
+    /// A log rotation between the two opens puts another file at the path. Its
+    /// last byte says nothing about the file that is written to.
+    #[cfg(unix)]
+    #[test]
+    fn the_last_byte_of_another_file_is_not_taken_for_this_ones() {
+        let dir = temp_dir("rotated");
+        let path = dir.join("lines.jsonl");
+        std::fs::write(&path, "{\"v\":1}\n").unwrap();
+        let whole = open_for_append(&path).expect("open");
+        assert!(!ends_inside_a_line(&whole, &path));
+        std::fs::rename(&path, dir.join("lines.jsonl.1")).unwrap();
+        std::fs::write(&path, TORN).unwrap();
+        assert!(!ends_inside_a_line(&whole, &path), "the file moved away");
+        let torn = open_for_append(&path).expect("open");
+        assert!(ends_inside_a_line(&torn, &path), "the file at the path");
     }
 
     /// A file the serve may append to and not read is appended to as it is.
