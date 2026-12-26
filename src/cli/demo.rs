@@ -262,7 +262,7 @@ pub const SCRIPT_STEP: Duration = Duration::from_secs(60);
 ///
 /// This is the one place the script clock's call indices are explained.
 ///
-/// The counter advances on each `begin_interaction` (twelve, one per scripted
+/// The counter advances on each `begin_interaction_full` (twelve, one per scripted
 /// write) and once at every `Memory::close`, where the write pipeline stamps
 /// any receipt still pending. Traced order: the interactions are
 /// [`INTERACTION_CALLS`], the closes before act III are calls 9 and 12, and

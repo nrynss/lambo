@@ -52,6 +52,13 @@ pub enum ReferenceField {
     /// that knows it has the action's text: a
     /// [`ReferenceRefusalKind::NameOrder`].
     ActionText,
+    /// One sentence of a chunk given to
+    /// [`crate::memory::Memory::demote`] (#386), whose key a durable name
+    /// holds and which is not the name's target: a
+    /// [`ReferenceRefusalKind::NameOrder`], or a
+    /// [`ReferenceRefusalKind::Retired`] when the name's target is gone.
+    /// The reference is the sentence, and nothing of the chunk is stored.
+    DemotedSentence,
 }
 
 impl ReferenceField {
@@ -66,6 +73,7 @@ impl ReferenceField {
             ReferenceField::ParentOf => "parent_of",
             ReferenceField::ConceptText => "content",
             ReferenceField::ActionText => "action",
+            ReferenceField::DemotedSentence => "sentence",
         }
     }
 
@@ -158,16 +166,21 @@ impl TextMatch {
     }
 }
 
-/// Whether the text of a durable name's target, sent with the type of the
-/// refused text, would be that target
-/// ([`ReferenceRefusalKind::NameOrder`]).
+/// Whether the text of a durable name's target, sent the way the refused
+/// text was, would be that target ([`ReferenceRefusalKind::NameOrder`]):
+/// with the refused text's type, or as an action's text, or demoted as a
+/// chunk of its own.
 #[non_exhaustive]
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnWords {
-    /// It would not, or the refused text is declared `Observation`, which
-    /// the `Canonical` strategy can refuse as a repeat, or MCP and the CLI
-    /// refuse the target's text as content (an image concept's, or an old one
-    /// that holds an invisible character): the refusal does not offer it.
+    /// It would not: the refusal does not offer it. Nor does it when a
+    /// derive declares the refused text `Observation`, which the `Canonical`
+    /// strategy can refuse as a repeat, or when MCP and the CLI refuse the
+    /// target's text as content (an image concept's, or an old one that holds
+    /// an invisible character). `demote` refuses neither, so for a demoted
+    /// sentence ([`ReferenceField::DemotedSentence`]) it is `No` only when
+    /// `demote` takes the target's text for something else or cuts it into
+    /// more than one sentence.
     No,
     /// It would, and the target's content as the refusal shows it, without
     /// its quotes, is that text.
@@ -186,14 +199,16 @@ pub enum ReferenceRefusalKind {
     /// Another identity already owns this normalized name or concept key.
     NameTaken { target: NodeId },
     /// A concept text declared as a sentence (`Logic`, `Constraint` or
-    /// `Observation`), or the `action` text of a `record_action` (#385),
+    /// `Observation`), the `action` text of a `record_action` (#385), or a
+    /// sentence of a chunk given to `demote` (#386),
     /// reaches a durable name and is not written in the word order of the
     /// name's target (#375, #402). The name's own spelling and a legacy
     /// synonym row of the text do not vouch for it. It is not folded into
     /// the target, and it cannot be created while the name holds its key.
     /// The refusal's `reference` is the refused text, not a name
-    /// declaration. The field is [`ReferenceField::Name`], or
-    /// [`ReferenceField::ActionText`] for an action's text.
+    /// declaration. The field is [`ReferenceField::Name`] for a concept
+    /// text, [`ReferenceField::ActionText`] for an action's text and
+    /// [`ReferenceField::DemotedSentence`] for a sentence of a chunk.
     NameOrder {
         /// The name as first registered, shortened and escaped for display.
         name: String,
@@ -208,7 +223,10 @@ pub enum ReferenceRefusalKind {
     },
     /// No concept in this session answers to it.
     Missing,
-    /// This identity was explicitly retired during an alias repair.
+    /// This identity was explicitly retired during an alias repair, or it is
+    /// reserved by a durable name whose concept is gone. In the second case
+    /// `target` is `None`, and the refusal does not give the name: the
+    /// refused text can be another text with the name's key.
     Retired {
         /// The replacement concept, when known.
         target: Option<NodeId>,
@@ -300,7 +318,9 @@ pub struct ReferenceRefusal {
     /// The citing concept's content (derive) or the action (record_action),
     /// shortened for display; `None` when it does not apply.
     pub concept: Option<String>,
-    /// The reference as sent, shortened for display.
+    /// The refused text as the message shows it, on every field: in double
+    /// quotes, escaped, and cut after 80 characters with an ellipsis. It is
+    /// not the text to compare with what was sent.
     pub reference: String,
     /// Why it was refused.
     pub kind: ReferenceRefusalKind,
@@ -398,6 +418,46 @@ impl fmt::Display for ReferenceRefusal {
         match &self.kind {
             ReferenceRefusalKind::InvalidName { reason } => write!(f, "{field} {r}{on} is invalid: {reason}"),
             ReferenceRefusalKind::NameTaken { target } => write!(f, "{field} {r}{on} already belongs to concept {target}; names cannot be retargeted or shadow existing concepts; use a reviewed repair for historical aliases"),
+            // A sentence of a demoted chunk (#386). A demote has no
+            // depends_on to offer. The target's words are offered on a line
+            // of their own: a lowercase word after a full stop starts no
+            // sentence, so inside a line they could be cut together with the
+            // sentence before them.
+            ReferenceRefusalKind::NameOrder { name, target, own_words, .. }
+                if self.field == ReferenceField::DemotedSentence =>
+            {
+                let restate = match own_words {
+                    OwnWords::No => String::new(),
+                    OwnWords::Shown => format!(
+                        "to restate that concept, write it as {} on a line of its own; ",
+                        target.content
+                    ),
+                    OwnWords::Inspect => "to restate that concept, write it exactly as that \
+                                          concept is written (inspect that id for the full \
+                                          text) on a line of its own; "
+                        .to_string(),
+                };
+                write!(
+                    f,
+                    "demoted sentence {r} reaches the durable name {name}, which belongs to \
+                     concept {}, and is not written in that concept's word order, so it is \
+                     not taken as the same statement, and it cannot be stored as a separate \
+                     concept while the name holds its key; {restate}to say something else, \
+                     reword the sentence; or leave it out of the chunk and cite that concept \
+                     by its id or name in the write that rests on it",
+                    candidate(target)
+                )
+            }
+            ReferenceRefusalKind::Retired { .. }
+                if self.field == ReferenceField::DemotedSentence =>
+            {
+                write!(
+                    f,
+                    "demoted sentence {r} reaches a reserved durable name whose concept is no \
+                     longer available, and it cannot be stored while the name holds its key; \
+                     reword the sentence or leave it out of the chunk"
+                )
+            }
             // The text is a concept's content, not a name declaration, so
             // this one does not open with the field.
             ReferenceRefusalKind::NameOrder { name, target, stored_as, own_words } => {
@@ -611,7 +671,13 @@ impl fmt::Display for ReferenceRefusal {
                 "{field} {r}{on}: the citing concept is not one of this call's concepts"
             ),
         }?;
-        f.write_str("; nothing was written")
+        // A chunk's other sentences are not in the message, so it says that
+        // they were not stored either.
+        f.write_str(if self.field == ReferenceField::DemotedSentence {
+            "; nothing of the chunk was stored"
+        } else {
+            "; nothing was written"
+        })
     }
 }
 

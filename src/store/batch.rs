@@ -680,7 +680,7 @@ mod tests {
         at_cap_record_action_after(concepts_per_call, extra_edges, None).0
     }
 
-    /// As above, chained onto `previous` the way `begin_interaction` does —
+    /// As above, chained onto `previous` the way `begin_interaction_full` does —
     /// which also emits the interaction's `Temporal` edge. Returns the new
     /// interaction id so a caller can build a chain.
     fn at_cap_record_action_after(

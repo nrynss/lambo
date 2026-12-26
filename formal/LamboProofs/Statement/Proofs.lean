@@ -644,6 +644,226 @@ theorem match_stays : Spec.match_stays := by
       rw [lookup_noName hn', ← hi]
       exact matchText_of_mem (mem_cands.mpr ⟨hg c hcm.1, he, hcm.2.2⟩)
 
+/-! ## Demote -/
+
+omit [DecidableEq κ] in
+theorem demoteOne_none {ord : τ → ω} {named : κ → Option (Name ι)} {g : List (Concept ι κ τ)}
+    {a : Item κ τ} {fresh : ι} :
+    demoteOne ord named g a fresh = none ↔
+      ∃ n, named a.key = some n ∧ accepts ord g a n = false := by
+  unfold demoteOne
+  cases named a.key with
+  | none => simp
+  | some n => by_cases ha : accepts ord g a n = true <;> simp [ha]
+
+omit [DecidableEq κ] in
+theorem demotePlan_none {ord : τ → ω} {named : κ → Option (Name ι)} {g : List (Concept ι κ τ)} :
+    ∀ ss : List (Item κ τ × ι), demotePlan ord named g ss = none ↔
+      ∃ p ∈ ss, demoteOne ord named g p.1 p.2 = none
+  | [] => by simp [demotePlan]
+  | p :: rest => by
+    have ih := demotePlan_none (ord := ord) (named := named) (g := g) rest
+    unfold demotePlan
+    cases h1 : demoteOne ord named g p.1 p.2 with
+    | none => simp [h1]
+    | some q =>
+      cases h2 : demotePlan ord named g rest with
+      | none => simpa [h1, h2] using ih.mp h2
+      | some qs =>
+        have : ¬ ∃ p ∈ rest, demoteOne ord named g p.1 p.2 = none := fun h => by
+          rw [← ih, h2] at h; cases h
+        simpa [h1, h2] using this
+
+omit [DecidableEq κ] in
+/-- Each piece of a plan is the plan of its sentence, in order. -/
+theorem demotePlan_some {ord : τ → ω} {named : κ → Option (Name ι)} {g : List (Concept ι κ τ)} :
+    ∀ (ss : List (Item κ τ × ι)) (qs : List (Piece ι κ τ)), demotePlan ord named g ss = some qs →
+      Paired (fun p q => demoteOne ord named g p.1 p.2 = some q) ss qs
+  | [], qs, h => by
+    cases Option.some.inj h
+    exact .nil
+  | p :: rest, qs, h => by
+    unfold demotePlan at h
+    cases h1 : demoteOne ord named g p.1 p.2 with
+    | none => simp [h1] at h
+    | some q =>
+      cases h2 : demotePlan ord named g rest with
+      | none => simp [h1, h2] at h
+      | some qs' =>
+        simp only [h1, h2, Option.some.injEq] at h
+        subst h
+        exact .cons h1 (demotePlan_some rest qs' h2)
+
+theorem demote_refused_unchanged : Spec.demote_refused_unchanged := by
+  intro ι κ τ ω _ _ ord named g ss h
+  unfold demote at h ⊢
+  cases hp : demotePlan ord named g ss with
+  | none => rfl
+  | some qs => simp [hp] at h
+
+theorem demote_refused_iff : Spec.demote_refused_iff := by
+  intro ι κ τ ω _ _ ord named g ss hobs
+  have hplan : (demote ord named g ss).2 = none ↔ demotePlan ord named g ss = none := by
+    unfold demote
+    cases demotePlan ord named g ss <;> simp
+  rw [hplan, demotePlan_none]
+  constructor
+  · rintro ⟨p, hp, h⟩
+    obtain ⟨n, hn, ha⟩ := demoteOne_none.mp h
+    refine ⟨p, hp, n, hn, fun d hd hid ho => ?_⟩
+    have := (accepts_iff ord g p.1 n).mpr (.inr ⟨d, hd, hid, ho⟩)
+    rw [ha] at this
+    cases this
+  · rintro ⟨p, hp, n, hn, h⟩
+    refine ⟨p, hp, demoteOne_none.mpr ⟨n, hn, ?_⟩⟩
+    cases ha : accepts ord g p.1 n with
+    | false => rfl
+    | true =>
+      rcases (accepts_iff ord g p.1 n).mp ha with hl | ⟨d, hd, hid, ho⟩
+      · simp [hobs p hp, Kind.isLabel] at hl
+      · exact absurd ho (h d hd hid)
+
+theorem demote_ids : Spec.demote_ids := by
+  intro ι κ τ ω _ _ ord named g g' ss ids hobs h
+  unfold demote at h
+  cases hp : demotePlan ord named g ss with
+  | none => simp [hp] at h
+  | some qs =>
+    simp only [hp, Prod.mk.injEq, Option.some.injEq] at h
+    obtain ⟨rfl, rfl⟩ := h
+    have key : ∀ (ss : List (Item κ τ × ι)) (qs : List (Piece ι κ τ)),
+        (∀ p ∈ ss, p.1.kind = .observation) →
+        Paired (fun p q => demoteOne ord named g p.1 p.2 = some q) ss qs →
+        ∀ new : List (Concept ι κ τ), (∀ q ∈ qs, ∀ c, q.stored = some c → c ∈ new) →
+        Paired (fun (p : Item κ τ × ι) (i : ι) =>
+          (named p.1.key = none ∧ i = p.2 ∧
+              ({ toItem := p.1, id := p.2 } : Concept ι κ τ) ∈ g ++ new) ∨
+            ∃ n, named p.1.key = some n ∧ i = n.target ∧
+              ∃ d ∈ g, d.id = i ∧ ord d.content = ord p.1.content) ss (qs.map Piece.id) := by
+      intro ss qs hobs hf
+      induction hf with
+      | nil => intro _ _; exact .nil
+      | @cons p q ss qs h1 _ ih =>
+        intro new hnew
+        refine .cons ?_ (ih (fun p hp => hobs p (List.mem_cons_of_mem _ hp)) new
+          (fun q hq => hnew q (List.mem_cons_of_mem _ hq)))
+        unfold demoteOne at h1
+        cases hn : named p.1.key with
+        | none =>
+          simp only [hn, Option.some.injEq] at h1
+          subst h1
+          exact .inl ⟨rfl, rfl, List.mem_append_right _ (hnew _ (List.mem_cons_self ..) _ rfl)⟩
+        | some n =>
+          simp only [hn] at h1
+          split at h1
+          · rename_i ha
+            cases Option.some.inj h1
+            rcases (accepts_iff ord g p.1 n).mp ha with hl | ⟨d, hd, hid, ho⟩
+            · simp [hobs p (List.mem_cons_self ..), Kind.isLabel] at hl
+            · exact .inr ⟨n, rfl, rfl, d, hd, hid, ho⟩
+          · cases h1
+    exact key ss qs hobs (demotePlan_some ss qs hp) _
+      (fun q hq c hc => List.mem_filterMap.mpr ⟨q, hq, hc⟩)
+
+omit [DecidableEq κ] in
+/-- The plan of a chunk no name touches: every sentence is new. -/
+theorem demotePlan_unnamed {ord : τ → ω} {named : κ → Option (Name ι)}
+    {g : List (Concept ι κ τ)} :
+    ∀ ss : List (Item κ τ × ι), (∀ p ∈ ss, named p.1.key = none) →
+      demotePlan ord named g ss = some (ss.map (fun p => .new p.1 p.2))
+  | [], _ => rfl
+  | p :: rest, h => by
+    simp [demotePlan, demoteOne, h p (List.mem_cons_self ..),
+      demotePlan_unnamed rest (fun q hq => h q (List.mem_cons_of_mem _ hq))]
+
+theorem demote_unnamed_stored : Spec.demote_unnamed_stored := by
+  intro ι κ τ ω _ _ ord named g ss h
+  have stored : ∀ ss : List (Item κ τ × ι),
+      (ss.map (fun p => (.new p.1 p.2 : Piece ι κ τ))).filterMap Piece.stored =
+        ss.map (fun p => ({ toItem := p.1, id := p.2 } : Concept ι κ τ)) := by
+    intro ss
+    induction ss with
+    | nil => rfl
+    | cons p rest ih => simp [Piece.stored, ih]
+  simp only [demote, demotePlan_unnamed ss h, stored, List.map_map]
+  rfl
+
+theorem demote_names_ok : Spec.demote_names_ok := by
+  intro ι κ τ ω _ _ ord named g ss h
+  unfold demote
+  cases hp : demotePlan ord named g ss with
+  | none => exact h
+  | some qs =>
+    have key : ∀ (ss : List (Item κ τ × ι)) (qs : List (Piece ι κ τ)),
+        Paired (fun p q => demoteOne ord named g p.1 p.2 = some q) ss qs →
+        ∀ q ∈ qs, ∀ c, q.stored = some c → named c.key = none := by
+      intro ss qs hf
+      induction hf with
+      | nil => intro q hq; cases hq
+      | @cons p q ss qs h1 _ ih =>
+        intro q' hq' c hc
+        rcases List.mem_cons.mp hq' with rfl | hq'
+        · unfold demoteOne at h1
+          cases hn : named p.1.key with
+          | none =>
+            simp only [hn, Option.some.injEq] at h1
+            subst h1
+            cases Option.some.inj hc
+            exact hn
+          | some n =>
+            simp only [hn] at h1
+            split at h1
+            · cases Option.some.inj h1
+              cases hc
+            · cases h1
+        · exact ih q' hq' c hc
+    intro c hc n hn
+    rcases List.mem_append.mp hc with hc | hc
+    · exact h c hc n hn
+    · obtain ⟨q, hq, hqc⟩ := List.mem_filterMap.mp hc
+      rw [key ss qs (demotePlan_some ss qs hp) q hq c hqc] at hn
+      cases hn
+
+theorem demote_load_ok : Spec.demote_load_ok := by
+  intro ι κ τ ω _ _ _ ord named g ss hobs h
+  unfold demote
+  cases hp : demotePlan ord named g ss with
+  | none => exact h
+  | some qs =>
+    have key : ∀ (ss : List (Item κ τ × ι)) (qs : List (Piece ι κ τ)),
+        (∀ p ∈ ss, p.1.kind = .observation) →
+        Paired (fun p q => demoteOne ord named g p.1 p.2 = some q) ss qs →
+        ∀ q ∈ qs, ∀ c, q.stored = some c → c.kind = .observation := by
+      intro ss qs hobs hf
+      induction hf with
+      | nil => intro q hq; cases hq
+      | @cons p q ss qs h1 _ ih =>
+        intro q' hq' c hc
+        rcases List.mem_cons.mp hq' with rfl | hq'
+        · unfold demoteOne at h1
+          cases hn : named p.1.key with
+          | none =>
+            simp only [hn, Option.some.injEq] at h1
+            subst h1
+            cases Option.some.inj hc
+            exact hobs p (List.mem_cons_self ..)
+          | some n =>
+            simp only [hn] at h1
+            split at h1
+            · cases Option.some.inj h1
+              cases hc
+            · cases h1
+        · exact ih (fun p hp => hobs p (List.mem_cons_of_mem _ hp)) q' hq' c hc
+    have old : ∀ c ∈ g ++ qs.filterMap Piece.stored, eligible ([] : List ι) c = true → c ∈ g := by
+      intro c hc he
+      rcases List.mem_append.mp hc with hc | hc
+      · exact hc
+      · obtain ⟨q, hq, hqc⟩ := List.mem_filterMap.mp hc
+        have := key ss qs hobs (demotePlan_some ss qs hp) q hq c hqc
+        simp [eligible, this] at he
+    intro x hx y hy hex hey hs
+    exact h x (old x hx hex) y (old y hy hey) hex hey hs
+
 /-! ## Observations, references, the cross-layer dedupe -/
 
 theorem repeatsObservation_iff : Spec.repeatsObservation_iff := by

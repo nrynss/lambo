@@ -11,7 +11,7 @@ use crate::graph::canonical::{
     canonical_key, is_label, ordered_stems, same_concept, text_key, TextKind,
 };
 use crate::types::{
-    ConceptName, ConceptType, EdgeType, LamboError, Mutation, Node, NodeId, OwnWords,
+    Concept, ConceptName, ConceptType, EdgeType, LamboError, Mutation, Node, NodeId, OwnWords,
     ReferenceField, ReferenceRefusalKind, RetiredAlias,
 };
 
@@ -97,6 +97,17 @@ impl Graph {
         self.names.get(&canonical_key(mapped, |_| None))
     }
 
+    /// The durable name that holds `key`, a concept's lookup key
+    /// ([`crate::types::Concept::lookup_key`]): the question the name gate of
+    /// [`Graph::insert_concept`] asks. `demote` plans with it (#386), so a
+    /// sentence is refused or taken as a name's target exactly when the
+    /// insert would be refused. Unlike [`Graph::name_for_text`] it does not
+    /// ask the text's synonym-free key first. The binding may outlive its
+    /// target.
+    pub(crate) fn name_holding(&self, key: &str) -> Option<&ConceptName> {
+        self.names.get(key)
+    }
+
     /// Whether a text that reaches the durable name `entry`
     /// ([`Graph::name_for_text`]) is the name's target (#375; #402, owner's
     /// decision of 2026-12-24). `order` is [`ordered_stems`] of the text.
@@ -148,15 +159,10 @@ impl Graph {
     /// which is fine on the refusal path.
     ///
     /// `own_words` says whether the target's own text, sent with this type,
-    /// would be the target. The lookup's two legs are asked, without its
-    /// refusals: the name that text reaches is bound to the target, or it
-    /// reaches none and the target is the concept with its key and word
-    /// order. It would not be when the name's key is not the target's and
-    /// the target is an `Observation`, which no text matches, or when that
-    /// text has a synonym row of its own. A text declared `Observation` is
-    /// never offered it: the `Canonical` strategy refuses one as a repeat
-    /// whenever an Observation holds the target's key. Nor is a text that MCP
-    /// and the CLI refuse as content, such as an image concept's.
+    /// would be the target ([`OwnWords`]).
+    ///
+    /// A sentence of a demoted chunk is refused with the same kind on
+    /// [`ReferenceField::DemotedSentence`] (#386), by `graph::demote`.
     pub fn name_order_refusal(
         &self,
         kind: impl Into<TextKind>,
@@ -164,6 +170,59 @@ impl Graph {
         entry: &ConceptName,
     ) -> LamboError {
         let kind = kind.into();
+        // An action's text is refused as the action's, so the message can
+        // say what a record_action can do about it.
+        let field = match kind {
+            TextKind::Action => ReferenceField::ActionText,
+            TextKind::Concept(_) => ReferenceField::Name,
+        };
+        self.name_order_refusal_in(field, kind, content, entry, |target| {
+            self.restates(kind, target)
+        })
+    }
+
+    /// Whether the text of `target`, sent as `kind` by a derive or a
+    /// `record_action`, would be `target`. The lookup's two legs are asked,
+    /// without its refusals: the name that text reaches is bound to the
+    /// target, or it reaches none and the target is the concept with its key
+    /// and word order. It would not be when the name's key is not the
+    /// target's and the target is an `Observation`, which no text matches,
+    /// or when that text has a synonym row of its own. A text declared
+    /// `Observation` never counts: the `Canonical` strategy refuses one as a
+    /// repeat whenever an Observation holds the target's key. Nor does a
+    /// text that MCP and the CLI refuse as content, such as an image
+    /// concept's.
+    fn restates(&self, kind: TextKind, target: &Concept) -> bool {
+        // An action's text that is a path under a repo_scope is not asked
+        // through the name, so a path is not offered to one.
+        if kind == TextKind::Concept(ConceptType::Observation)
+            || (kind == TextKind::Action && crate::graph::resource::is_path_like(&target.content))
+            || !crate::surface::validate::is_writable_content(&target.content)
+        {
+            return false;
+        }
+        match self.name_for_text(&target.content) {
+            Some(own) => own.node_id == target.id,
+            None => {
+                let key = text_key(&target.content, self);
+                let order = ordered_stems(&target.content);
+                self.match_exact(&key, &order, &HashSet::new()) == Some(target.id)
+            }
+        }
+    }
+
+    /// [`Graph::name_order_refusal`] for a caller that takes texts by a rule
+    /// of its own (`demote`, #386): the refusal's field, and `restates`,
+    /// whether the name's target is what its own text, sent the same way,
+    /// is taken as.
+    pub(crate) fn name_order_refusal_in(
+        &self,
+        field: ReferenceField,
+        kind: TextKind,
+        content: &str,
+        entry: &ConceptName,
+        restates: impl FnOnce(&Concept) -> bool,
+    ) -> LamboError {
         // The key as the write path reads it, through the text's synonym.
         let raw = content.trim();
         let key = canonical_key(self.synonym(raw).unwrap_or(raw), |_| None);
@@ -175,37 +234,14 @@ impl Graph {
             .min_by_key(|id| id.0);
         let target = crate::surface::resolve::candidate(self, entry.node_id);
         let own_words = match self.node(entry.node_id) {
-            // An action's text that is a path under a repo_scope is not
-            // asked through the name, so a path is not offered to one.
-            Some(Node::Concept(t))
-                if kind != TextKind::Concept(ConceptType::Observation)
-                    && !(kind == TextKind::Action
-                        && crate::graph::resource::is_path_like(&t.content))
-                    && crate::surface::validate::is_writable_content(&t.content) =>
-            {
-                let reaches = match self.name_for_text(&t.content) {
-                    Some(own) => own.node_id == t.id,
-                    None => {
-                        let key = text_key(&t.content, self);
-                        let order = ordered_stems(&t.content);
-                        self.match_exact(&key, &order, &HashSet::new()) == Some(t.id)
-                    }
-                };
-                if !reaches {
-                    OwnWords::No
-                } else if target.content == format!("\"{}\"", t.content) {
+            Some(Node::Concept(t)) if restates(t) => {
+                if target.content == format!("\"{}\"", t.content) {
                     OwnWords::Shown
                 } else {
                     OwnWords::Inspect
                 }
             }
             _ => OwnWords::No,
-        };
-        // An action's text is refused as the action's, so the message can
-        // say what a record_action can do about it.
-        let field = match kind {
-            TextKind::Action => ReferenceField::ActionText,
-            TextKind::Concept(_) => ReferenceField::Name,
         };
         crate::surface::resolve::refusal(
             field,

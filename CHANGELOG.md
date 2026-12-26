@@ -202,6 +202,43 @@
 - **Breaking (library API):** `mcp::ServeOptions` gains
   `feedback: Option<PathBuf>` (#380). A struct literal must name it;
   `..ServeOptions::new(..)` keeps compiling.
+- **Breaking (library API): `Memory::demote` answers a sentence that a durable
+  name holds in a new way (#386).** Four things a caller can see:
+  - The refusal is typed. A sentence whose key a durable name holds, and that
+    is not written in the word order of the named concept's own text, refuses
+    the call with `LamboError::Reference` on the new
+    `ReferenceField::DemotedSentence`: `ReferenceRefusalKind::NameOrder`, or
+    `Retired` when the name's concept is gone. It was a plain invariant error
+    ("concept key is reserved by durable name"). The refusal's `reference` is
+    the sentence. The message of a `NameOrder` names the name and its concept,
+    and offers the concept's own words where they are the way out: written in
+    the sentence's place, on a line of their own, they are that concept
+    (`own_words` is then `Shown` or `Inspect`). Otherwise reword the sentence,
+    or leave it out and cite the named concept in the write that rests on it.
+    The message of a `Retired` says that the name's concept is gone and does
+    not say which name it is; reword the sentence or leave it out.
+    `ReferenceField` is non-exhaustive, so a `match` on it keeps compiling.
+  - A refused call writes nothing. Before, the sentences ahead of the refused
+    one and the interaction stayed stored (see Fixed).
+  - An id in the result can be old and can repeat. A sentence written in the
+    named concept's word order is now that concept, where it was refused: its
+    place in the result holds that concept's id, which existed before the
+    call, and a chunk that states the ruling twice gets the id twice. A caller
+    that took every returned id for a new `Observation` of its own must not
+    retract or count such an id as one. The named concept does not join the
+    chunk group, so sibling recall does not bring it along with the chunk, and
+    the `Derives` edge it gets from the call's interaction counts as evidence
+    for its promotion, as the edge of a derive that restates it does.
+  - `graph::demote::demote`, the public function on a `Graph`, now opens a
+    `Graph::transaction` of its own. Transactions do not nest, so it panics
+    when it is called inside one, where it ran before, as
+    `graph::derive::derive` does. Call it outside your transaction, or let
+    `Memory::demote` do it, which opens the interaction and the transaction
+    itself.
+
+  A chunk in which no sentence reaches a durable name is stored as before,
+  identical sentences as separate concepts included. `demote` has no CLI or
+  MCP surface.
 - No schema change, no migration, and nothing stored changes.
 
 ### Changes
@@ -264,6 +301,22 @@
 
 ### Fixed
 
+- **`Memory::demote` stores a whole chunk or nothing (#386).** It inserted one
+  `Observation` per sentence with no transaction and no look at the durable
+  names. A sentence with the key of a durable name was refused by the insert,
+  and by then the sentences before it and the call's interaction were in the
+  graph and in the write-behind log, so they became durable, while the caller
+  got an error and no ids and the search index did not hold them until a
+  restart. Since #374 a sentence that ends in a full stop reaches a name, so
+  this was no longer limited to headings and unfinished last lines. Now every
+  sentence is checked before the first write, and one write lock and one
+  transaction cover the interaction and all the sentences: after a refusal or
+  any other error the graph, the log, the epoch, the temporal chain and the
+  index are as they were, and no interaction is left, also for an empty chunk
+  group id. Another writer can no longer declare a name between the call's
+  interaction and its sentences. A sentence in the named concept's own word
+  order is that concept and is no longer refused; what the caller sees of that
+  is under "Upgrading from 0.17.0".
 - **A query word now finds a stored word that ends a sentence or sits beside
   punctuation (#374).** Recall's keyword leg kept the punctuation at the edges
   of a word, so `Recall must never block on the embedder.` was indexed under
@@ -582,13 +635,18 @@
     (`unanswered_stays_unattachable`). The rule refuses no other session's
     lease (`gate_refuses_iff`), but an attach that waits counts toward the cap
     on unplaced attaches, so many such sessions can use the cap up.
-  - `formal/LamboProofs/Statement/Demote/Planned.lean` (#386): `demote` as one
-    plan and one transaction. A refused call writes nothing
-    (`demote_refused_unchanged`), and a call is refused exactly for a sentence
-    whose key a durable name holds while the name's target does not have the
-    sentence's word order: another order, a target worded differently, or a
-    target that is gone (`demote_refused_iff`). A chunk no name touches is
-    stored as today (`demote_unnamed`).
+  - `formal/LamboProofs/Statement/Spec.lean` (#386): `demote` as one plan and
+    one transaction. It was a planned rule (`Statement/Demote/Planned.lean`)
+    and is now the model of `src/graph/demote.rs` and `Memory::demote`. A
+    refused call writes nothing (`demote_refused_unchanged`), and a call is
+    refused exactly for a sentence whose key a durable name holds while the
+    name's target does not have the sentence's word order: another order, a
+    target worded differently, or a target that is gone
+    (`demote_refused_iff`). A call that succeeds returns one id per sentence,
+    each a new Observation or the name's target (`demote_ids`), and a chunk no
+    name touches stores one Observation per sentence, in order
+    (`demote_unnamed_stored`), which is what the loop before the fix did
+    (`demote_unnamed` in `Statement/Examples.lean`, beside that loop).
   - `formal/LamboProofs/Feedback/Spec.lean`, proved in `Feedback/Proofs.lean`
     with concrete cases in `Feedback/Examples.lean` (#380): the handle table of
     recall feedback. It was a planned rule and is now the model of
@@ -602,7 +660,7 @@
     handle (`one_accepted_per_handle`); and a refusal leaves the table as it
     was (`refusal_keeps_state`).
 
-  With them the models have 2,605 theorems in 71 files.
+  With them the models have 2,607 theorems in 70 files.
 
 ## 0.17.0 (2026-12-23)
 

@@ -24,7 +24,7 @@ use super::{DryRun, ImpactReport, Memory};
 use crate::graph::action::{record_action as graph_record_action, Action, ActionOutcome};
 use crate::graph::canonical::CanonicalizeResult;
 use crate::graph::cite;
-use crate::graph::demote::demote as graph_demote;
+use crate::graph::demote;
 use crate::graph::derive::{derive_cited, DeriveOutcome, ParentOf};
 use crate::graph::reserve::{release as graph_release, reserve as graph_reserve};
 use crate::graph::{hybrid, Graph};
@@ -932,33 +932,83 @@ impl Memory {
             .await)
     }
 
-    /// Context-overflow demotion (spec §7): one `Observation` concept per
+    /// Context-overflow demotion (spec §7): one new `Observation` concept per
     /// sentence of `chunk`, all sharing `chunk_group_id` for T5.2 sibling
-    /// co-retrieval.
+    /// co-retrieval, but for a sentence that is a named concept already.
+    /// Returns one concept id per sentence, in sentence order.
+    ///
+    /// **The ids are not always new and not always distinct** (#386). A
+    /// sentence whose key a durable name holds, written in the word order of
+    /// the name's target, is that target: nothing is stored for it again,
+    /// and its place in the result holds the target's id, the id of a
+    /// concept that existed before the call. A chunk that states the ruling
+    /// twice gets that id twice. The ruling does not join the chunk's group,
+    /// so recall does not bring it along as a sibling of the other sentences;
+    /// it gets a `Derives` edge from the call's interaction, which is evidence
+    /// for its promotion as the edge of a derive that restates it is. Every
+    /// other sentence is a fresh `Observation`, two identical sentences
+    /// included.
+    ///
+    /// **All or nothing** (#386). One write lock and one
+    /// [`Graph::transaction`](crate::graph::Graph::transaction) cover the
+    /// interaction and every sentence, and every sentence is planned before
+    /// the first write. On any error nothing of the call remains: no
+    /// sentence, no interaction, no entry in the write-behind log, no change
+    /// to the epoch, the temporal chain or the search index.
     ///
     /// The interaction opened here carries **no** `prompt_text`: the chunk is
-    /// being demoted precisely because it overflowed the context window, and
-    /// copying it onto the interaction node would put it straight back into
-    /// recall's recent-interactions leg.
+    /// being demoted precisely because it overflowed the context window. Its
+    /// sentences are kept, each as the content of its concept, and the chunk
+    /// itself is kept nowhere.
     ///
     /// An empty or whitespace-only chunk is a no-op — not even an interaction
     /// is opened.
+    ///
+    /// # Errors
+    ///
+    /// * A typed [`LamboError::Reference`] on
+    ///   [`ReferenceField::DemotedSentence`](crate::types::ReferenceField::DemotedSentence)
+    ///   when a durable name holds a sentence's key and the sentence is not
+    ///   in the word order of the name's target
+    ///   ([`ReferenceRefusalKind::NameOrder`](crate::types::ReferenceRefusalKind::NameOrder),
+    ///   which names the ruling), or the name's target is gone
+    ///   ([`ReferenceRefusalKind::Retired`](crate::types::ReferenceRefusalKind::Retired)).
+    ///   Its `reference` is the sentence. Where the refusal's
+    ///   [`OwnWords`](crate::types::OwnWords) is not `No`, the ruling's own
+    ///   words are the ruling: write them in the sentence's place, on a line
+    ///   of their own. Otherwise reword the sentence, or leave it out of the
+    ///   chunk and cite the ruling in the write that rests on it. Then send
+    ///   the chunk again.
+    /// * An invariant error for an empty `chunk_group_id`.
+    /// * The errors of every write: a closed handle, a session whose replay
+    ///   is not writable.
     pub fn demote(&self, chunk: &str, chunk_group_id: &str) -> Result<Vec<NodeId>, LamboError> {
         let _writing = self.begin_write_sync()?;
         if chunk.trim().is_empty() {
             return Ok(Vec::new());
         }
-        let interaction = self.begin_interaction(None)?;
-        let created = {
+        let interaction = NodeId::new();
+        let created_at = (self.clock)();
+        let demoted = {
+            // One critical section for the plan, the interaction and every
+            // sentence, so no other writer can declare a name in between.
+            // No `.await` inside it (§6.4).
             let mut g = self.graph.write();
             g.ensure_replay_writable()?;
-            graph_demote(&mut g, interaction, &self.agent, chunk, chunk_group_id)?
+            // Reads only: a refusal here has written nothing.
+            let pieces = demote::plan(&g, chunk, chunk_group_id)?;
+            g.transaction(|g| {
+                self.open_interaction(g, interaction, created_at, &self.agent, None, None)?;
+                demote::write(g, interaction, &self.agent, pieces, chunk_group_id)
+            })?
         };
         // Observations are concepts: the mod.rs contract names `demote`
-        // explicitly, and missing it is the classic silent-staleness bug.
-        self.mirror_concepts(&created);
+        // explicitly, and missing it is the classic silent-staleness bug. A
+        // restated ruling was re-upserted and is mirrored with them, as
+        // `derive` mirrors what it matched.
+        self.mirror_concepts(&demoted.written);
         self.daemon.wake();
-        Ok(created)
+        Ok(demoted.ids)
     }
 
     /// Blast-radius report for `target`, optionally removing it (spec §6.1,
@@ -1172,11 +1222,10 @@ impl Memory {
     ///
     /// Reading the chain tail and inserting happen under one write lock, so two
     /// concurrent writers cannot both claim the same predecessor.
-    pub(super) fn begin_interaction(&self, prompt: Option<String>) -> Result<NodeId, LamboError> {
-        self.begin_interaction_full(&self.agent, prompt, None)
-    }
-
+    ///
     /// The one interaction-opening seam, with D's optional **event time**.
+    /// `demote` alone does not come through it: it opens its interaction
+    /// inside its own transaction (`open_interaction`), stamped the same way.
     ///
     /// F18's rule guards flush time only: `created_at` remains process-stamped
     /// no matter what arrives here. `event_time` is a different concept — the
@@ -1195,6 +1244,22 @@ impl Memory {
         let created_at = (self.clock)();
         let mut g = self.graph.write();
         g.ensure_replay_writable()?;
+        self.open_interaction(&mut g, id, created_at, agent, prompt, event_time)?;
+        Ok(id)
+    }
+
+    /// Append interaction `id` to the chain of a graph the caller holds for
+    /// writing: the body of [`Self::begin_interaction_full`], for a writer
+    /// that opens its interaction inside its own transaction (`demote`).
+    fn open_interaction(
+        &self,
+        g: &mut crate::graph::Graph,
+        id: NodeId,
+        created_at: Timestamp,
+        agent: &AgentId,
+        prompt: Option<String>,
+        event_time: Option<Timestamp>,
+    ) -> Result<(), LamboError> {
         let previous_id = g.temporal_chain().last().copied();
         g.insert_interaction(Interaction {
             id,
@@ -1204,8 +1269,7 @@ impl Memory {
             previous_id,
             created_at,
             event_time: event_time.map(Into::into),
-        })?;
-        Ok(id)
+        })
     }
 
     /// Mirror concept writes into the inverted index (the `src/graph/mod.rs`

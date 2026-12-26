@@ -185,8 +185,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "43a813de"
-read_digest = "v2:sha256:cbcf74754428771a827ec596e8a0a824a5ca341fe07e9beab9939f2a2389c174"
+read_against = "4c5bfb62"
+read_digest = "v2:sha256:a53b3a0d715fa1a3459f1ce7ecdada8db5c30053a7dbd0bd610f7ca87f32f41d"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -945,12 +945,15 @@ rust = [
 # newly trip, the scoped key of a path, which does not go through it, and the
 # re-key planner with its rows, its placeholder and its blocked cases. The
 # search rule (`normalize_tokens`) is not modelled.
+# Since #386 it also reads `demote`: the plan, its pieces and its refusals, the
+# write step, the key the registry is asked with and the function that asks it,
+# and `Memory::demote`, which runs both under one lock and one transaction.
 # Statement/Proofs.lean proves this file's propositions and
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "17da7dc6"
-read_digest = "v2:sha256:82957b60d5a5125a0db9b26d07616d61ce75ddfddb7589734efb817765272806"
+read_against = "4c5bfb62"
+read_digest = "v2:sha256:e157bbf0d779f09c4cf7997f999ecf15caf2716aeeb18dc9410e00db332edfc9"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
@@ -994,6 +997,20 @@ rust = [
   "src/graph/graph/names.rs#Graph::name_for_text",
   "src/graph/graph/names.rs#Graph::name_accepts",
   "src/graph/graph/names.rs#Graph::name_order_refusal",
+  "src/graph/graph/names.rs#Graph::name_order_refusal_in",
+  "src/graph/graph/names.rs#Graph::restates",
+  "src/graph/graph/names.rs#Graph::name_holding",
+  "src/graph/demote.rs#Piece",
+  "src/graph/demote.rs#Demoted",
+  "src/graph/demote.rs#plan",
+  "src/graph/demote.rs#sentences",
+  "src/graph/demote.rs#piece",
+  "src/graph/demote.rs#refused",
+  "src/graph/demote.rs#restates",
+  "src/graph/demote.rs#write",
+  "src/graph/demote.rs#demote",
+  "src/graph/demote.rs#canonical_key_for",
+  "src/memory/writes.rs#Memory::demote",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
@@ -1064,19 +1081,4 @@ read_against = "7ac9304e"
 read_digest = "v2:sha256:1a7740487025541d13d66c1bd07d0b9580139c32b1c8a5e02d29a6c401ce3a83"
 rust = [
   "src/feedback.rs",
-]
-
-# The rule planned for #386: today's loop and its caller, the key it asks the
-# registry with, the insert gate that refuses a held key, and the name rule
-# the plan will ask.
-[[model]]
-lean = "formal/LamboProofs/Statement/Demote/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:cf401f3ae19a8a98dca9d81ece09ed5bc7cf1f622fd44cf88b95112765ceadbc"
-rust = [
-  "src/graph/demote.rs#demote",
-  "src/graph/demote.rs#canonical_key_for",
-  "src/memory/writes.rs#Memory::demote",
-  "src/graph/graph.rs#Graph::insert_concept",
-  "src/graph/graph/names.rs#Graph::name_accepts",
 ]
