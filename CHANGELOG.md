@@ -203,17 +203,21 @@
   `feedback: Option<PathBuf>` (#380). A struct literal must name it;
   `..ServeOptions::new(..)` keeps compiling.
 - **Breaking (library API): `Memory::demote` answers a sentence that a durable
-  name holds in a new way (#386).** Three things a caller can see:
+  name holds in a new way (#386).** Four things a caller can see:
   - The refusal is typed. A sentence whose key a durable name holds, and that
     is not written in the word order of the named concept's own text, refuses
     the call with `LamboError::Reference` on the new
     `ReferenceField::DemotedSentence`: `ReferenceRefusalKind::NameOrder`, or
     `Retired` when the name's concept is gone. It was a plain invariant error
     ("concept key is reserved by durable name"). The refusal's `reference` is
-    the sentence and its message names the name and its concept. Reword the
-    sentence, or leave it out and cite the named concept in the write that
-    rests on it. `ReferenceField` is non-exhaustive, so a `match` on it keeps
-    compiling.
+    the sentence. The message of a `NameOrder` names the name and its concept,
+    and offers the concept's own words where they are the way out: written in
+    the sentence's place, on a line of their own, they are that concept
+    (`own_words` is then `Shown` or `Inspect`). Otherwise reword the sentence,
+    or leave it out and cite the named concept in the write that rests on it.
+    The message of a `Retired` says that the name's concept is gone and does
+    not say which name it is; reword the sentence or leave it out.
+    `ReferenceField` is non-exhaustive, so a `match` on it keeps compiling.
   - A refused call writes nothing. Before, the sentences ahead of the refused
     one and the interaction stayed stored (see Fixed).
   - An id in the result can be old and can repeat. A sentence written in the
@@ -221,7 +225,17 @@
     place in the result holds that concept's id, which existed before the
     call, and a chunk that states the ruling twice gets the id twice. A caller
     that took every returned id for a new `Observation` of its own must not
-    retract or count such an id as one.
+    retract or count such an id as one. The named concept does not join the
+    chunk group, so sibling recall does not bring it along with the chunk, and
+    the `Derives` edge it gets from the call's interaction counts as evidence
+    for its promotion, as the edge of a derive that restates it does.
+  - `graph::demote::demote`, the public function on a `Graph`, now opens a
+    `Graph::transaction` of its own. Transactions do not nest, so it panics
+    when it is called inside one, where it ran before, as
+    `graph::derive::derive` does. Call it outside your transaction, or let
+    `Memory::demote` do it, which opens the interaction and the transaction
+    itself.
+
   A chunk in which no sentence reaches a durable name is stored as before,
   identical sentences as separate concepts included. `demote` has no CLI or
   MCP surface.
