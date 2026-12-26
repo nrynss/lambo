@@ -75,11 +75,12 @@
 //!
 //! Not covered: whatever keeps the swap from landing after the flush leaves
 //! the old pin over the new vectors, and the lease is then released or
-//! lapses: a crash between the two, a swap that is refused or fails, canaries
-//! that could not be embedded. A writer of another session under the
-//! contract can read the old pin at any time. And an attach that compared
-//! nothing ([`CanaryVerdict::RecentlyVerified`], [`CanaryVerdict::Unverified`])
-//! is admitted whatever the pin says.
+//! lapses: a crash between the two, a close that failed although its flush
+//! landed, a swap that is refused or fails, canaries that could not be
+//! embedded. A writer of another session under the contract can read the old
+//! pin at any time. And an attach that compared nothing
+//! ([`CanaryVerdict::RecentlyVerified`], [`CanaryVerdict::Unverified`]) is
+//! admitted whatever the pin says.
 
 use crate::time::SignedDuration;
 use std::path::{Path, PathBuf};
