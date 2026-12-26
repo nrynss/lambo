@@ -44,11 +44,16 @@ Read the [0.17.0 notes](/lambo/release-notes/v0-17-0/) too. One `lambo provision
 0.18.0 binary also makes the index change of 0.17.0.
 
 If the store was first written before 0.12.0 and its legacy synonyms were never imported, import
-them with your old binary, after the backup and before you provision. Run
-[`lambo names migrate`](/lambo/migration/#import-surviving-synonyms) in each session. After
-provisioning, the import refuses if a synonym still has an old key. In that case, or if your old
-binary has no `names` command, bind each text that the provision line lists with
-[`lambo names assign`](/lambo/migration/#name-an-existing-concept) and run the import again.
+them with your old binary, after the backup and before you provision. In each session, run
+[`lambo names migrate`](/lambo/migration/#import-surviving-synonyms), then run it again with
+`--apply --expect-epoch` and the `source_epoch` from the preview. Without `--apply` it writes
+nothing.
+
+After provisioning, the import refuses if a synonym still has an old key. In that case, or if
+your old binary has no `names` command, bind each text that the provision line lists with
+[`lambo names assign`](/lambo/migration/#name-an-existing-concept), which also needs `--apply`.
+If the concept is gone, delete the row with the statement that the line prints. Then run the
+import again.
 
 ## Do not let an older binary write afterwards
 
@@ -146,7 +151,8 @@ and memory ids, so keep it private. See
   with a stored key.
 - A custom `GraphStore` must keep `canonical_key` byte for byte and read it through
   `graph::stored_key`. If it stores keys durably, it must also re-key them with
-  `store::rekey::plan_rekey`. The default method does nothing, and nothing refuses the attach.
+  `store::rekey::plan_rekey`. The default method does nothing, and the default attach check does
+  not refuse a store with old keys.
 
 The [changelog entry](https://github.com/nrynss/lambo/blob/v0.18.0/CHANGELOG.md#0180-2026-12-27)
 has the full list.

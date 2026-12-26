@@ -69,19 +69,20 @@
     names that now share a key, or with a name whose key another concept
     holds, is listed as `BLOCKED`: nothing of it is written and it does not
     load until one `concept_names` row is deleted and provision has run again.
-    Provision exits 0 all the same, so a script must read its output.
     So is one in which a concept holds the placeholder key of another, and the
-    line gives the statement that ends it.
+    line gives the statement that ends it. Provision exits 0 all the same, so a
+    script must read its output.
     `docs/reference/migration.mdx`, "Outside marks", has every case.
   - From 0.16.0, the same `lambo provision` run also makes the index change of
     0.17.0. Read "Upgrading from 0.16.0" under that version too, with one
     change of order. A store first written before 0.12.0 may need `lambo names
     migrate`: run it with the previous binary, after the backup and before
-    `lambo provision`. The re-key does not rewrite synonym rows, and one row
-    left with an old key makes this version refuse the whole import. If that
-    happened, or the previous binary has no `names` command, bind each text
-    that the provision line lists with `lambo names assign` and run the import
-    again.
+    `lambo provision`, and again with `--apply`. The re-key does not rewrite
+    synonym rows, and one row left with an old key makes this version refuse
+    the whole import. If that happened, or the previous binary has no `names`
+    command, bind each text that the provision line lists with `lambo names
+    assign`, or delete its row with the statement that line prints if the
+    concept is gone, and run the import again.
   - Known limits: `x = 1.` and `x = 1` are one concept, and so are `"null"`
     and `null`, and `pytest --rootdir=.` and `pytest --rootdir=`; `TCP/IP.`
     keeps its full stop while `use TCP/IP.` loses it; `./my notes.md.` takes
@@ -190,7 +191,8 @@
     is refused, as a label it is the named concept. As before, a row's text is
     a reference to that concept only once it is a durable name.
   - No name, row or concept is changed or removed, every reference by name
-    resolves as before, and `names migrate` imports what it imported.
+    resolves as before, and this change by itself does not alter what `names
+    migrate` imports. The re-key for #374, above, does.
 - **`lambo re-embed` has a new exit status 1 (#396).** A full re-embed whose
   rewrite landed now exits with status 1 when it finds that it lost the
   session's writer lease before it could confirm the canary pin, or that the
