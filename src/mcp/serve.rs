@@ -940,6 +940,7 @@ async fn serve_pinned_with(
             Err(e) => {
                 // Fail closed, but release what this start already took:
                 // a refused start must not hold leases until they lapse.
+                // `close_bounded` logs a release the store has not answered.
                 for (mem, _) in &acquired {
                     if let Err(close) = close_bounded(mem, &early).await {
                         tracing::error!(
@@ -1067,7 +1068,8 @@ async fn serve_pinned_with(
 /// Stages 1-2: the transport drains, then the keep-warm and the calibration
 /// probe stop (#13, #32 PR 3). Stage 3: the registry's attached set is taken
 /// (no attach starts after it, and one in flight is abandoned) and closed
-/// concurrently, beside any detach still in flight, which is waited for until
+/// concurrently, beside any detach still in flight and any lease release the
+/// store has not answered yet (#395), which are waited for until
 /// `CLOSE_GRACE` after the set was asked for and no longer; stage 4 aborts the
 /// event pumps. The transport's error wins, else the first close error
 /// (`SessionCloses::report`). Stage 5: the
@@ -1104,11 +1106,12 @@ async fn close_holder(
     // (SHUTDOWN_GRACE), close (CLOSE_GRACE) and endpoint release in series
     // past the watchdog. One left behind is abandoned with the process: in
     // PR 4 a detach is a lost lease, whose fenced close has nothing to flush
-    // or release. The same wait covers the release of an abandoned attach's
-    // lease (#313): its store call is tracked and never dropped, so one the
-    // store has not answered holds this wait up to its bound and is then
-    // left behind too. It can only match this process's holder, which is
-    // gone with the process.
+    // or release. The same wait covers every lease release the store has not
+    // answered yet, whatever issued it and however long ago (#313, #395): an
+    // abandoned attach's, a failed erase's, and a detach's that ended minutes
+    // before the signal. Its store call is tracked and never dropped, so it
+    // holds this wait up to its bound and is then left behind too. It can only
+    // match this process's holder, which is gone with the process.
     let detaches = async {
         if tokio::time::timeout_at(joined_by, registry.join_detaches())
             .await
@@ -1116,8 +1119,9 @@ async fn close_holder(
         {
             tracing::warn!(
                 grace_secs = CLOSE_GRACE.as_secs(),
-                "lambo serve: a session detach or an abandoned attach's release did not finish \
-                 within the close budget; leaving it to the process exit"
+                "lambo serve: a session detach, or a lease release the store has not answered, \
+                 did not finish within the close budget; leaving it to the process exit (a lease \
+                 the store does not release lapses at LEASE_TTL)"
             );
         }
     };

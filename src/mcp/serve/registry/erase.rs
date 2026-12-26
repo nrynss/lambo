@@ -80,7 +80,7 @@ use std::time::Duration;
 use std::sync::Weak;
 use std::time::Instant;
 
-use super::{Negative, PreviousHandle, ReleaseOf, SessionRegistry, Slot, PINNED_RETRY};
+use super::{Negative, PreviousHandle, SessionRegistry, Slot, PINNED_RETRY};
 use crate::mcp::serve::session::AttachedSession;
 use crate::mcp::serve::shutdown::{
     close_bounded, CLOSE_FLUSH_GRACE, CLOSE_GRACE, LEASE_RELEASE_GRACE, SHUTDOWN_GRACE,
@@ -305,7 +305,9 @@ impl SessionRegistry {
         // signal) never reached that branch, so its tasks are stopped and
         // joined here before the erase (#32 PR 7 review M1): a flush past
         // its store commit must not mirror into the recall index after the
-        // erase swept it.
+        // erase swept it. A fenced close releases nothing, so it is never cut
+        // in its lease release, which `close_bounded` answers without that
+        // error (#395).
         if let Err(LamboError::Config(why)) = close_bounded(&session.mem, &self.early).await {
             tracing::warn!(
                 session = %id,
@@ -393,7 +395,7 @@ impl SessionRegistry {
                 // the store call is not dropped with it, and an attach of
                 // the session waits for the answer once the slot is given up
                 // below.
-                let released = self.issue_release(store, id, holder, ReleaseOf::FailedErase);
+                let released = self.issue_erase_release(store, id, holder);
                 match tokio::time::timeout(LEASE_RELEASE_GRACE, released).await {
                     Ok(Ok(Ok(()))) => {}
                     Ok(Ok(Err(release_error))) => tracing::warn!(

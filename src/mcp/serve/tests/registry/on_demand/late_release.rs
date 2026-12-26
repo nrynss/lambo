@@ -189,14 +189,81 @@ async fn a_close_cut_in_its_lease_release_does_not_take_the_next_attachs_lease()
     od.close().await;
 }
 
+/// The same detach, as its operator reads it. The close is cut in its last
+/// step, after its flush, so nothing is lost: no line says that a tail is,
+/// the session is reported closed with its tail durable, one line says that
+/// the release is still in flight, and the write is in the store.
+///
+/// Mutation: drop the record in `Memory::finish_close` and the detach logs
+/// "the un-flushed tail is LOST" and "final flush failed — tail lost" over a
+/// write that is in the store.
+#[tokio::test]
+async fn a_detach_cut_in_its_release_reports_no_lost_tail() {
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::INFO);
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let (id, fact) = ("od-u-cut-durable", "a fact the detach must flush");
+    attach(&od, id).await;
+    od.attached(id)
+        .expect("attached")
+        .mem
+        .derive(&[(fact, ConceptType::Entity)], &ParentOf::none())
+        .await
+        .expect("derive");
+    od.calls.park_releases_of(id);
+    let took = detach_idle(&od, id).await;
+    assert!(
+        took >= CLOSE_FLUSH_GRACE,
+        "the close was cut at its deadline"
+    );
+    assert_eq!(od.calls.landed_releases(), 0, "in its release");
+
+    let said = logs.contents();
+    assert!(
+        !said.contains("LOST") && !said.contains("tail lost"),
+        "{said}"
+    );
+    let about = |what: &str| -> Vec<String> {
+        logs.lines()
+            .into_iter()
+            .filter(|l| l.contains(what) && l.contains(id))
+            .collect()
+    };
+    assert_eq!(about("session closed, tail durable").len(), 1, "{said}");
+    let warned = about("had not answered the release");
+    assert_eq!(warned.len(), 1, "{said}");
+    assert!(
+        warned[0].contains("WARN")
+            && warned[0].contains("its tail is durable")
+            && warned[0].contains("the release is still in flight")
+            && warned[0].contains("a later attach of this session waits"),
+        "{}",
+        warned[0]
+    );
+    let stored = od
+        .store
+        .load_session(&SessionId::new(id))
+        .await
+        .expect("load");
+    assert!(
+        stored.concepts.iter().any(|c| c.content == fact),
+        "the write is durable"
+    );
+    the_releases_settle(&od, id).await;
+    od.close().await;
+}
+
 /// The issue's first site: a close cut in its final flush has released
 /// nothing, so `release_lease_bounded` releases, and waits
 /// `LEASE_RELEASE_GRACE` for the store. Before the fix the store call was
 /// dropped at the grace; the statement was the store's by then, and it
 /// landed on the next attach's lease.
 ///
+/// This close was cut before its release, so its tail is lost, and it says
+/// so as it always has.
+///
 /// Mutation: as above (the release is `Memory::release_lease_once`'s, so the
-/// same hook carries it).
+/// same hook carries it). For the lost tail: record the close's result before
+/// its final flush, and the loss is reported as a durable tail.
 #[tokio::test]
 async fn a_bounded_release_that_outlives_its_grace_does_not_take_the_next_attachs_lease() {
     let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
@@ -230,6 +297,18 @@ async fn a_bounded_release_that_outlives_its_grace_does_not_take_the_next_attach
         "and no longer that the release was given up: {}",
         logs.contents()
     );
+    for lost in [
+        "the un-flushed tail is LOST",
+        "final flush failed — tail lost on exit, not durable",
+        "close timed out after 8s; tail lost on exit, not durable",
+    ] {
+        assert!(
+            logs.contains(lost),
+            "a close cut in its flush has lost its tail: {}",
+            logs.contents()
+        );
+    }
+    assert!(!logs.contains("its tail is durable"), "{}", logs.contents());
     od.calls.release_flushes();
     the_old_handle_is_gone(&mem).await;
 
@@ -428,9 +507,12 @@ async fn a_release_sent_after_the_lease_was_lost_in_a_load_spares_the_next_attac
 }
 
 /// Both of a failed load's releases unanswered: two are pending, the session
-/// waits after the first answer, and attaches after the second.
+/// waits after the first answer, and attaches after the second. The line for
+/// the first answer, which its caller had stopped waiting for, says that the
+/// session still waits, not that it can be attached again.
 #[tokio::test]
 async fn two_pending_releases_of_one_session_are_both_waited_for() {
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::INFO);
     let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
     let id = "od-u-two-releases";
     od.calls.park_releases_of(id);
@@ -449,6 +531,18 @@ async fn two_pending_releases_of_one_session_are_both_waited_for() {
     assert_eq!(od.count("release_lease", id), 2);
     assert_eq!(od.registry.pending_releases(id), 2, "both are counted");
     the_next_attach_waits_for_the_release_count(&od, id).await;
+    let late: Vec<_> = logs
+        .lines()
+        .into_iter()
+        .filter(|l| l.contains("its caller had stopped waiting for"))
+        .collect();
+    assert_eq!(late.len(), 1, "the failed load's own: {late:#?}");
+    assert!(
+        late[0].contains("wait for another release")
+            && !late[0].contains("the session can be attached again"),
+        "one release is still pending: {}",
+        late[0]
+    );
     od.close().await;
 }
 
@@ -523,6 +617,10 @@ async fn an_unanswered_release_is_reported_once_after_the_attach_timeout() {
         line.contains("restart this serve") && line.contains("503"),
         "the line names what the operator sees and what to do: {line}"
     );
+    assert!(
+        line.contains("a SQLite store has only one"),
+        "and what it means for the other sessions, on every store: {line}"
+    );
     tokio::time::sleep(ATTACH_TIMEOUT * 3).await;
     assert_eq!(reported(&logs).len(), 1, "once per release");
     assert_eq!(od.registry.pending_releases(id), 1, "and it never gives up");
@@ -543,15 +641,38 @@ async fn an_unanswered_release_is_reported_once_after_the_attach_timeout() {
 /// lease release is closed by the real `close_holder` inside `CLOSE_GRACE`,
 /// with the release unanswered: nothing waits for it past the bound, and it
 /// is still pending when the process would exit (its lease then lapses at
-/// TTL).
+/// TTL). The shutdown is `Ok`, exit code 0: every tail is durable.
 #[tokio::test]
 async fn a_shutdown_with_a_parked_close_release_ends_within_the_close_grace() {
-    use crate::mcp::serve::process::ProcessTasks;
     let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
     let id = "od-u-close-at-exit";
     attach(&od, id).await;
     od.calls.park_releases_of(id);
-    let tasks = ProcessTasks {
+    let (closed, took) = shut_down(&od).await;
+    assert!(closed.is_ok(), "nothing was lost: {closed:?}");
+    assert!(
+        (CLOSE_FLUSH_GRACE..CLOSE_GRACE + SLACK).contains(&took),
+        "the parked release held the shutdown for {took:?}"
+    );
+    assert_eq!(od.count("release_lease", id), 1);
+    assert_eq!(od.calls.landed_releases(), 0, "the release is still parked");
+    assert_eq!(
+        od.registry.pending_releases(id),
+        1,
+        "still pending at the exit"
+    );
+    assert_eq!(
+        od.lease(PINNED).await.holder,
+        RELEASED_HOLDER,
+        "the other session's close released its lease"
+    );
+    the_releases_settle(&od, id).await;
+}
+
+/// The real `close_holder` over `od`, and how long it took on the paused
+/// clock. Real clock on entry and exit.
+async fn shut_down(od: &OnDemand) -> (Result<(), LamboError>, Duration) {
+    let tasks = crate::mcp::serve::process::ProcessTasks {
         heartbeat: None,
         keep_warm: None,
         refusal_poller: None,
@@ -572,23 +693,36 @@ async fn a_shutdown_with_a_parked_close_release_ends_within_the_close_grace() {
     .await;
     let took = started.elapsed();
     tokio::time::resume();
-    assert!(closed.is_err(), "the cut close is reported, as before");
+    (closed, took)
+}
+
+/// Any release still with the store holds the shutdown for its bound, not
+/// only one of a detach that is still running: here the detach ended minutes
+/// before. The shutdown says what it left behind.
+#[tokio::test]
+async fn a_release_left_by_an_earlier_detach_holds_the_shutdown_for_the_close_grace() {
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-earlier-detach";
+    attach(&od, id).await;
+    od.calls.park_releases_of(id);
+    detach_idle(&od, id).await;
+    tokio::time::pause();
+    tokio::time::sleep(Duration::from_secs(300)).await;
+    tokio::time::resume();
+
+    let (closed, took) = shut_down(&od).await;
+    assert!(closed.is_ok(), "{closed:?}");
     assert!(
-        (CLOSE_FLUSH_GRACE..CLOSE_GRACE + SLACK).contains(&took),
-        "the parked release held the shutdown for {took:?}"
+        (CLOSE_GRACE..CLOSE_GRACE + SLACK).contains(&took),
+        "the unanswered release held the shutdown for {took:?}"
     );
-    assert_eq!(od.count("release_lease", id), 1);
-    assert_eq!(od.calls.landed_releases(), 0, "the release is still parked");
-    assert_eq!(
-        od.registry.pending_releases(id),
-        1,
-        "still pending at the exit"
+    assert!(
+        logs.contains("a lease release the store has not answered"),
+        "{}",
+        logs.contents()
     );
-    assert_eq!(
-        od.lease(PINNED).await.holder,
-        RELEASED_HOLDER,
-        "the other session's close released its lease"
-    );
+    assert_eq!(od.registry.pending_releases(id), 1, "left to the exit");
     the_releases_settle(&od, id).await;
 }
 

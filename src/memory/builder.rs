@@ -1099,6 +1099,7 @@ impl MemoryBuilder {
             accesses,
             writers: AsyncRwLock::new(()),
             close_state: Default::default(),
+            close_verdict: Default::default(),
             closed: AtomicBool::new(false),
             registered: AtomicBool::new(true),
             lease_holder,

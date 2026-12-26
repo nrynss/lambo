@@ -1367,8 +1367,8 @@ impl SessionRegistry {
             tracing::warn!(
                 session = %session.id(),
                 error = %e,
-                "lambo serve: closing an attach that was not admitted failed; its lease lapses \
-                 at TTL"
+                "lambo serve: closing an attach that was not admitted failed; its lease, if it \
+                 is not released, lapses at TTL"
             );
         }
         None
@@ -1765,20 +1765,33 @@ impl SessionRegistry {
         self.releasing.settled(id).await;
     }
 
-    /// Issue a release of `id`'s lease as `holder` (#395): the one way this
-    /// registry releases a lease, [`LeaseReleases::issue_release`]. Pending
-    /// when this returns, so the caller calls it while it still owns the
-    /// session's slot. The return is the store's answer; dropping it drops
-    /// only the wait.
-    fn issue_release(
+    /// Issue the release of `id`'s lease after a failed erase, as `holder`
+    /// (#395), through [`LeaseReleases::issue_release`], which every release
+    /// of the registry goes through. The return is the store's answer;
+    /// dropping it drops only the wait.
+    ///
+    /// Pending when this returns, and so called while the slot is still the
+    /// erase's `Erasing`: given up first, the slot could be attached again
+    /// before the release is counted. The assertion holds the caller to that
+    /// order; without it the wrong order shows only when an attach wins the
+    /// race.
+    fn issue_erase_release(
         &self,
         store: Arc<dyn crate::store::GraphStore>,
         id: &str,
         holder: crate::store::lease::LeaseHolder,
-        of: ReleaseOf,
     ) -> tokio::sync::oneshot::Receiver<Result<(), crate::types::StoreError>> {
-        self.releases
-            .issue_release(store, crate::types::SessionId::new(id), holder, None, of)
+        debug_assert!(
+            matches!(self.slots.lock().get(id), Some(Slot::Erasing)),
+            "a failed erase issues its release before it gives its slot up"
+        );
+        self.releases.issue_release(
+            store,
+            crate::types::SessionId::new(id),
+            holder,
+            None,
+            ReleaseOf::FailedErase,
+        )
     }
 
     /// Release the lease an attach of `id` may have taken before it was
@@ -1926,6 +1939,9 @@ impl SessionRegistry {
         progress.end(Stage::TransportDrain);
         // Stages 3 and 4. A fenced handle's close refuses to flush or
         // release, so its outcome is the honest "tail lost" line, named.
+        // An `Ok` says the tail is durable, not that the lease is released
+        // (`close_bounded`, #395): a release still with the store is pending,
+        // and the next attach waits for that, not for this outcome.
         let _ = close_sessions(&[session.closing()], &self.early, &progress)
             .await
             .named()

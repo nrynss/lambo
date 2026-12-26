@@ -321,8 +321,14 @@ pub(super) fn takes_a_place(slot: &Slot) -> bool {
 /// - the store call runs on a task of its own and is never dropped by its
 ///   caller: a close's deadline, `ATTACH_TIMEOUT`, `LEASE_RELEASE_GRACE`, a
 ///   second signal and a panic of the caller each end only the wait for the
-///   answer. The rule trusts that a call which has returned, `Ok` or `Err`,
-///   changes nothing later;
+///   answer;
+/// - the store's answer ends the pending release, `Ok` or `Err`. **An `Err`
+///   that is the connection's and not the statement's is a gap that is left**
+///   (PostgreSQL, CockroachDB): the connection is gone, but the server may
+///   still be running the `UPDATE`, for up to its `statement_timeout` (20 s),
+///   and one that commits after the next attach was granted the lease takes
+///   that lease. SQLite has no such gap: the statement runs in this process,
+///   and its answer is final;
 /// - it is a count, not a flag: two releases of one session can be pending at
 ///   once (a failed load's own, and `release_abandoned`'s for the attach that
 ///   was cut off while it waited for that one), and the session is free when
@@ -484,8 +490,13 @@ impl LeaseReleases {
     /// runtime: the lease then lapses at its TTL.
     ///
     /// A release the store has not answered after [`ATTACH_TIMEOUT`] gets
-    /// one line at ERROR, once, naming the session and what to do. Until the
-    /// answer comes the session is not attached by this process.
+    /// one line at ERROR, once, naming the session and what to do. The line
+    /// is per release, so a session with two of them pending gets two. Until
+    /// the answers come the session is not attached by this process.
+    ///
+    /// An `Err` is an answer. On PostgreSQL and CockroachDB one that says the
+    /// connection failed does not say that the statement did; see
+    /// [`PendingReleases`] for what that leaves open.
     ///
     /// Needs a Tokio runtime, as every caller has: each is an `async fn`
     /// being polled.
@@ -513,18 +524,26 @@ impl LeaseReleases {
                          lease. Requests for this session get 503 until it does: this serve \
                          does not attach the session again while the release is in flight, \
                          because a release that landed afterwards would take the new attach's \
-                         lease. The other sessions are served. If the store's connection is \
-                         dead the answer never comes: restart this serve. The session can then \
-                         be attached once its lease has lapsed (lease_ttl_secs after its last \
-                         renewal)"
+                         lease. Other sessions do not wait for this release, but a call that \
+                         needs the same store connection does, and a SQLite store has only one. \
+                         If the store's connection is dead the answer never comes: restart this \
+                         serve. The session can then be attached once its lease has lapsed \
+                         (lease_ttl_secs after its last renewal)"
                     );
                     // Still not dropped: there is no timer that gives up.
                     call.await
                 }
             };
             // The store has answered: the release is no longer pending.
-            // Before the caller is woken, so it finds the gate open.
+            // Before the caller is woken, so it finds the gate open, unless
+            // another release of the session is still with the store.
+            let releases = Arc::clone(&pending.releases);
             drop(pending);
+            let then = if releases.pending(session.as_str()) {
+                "attaches of the session wait for another release the store has not answered yet"
+            } else {
+                "the session can be attached again"
+            };
             match of {
                 // Logged here and not by the caller, which may have stopped
                 // waiting.
@@ -545,8 +564,8 @@ impl LeaseReleases {
                     let _ = answer.send(released);
                 }
                 // The caller reports the answer it hears. One it stopped
-                // waiting for is reported here: it is when the session can
-                // be attached again.
+                // waiting for is reported here: the last of them is when
+                // the session can be attached again.
                 ReleaseOf::FailedErase | ReleaseOf::Handle => {
                     if let Err(unheard) = answer.send(released) {
                         match unheard {
@@ -554,8 +573,7 @@ impl LeaseReleases {
                                 session = %session,
                                 after = of.caller(),
                                 "lambo serve: the store answered a lease release its caller had \
-                                 stopped waiting for; the lease is released, and the session \
-                                 can be attached again"
+                                 stopped waiting for; the lease is released, and {then}"
                             ),
                             Err(e) => tracing::warn!(
                                 session = %session,
@@ -563,8 +581,7 @@ impl LeaseReleases {
                                 error = %e,
                                 "lambo serve: the store answered a lease release its caller had \
                                  stopped waiting for with an error; the lease, if it is still \
-                                 this serve's, lapses at TTL, and attaches of the session no \
-                                 longer wait for the release"
+                                 this serve's, lapses at TTL, and {then}"
                             ),
                         }
                     }
@@ -772,6 +789,42 @@ mod tests {
             cache.get(&format!("s{}", NEGATIVE_CACHE_MAX + 9), false),
             Some(Negative::Failed)
         );
+    }
+
+    /// #395: a release is counted when it is issued, before its task has
+    /// run and before its answer is asked for. Its caller may give the
+    /// session's slot up right after, and the next attach reads the count.
+    ///
+    /// Asserted with no `await` between: on this one-thread runtime the
+    /// release's task cannot have run.
+    ///
+    /// Mutation: open the mark inside the task and both counts are short.
+    #[cfg(feature = "store-memory")]
+    #[tokio::test]
+    async fn a_release_is_counted_when_it_is_issued() {
+        use crate::memory::LeaseReleaser;
+        use crate::store::lease::LeaseHolder;
+        use crate::types::{AgentId, SessionId};
+        let store: Arc<dyn crate::store::GraphStore> = Arc::new(crate::store::MemoryStore::new());
+        let pending = Arc::new(PendingReleases::default());
+        let releases = LeaseReleases::new(Arc::clone(&pending), TrackedTasks::default());
+        let session = SessionId::new("counted");
+        let holder = LeaseHolder::for_this_process(&AgentId::new("agent-a"));
+
+        let issued = releases.issue_release(
+            Arc::clone(&store),
+            session.clone(),
+            holder.clone(),
+            None,
+            ReleaseOf::FailedErase,
+        );
+        assert_eq!(pending.count("counted"), 1, "an erase's");
+        let hooked = releases.release(store, &session, &holder);
+        assert_eq!(pending.count("counted"), 2, "and a handle's own");
+
+        issued.await.expect("an answer").expect("released");
+        hooked.await.expect("released");
+        assert_eq!(pending.count("counted"), 0, "until the store has answered");
     }
 
     #[test]

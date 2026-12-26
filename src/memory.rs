@@ -264,6 +264,11 @@ pub struct Memory {
     /// Serializes close attempts and retains the shutdown verdict across
     /// retries, including a flush-task panic observed before a later await.
     close_state: tokio::sync::Mutex<shutdown::CloseState>,
+    /// What [`Memory::close`] answers, from the moment only its lease release
+    /// is left (#395). Beside `close_state` and not in it, so a caller that
+    /// dropped a close can read it without that lock. See
+    /// [`Memory::close_result_before_release`].
+    close_verdict: std::sync::OnceLock<shutdown::CloseVerdict>,
     closed: AtomicBool,
     /// `true` while this handle holds a slot in [`ACTIVE_SESSIONS`](leases::ACTIVE_SESSIONS). A
     /// completed `close()` releases it and clears this, so [`Drop`]
