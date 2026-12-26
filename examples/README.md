@@ -39,9 +39,10 @@ What agents report is not the truth; the report ends with its limits.
 cargo run --example feedback_replay -- <events.jsonl>...
 ```
 
-Give several files oldest first. The rules are in the header of
-`feedback_replay/replay.rs`, and a synthetic file with its report is in
-`fixtures/feedback/`.
+Give several files oldest first; the report says when their lines are out of
+order. A line read before is not used again, so files that overlap are safe.
+The rules are in the header of `feedback_replay/replay.rs`, and a synthetic
+file with its report is in `fixtures/feedback/`.
 
 ---
 
