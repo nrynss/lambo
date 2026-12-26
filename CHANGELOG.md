@@ -155,10 +155,11 @@
     resolves as before, and `names migrate` imports what it imported.
 - **`lambo re-embed` has a new exit status 1 (#396).** A full re-embed whose
   rewrite landed now exits with status 1 when it finds that it lost the
-  session's writer lease before it could confirm the canary pin. It exited 0
-  before, because it did not look. A script that treats status 1 as "nothing
-  was written" must read the message: the rewrite is durable, and the message
-  names the holder, if there is one, and the command to run. See Fixed.
+  session's writer lease before it could confirm the canary pin, or that the
+  session was erased meanwhile. It exited 0 before, because it did not look.
+  A script that treats status 1 as "nothing was written" must read the
+  message: the rewrite was durable, and the message names the holder, if there
+  is one, and the command to run, if there is anything to repair. See Fixed.
 - **Receipts.** A write queued by 0.17.0 that is ambiguous when this build
   applies it, or is a statement that only 0.17.0's name rule took, settles
   `failed` with the refusal. The writes behind it apply.
@@ -402,29 +403,44 @@
     it holds the lease, and the lease's token rises whenever another writer is
     granted it. So when that last answer carries the token the command
     attached with, no other writer held the session in between, and every
-    later writer of the session is checked against the new pin.
+    later writer of the session reads the pin after the swap.
   - The lease can run out while the command closes, because the heartbeat
     stops before the last flush. The command then reports what it found, after
     the lines about the rewrite and the pin. Another writer holds the lease:
-    exit status 1, the holder named, and the advice to stop it if it is
-    another build and to run `lambo re-embed --rewrite-same-contract` again.
-    The lease is the command's own again under a later token, so a writer came
-    and went: exit status 1, no holder to name, the same command. The store
-    did not answer: a warning, and the exit status is otherwise unchanged.
-    The pin is written in all three when it can be, also when the lease was
-    already lost before the pin write, because the rewrite is durable and the
-    old pin is wrong whoever holds the lease.
+    exit status 1 and the holder named. The lease is the command's own again
+    under a later token, because a writer came and went or it was released by
+    hand: exit status 1 and no holder to name. The session was erased: exit
+    status 1 and nothing left to repair in it. The store did not answer: a
+    warning, and the exit status is otherwise unchanged. Unless the session
+    was erased, the message says when there is nothing to do, and otherwise
+    which writer to stop and to run `lambo re-embed --rewrite-same-contract`
+    again. The pin is written in all four when it can be, also when the lease
+    was already lost before the pin write, because the rewrite is durable and
+    the old pin is wrong whoever holds the lease. When it was not written, the
+    line about the pin names the one repair that covers both.
+  - A close that fails is still exit status 1, and now says more than the
+    store's error: that it is not known whether the rewrite reached the store,
+    that the pin was not written, and which command to run. The advice is
+    right in both cases: the same command again, and for a migration that is
+    then refused because the rewrite did land, the in-place one. When the
+    session was erased meanwhile, it says so instead.
   - Not changed: `--missing-only` and `[embedder] canary = "off"` pin nothing.
     A pin that cannot be written keeps its outcome: canary phrases that could
     not be embedded, a store that fails the write, and a pin row that kept
-    changing are a warning with exit status 0, and a pin that another build
-    wrote during the rewrite is left in place with exit status 1. The lease
-    is released on every path.
-  - What is left. In those cases, and when the process stops between the
-    flush and the pin, the lease is released or runs out with the old pin over
-    the new vectors, and a writer of the old build passes the canary. Under
+    changing are a warning with exit status 0 while the lease was not lost,
+    and a pin that another build wrote during the rewrite is left in place
+    with exit status 1. Once the store has confirmed the rewrite the lease is
+    released, whatever became of the pin. After a last flush that failed (also
+    when it landed and only the answer was lost), a release that the store did
+    not take, a crash or a panic, it runs out 45 seconds after its last
+    renewal, as before.
+  - What is left. In those cases, when the close fails although the store
+    made the rewrite durable, and when the process stops between the flush
+    and the pin, the lease is released or runs out with the old pin over the
+    new vectors, and a writer of the old build passes the canary. Under
     `canary = "warn"` a writer of another build attaches whatever the pin
-    says, with a warning. A writer of another session under the contract holds
+    says: with a warning, or with none if a check against that pin passed less
+    than 10 minutes ago. A writer of another session under the contract holds
     another lease and can read the old pin at any time. The pin step has no
     time limit of its own: a store that never answers one of its calls leaves
     the command waiting with the lease held.
