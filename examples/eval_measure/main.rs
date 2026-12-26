@@ -22,10 +22,12 @@
 //! number and counted separately.
 //!
 //! `--set blind` measures the blind slice in `fixtures/eval/blind/` instead
-//! (`blind_measure.rs`): #174's bar on one side of it. That is the
+//! (`blind_measure.rs`): the rules of #174 on one side of it. That is the
 //! calibration side unless `--evaluation` is given, which also needs
-//! `--bars`, the report of a calibration run. Every read of the evaluation
-//! side belongs in the slice's `reads.md`, and the report names its side.
+//! `--bars`, the report of a calibration run, and `--out`, a file that is
+//! not there yet. Recall's own scores come from a scratch SQLite session, so
+//! this needs `--features store-sqlite`. Every read of the evaluation side
+//! belongs in the slice's `reads.md`, and the report names its side.
 //!
 //! The embedder comes from the environment, exactly as `lambo` reads it:
 //!
@@ -44,7 +46,7 @@
 //!
 //! The fixture embedder (`LAMBO_EMBEDDER=fixture`) gives meaningless
 //! numbers, so it is refused unless `--allow-fixture` is passed (a smoke run
-//! of the harness itself).
+//! of the harness itself, on v0 only).
 
 // The slice's formats have fields, and the measurement has parts, that this
 // example does not read and `tests/eval_blind_measure.rs` does.
@@ -52,10 +54,13 @@
 mod blind;
 #[allow(dead_code)]
 mod blind_measure;
+mod blind_recall;
+mod cli;
 mod schema;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lambo::embed::canary::{
@@ -194,89 +199,6 @@ fn fraction(num: usize, den: usize) -> Value {
     } else {
         json!(((num as f64 / den as f64) * 10_000.0).round() / 10_000.0)
     }
-}
-
-struct Args {
-    /// `--set blind`: the blind slice, not v0.
-    blind: bool,
-    /// `--evaluation`: the evaluation side of the blind slice.
-    evaluation: bool,
-    /// `--bars`: the report of a calibration run, for `--evaluation`.
-    bars: Option<PathBuf>,
-    dir: Option<PathBuf>,
-    out: Option<PathBuf>,
-    cache: Option<PathBuf>,
-    export_only: bool,
-    detail: Option<PathBuf>,
-    allow_fixture: bool,
-}
-
-fn args() -> Result<Args, String> {
-    let usage = "usage: eval_measure [--dir fixtures/eval] [--out run.json] \
-                 [--cache vectors.jsonl] [--export-only] [--detail items.json] [--allow-fixture]\n\
-                 \x20      eval_measure --set blind [--evaluation --bars calibration.json] \
-                 [--dir fixtures/eval/blind] [--out run.json] [--detail items.json] [--allow-fixture]";
-    let mut a = Args {
-        blind: false,
-        evaluation: false,
-        bars: None,
-        dir: None,
-        out: None,
-        cache: None,
-        export_only: false,
-        detail: None,
-        allow_fixture: false,
-    };
-    let mut it = std::env::args().skip(1);
-    while let Some(flag) = it.next() {
-        match flag.as_str() {
-            "--set" => match it.next().ok_or(usage)?.as_str() {
-                "v0" => a.blind = false,
-                "blind" => a.blind = true,
-                other => return Err(format!("unknown set {other:?}: v0 or blind\n{usage}")),
-            },
-            "--evaluation" => a.evaluation = true,
-            "--bars" => a.bars = Some(it.next().ok_or(usage)?.into()),
-            "--dir" => a.dir = Some(it.next().ok_or(usage)?.into()),
-            "--out" => a.out = Some(it.next().ok_or(usage)?.into()),
-            "--cache" => a.cache = Some(it.next().ok_or(usage)?.into()),
-            "--export-only" => a.export_only = true,
-            "--detail" => a.detail = Some(it.next().ok_or(usage)?.into()),
-            "--allow-fixture" => a.allow_fixture = true,
-            "-h" | "--help" => {
-                println!("{usage}");
-                std::process::exit(0);
-            }
-            other => return Err(format!("unknown argument {other:?}\n{usage}")),
-        }
-    }
-    if a.export_only && a.detail.is_some() {
-        return Err(format!(
-            "--detail lists pairs and queries, which --export-only skips\n{usage}"
-        ));
-    }
-    if !a.blind && (a.evaluation || a.bars.is_some()) {
-        return Err(format!(
-            "--evaluation and --bars belong to --set blind\n{usage}"
-        ));
-    }
-    if a.blind && (a.export_only || a.cache.is_some()) {
-        return Err(format!(
-            "--set blind has no export, and keeps no vector of the slice in a file\n{usage}"
-        ));
-    }
-    if a.blind && a.evaluation != a.bars.is_some() {
-        return Err(format!(
-            "--evaluation is judged by the bars of a calibration run, and only it is: \
-             give --evaluation and --bars together\n{usage}"
-        ));
-    }
-    if a.evaluation && a.detail.is_some() {
-        return Err(format!(
-            "--detail lists a score for each question, which the evaluation side does not give\n{usage}"
-        ));
-    }
-    Ok(a)
 }
 
 /// Embeds texts once each, in the document or query role, with progress on
@@ -454,15 +376,16 @@ async fn canary_export_pass(cache: &mut Cache<'_>, texts: &[&str]) -> Result<f64
 }
 
 async fn run() -> Result<(), String> {
-    let args = args()?;
+    let Some(args) = cli::parse(std::env::args().skip(1))? else {
+        println!("{}", cli::USAGE);
+        return Ok(());
+    };
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/eval");
-    // The blind slice is checked before the embedder is built: a slice that
-    // is not the frozen one is refused before anything is embedded.
+    // Whatever can refuse a run on the blind slice does so before the
+    // embedder is built, so before anything is embedded.
     let blind = match args.blind {
         false => None,
-        true => Some(blind::load_frozen(
-            &args.dir.clone().unwrap_or_else(|| root.join("blind")),
-        )?),
+        true => Some(cli::prepare_blind(&args, &root.join("blind"))?),
     };
     let set = match &blind {
         Some(_) => None,
@@ -514,7 +437,29 @@ async fn run() -> Result<(), String> {
                 .into(),
         );
     }
-    let embedder = build_embedder(cfg.clone()).map_err(|e| e.to_string())?;
+    let (embedder, stamped) = match &blind {
+        None => (
+            build_embedder(cfg.clone()).map_err(|e| e.to_string())?,
+            None,
+        ),
+        // The scratch session is stamped with the contract a `lambo` process
+        // would stamp with this embedder, which only the resolver gives. The
+        // store it is resolved with is in memory and holds nothing.
+        Some(_) => {
+            let file = lambo::LamboFile {
+                store: lambo::StoreConfig {
+                    kind: lambo::StoreKind::Sqlite,
+                    path: Some("sqlite::memory:".to_string()),
+                    ..Default::default()
+                },
+                embedder: cfg.clone(),
+                ..Default::default()
+            };
+            let resolved = lambo::resolve_backends(file).map_err(|e| e.to_string())?;
+            (resolved.embedder, Some(resolved.embedding))
+        }
+    };
+    let embedder: Arc<dyn Embedder> = Arc::from(embedder);
     let started = Instant::now();
     embedder
         .prepare()
@@ -538,48 +483,36 @@ async fn run() -> Result<(), String> {
         "identity": reported_identity.as_deref().map(public_identity),
         "dimensions": embedder.dimensions(),
     });
-    if let Some((slice, manifest_sha256)) = &blind {
-        let side = match args.evaluation {
-            true => blind::Side::Evaluation,
-            false => blind::Side::Calibration,
-        };
-        let bars = match &args.bars {
-            None => None,
-            Some(path) => {
-                let text = std::fs::read_to_string(path)
-                    .map_err(|e| format!("{}: {e}", path.display()))?;
-                let report: Value =
-                    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
-                Some(report)
-            }
-        };
-        let measured = blind_measure::run(
-            slice,
-            side,
-            embedder.as_ref(),
-            &embedder_described,
-            manifest_sha256,
-            bars.as_ref(),
-        )
+    if let (Some(given), Some(stamped)) = (&blind, &stamped) {
+        let measured = blind_measure::run(blind_measure::Setup {
+            set: &given.set,
+            side: given.side,
+            embedder: embedder.clone(),
+            contract: stamped,
+            about: blind_measure::About {
+                embedder: &embedder_described,
+                manifest_sha256: &given.manifest_sha256,
+                program_sha256: &program_sha256()?,
+            },
+            calibration: given.calibration.as_ref(),
+            scratch_in: &std::env::temp_dir(),
+        })
         .await?;
-        let mut report: BTreeMap<String, Value> =
-            serde_json::from_value(measured.report).expect("an object");
+        let mut report = measured.report;
         // What the numbers were computed on, beyond the embedder: nothing
         // that names the machine or a path.
-        report.insert(
-            "environment".to_string(),
-            json!({
-                "os": std::env::consts::OS,
-                "arch": std::env::consts::ARCH,
-                "RAYON_NUM_THREADS": std::env::var("RAYON_NUM_THREADS").ok(),
-                "prepare_secs": (prepare_secs * 10.0).round() / 10.0,
-            }),
-        );
-        if let Some(path) = &args.detail {
-            let text = serde_json::to_string_pretty(&measured.detail).expect("json");
-            std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        report["environment"] = json!({
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "RAYON_NUM_THREADS": std::env::var("RAYON_NUM_THREADS").ok(),
+            "prepare_secs": (prepare_secs * 10.0).round() / 10.0,
+        });
+        let text = serde_json::to_string_pretty(&report).expect("json");
+        let delivered = cli::deliver(&text, given.out.as_ref(), &mut std::io::stdout().lock());
+        if let Some(file) = &given.detail {
+            file.write(&serde_json::to_string_pretty(&measured.detail).expect("json"))?;
         }
-        return emit(&report, args.out.as_deref());
+        return delivered;
     }
     let set = set.expect("v0 was loaded");
     let mut cache = Cache {
@@ -914,6 +847,14 @@ async fn run() -> Result<(), String> {
         std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
     }
     emit(&report, args.out.as_deref())
+}
+
+/// The SHA-256 of this program's own file: a run on the evaluation side
+/// takes no bars that another program computed.
+fn program_sha256() -> Result<String, String> {
+    let path = std::env::current_exe().map_err(|e| format!("this program's file: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("this program's file: {e}"))?;
+    Ok(blind::sha256_hex(&bytes))
 }
 
 fn emit<K: serde::Serialize + Ord>(
