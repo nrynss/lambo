@@ -47,7 +47,7 @@
 //! `Memory::demote` puts the interaction it opens inside the same
 //! transaction. Lean: `Statement.demote`, `Statement.Spec.demote_refused_unchanged`,
 //! `Statement.Spec.demote_refused_iff`, `Statement.Spec.demote_ids`,
-//! `Statement.Spec.demote_unnamed`.
+//! `Statement.Spec.demote_unnamed_stored`.
 //!
 //! ## Segmentation
 //!
