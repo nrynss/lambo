@@ -249,8 +249,8 @@ rust = [
 # before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "edd4b960"
-read_digest = "v2:sha256:c1eb5b4ff9a2357628bb7cc66032aee52707281cb9759c97dc13a471a4512b14"
+read_against = "629b4da6"
+read_digest = "v2:sha256:fd279b959ca3e12c7cda32d6fcda1a7fba5247f5c9a8dd94a2df241d06e93184"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
@@ -318,12 +318,13 @@ rust = [
 # reads the pin. The lease row is Lease.lean's.
 [[model]]
 lean = "formal/LamboProofs/Contract/PinLease.lean"
-read_against = "edd4b960"
-read_digest = "v2:sha256:4ab4943e0598b5319a25e4b6758cfe71a6840c5df778f6b654fdc264f4bd936d"
+read_against = "629b4da6"
+read_digest = "v2:sha256:8c08f587351b241f3544fda0aa369df96ba42d8358a1899a288363366c94a2b6"
 rust = [
   "src/cli/re_embed.rs#run",
   "src/cli/re_embed.rs#rewrite_all",
   "src/cli/re_embed.rs#LeaseVerdict",
+  "src/cli/re_embed.rs#Report",
   "src/cli/mod.rs#close_writer_with",
   "src/memory/shutdown.rs#Memory::close_with",
   "src/memory/shutdown.rs#Memory::finish_close",

@@ -7,19 +7,24 @@ A full `lambo re-embed` embeds the canaries, appends its rewrite and closes
 with one step of its own between the close's final flush and its lease release
 (`Memory::close_with`, run only when the close's result is `Ok`): renew the
 lease, swap the pin, refresh the lease once more, the confirm. Then the lease
-is released, on every path. Before #396 the command flushed, released the
-lease (`close_writer`) and only then embedded the canaries and swapped the pin
-(`canary::repin`), so a writer of another build could attach in between and be
-judged against the pin that was about to be replaced.
+is released, whatever the step did. After a last flush that failed (also when
+it landed and only the answer was lost), a crash or a panic it is not: it
+lapses 45 s after its last renewal. Before #396 the command flushed, released
+the lease (`close_writer`) and only then embedded the canaries and swapped the
+pin (`canary::repin`), so a writer of another build could attach in between
+and be judged against the pin that was about to be replaced.
 
 The confirm must answer the token the re-embed attached with
 (`LeaseCheck::Ours`). Otherwise: another writer holds the lease, exit 1 naming
-it; the lease is the re-embed's again at a later token, so a writer came and
-went, exit 1 with no holder to name and the advice to run the command again;
-the store did not answer, a warning and exit 0, unless the renewal before the
-swap had already found the lease lost, which is then one of the two cases
-before. A lease the renewal finds lost does not stop the swap: `swap` below
-asks only that a flush landed, and so does the Rust.
+it; the holder is the erasure tombstone, so the session was erased, exit 1
+with nothing to repair; the lease is the re-embed's again at a later token, so
+a writer came and went or an operator released the lease by hand, exit 1 with
+no holder to name; the store did not answer, a warning that leaves the exit
+status to the pin step, unless the renewal before the swap had already found
+the lease lost, which is then one of the cases before. A lease the renewal
+finds lost does not stop the swap: `swap` below asks only that a flush landed,
+and so does the Rust. When the canaries could not be embedded there is no
+swap, and the step still asks about the lease.
 
 The model: one session's lease row (`Lease.Row`, with `Lease.acquire` and
 `Lease.release`), the pin cell of its contract, which every session under the
@@ -36,17 +41,19 @@ Results: `pinned_before_admitted`, `stale_flush_no_pin`, on top of
 the command reports the two separately, so a confirmed lease beside a pin that
 was not replaced says nothing here. The examples are the outcomes of the
 confirm, the orders not taken and the window that stays: whatever keeps the
-swap from landing after the flush (a crash, a swap refused or failed, canaries
-that cannot be embedded) leaves the old pin over the new vectors, and the
-lease is then released or lapses.
+swap from landing after the flush (a crash, a close that failed although its
+flush landed, a swap refused or failed, canaries that cannot be embedded)
+leaves the old pin over the new vectors, and the lease is then released or
+lapses.
 
 Boundary: only writers of this session, which acquire this lease; a writer of
 another session under the contract can read the cell at any time
 (`judgeElsewhere`). A writer that acquired before the re-embed's attach and
 reads the pin after it is left out: the re-embed's acquire took its lease, so
 its token is refused. Under `canary = "warn"` a writer that does not reproduce
-the pin is admitted with a warning; `Adm.passes` is `verify`'s verdict on a
-writer it could compare. `verify` also admits one whose canaries could not be
+the pin is admitted, with a warning unless a check against that pin passed in
+the last 10 minutes; `Adm.passes` is `verify`'s verdict on a writer it could
+compare. `verify` also admits one whose canaries could not be
 embedded and one that attaches with `--allow-embedding-mismatch`. The
 heartbeat's refresh is a `renew`, at any point. `durable` is "some flush of
 the re-embed landed"; that it was the last one is the Rust's to supply, and it
@@ -291,11 +298,12 @@ theorem kept_run (c : Cfg) {s0 : St} (h0 : Start c s0) :
   | [], _, h => h
   | e :: evs, _, h => kept_run c h0 evs _ (kept_step c h0 h e)
 
-/-- **A writer admitted since the attach read the pin after the swap.** If the re-embed's refresh after its pin swap answers the token its
-attach was given, then every writer of this session that acquired the lease
-since that attach read the pin cell after the swap, whatever the interleaving
-and whenever the lease lapsed. Which pin it read is not said: another
-session's re-embed can replace it again (an example below). -/
+/-- **A writer admitted since the attach read the pin after the swap.** If the
+re-embed's refresh after its pin swap answers the token its attach was given,
+then every writer of this session that acquired the lease since that attach
+read the pin cell after the swap, whatever the interleaving and whenever the
+lease lapsed. Which pin it read is not said: another session's re-embed can
+replace it again (an example below). -/
 theorem pinned_before_admitted (c : Cfg) {s0 : St} (h0 : Start c s0) (evs : List Ev)
     (hc : (run c s0 evs).confirmed = true) :
     (run c s0 evs).swapped = true ∧ ∀ a ∈ (run c s0 evs).admitted, a.afterSwap = true := by
@@ -366,9 +374,10 @@ example : let s := run exCfg ex0 [.flush, .acq 2 100 45, .judge 2 1, .rel 2 101,
     s.confirmed = false ∧ s.row.holder = reembed ∧ s.row.token = 3 ∧
       seen s = [(2, 1, true, false)] := by decide
 
-/-- The window that stays, by a crash between the flush and the swap: build
-1's pin is left over build 2's vectors. After the lease lapses a writer of
-build 1 passes and would mix; a writer of build 2 is refused under `verify`. -/
+/-- The window that stays, by a crash between the flush and the swap, or by a
+close that failed although its flush landed: build 1's pin is left over build
+2's vectors. After the lease lapses a writer of build 1 passes and would mix;
+a writer of build 2 is refused under `verify`. -/
 example : let s := run exCfg ex0 [.flush, .acq 2 100 45, .judge 2 1, .rel 2 101, .acq 3 102 45,
       .judge 3 2]
     seen s = [(3, 1, false, false), (2, 1, true, false)] ∧ s.vecs = 2 := by decide
