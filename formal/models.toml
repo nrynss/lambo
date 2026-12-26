@@ -185,8 +185,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "43a813de"
-read_digest = "v2:sha256:cbcf74754428771a827ec596e8a0a824a5ca341fe07e9beab9939f2a2389c174"
+read_against = "7081c5e2"
+read_digest = "v2:sha256:e2d75a48010d1f9502a2fc88ec678cf18d2e23b1d2e45c17cdb5ba0c534b0d34"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -952,8 +952,8 @@ rust = [
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "17da7dc6"
-read_digest = "v2:sha256:82957b60d5a5125a0db9b26d07616d61ce75ddfddb7589734efb817765272806"
+read_against = "7081c5e2"
+read_digest = "v2:sha256:0ba8b4b10f7fe47a6d735dbee9d854061294b9358953be6185bd8e92632a70fe"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
