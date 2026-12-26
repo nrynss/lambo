@@ -139,7 +139,21 @@ pub(crate) async fn close_writer(
     mem: Memory,
     out: Result<String, CliError>,
 ) -> Result<String, CliError> {
-    let close = mem.close().await;
+    close_writer_with(&mem, out, None).await
+}
+
+/// [`close_writer`] with a step that runs inside the close, after the final
+/// flush and before the lease is released ([`Memory::close_with`], #396).
+/// The step runs only when the close's result is `Ok`, and what it did is
+/// the caller's to report: this returns what [`close_writer`] would have.
+/// Not bounded, like [`close_writer`]: a step that never returns hangs the
+/// command.
+pub(crate) async fn close_writer_with(
+    mem: &Memory,
+    out: Result<String, CliError>,
+    before_release: Option<crate::memory::BeforeRelease<'_>>,
+) -> Result<String, CliError> {
+    let close = mem.close_with(before_release).await;
     match (out, close) {
         (Ok(s), Ok(())) => Ok(s),
         (Err(e), Ok(())) => Err(e),

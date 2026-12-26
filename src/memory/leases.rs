@@ -150,6 +150,23 @@ impl LeaseLostSignal {
     }
 }
 
+/// What a refresh of a handle's own lease answered
+/// ([`Memory::refresh_own_lease`], #396).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum LeaseCheck {
+    /// The lease is this handle's, at the token it attached with: no other
+    /// writer has held the session since that attach.
+    Ours,
+    /// Another writer holds the lease; its holder string.
+    HeldBy(String),
+    /// The lease is this handle's again, at another token: another writer
+    /// took it and released it (or was expired by the operator override) in
+    /// between, so there is no holder to name.
+    Retaken { attached: u64, now: u64 },
+    /// The store did not answer; its error.
+    Unanswered(String),
+}
+
 /// The winner a heartbeat records when its refresh **re-took** the lease at a
 /// new fencing token (#293). The writer that took the session in between (and
 /// released it, or had it expired by the operator override) is not on the row
@@ -333,6 +350,33 @@ impl Memory {
                 error = %err,
                 "could not release the single-writer lease on close; it will lapse at TTL instead"
             );
+        }
+    }
+
+    /// Refresh this handle's lease and say whose it is now (#396).
+    ///
+    /// A refresh is an acquire: it renews the lease when the row is still
+    /// this handle's, and takes it again when the row was released or has
+    /// lapsed. The token rises exactly when the lease is granted to another
+    /// holder or over a released row, so an answer at the token this handle
+    /// attached with says that no other writer has held the session since
+    /// that attach (`Lease.refresh_same_token_unbroken`). It latches no
+    /// fence and changes nothing in this handle: the caller decides what an
+    /// answer means. For a step that runs inside the close, after the
+    /// heartbeat has stopped ([`Memory::close_with`]).
+    pub(crate) async fn refresh_own_lease(&self) -> LeaseCheck {
+        match self
+            .store
+            .refresh_lease(&self.session, &self.lease_holder, LEASE_TTL)
+            .await
+        {
+            Ok(LeaseOutcome::Acquired(info)) if info.token == self.lease_token => LeaseCheck::Ours,
+            Ok(LeaseOutcome::Acquired(info)) => LeaseCheck::Retaken {
+                attached: self.lease_token,
+                now: info.token,
+            },
+            Ok(LeaseOutcome::Held { current, .. }) => LeaseCheck::HeldBy(current.holder),
+            Err(err) => LeaseCheck::Unanswered(err.to_string()),
         }
     }
 

@@ -44,9 +44,10 @@
 //!
 //! The row has several writers: a writer attach's first pin, its pin over an
 //! unusable row and its bookkeeping (`verified_at`, the #87 threshold, the
-//! #191 retry) in [`check`], and a full `lambo re-embed`'s [`repin`]. Each
-//! reads the row, embeds for up to [`CANARY_EMBED_TIMEOUT`] or rewrites a
-//! session, and then writes. So every write is a swap
+//! #191 retry) in [`check`], and a full `lambo re-embed`'s pin (`swap`, the
+//! second half of [`repin`]). Each reads the row, embeds for up to
+//! [`CANARY_EMBED_TIMEOUT`] or rewrites a session, and then writes. So every
+//! write is a swap
 //! ([`GraphStore::write_store_meta_if_unchanged`]): it lands only if the row
 //! is still, byte for byte, the string its writer read when it decided, where
 //! "no row" is a value too. A refused swap writes nothing, and the writer
@@ -60,12 +61,25 @@
 //! the canary vectors it already has, and reports a drift against that pin
 //! like any other.
 //!
-//! Not covered (#396): a writer attach whose check finished before a
-//! re-embed's swap stays attached. The re-embed gives up its lease before it
-//! pins, so a writer of another build can attach to the session just
-//! rewritten, verify against the pin still there, and keep writing after the
-//! pin is replaced. The same holds for an attach that compared nothing
-//! ([`CanaryVerdict::RecentlyVerified`], [`CanaryVerdict::Unverified`]).
+//! # The pin and the session's lease (#396)
+//!
+//! The pin row takes no lease token: it belongs to the store and the
+//! contract, and every session under the contract reads it. A writer attach
+//! reads it only after it holds its session's lease. So a full `lambo
+//! re-embed` embeds the canaries before it appends its rewrite (`prepare`),
+//! and swaps the pin inside its close (`swap`), after the final flush and
+//! before the lease is released, with a refresh of the lease on either side.
+//! When the refresh after the swap answers the token the re-embed attached
+//! with, no other writer held the session's lease since that attach, so every
+//! later writer of the session reads the pin after the swap.
+//!
+//! Not covered: whatever keeps the swap from landing after the flush leaves
+//! the old pin over the new vectors, and the lease is then released or
+//! lapses: a crash between the two, a swap that is refused or fails, canaries
+//! that could not be embedded. A writer of another session under the
+//! contract can read the old pin at any time. And an attach that compared
+//! nothing ([`CanaryVerdict::RecentlyVerified`], [`CanaryVerdict::Unverified`])
+//! is admitted whatever the pin says.
 
 use crate::time::SignedDuration;
 use std::path::{Path, PathBuf};
@@ -554,9 +568,33 @@ pub enum Repin {
     Kept { min_cosine: f64, worst: usize },
 }
 
-/// Embed the canaries and pin them as this contract's fingerprint, in place
-/// of the row the store holds now (`lambo re-embed` after a full rewrite).
-/// A cached #87 threshold is dropped with the old vectors.
+/// The live embedder's canaries for one contract, embedded and not yet
+/// written: what [`prepare`] hands to [`swap`] (#396).
+pub(crate) struct PreparedPin {
+    contract: EmbeddingContract,
+    live: Vec<Vec<f32>>,
+}
+
+/// Embed the canaries for `contract`, once, and write nothing (#396). A full
+/// `lambo re-embed` does this before it appends its rewrite, while its lease
+/// heartbeat still runs, so that the [`swap`] inside its close embeds
+/// nothing and is only a few store calls long.
+pub(crate) async fn prepare(
+    embedder: &dyn Embedder,
+    contract: &EmbeddingContract,
+) -> Result<PreparedPin, LamboError> {
+    let live = embed_all(embedder, &CANARY_PHRASES, contract.dim)
+        .await
+        .map_err(LamboError::EmbedUnavailable)?;
+    Ok(PreparedPin {
+        contract: contract.clone(),
+        live,
+    })
+}
+
+/// Pin the prepared canaries as their contract's fingerprint, in place of
+/// the row the store holds now. A cached #87 threshold is dropped with the
+/// old vectors. Nothing is embedded here.
 ///
 /// #304: the row is read here, after the caller's rewrite, judged, and
 /// replaced only by a swap of that read
@@ -566,19 +604,20 @@ pub enum Repin {
 /// consent for the contract, not for one row) and is otherwise left as it
 /// is ([`Repin::Kept`]). A refused swap means another writer changed the row
 /// in between: it is read and judged again, [`REPIN_ATTEMPTS`] times in all,
-/// and then the call fails having written nothing. The canaries are
-/// embedded once.
-pub async fn repin(
+/// and then the call fails having written nothing.
+///
+/// The write takes no lease token: the row belongs to the store and the
+/// contract, not to a session. That the caller still holds its session's
+/// lease is the caller's to establish (#396, `lambo re-embed` refreshes the
+/// lease before this call and again after it).
+pub(crate) async fn swap(
     store: &dyn GraphStore,
-    embedder: &dyn Embedder,
-    contract: &EmbeddingContract,
+    prepared: &PreparedPin,
     replace_unconfirmed: bool,
 ) -> Result<Repin, LamboError> {
-    let live = embed_all(embedder, &CANARY_PHRASES, contract.dim)
-        .await
-        .map_err(LamboError::EmbedUnavailable)?;
+    let PreparedPin { contract, live } = prepared;
     let key = fingerprint_key(contract);
-    let fresh = encode(&fingerprint_of(contract, &live))?;
+    let fresh = encode(&fingerprint_of(contract, live))?;
     for _ in 0..REPIN_ATTEMPTS {
         let row = store
             .read_store_meta(&key)
@@ -586,7 +625,7 @@ pub async fn repin(
             .map_err(LamboError::Store)?;
         let unconfirmed = match row.as_deref().and_then(usable_pin) {
             None => false,
-            Some((_, pinned)) => match verdict_against(&pinned, &live) {
+            Some((_, pinned)) => match verdict_against(&pinned, live) {
                 CanaryVerdict::Drifted { min_cosine, worst } => {
                     if !replace_unconfirmed {
                         return Ok(Repin::Kept { min_cosine, worst });
@@ -612,6 +651,23 @@ pub async fn repin(
              could be written, so nothing was written"
         ),
     ))
+}
+
+/// Embed the canaries and pin them as this contract's fingerprint, in place
+/// of the row the store holds now: `prepare`, then `swap`, with the rules of
+/// the swap (#304). The canaries are embedded once.
+///
+/// It holds no lease and checks none. `lambo re-embed` does not call it
+/// (#396): it embeds before its rewrite and swaps inside its close, while it
+/// still holds the session's lease.
+pub async fn repin(
+    store: &dyn GraphStore,
+    embedder: &dyn Embedder,
+    contract: &EmbeddingContract,
+    replace_unconfirmed: bool,
+) -> Result<Repin, LamboError> {
+    let prepared = prepare(embedder, contract).await?;
+    swap(store, &prepared, replace_unconfirmed).await
 }
 
 /// #304: settle an attach's verdict on the row in hand, embedding nothing.
@@ -676,8 +732,8 @@ async fn settle(
 /// [`CanaryVerdict::Drifted`], or [`CanaryVerdict::Unverified`] when the
 /// canaries could not be embedded. A full `lambo re-embed` reads it before it
 /// writes, so that a pin it cannot confirm is refused before anything is
-/// written; the [`repin`] that follows its rewrite reads and judges the row
-/// again (#304).
+/// written; the pin swap inside its close reads and judges the row again
+/// (#304).
 pub async fn compare_pin(
     store: &dyn GraphStore,
     embedder: &dyn Embedder,

@@ -610,10 +610,13 @@ enum Commands {
     /// Run with the NEW embedder configured (e.g. LAMBO_EMBEDDER=candle) after
     /// stopping the serve process that holds the session. Every concept is
     /// embedded BEFORE the graph is touched, and the vector rewrite plus
-    /// contract swap flush as ONE transaction with the lease release — a crash
-    /// mid-migration leaves the old contract and old vectors together, which
-    /// is consistent. Refuses --allow-embedding-mismatch: this verb IS the
-    /// migration; the relabel override would leave old-space vectors behind.
+    /// contract swap flush as ONE transaction, fenced by the writer lease — a
+    /// crash before it leaves the old contract and old vectors together, which
+    /// is consistent. The embedder canary is pinned again after that flush and
+    /// before the lease is released (a separate store call); exit 1 if the
+    /// lease was lost in between. Refuses --allow-embedding-mismatch: this
+    /// verb IS the migration; the relabel override would leave old-space
+    /// vectors behind.
     ReEmbed {
         /// Session this process writes (acquires the single-writer lease).
         #[arg(
