@@ -486,7 +486,7 @@ impl LeaseReleases {
     /// Dropping the receiver drops the wait: the task goes on until the
     /// store has answered and only then ends the pending release. Nothing
     /// aborts the task; the process shutdown joins it for as long as its own
-    /// bound allows (`close_holder`) and then exits, which drops it with the
+    /// bound allows (`join_tracked_tasks`) and then exits, which drops it with the
     /// runtime: the lease then lapses at its TTL.
     ///
     /// A release the store has not answered after [`ATTACH_TIMEOUT`] gets

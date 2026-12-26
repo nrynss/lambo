@@ -146,8 +146,10 @@ impl SessionRegistry {
     /// once the shutdown has taken the attached set, the erase gets
     /// [`ERASE_SHUTDOWN_GRACE`] more, which ends inside that wait, and is
     /// then cut short with an unknown outcome (the store's transaction is
-    /// atomic, and a repeat finishes it). An erase asked for once the
-    /// shutdown has begun is 503.
+    /// atomic, and a repeat finishes it). A second shutdown signal ends the
+    /// wait `LEASE_RELEASE_GRACE` later, and an erase still running then goes
+    /// with the process (#395), its outcome as unknown. An erase asked for
+    /// once the shutdown has begun is 503.
     pub(in crate::mcp::serve) async fn erase(self: &Arc<Self>, id: &str) -> EraseAnswer {
         let (tx, rx) = tokio::sync::oneshot::channel();
         let registry = Arc::clone(self);

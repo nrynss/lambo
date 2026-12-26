@@ -638,12 +638,17 @@ async fn an_unanswered_release_is_reported_once_after_the_attach_timeout() {
 }
 
 /// The shutdown's bounds do not move. A session whose close is cut in its
-/// lease release is closed by the real `close_holder` inside `CLOSE_GRACE`,
-/// with the release unanswered: nothing waits for it past the bound, and it
-/// is still pending when the process would exit (its lease then lapses at
-/// TTL). The shutdown is `Ok`, exit code 0: every tail is durable.
+/// lease release is closed by the real `close_holder`, which gives the store
+/// what is left of `CLOSE_GRACE` to answer it and nothing past that. The
+/// release is still pending when the process would exit (its lease then
+/// lapses at TTL), and one line says so. The shutdown is `Ok`, exit code 0:
+/// every tail is durable.
+///
+/// Mutation: join the tracked tasks beside the closes only, and the shutdown
+/// ends at `CLOSE_FLUSH_GRACE`, with no such line.
 #[tokio::test]
 async fn a_shutdown_with_a_parked_close_release_ends_within_the_close_grace() {
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
     let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
     let id = "od-u-close-at-exit";
     attach(&od, id).await;
@@ -651,9 +656,12 @@ async fn a_shutdown_with_a_parked_close_release_ends_within_the_close_grace() {
     let (closed, took) = shut_down(&od).await;
     assert!(closed.is_ok(), "nothing was lost: {closed:?}");
     assert!(
-        (CLOSE_FLUSH_GRACE..CLOSE_GRACE + SLACK).contains(&took),
+        (CLOSE_GRACE..CLOSE_GRACE + SLACK).contains(&took),
         "the parked release held the shutdown for {took:?}"
     );
+    let left = left_behind(&logs);
+    assert_eq!(left.len(), 1, "{}", logs.contents());
+    assert!(left[0].contains("within the close budget"), "{}", left[0]);
     assert_eq!(od.count("release_lease", id), 1);
     assert_eq!(od.calls.landed_releases(), 0, "the release is still parked");
     assert_eq!(
@@ -669,36 +677,102 @@ async fn a_shutdown_with_a_parked_close_release_ends_within_the_close_grace() {
     the_releases_settle(&od, id).await;
 }
 
+/// The lines of a shutdown that gave up on a detach, an erase or a release.
+fn left_behind(logs: &crate::test_util::CapturedLogs) -> Vec<String> {
+    logs.lines()
+        .into_iter()
+        .filter(|l| l.contains("leaving it to the process exit"))
+        .collect()
+}
+
 /// The real `close_holder` over `od`, and how long it took on the paused
 /// clock. Real clock on entry and exit.
 async fn shut_down(od: &OnDemand) -> (Result<(), LamboError>, Duration) {
+    shut_down_beside(od, async {}).await
+}
+
+/// [`shut_down`] while `beside` runs, which is dropped where it stands when
+/// the shutdown returns: what it had not done by then, the process would not
+/// have lived to see. The signals are the registry's record
+/// (`SessionRegistry::early`), as in `serve`.
+async fn shut_down_beside(
+    od: &OnDemand,
+    beside: impl std::future::Future<Output = ()>,
+) -> (Result<(), LamboError>, Duration) {
     let tasks = crate::mcp::serve::process::ProcessTasks {
         heartbeat: None,
         keep_warm: None,
         refusal_poller: None,
         calibration: crate::writeq::EmbedderCalibration::new(),
     };
-    let (early, progress) = (EarlyShutdown::unarmed(), ShutdownProgress::new());
+    let progress = ShutdownProgress::new();
     tokio::time::pause();
     let started = tokio::time::Instant::now();
-    let closed = crate::mcp::serve::close_holder(
+    let holder = crate::mcp::serve::close_holder(
         &od.registry,
         async { Ok(()) },
         tasks,
-        &early,
+        od.registry.early(),
         &progress,
         None,
         None,
-    )
-    .await;
+    );
+    let closed = tokio::select! {
+        closed = holder => closed,
+        () = async {
+            beside.await;
+            std::future::pending().await
+        } => unreachable!("it never ends"),
+    };
     let took = started.elapsed();
     tokio::time::resume();
     (closed, took)
 }
 
+/// A shutdown close issues its release in its last step, when the join that
+/// runs beside the closes may have found nothing to wait for and ended. The
+/// close is cut at `CLOSE_FLUSH_GRACE`, but the budget is `CLOSE_GRACE`: an
+/// answer that comes in between lands before the process exits, and the next
+/// writer finds the lease released.
+///
+/// Mutation: join the tracked tasks beside the closes only, and the shutdown
+/// returns a second before the store answers.
+#[tokio::test]
+async fn a_shutdown_closes_release_answered_inside_the_close_grace_lands_before_the_exit() {
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-answered-at-exit";
+    attach(&od, id).await;
+    od.calls.park_releases_of(id);
+    let answered_at = Duration::from_secs(9);
+    assert!(CLOSE_FLUSH_GRACE < answered_at && answered_at < CLOSE_GRACE);
+    let (closed, took) = shut_down_beside(&od, async {
+        tokio::time::sleep(answered_at).await;
+        od.calls.let_releases_go();
+    })
+    .await;
+    assert_eq!(
+        od.calls.landed_releases(),
+        1,
+        "the shutdown returned after {took:?} without the release"
+    );
+    assert_eq!(od.registry.pending_releases(id), 0);
+    assert_eq!(od.lease(id).await.holder, RELEASED_HOLDER);
+    assert!(
+        (answered_at..answered_at + SLACK).contains(&took),
+        "and it returned as soon as it had: {took:?}"
+    );
+    assert!(closed.is_ok(), "{closed:?}");
+    assert!(left_behind(&logs).is_empty(), "{}", logs.contents());
+}
+
 /// Any release still with the store holds the shutdown for its bound, not
 /// only one of a detach that is still running: here the detach ended minutes
-/// before. The shutdown says what it left behind.
+/// before. The one signal that started the shutdown does not cut the wait.
+/// The shutdown says what it left behind.
+///
+/// Mutation: cut the wait on the first signal (`EarlyShutdown::fired`) and it
+/// ends after `LEASE_RELEASE_GRACE`.
 #[tokio::test]
 async fn a_release_left_by_an_earlier_detach_holds_the_shutdown_for_the_close_grace() {
     let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
@@ -711,19 +785,164 @@ async fn a_release_left_by_an_earlier_detach_holds_the_shutdown_for_the_close_gr
     tokio::time::sleep(Duration::from_secs(300)).await;
     tokio::time::resume();
 
+    od.registry.early().simulate_signal();
     let (closed, took) = shut_down(&od).await;
     assert!(closed.is_ok(), "{closed:?}");
     assert!(
         (CLOSE_GRACE..CLOSE_GRACE + SLACK).contains(&took),
         "the unanswered release held the shutdown for {took:?}"
     );
+    let left = left_behind(&logs);
+    assert_eq!(left.len(), 1, "{}", logs.contents());
     assert!(
-        logs.contains("a lease release the store has not answered"),
+        left[0].contains("a lease release the store has not answered")
+            && left[0].contains("within the close budget"),
         "{}",
-        logs.contents()
+        left[0]
     );
     assert_eq!(od.registry.pending_releases(id), 1, "left to the exit");
     the_releases_settle(&od, id).await;
+}
+
+/// A second signal still forces the exit, whatever the store has not
+/// answered: `LEASE_RELEASE_GRACE` after it the shutdown stops waiting for a
+/// release that an earlier detach left behind. So it does when both signals
+/// came before the shutdown got to its closes. One line says what ended the
+/// wait.
+///
+/// Mutation: bound the joins by `joined_by` alone, and the operator who
+/// asked twice waits the whole `CLOSE_GRACE`.
+#[tokio::test]
+async fn a_second_signal_ends_the_wait_for_a_release_left_by_an_earlier_detach() {
+    for (id, second_at) in [
+        ("od-u-signalled-before", Duration::ZERO),
+        ("od-u-signalled-during", Duration::from_secs(1)),
+    ] {
+        let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
+        let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+        attach(&od, id).await;
+        od.calls.park_releases_of(id);
+        detach_idle(&od, id).await;
+
+        let early = od.registry.early();
+        early.simulate_signal();
+        if second_at.is_zero() {
+            early.simulate_signal();
+        }
+        let (_closed, took) = shut_down_beside(&od, async {
+            tokio::time::sleep(second_at).await;
+            if !second_at.is_zero() {
+                early.simulate_signal();
+            }
+        })
+        .await;
+        let ends = second_at + LEASE_RELEASE_GRACE;
+        assert!(
+            (ends..ends + SLACK).contains(&took),
+            "{id}: the second signal came after {second_at:?} and the shutdown took {took:?}"
+        );
+        let left = left_behind(&logs);
+        assert_eq!(left.len(), 1, "{id}: {}", logs.contents());
+        assert!(
+            left[0].contains("a second shutdown signal ended the wait"),
+            "{id}: {}",
+            left[0]
+        );
+        assert_eq!(od.registry.pending_releases(id), 1, "{id}: left behind");
+        the_releases_settle(&od, id).await;
+    }
+}
+
+/// The second signal's clock runs through both joins and the closes between
+/// them. Here the first join has nothing to wait for, and the signal cuts a
+/// close in its flush, which then gives its own release
+/// `LEASE_RELEASE_GRACE`. That release is still parked when the closes are
+/// over, and the join after them adds nothing to the wait.
+///
+/// Mutation: start the clock when the second join does, and the operator
+/// waits `LEASE_RELEASE_GRACE` twice.
+#[tokio::test]
+async fn a_second_signals_grace_is_not_given_twice() {
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-signalled-close";
+    attach(&od, id).await;
+    od.calls.park_flushes_of(id);
+    od.attached(id)
+        .expect("attached")
+        .mem
+        .derive(&[("never flushed", ConceptType::Entity)], &ParentOf::none())
+        .await
+        .expect("derive");
+    od.calls.park_releases_of(id);
+
+    let early = od.registry.early();
+    early.simulate_signal();
+    let second_at = Duration::from_secs(1);
+    let (closed, took) = shut_down_beside(&od, async {
+        tokio::time::sleep(second_at).await;
+        early.simulate_signal();
+    })
+    .await;
+    let ends = second_at + LEASE_RELEASE_GRACE;
+    assert!(
+        (ends..ends + SLACK).contains(&took),
+        "the shutdown took {took:?}"
+    );
+    assert!(
+        closed.is_err(),
+        "the tail is lost, and the shutdown says so"
+    );
+    assert_eq!(left_behind(&logs).len(), 1, "{}", logs.contents());
+    assert_eq!(od.registry.pending_releases(id), 1);
+    od.calls.release_flushes();
+    the_releases_settle(&od, id).await;
+}
+
+/// The attached set can be taken late: an attach that the shutdown
+/// interrupts in its acquire keeps its permit for `LEASE_RELEASE_GRACE`. A
+/// close can then end after the joins' bound, which counts from before the
+/// set was taken. By then every task here is over, and a task that is over
+/// is not reported as left behind.
+///
+/// Mutation: look at the bound before the join in the last `select!` of
+/// `join_tracked_tasks`, and the shutdown says that it gave up on a release
+/// the store has answered.
+#[tokio::test]
+async fn a_set_taken_late_leaves_no_finished_release_behind() {
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::WARN);
+    let od = OnDemand::start(16, Duration::from_secs(900), 0).await;
+    let id = "od-u-late-set";
+    od.calls.park_flushes_of(PINNED);
+    od.attached(PINNED)
+        .expect("attached")
+        .mem
+        .derive(&[("never flushed", ConceptType::Entity)], &ParentOf::none())
+        .await
+        .expect("derive");
+    od.calls.park_releases_of(id);
+    od.stall_loads(true);
+    let waiting = request(&od, id);
+    od.until_called("load_session", id, 1).await;
+
+    let (closed, took) = shut_down_beside(&od, async {
+        // After the set was taken, and long before the closes are over.
+        tokio::time::sleep(LEASE_RELEASE_GRACE + Duration::from_secs(1)).await;
+        od.calls.let_releases_go();
+    })
+    .await;
+    let ends = LEASE_RELEASE_GRACE + CLOSE_FLUSH_GRACE;
+    assert!(ends >= CLOSE_GRACE, "control: not before the joins' bound");
+    assert!(
+        (ends..ends + SLACK).contains(&took),
+        "the late close was cut at its own deadline: {took:?}"
+    );
+    assert!(closed.is_err(), "its flush was parked");
+    assert_eq!(od.calls.landed_releases(), 1, "the interrupted attach's");
+    assert_eq!(od.lease(PINNED).await.holder, RELEASED_HOLDER);
+    assert!(left_behind(&logs).is_empty(), "{}", logs.contents());
+    waiting.await.expect("the request task");
+    od.calls.release_flushes();
 }
 
 /// The hook on the builder keeps neither the registry nor a `Memory` alive:

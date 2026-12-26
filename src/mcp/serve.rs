@@ -151,7 +151,7 @@ use roles::{resolve_role, Role};
 use session::{session_server, AttachedSession, HostCheck};
 use shutdown::{
     close_bounded, close_logs, close_sessions, holder_shutdown, join_all, registry_shutdown,
-    stop_transport, CLOSE_GRACE,
+    stop_transport, CLOSE_GRACE, LEASE_RELEASE_GRACE,
 };
 use signals::shutdown_signal;
 use stages::Stage;
@@ -1062,6 +1062,106 @@ async fn serve_pinned_with(
     .await
 }
 
+/// What ended [`join_tracked_tasks`] before every task had.
+enum JoinCut {
+    /// `CLOSE_GRACE` after the shutdown asked for the attached set.
+    CloseBudget,
+    /// `LEASE_RELEASE_GRACE` after a second shutdown signal.
+    SecondSignal,
+}
+
+/// Stage 3's wait for the registry's tracked tasks
+/// ([`SessionRegistry::join_detaches`]), beside the session closes: a detach
+/// or an erase still in flight, and every lease release the store has not
+/// answered yet, whatever issued it and however long ago (#313, #395): an
+/// abandoned attach's, a failed erase's, a detach's that ended minutes before
+/// the signal, and the ones these closes issue.
+///
+/// **Joined twice.** A close issues its release in its last step, so the
+/// first join can find nothing left and end before there is one. The list is
+/// joined again once the closes are over (`closes_over`). A close cut at its
+/// deadline, `CLOSE_FLUSH_GRACE`, leaves its release in flight, and the rest
+/// of `CLOSE_GRACE` is for the store to answer it.
+///
+/// **Bounded once.** Both joins end at `joined_by`, so stage 3 keeps its
+/// `CLOSE_GRACE` bound with any number of detaches and the shutdown stays
+/// inside `watchdog::EXIT_BUDGET`, as a one-session serve's does (#32 review
+/// L9). They end sooner after a second signal, the operator's word that the
+/// process should go: `LEASE_RELEASE_GRACE` later, which is what a close cut
+/// by that signal gives its own release, so a detach that the signal cut
+/// still hands its lease back. That clock runs through both joins and the
+/// closes between them. Without it one release the store never answers would
+/// hold an exit that has been asked for twice.
+///
+/// A task that is over counts as over whatever the clock says: each join is
+/// polled before the bound. So when the attached set was taken late and the
+/// closes ended after `joined_by`, only what is still running is left behind.
+///
+/// What is left behind is abandoned with the process, and one WARN says so
+/// and what ended the wait. A lease release can only match this process's
+/// holder, which is gone with it. An erase is one transaction. A detach
+/// whose close had not flushed loses its tail, as a session closed here does.
+async fn join_tracked_tasks(
+    registry: &SessionRegistry,
+    joined_by: tokio::time::Instant,
+    early: &EarlyShutdown,
+    closes_over: &tokio::sync::Notify,
+) {
+    let cut = async {
+        tokio::select! {
+            biased;
+            () = tokio::time::sleep_until(joined_by) => JoinCut::CloseBudget,
+            () = async {
+                early.second_signal().await;
+                tokio::time::sleep(LEASE_RELEASE_GRACE).await;
+            } => JoinCut::SecondSignal,
+        }
+    };
+    tokio::pin!(cut);
+    let left_behind = 'joined: {
+        tokio::select! {
+            biased;
+            () = registry.join_detaches() => {}
+            why = &mut cut => break 'joined Some(why),
+        }
+        // The clock runs on while the closes do, and cuts nothing here: each
+        // close has its own bound.
+        let gone = tokio::select! {
+            biased;
+            () = closes_over.notified() => None,
+            why = &mut cut => {
+                closes_over.notified().await;
+                Some(why)
+            }
+        };
+        tokio::select! {
+            biased;
+            () = registry.join_detaches() => None,
+            why = async {
+                match gone {
+                    Some(why) => why,
+                    None => cut.await,
+                }
+            } => Some(why),
+        }
+    };
+    match left_behind {
+        None => {}
+        Some(JoinCut::CloseBudget) => tracing::warn!(
+            grace_secs = CLOSE_GRACE.as_secs(),
+            "lambo serve: a session detach or erase, or a lease release the store has not \
+             answered, did not finish within the close budget; leaving it to the process exit (a \
+             lease the store does not release lapses at LEASE_TTL)"
+        ),
+        Some(JoinCut::SecondSignal) => tracing::warn!(
+            grace_secs = LEASE_RELEASE_GRACE.as_secs(),
+            "lambo serve: a second shutdown signal ended the wait for a session detach or erase, \
+             or a lease release the store has not answered; leaving it to the process exit (a \
+             lease the store does not release lapses at LEASE_TTL)"
+        ),
+    }
+}
+
 /// The holder's shutdown, in the order `shutdown`'s stage table names, over
 /// whatever the registry holds when the transport ends.
 ///
@@ -1069,9 +1169,10 @@ async fn serve_pinned_with(
 /// probe stop (#13, #32 PR 3). Stage 3: the registry's attached set is taken
 /// (no attach starts after it, and one in flight is abandoned) and closed
 /// concurrently, beside any detach still in flight and any lease release the
-/// store has not answered yet (#395), which are waited for until
-/// `CLOSE_GRACE` after the set was asked for and no longer; stage 4 aborts the
-/// event pumps. The transport's error wins, else the first close error
+/// store has not answered yet (#395), the closes' own included, which are
+/// waited for until `CLOSE_GRACE` after the set was asked for, or
+/// `LEASE_RELEASE_GRACE` after a second signal, and no longer
+/// ([`join_tracked_tasks`]); stage 4 aborts the event pumps. The transport's error wins, else the first close error
 /// (`SessionCloses::report`). Stage 5: the
 /// process tasks, the registry's retry loop and each session's watcher.
 /// Stage 6: every session's endpoint. Stage 7: the ledger, and the recall
@@ -1089,7 +1190,7 @@ async fn close_holder(
     // One deadline for taking the set and for the wait below (#313). An
     // attach the shutdown interrupts in its acquire keeps its permit while it
     // waits for the release of its lease, so `close_set` waits with it for up
-    // to LEASE_RELEASE_GRACE, and `join_detaches` then waits for that same
+    // to LEASE_RELEASE_GRACE, and `join_tracked_tasks` then waits for that same
     // store call. Counted from here, a release the store never answers costs
     // CLOSE_GRACE once, not the two waits in series. An erase in flight still
     // fits: its ERASE_SHUTDOWN_GRACE starts as `close_set` does. The session
@@ -1098,34 +1199,16 @@ async fn close_holder(
     let joined_by = tokio::time::Instant::now() + CLOSE_GRACE;
     let sessions = registry.close_set().await;
     let closing: Vec<_> = sessions.iter().map(|s| s.closing()).collect();
-    // A detach still in flight is waited for beside the closes, and for no
-    // longer than they may take (#32 review L9), so stage 3 keeps its
-    // CLOSE_GRACE bound with any number of detaches and the shutdown stays
-    // inside `watchdog::EXIT_BUDGET`, as a one-session serve's does. A detach
-    // that began just before the signal could otherwise run its own stage 1
-    // (SHUTDOWN_GRACE), close (CLOSE_GRACE) and endpoint release in series
-    // past the watchdog. One left behind is abandoned with the process: in
-    // PR 4 a detach is a lost lease, whose fenced close has nothing to flush
-    // or release. The same wait covers every lease release the store has not
-    // answered yet, whatever issued it and however long ago (#313, #395): an
-    // abandoned attach's, a failed erase's, and a detach's that ended minutes
-    // before the signal. Its store call is tracked and never dropped, so it
-    // holds this wait up to its bound and is then left behind too. It can only
-    // match this process's holder, which is gone with the process.
-    let detaches = async {
-        if tokio::time::timeout_at(joined_by, registry.join_detaches())
-            .await
-            .is_err()
-        {
-            tracing::warn!(
-                grace_secs = CLOSE_GRACE.as_secs(),
-                "lambo serve: a session detach, or a lease release the store has not answered, \
-                 did not finish within the close budget; leaving it to the process exit (a lease \
-                 the store does not release lapses at LEASE_TTL)"
-            );
-        }
+    let closes_over = tokio::sync::Notify::new();
+    let closes = async {
+        let closed = close_sessions(&closing, early, progress).await;
+        closes_over.notify_one();
+        closed
     };
-    let (closed, ()) = tokio::join!(close_sessions(&closing, early, progress), detaches);
+    let (closed, ()) = tokio::join!(
+        closes,
+        join_tracked_tasks(registry, joined_by, early, &closes_over)
+    );
     drop(closing);
     let outcome = match outcome {
         Err(e) => Err(e),

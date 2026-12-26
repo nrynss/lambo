@@ -2093,12 +2093,15 @@ impl SessionRegistry {
     /// the store does not answer holds this for as long as the caller
     /// allows). A task joined here can track another, as a dead flight's does
     /// for its release's store call and a detach does for its close's, so the
-    /// list is taken again until it is empty. The caller bounds the wait
-    /// (`close_holder`: until `CLOSE_GRACE` after it called
-    /// [`SessionRegistry::close_set`]). A release tracked after this has
-    /// returned (a shutdown close's own, issued in its last step) is joined
-    /// by nobody: the close waits for its answer inside its own bound, and
-    /// the process exit drops what is left.
+    /// list is taken again until it is empty.
+    ///
+    /// It does not wait for a task tracked after it has returned. A shutdown
+    /// close issues its own release in its last step, so the shutdown calls
+    /// this beside the closes and again after them (`join_tracked_tasks` in
+    /// `serve.rs`), and bounds both calls: `CLOSE_GRACE` after it called
+    /// [`SessionRegistry::close_set`], or `LEASE_RELEASE_GRACE` after a
+    /// second signal. Dropped at that bound, it aborts nothing, but the
+    /// tasks it had taken are no longer in the list.
     pub(super) async fn join_detaches(&self) {
         loop {
             let detaches = std::mem::take(&mut *self.detaches.lock());
