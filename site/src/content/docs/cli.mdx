@@ -869,7 +869,7 @@ A name keeps the spelling that first took its key. Assigning a second spelling w
 
 ### Migrate synonyms and repair reviewed aliases
 
-Back up the store, let accepted writes settle, and stop its writer before provisioning or applying the upgrade. Run `lambo provision` with the new binary to install the name tables. Keep the backup until restart verification is complete.
+Back up the store, let accepted writes settle, and stop its writer before provisioning or applying the upgrade. Run `lambo provision` with the new binary to install the name tables. Keep the backup until restart verification is complete. When you upgrade to 0.18.0 or later from 0.16.0 or earlier, import the legacy synonym rows with the previous binary before you provision ([Upgrade a store](/lambo/migration/#upgrade-a-store), step 3).
 
 ```bash
 lambo --config lambo.toml provision

@@ -2,6 +2,28 @@
 
 ## Unreleased
 
+## 0.18.0 (2026-12-27)
+
+### Highlights
+
+- **Every existing store needs `lambo provision` before this version opens it.**
+  Stop every process and back up first; see Upgrading below.
+- A text with and without its final full stop, or in quotes, is one memory, with
+  a few exceptions. It was two, and a citation with the full stop missed the
+  rule stored without it (#374).
+- Search finds a word that ends a sentence or sits beside punctuation (#374).
+- Lambo no longer folds a text into a memory that says something else: two
+  actions that differ in direction are two (#385), a statement is a durable
+  name's concept only in that concept's word order (#402), a label that
+  matches two concepts is refused (#403), and `limit <5` does not merge into
+  `limit >5` (#374).
+- `lambo serve` no longer loses a healthy session's lease to a late release of
+  its own (#395), and `lambo re-embed` pins its canary before it gives the
+  lease up (#396).
+- `Memory::demote` stores a whole chunk or nothing (#386).
+- Experimental and off by default: agents can report whether a recall helped
+  (#380).
+
 ### Upgrading from 0.17.0
 
 - **Breaking: identity no longer reads a text's outside marks, and every store
@@ -16,7 +38,7 @@
     change. Let queued writes finish, stop every process on the store, back
     up, and run `lambo provision` with the new binary. It re-keys concepts,
     durable names and action keys in one transaction; ids, texts, edges,
-    synonym rows and receipts do not change, and nothing is merged. It
+    synonym rows and receipts do not change, and no concepts are merged. It
     refuses while a session is held, unless it would change nothing.
   - The new version refuses to attach to a store that was not re-keyed, on
     SQLite, PostgreSQL and CockroachDB, and the error names `lambo provision`.
@@ -28,9 +50,15 @@
   - Upgrade every process on a store together, readers included. A binary
     older than this change must not write to the store afterwards: it writes
     keys of its own rule and nothing fences it out. After such a write, stop
-    it and run `lambo provision --rekey`; a session that does not load
-    because of one names that command in the error. Roll back only by
-    restoring the backup.
+    it and run `lambo provision --rekey`, also when every session still loads:
+    otherwise this version does not find what was written. A session that does
+    not load because of one names that command in the error.
+  - Roll back only by restoring the backup. A stopped process can leave the
+    `-wal` and `-shm` files of a SQLite store behind. Delete them before you
+    copy the backup over the `.db` file: SQLite replays them onto it, which
+    brings the upgrade back or corrupts the file.
+  - The PostgreSQL and CockroachDB re-key has not been run against a live
+    database. Try it on a restored copy of the store first.
   - Two concepts that would become one are both kept: one keeps its old key,
     or is set aside under a placeholder key, and the provision line lists it.
     Leaving both is safe, and only the library's `Memory::retract` removes one.
@@ -42,8 +70,20 @@
     holds, is listed as `BLOCKED`: nothing of it is written and it does not
     load until one `concept_names` row is deleted and provision has run again.
     So is one in which a concept holds the placeholder key of another, and the
-    line gives the statement that ends it.
+    line gives the statement that ends it. Provision exits 0 all the same, so a
+    script must read its output.
     `docs/reference/migration.mdx`, "Outside marks", has every case.
+  - From 0.16.0, the same `lambo provision` run also makes the index change of
+    0.17.0. Read "Upgrading from 0.16.0" under that version too, with one
+    change of order. A store first written before 0.12.0 may need `lambo names
+    migrate`: run it with the previous binary, first as a preview and then with
+    `--apply --expect-epoch <source_epoch from the preview>`, both after the
+    backup and before `lambo provision`. The re-key does not rewrite synonym
+    rows, and one row left with an old key makes this version refuse the whole
+    import. If that happened, or the previous binary has no `names` command,
+    bind each text that the provision line lists with `lambo names assign`, or
+    delete its row with the statement that line prints if the concept is gone,
+    and run the import again.
   - Known limits: `x = 1.` and `x = 1` are one concept, and so are `"null"`
     and `null`, and `pytest --rootdir=.` and `pytest --rootdir=`; `TCP/IP.`
     keeps its full stop while `use TCP/IP.` loses it; `./my notes.md.` takes
@@ -90,7 +130,7 @@
   - Roll back only by restoring the backup. Nothing fences an older build out
     of an upgraded store: it reads an action key as an ordinary key, does not
     find the action, and can write the same action again under the plain key.
-    After that the session does not load on this version, and the error names
+    After that the session may not load on this version, and the error names
     both concepts, the cause and `lambo provision --rekey`, which sets one of
     the two aside so that the session loads.
   - An action recorded by 0.17.0 or earlier keeps its key and stays a label.
@@ -152,7 +192,8 @@
     is refused, as a label it is the named concept. As before, a row's text is
     a reference to that concept only once it is a durable name.
   - No name, row or concept is changed or removed, every reference by name
-    resolves as before, and `names migrate` imports what it imported.
+    resolves as before, and this change by itself does not alter what `names
+    migrate` imports. The re-key for #374, above, does.
 - **`lambo re-embed` has a new exit status 1 (#396).** A full re-embed whose
   rewrite landed now exits with status 1 when it finds that it lost the
   session's writer lease before it could confirm the canary pin, or that the
@@ -201,6 +242,13 @@
     `stored_key::tie_form`; and a check that a durable name's key is no other
     concept's key must compare the name with `stored_key::lookup_key`. A key of
     an action is about twice as long as its text's canonical key.
+- **Breaking (library API):** `store::rekey`, for #374. A custom `GraphStore`
+  that stores keys durably must re-key them itself, with `plan_rekey`: the
+  default `rekey_canonical_keys` does nothing, and the default
+  `preflight_schema` does not refuse the attach of a store with old keys.
+  `NameRow` has a new field, `name`, and `RekeyPlan` has `set_aside`,
+  `stale_actions`, `name_changes`, `folded_names`, `unresolved_synonyms` and
+  `blocked`. `live_lease_err` no longer takes the number of pending concepts.
 - **Breaking (library API):** `graph::canonical::normalize_tokens` is now the
   rule for search terms: it drops the punctuation at the edges of each word
   (#374). It returned the words of the canonical key, and it still compiles
@@ -251,7 +299,8 @@
   A chunk in which no sentence reaches a durable name is stored as before,
   identical sentences as separate concepts included. `demote` has no CLI or
   MCP surface.
-- No schema change, no migration, and nothing stored changes.
+- **No table or index changes.** `lambo provision` is needed for the re-key at
+  the top of this section (#374), and no other change here needs a step.
 
 ### Changes
 
@@ -493,12 +542,11 @@
     `::1`, `v0.5.0`, `src/main.rs` and `2001:db8::/32` are still one term each
     and match only themselves. So do other marks: `**lease**`, `（lease）`,
     `「lease」` and `lease．` are still not found by the word `lease`.
-  - Nothing stored changes and there is no migration step: the index is built
-    in memory from the stored text when a session loads. Canonical keys, order
-    sequences, action keys and name keys are derived as before (the library's
-    new `graph::canonical::key_tokens`; `normalize_tokens` is now the search
-    rule), so `renew the writer lease` and `renew the writer lease.` are still
-    two concepts. That part of #374 is not in this change.
+  - This part changes nothing stored: the index is built in memory from the
+    stored text when a session loads. It is a rule for search terms only
+    (`graph::canonical::normalize_tokens`); stored keys come from
+    `graph::canonical::key_tokens`. Which texts are one concept, with or without
+    a final full stop, is the first entry under "Upgrading from 0.17.0".
   - Keyword scores move. More stored words match, so BM25 values, `top_legs`
     and the provisional `confidence` of a recall differ from 0.17.0 for the
     same store and query, and under the default `max` fusion more hits are
@@ -638,7 +686,6 @@
     a path-like action text stored under a scoped key once the same text is
     stored outside that scope (#385), an 8-hex `depends_on` entry of an action once a concept has that text, and
     the removal of a concept.
-  - Not changed here: the durable-name rule (#402) and action keys (#385).
 - **A refused action no longer shows an id for a path it would have created.**
   Under `repo_scope`, an action that creates a path and lists the same text in
   `depends_on`, beside a stored concept with that text that is not a
@@ -740,11 +787,13 @@
     stopwords and word endings, such as `402 blocks 385` and `402 is blocked on
     385`, and a number and its negative (`order_rule_merges`).
 
-  The models now have 2,483 theorems in 62 files.
+  The models had 2,483 theorems in 62 files after this change.
 
-- Formal models: nine planned layers, for rules the Rust does not follow yet.
-  Lean only: no behaviour changes, no oracle vector moved, and no docs anchor
-  may cite them.
+- Formal models: the rules for eight issues were stated as planned layers before
+  the Rust. The Rust follows five of them now (#374, #380, #386, #395, #396),
+  and their layers are models of the code; the one for #374 is described with
+  its entry above. Three are still planned: #305, #280 and #307. The Rust does
+  not follow those yet, and no docs anchor may cite them.
   - `formal/LamboProofs/Conflict/Planned.lean` (#305): a write stamped ahead of
     the clock. In the conflict window the write that counts is the larger of
     the edge's two stamps that are not after `now`, so a stamp from a fast
