@@ -6,8 +6,8 @@
 
 ### Highlights
 
-- **Every store needs `lambo provision` before this version opens it.** Back up
-  and stop every process first; see Upgrading below.
+- **Every existing store needs `lambo provision` before this version opens it.**
+  Stop every process and back up first; see Upgrading below.
 - A text with and without its final full stop, or in quotes, is one memory.
   It was two, and a citation with the full stop missed the rule stored without
   it (#374).
@@ -38,7 +38,7 @@
     change. Let queued writes finish, stop every process on the store, back
     up, and run `lambo provision` with the new binary. It re-keys concepts,
     durable names and action keys in one transaction; ids, texts, edges,
-    synonym rows and receipts do not change, and nothing is merged. It
+    synonym rows and receipts do not change, and no concepts are merged. It
     refuses while a session is held, unless it would change nothing.
   - The new version refuses to attach to a store that was not re-keyed, on
     SQLite, PostgreSQL and CockroachDB, and the error names `lambo provision`.
@@ -50,9 +50,15 @@
   - Upgrade every process on a store together, readers included. A binary
     older than this change must not write to the store afterwards: it writes
     keys of its own rule and nothing fences it out. After such a write, stop
-    it and run `lambo provision --rekey`; a session that does not load
-    because of one names that command in the error. Roll back only by
-    restoring the backup.
+    it and run `lambo provision --rekey`, also when every session still loads:
+    otherwise this version does not find what was written. A session that does
+    not load because of one names that command in the error.
+  - Roll back only by restoring the backup. A stopped process can leave the
+    `-wal` and `-shm` files of a SQLite store behind. Delete them before you
+    copy the backup over the `.db` file: SQLite replays them onto it, which
+    brings the upgrade back or corrupts the file.
+  - The PostgreSQL and CockroachDB re-key has not been run against a live
+    database. Try it on a restored copy of the store first.
   - Two concepts that would become one are both kept: one keeps its old key,
     or is set aside under a placeholder key, and the provision line lists it.
     Leaving both is safe, and only the library's `Memory::retract` removes one.
@@ -63,12 +69,19 @@
     names that now share a key, or with a name whose key another concept
     holds, is listed as `BLOCKED`: nothing of it is written and it does not
     load until one `concept_names` row is deleted and provision has run again.
+    Provision exits 0 all the same, so a script must read its output.
     So is one in which a concept holds the placeholder key of another, and the
     line gives the statement that ends it.
     `docs/reference/migration.mdx`, "Outside marks", has every case.
   - From 0.16.0, the same `lambo provision` run also makes the index change of
-    0.17.0. Read "Upgrading from 0.16.0" under that version too: a store first
-    written before 0.12.0 needs `lambo names migrate` as well.
+    0.17.0. Read "Upgrading from 0.16.0" under that version too, with one
+    change of order. A store first written before 0.12.0 may need `lambo names
+    migrate`: run it with the previous binary, after the backup and before
+    `lambo provision`. The re-key does not rewrite synonym rows, and one row
+    left with an old key makes this version refuse the whole import. If that
+    happened, or the previous binary has no `names` command, bind each text
+    that the provision line lists with `lambo names assign` and run the import
+    again.
   - Known limits: `x = 1.` and `x = 1` are one concept, and so are `"null"`
     and `null`, and `pytest --rootdir=.` and `pytest --rootdir=`; `TCP/IP.`
     keeps its full stop while `use TCP/IP.` loses it; `./my notes.md.` takes
@@ -226,6 +239,13 @@
     `stored_key::tie_form`; and a check that a durable name's key is no other
     concept's key must compare the name with `stored_key::lookup_key`. A key of
     an action is about twice as long as its text's canonical key.
+- **Breaking (library API):** `store::rekey`, for #374. A custom `GraphStore`
+  that stores keys durably must re-key them itself, with `plan_rekey`: the
+  default `rekey_canonical_keys` does nothing, and the default
+  `preflight_schema` does not refuse the attach of a store with old keys.
+  `NameRow` has a new field, `name`, and `RekeyPlan` has `set_aside`,
+  `stale_actions`, `name_changes`, `folded_names`, `unresolved_synonyms` and
+  `blocked`. `live_lease_err` no longer takes the number of pending concepts.
 - **Breaking (library API):** `graph::canonical::normalize_tokens` is now the
   rule for search terms: it drops the punctuation at the edges of each word
   (#374). It returned the words of the canonical key, and it still compiles
@@ -764,7 +784,7 @@
     stopwords and word endings, such as `402 blocks 385` and `402 is blocked on
     385`, and a number and its negative (`order_rule_merges`).
 
-  The models now have 2,483 theorems in 62 files.
+  The models had 2,483 theorems in 62 files after this change.
 
 - Formal models: the rules for eight issues were stated as planned layers before
   the Rust. The Rust follows five of them now (#374, #380, #386, #395, #396),

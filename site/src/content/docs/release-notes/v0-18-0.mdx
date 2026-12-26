@@ -23,29 +23,45 @@ PostgreSQL and CockroachDB.
 2. Back up the store. Keep the previous binary and its configuration. On SQLite, use SQLite’s
    own backup, such as `sqlite3 lambo.db ".backup lambo-backup.db"`. A copy of the `.db` file
    alone can miss recent writes that are still in its `-wal` file.
+   If you upgrade from 0.16.0 or earlier, read [the next section](#coming-from-0160-or-earlier)
+   before step 3.
 3. With the 0.18.0 binary, run `lambo --config lambo.toml provision`. On CockroachDB, check out
    the `v0.18.0` tag and run the command inside that checkout.
 4. Read the line it prints. Leaving the concepts and synonym rows it lists as they are is safe.
    A session listed as `BLOCKED` does not load until you do what the line says and provision
-   again. See [Outside marks](/lambo/migration/#outside-marks).
+   again. The command exits with status 0 even then. See
+   [Outside marks](/lambo/migration/#outside-marks).
 5. Start 0.18.0 in every process that opens the store, including `lambo serve-web`.
-
-If you upgrade from 0.16.0, the same run also makes the index change of 0.17.0. Read the
-[0.17.0 notes](/lambo/release-notes/v0-17-0/) too. A store first written before 0.12.0 also
-needs [`lambo names migrate`](/lambo/migration/#import-surviving-synonyms) before the new binary
-takes writes.
 
 The PostgreSQL and CockroachDB changes have not been run against a live database. Try them on a
 restored copy of the store first.
+
+## Coming from 0.16.0 or earlier
+
+<Badge text="Breaking change" variant="danger" />
+
+Read the [0.17.0 notes](/lambo/release-notes/v0-17-0/) too. One `lambo provision` run with the
+0.18.0 binary also makes the index change of 0.17.0.
+
+If the store was first written before 0.12.0 and its legacy synonyms were never imported, import
+them with your old binary, after the backup and before you provision. Run
+[`lambo names migrate`](/lambo/migration/#import-surviving-synonyms) in each session. After
+provisioning, the import refuses if a synonym still has an old key. In that case, or if your old
+binary has no `names` command, bind each text that the provision line lists with
+[`lambo names assign`](/lambo/migration/#name-an-existing-concept) and run the import again.
 
 ## Do not let an older binary write afterwards
 
 <Badge text="Breaking change" variant="danger" />
 
 Nothing stops 0.17.0 from writing to an upgraded store, and it writes keys that this version
-does not find. A session can then refuse to load. If that happens, stop the older
-binary and run `lambo provision --rekey`. To go back to the older version, restore the backup.
-Writes made after it are lost.
+does not find. If that happened, stop the older binary and run `lambo provision --rekey`, even if
+every session still loads. Without `--rekey`, provisioning does not look again.
+
+To go back to the older version, stop every process and restore the backup. On SQLite, delete
+`lambo.db-wal` and `lambo.db-shm` before you copy the backup over `lambo.db`. SQLite replays them
+onto the file it finds, which brings the upgrade back or corrupts the store. Writes made after the
+backup are lost.
 
 ## A final full stop no longer makes a second memory
 
@@ -71,7 +87,7 @@ of these cases are closed:
   spelling.
 - **Labels.** A label text that matches both a stored label and a stored statement is refused,
   and the error lists both.
-- **Comparisons.** “Limit <5” no longer merges into “limit >5” because their vectors are close.
+- **Comparisons.** `limit <5` no longer merges into `limit >5` because their vectors are close.
 
 Clients can see refusals where 0.17.0 accepted a write. The error says what to send instead.
 Cite statements by id or durable name. A write that was still queued at the upgrade can settle
@@ -129,7 +145,8 @@ and memory ids, so keep it private. See
 - `normalize_tokens` is now the rule for search terms. Use `key_tokens` for anything compared
   with a stored key.
 - A custom `GraphStore` must keep `canonical_key` byte for byte and read it through
-  `graph::stored_key`.
+  `graph::stored_key`. If it stores keys durably, it must also re-key them with
+  `store::rekey::plan_rekey`. The default method does nothing, and nothing refuses the attach.
 
 The [changelog entry](https://github.com/nrynss/lambo/blob/v0.18.0/CHANGELOG.md#0180-2026-12-27)
 has the full list.
