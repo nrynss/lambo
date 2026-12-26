@@ -779,12 +779,11 @@ rust = [
   "src/memory/tests/leases.rs#issue303_a_stale_flush_wakes_a_parked_lease_waiter_before_the_heartbeat",
 ]
 
-# The rule planned for #395, which the Rust does not follow yet: the three
-# sites whose release can land late and is not counted today, and the count
-# they are to be entered in. The rest it reads through Registry/Step.lean,
-# whose entry covers it.
+# The rule of #395: the three sites whose release can land late, and the
+# count every release of the serve is entered in (`issue_release`). The rest
+# it reads through Registry/Step.lean, whose entry covers it.
 [[model]]
-lean = "formal/LamboProofs/Registry/Planned.lean"
+lean = "formal/LamboProofs/Registry/Late.lean"
 read_against = "649ad475"
 read_digest = "v2:sha256:ac76056a02375d4cebf0added90386ce5f0d20ee1f3852814585b6ba9639e9ca"
 rust = [
@@ -794,10 +793,15 @@ rust = [
   "src/memory/leases.rs#Memory::release_lease_after_abandoned_close",
   "src/mcp/serve/registry/erase.rs",
   "src/memory/builder.rs#MemoryBuilder::build",
+  "src/memory/builder.rs#issue_lease_release",
   "src/mcp/serve/registry/on_demand.rs#PendingReleases",
+  "src/mcp/serve/registry/on_demand.rs#LeaseReleases",
   "src/mcp/serve/registry.rs#SessionRegistry::release_abandoned",
+  "src/mcp/serve/registry.rs#SessionRegistry::issue_release",
+  "src/mcp/serve/registry.rs#SessionRegistry::acquire",
   "src/mcp/serve/registry.rs#SessionRegistry::attach_outcome",
   "src/mcp/serve/registry/on_demand.rs#unplaced_cap",
+  "src/mcp/serve/tests/registry/on_demand/late_release.rs",
 ]
 
 # What each command builds, and from which lambo.toml. Left out: the

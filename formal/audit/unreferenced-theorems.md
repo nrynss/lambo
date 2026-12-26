@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2607 theorems in 63 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
+2608 theorems in 63 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -60,7 +60,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Policy/Sessions.lean` | 36 | 24 | 8 | 8 | 0 | 0 |
 | `Policy/Support.lean` | 31 | 13 | 6 | 6 | 0 | 0 |
 | `Receipts.lean` | 24 | 10 | 5 | 5 | 0 | 0 |
-| `Registry/Planned.lean` | 11 | 8 | 0 | 0 | 0 | 0 |
+| `Registry/Late.lean` | 12 | 8 | 0 | 0 | 0 | 0 |
 | `Registry/Pure.lean` | 23 | 6 | 0 | 0 | 0 | 0 |
 | `Registry/Runs.lean` | 6 | 2 | 0 | 0 | 0 | 0 |
 | `Registry/Step.lean` | 156 | 83 | 1 | 1 | 0 | 0 |
@@ -81,9 +81,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
-| **Total** | 2607 | 1567 | 244 | 244 | 0 | 0 |
+| **Total** | 2608 | 1567 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1524, simp 37, example 6, anchor 304, ledger 216, rust 288, audit 925.
+Other references, theorems with at least one: named 1524, simp 37, example 6, anchor 304, ledger 216, rust 288, audit 926.
 
 ## `BatchQueue/Pure.lean`
 
@@ -365,7 +365,7 @@ Other references, theorems with at least one: named 1524, simp 37, example 6, an
 
 ## `Registry/Step.lean`
 
-- (a) `stale_release_fences` (line 2438): reviewed against the rule: the doc states what a pending `release_abandoned` did before #313, no more broadly than the statement, and names the rule that now rules its hypotheses out.
+- (a) `stale_release_fences` (line 2446): reviewed against the rule: the doc states what a pending `release_abandoned` did before #313, no more broadly than the statement, and names the rule that now rules its hypotheses out.
 
 ## `Resolve/Args.lean`
 

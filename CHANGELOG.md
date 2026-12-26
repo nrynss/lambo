@@ -681,12 +681,17 @@
     answer (a warning, exit 0). Whatever keeps the swap from landing after the
     flush (a crash, a swap refused or failed, canaries that cannot be embedded)
     still leaves the old pin over the new vectors.
-  - `formal/LamboProofs/Registry/Planned.lean` (#395): the releases of a
+  - `formal/LamboProofs/Registry/Late.lean` (#395): the releases of a
     detach, a failed erase and a failed load can land after their caller has
-    gone on, and today each takes the next attach's lease. With every release
-    counted as pending from the step that gives the slot up, none does
-    (`counted_release_no_handle`, `counted_release_spares_handles`). A session
-    whose release is never answered is then never attached
+    gone on. It was a planned rule (`Registry/Planned.lean`) and is now the
+    model of `LeaseReleases::issue_release` in
+    `src/mcp/serve/registry/on_demand.rs`. Before the fix each took the next
+    attach's lease, also when the lease had been lost before the release was
+    sent (five runs). With every release counted as pending until the store
+    has answered, none does (`counted_release_no_handle`,
+    `counted_release_spares_handles`), and a detach cut in its release leaves
+    exactly one release pending (`late_detach_release`). A session whose
+    release is never answered is then never attached
     (`unanswered_stays_unattachable`). The rule refuses no other session's
     lease (`gate_refuses_iff`), but an attach that waits counts toward the cap
     on unplaced attaches, so many such sessions can use the cap up.

@@ -62,6 +62,9 @@ session's lease while a `release_abandoned` of it is pending,
 pending release has a handle in its slot (live, detaching, or attached and
 being erased), so the release takes no such handle's lease, over every
 interleaving (`gated_release_no_handle`, `gated_release_spares_handles`).
+Since #395 every release of the serve is entered in `PendingReleases`, not
+only `release_abandoned`'s; `Late.lean` has the releases that outlive their
+caller's wait and the same two results for them.
 
 Boundary: not modelled are the MCP transport, the endpoints, rate limits, the
 layer stack, `LiveSessions` and `--max-sessions`; logging, the ledger and
@@ -75,11 +78,14 @@ the early-shutdown pre-arm and a close's second-signal escape;
 the tombstone after an error; the `ExitProcess` wind-down; the write-behind
 log and the flush ladder (`Flush/`); how `build_attach` loads and checks the
 contract (`Contract/Reembed.lean`); a heartbeat's transient errors; and the
-lease row's expiry clock, folded into `rowLapse`. A store call whose future
-was dropped lands later only for `release_abandoned` (`aband`, `abandRun`): a
-close's release, `build_attach`'s release after a load error and a failed
-erase's release are applied in their event's own step, and an acquire whose
-future was dropped was granted by then or never is (`grant`). A pinned retry
+lease row's expiry clock, folded into `rowLapse`. In this file a store call
+that outlives its caller's wait lands later only for `release_abandoned`
+(`aband`, `abandRun`): a close's release, `build_attach`'s release after a
+load error and a failed erase's release are applied in their event's own
+step, which is the Rust when the store answers within the wait. The case where
+it does not is `Late.lean` (#395), which adds those three as late events over
+this file's `step` and proves the same rule for them. An acquire whose future
+was dropped was granted by then or never is (`grant`). A pinned retry
 put off for a pending release (#313) is the retry still waiting before
 `rPermit` here; the Rust's `retry` returns instead, pushes the slot's
 `retry_at` back by `ELECTION_RETRY` and lets its round go on, a step
@@ -2273,7 +2279,9 @@ theorem wake_other {f : Nat → Option Slot} {i j : Nat} {w : Option Nat}
 /-- **A detach releases the lease exactly once** (`run_detach`'s close; test
 `closing_the_registry_releases_every_lease_and_keeps_the_tokens`): an
 unfenced handle's close releases its lease once, holder-scoped and keeping
-the token; a fenced one's never does (the lease is another writer's). -/
+the token; a fenced one's never does (the lease is another writer's). This is
+the detach whose release the store answers inside the close; the one cut in
+its release is `late_detach_release` in `Late.lean`. -/
 theorem detach_release {i : Nat} {h : H} {w : Option Nat}
     (hd : s.slots i = some (.detaching h w)) (he : evDetachRun c s i = some s') :
     (h.fenced = false ∧ s'.rel = h.hid :: s.rel ∧ s'.rows i = relMe (s.rows i)) ∨
