@@ -7,6 +7,9 @@
 //! only what code here would silently get wrong: a label for a concept or a
 //! question that is not there, a kind the two labels do not give, a side
 //! that is not the group's, and counts that are not the manifest's.
+//! [`file_faults`] is the one check of the files as bytes: a measurement must
+//! not run on a slice that is not the frozen one, so it compares each file
+//! with the hash the manifest froze.
 //!
 //! Included by path beside `schema.rs`, whose `read` it uses, so an includer
 //! declares both modules at its root. No message quotes a question or a
@@ -16,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
 use serde::Deserialize;
+use sha2::{Digest, Sha256};
 
 use super::schema::read;
 
@@ -84,7 +88,9 @@ pub enum Source {
     File { file: String, commit: String },
 }
 
-/// One concept. The retrieval universe is the whole corpus, both sides.
+/// One concept. The labellers read the whole corpus, both sides, for every
+/// question; a measurement of one side scores its questions against that
+/// side's concepts only (`blind_measure.rs`).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Concept {
@@ -127,20 +133,55 @@ pub struct LabelFile {
     pub labels: Vec<Label>,
 }
 
+/// Who labelled, or who wrote the questions: a model id, and for a labeller
+/// its family (PROTOCOL.md section 10).
+#[derive(Debug, Clone, Deserialize)]
+pub struct Model {
+    pub model: String,
+    #[serde(default)]
+    pub family: Option<String>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct Labellers {
+    pub a: Model,
+    pub b: Model,
+}
+
 /// The part of `manifest.json` a reader needs: what a report must say about
-/// the labels, and the counts. The other fields are `check_blind.py`'s, so
-/// they are not refused here.
+/// the labels, the counts, and the hash each file was frozen with. The other
+/// fields are `check_blind.py`'s, so they are not refused here.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {
     pub audit: String,
+    pub labellers: Labellers,
+    pub writer: Model,
     pub questions: usize,
     pub counts: BTreeMap<Side, BTreeMap<Kind, usize>>,
+    /// File name to the SHA-256 of its bytes, in lowercase hex.
+    pub sha256: BTreeMap<String, String>,
+}
+
+/// The files a measurement reads. Each must have a hash in the manifest.
+pub const MEASURED_FILES: [&str; 5] = [
+    "groups.json",
+    "corpus.json",
+    "queries.json",
+    "labels-a.json",
+    "labels-b.json",
+];
+
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
 }
 
 #[derive(Debug, Clone)]
 pub struct BlindSet {
     pub groups: Vec<Group>,
-    /// The retrieval universe: the concepts of both sides together.
+    /// The concepts of both sides together.
     pub corpus: Vec<Concept>,
     /// The questions of the calibration and the evaluation side. A
     /// measurement takes [`BlindSet::questions`]; this is for checks of the
@@ -161,6 +202,52 @@ pub fn load(dir: &Path) -> Result<BlindSet, String> {
         b: read(dir, "labels-b.json")?,
         manifest: read(dir, "manifest.json")?,
     })
+}
+
+/// Every file under `dir` that is not the one the manifest froze: a hash
+/// that differs, a file that cannot be read, and a file a measurement reads
+/// that the manifest has no hash for. Empty for the frozen slice.
+pub fn file_faults(dir: &Path, manifest: &Manifest) -> Vec<String> {
+    let mut faults = Vec::new();
+    for name in MEASURED_FILES {
+        if !manifest.sha256.contains_key(name) {
+            faults.push(format!("{name}: the manifest holds no hash for it"));
+        }
+    }
+    for (name, frozen) in &manifest.sha256 {
+        match std::fs::read(dir.join(name)) {
+            Err(e) => faults.push(format!("{name}: {e}")),
+            Ok(bytes) => {
+                let found = sha256_hex(&bytes);
+                if !found.eq_ignore_ascii_case(frozen) {
+                    faults.push(format!(
+                        "{name}: its SHA-256 is {found}, the manifest froze {frozen}"
+                    ));
+                }
+            }
+        }
+    }
+    faults
+}
+
+/// Load the slice and refuse it unless it is the frozen one: every file has
+/// the hash the manifest froze, and [`validate`] finds nothing. Also returns
+/// the SHA-256 of `manifest.json` as read, which a report carries, since no
+/// file holds the manifest's own hash.
+pub fn load_frozen(dir: &Path) -> Result<(BlindSet, String), String> {
+    let manifest = std::fs::read(dir.join("manifest.json"))
+        .map_err(|e| format!("{}: {e}", dir.join("manifest.json").display()))?;
+    let set = load(dir)?;
+    let mut faults = file_faults(dir, &set.manifest);
+    faults.extend(validate(&set));
+    if !faults.is_empty() {
+        return Err(format!(
+            "{} is not the frozen slice:\n{}",
+            dir.display(),
+            faults.join("\n")
+        ));
+    }
+    Ok((set, sha256_hex(&manifest)))
 }
 
 impl BlindSet {

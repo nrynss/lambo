@@ -21,6 +21,12 @@
 //! Items awaiting the owner's review (`review` set) are left out of every
 //! number and counted separately.
 //!
+//! `--set blind` measures the blind slice in `fixtures/eval/blind/` instead
+//! (`blind_measure.rs`): #174's bar on one side of it. That is the
+//! calibration side unless `--evaluation` is given, which also needs
+//! `--bars`, the report of a calibration run. Every read of the evaluation
+//! side belongs in the slice's `reads.md`, and the report names its side.
+//!
 //! The embedder comes from the environment, exactly as `lambo` reads it:
 //!
 //! ```text
@@ -40,6 +46,12 @@
 //! numbers, so it is refused unless `--allow-fixture` is passed (a smoke run
 //! of the harness itself).
 
+// The slice's formats have fields, and the measurement has parts, that this
+// example does not read and `tests/eval_blind_measure.rs` does.
+#[allow(dead_code)]
+mod blind;
+#[allow(dead_code)]
+mod blind_measure;
 mod schema;
 
 use std::collections::{BTreeMap, HashMap};
@@ -57,17 +69,7 @@ use serde_json::{json, Value};
 /// α for the split-conformal gate: answerable queries keep at least 1 − α
 /// coverage on exchangeable data.
 const ALPHA: f64 = 0.10;
-const FRAMINGS: [&str; 2] = ["raw", "self"];
-
-/// What a one-concept derive embeds: `context_text(content, Some(origin))`
-/// in src/graph/hybrid.rs with the derive prompt as origin, which for a
-/// single concept is the content itself.
-fn frame(text: &str, framing: &str) -> String {
-    match framing {
-        "raw" => text.to_string(),
-        _ => format!("{text} — {text}"),
-    }
-}
+use blind_measure::{frame, FRAMINGS};
 
 /// The candle identity names a local weights directory when one overrides
 /// the hub artifact (`dir:<path> <file> sha256:<12 hex>`); a run file keeps
@@ -195,7 +197,13 @@ fn fraction(num: usize, den: usize) -> Value {
 }
 
 struct Args {
-    dir: PathBuf,
+    /// `--set blind`: the blind slice, not v0.
+    blind: bool,
+    /// `--evaluation`: the evaluation side of the blind slice.
+    evaluation: bool,
+    /// `--bars`: the report of a calibration run, for `--evaluation`.
+    bars: Option<PathBuf>,
+    dir: Option<PathBuf>,
     out: Option<PathBuf>,
     cache: Option<PathBuf>,
     export_only: bool,
@@ -205,9 +213,14 @@ struct Args {
 
 fn args() -> Result<Args, String> {
     let usage = "usage: eval_measure [--dir fixtures/eval] [--out run.json] \
-                 [--cache vectors.jsonl] [--export-only] [--detail items.json] [--allow-fixture]";
+                 [--cache vectors.jsonl] [--export-only] [--detail items.json] [--allow-fixture]\n\
+                 \x20      eval_measure --set blind [--evaluation --bars calibration.json] \
+                 [--dir fixtures/eval/blind] [--out run.json] [--detail items.json] [--allow-fixture]";
     let mut a = Args {
-        dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/eval"),
+        blind: false,
+        evaluation: false,
+        bars: None,
+        dir: None,
         out: None,
         cache: None,
         export_only: false,
@@ -217,7 +230,14 @@ fn args() -> Result<Args, String> {
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         match flag.as_str() {
-            "--dir" => a.dir = it.next().ok_or(usage)?.into(),
+            "--set" => match it.next().ok_or(usage)?.as_str() {
+                "v0" => a.blind = false,
+                "blind" => a.blind = true,
+                other => return Err(format!("unknown set {other:?}: v0 or blind\n{usage}")),
+            },
+            "--evaluation" => a.evaluation = true,
+            "--bars" => a.bars = Some(it.next().ok_or(usage)?.into()),
+            "--dir" => a.dir = Some(it.next().ok_or(usage)?.into()),
             "--out" => a.out = Some(it.next().ok_or(usage)?.into()),
             "--cache" => a.cache = Some(it.next().ok_or(usage)?.into()),
             "--export-only" => a.export_only = true,
@@ -233,6 +253,27 @@ fn args() -> Result<Args, String> {
     if a.export_only && a.detail.is_some() {
         return Err(format!(
             "--detail lists pairs and queries, which --export-only skips\n{usage}"
+        ));
+    }
+    if !a.blind && (a.evaluation || a.bars.is_some()) {
+        return Err(format!(
+            "--evaluation and --bars belong to --set blind\n{usage}"
+        ));
+    }
+    if a.blind && (a.export_only || a.cache.is_some()) {
+        return Err(format!(
+            "--set blind has no export, and keeps no vector of the slice in a file\n{usage}"
+        ));
+    }
+    if a.blind && a.evaluation != a.bars.is_some() {
+        return Err(format!(
+            "--evaluation is judged by the bars of a calibration run, and only it is: \
+             give --evaluation and --bars together\n{usage}"
+        ));
+    }
+    if a.evaluation && a.detail.is_some() {
+        return Err(format!(
+            "--detail lists a score for each question, which the evaluation side does not give\n{usage}"
         ));
     }
     Ok(a)
@@ -414,14 +455,31 @@ async fn canary_export_pass(cache: &mut Cache<'_>, texts: &[&str]) -> Result<f64
 
 async fn run() -> Result<(), String> {
     let args = args()?;
-    let set = schema::load(&args.dir)?;
-    let errors = schema::validate(&set, MAX_CONTENT_BYTES);
-    if !errors.is_empty() {
-        return Err(format!("the set fails its schema:\n{}", errors.join("\n")));
-    }
-    if set.corpus.is_empty() && !args.export_only {
-        return Err("corpus.json holds no concepts: there is nothing to retrieve over".into());
-    }
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/eval");
+    // The blind slice is checked before the embedder is built: a slice that
+    // is not the frozen one is refused before anything is embedded.
+    let blind = match args.blind {
+        false => None,
+        true => Some(blind::load_frozen(
+            &args.dir.clone().unwrap_or_else(|| root.join("blind")),
+        )?),
+    };
+    let set = match &blind {
+        Some(_) => None,
+        None => {
+            let set = schema::load(args.dir.as_deref().unwrap_or(&root))?;
+            let errors = schema::validate(&set, MAX_CONTENT_BYTES);
+            if !errors.is_empty() {
+                return Err(format!("the set fails its schema:\n{}", errors.join("\n")));
+            }
+            if set.corpus.is_empty() && !args.export_only {
+                return Err(
+                    "corpus.json holds no concepts: there is nothing to retrieve over".into(),
+                );
+            }
+            Some(set)
+        }
+    };
 
     // The `[embedder]` table of the `lambo.toml` that `EVAL_EMBEDDER_CONFIG`
     // names, if set, under the environment (as `eval_fusion` reads it).
@@ -474,6 +532,56 @@ async fn run() -> Result<(), String> {
     let elastic = lambo::embed::elastic_identity(embedder.as_ref());
     let reported_identity = join_identities(identity.clone(), eg2, elastic.clone());
     contract = with_elastic_contract(contract, &kind, &cfg, &elastic);
+    let embedder_described = json!({
+        "kind": kind,
+        "config": contract,
+        "identity": reported_identity.as_deref().map(public_identity),
+        "dimensions": embedder.dimensions(),
+    });
+    if let Some((slice, manifest_sha256)) = &blind {
+        let side = match args.evaluation {
+            true => blind::Side::Evaluation,
+            false => blind::Side::Calibration,
+        };
+        let bars = match &args.bars {
+            None => None,
+            Some(path) => {
+                let text = std::fs::read_to_string(path)
+                    .map_err(|e| format!("{}: {e}", path.display()))?;
+                let report: Value =
+                    serde_json::from_str(&text).map_err(|e| format!("{}: {e}", path.display()))?;
+                Some(report)
+            }
+        };
+        let measured = blind_measure::run(
+            slice,
+            side,
+            embedder.as_ref(),
+            &embedder_described,
+            manifest_sha256,
+            bars.as_ref(),
+        )
+        .await?;
+        let mut report: BTreeMap<String, Value> =
+            serde_json::from_value(measured.report).expect("an object");
+        // What the numbers were computed on, beyond the embedder: nothing
+        // that names the machine or a path.
+        report.insert(
+            "environment".to_string(),
+            json!({
+                "os": std::env::consts::OS,
+                "arch": std::env::consts::ARCH,
+                "RAYON_NUM_THREADS": std::env::var("RAYON_NUM_THREADS").ok(),
+                "prepare_secs": (prepare_secs * 10.0).round() / 10.0,
+            }),
+        );
+        if let Some(path) = &args.detail {
+            let text = serde_json::to_string_pretty(&measured.detail).expect("json");
+            std::fs::write(path, text).map_err(|e| format!("{}: {e}", path.display()))?;
+        }
+        return emit(&report, args.out.as_deref());
+    }
+    let set = set.expect("v0 was loaded");
     let mut cache = Cache {
         embedder: embedder.as_ref(),
         docs: HashMap::new(),
@@ -523,15 +631,7 @@ async fn run() -> Result<(), String> {
     let within_timeout = export_secs <= CANARY_EMBED_TIMEOUT.as_secs_f64();
 
     let mut report = BTreeMap::new();
-    report.insert(
-        "embedder",
-        json!({
-            "kind": kind,
-            "config": contract,
-            "identity": reported_identity.as_deref().map(public_identity),
-            "dimensions": embedder.dimensions(),
-        }),
-    );
+    report.insert("embedder", embedder_described);
     report.insert(
         "related_pairs_export",
         json!({
@@ -816,7 +916,10 @@ async fn run() -> Result<(), String> {
     emit(&report, args.out.as_deref())
 }
 
-fn emit(report: &BTreeMap<&str, Value>, out: Option<&std::path::Path>) -> Result<(), String> {
+fn emit<K: serde::Serialize + Ord>(
+    report: &BTreeMap<K, Value>,
+    out: Option<&std::path::Path>,
+) -> Result<(), String> {
     let text = serde_json::to_string_pretty(report).expect("json");
     println!("{text}");
     if let Some(out) = out {
