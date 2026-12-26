@@ -228,7 +228,7 @@
     process: a restart forgets them, and one table holds 4,096 for all
     callers. Another caller's handle is answered as one that was never issued.
   - The events go to `PATH` as JSONL: `exposure`, `feedback` and
-    `feedback_refused`. Nothing reads them yet: no ranking, score,
+    `feedback_refused`. Nothing in Lambo reads them: no ranking, score,
     canonization state or access count changes. The file holds ids, positions,
     counts and enumerated words, never the text of a query, a memory, a name
     or a warning, and no score. It still names agents and memory ids, so keep
@@ -246,6 +246,21 @@
     `LamboServer::with_feedback` and `LamboServer::feedback_log` are new.
     Like `lambo::feedback`, they belong to the experiment and may change in
     any release.
+  - An example reads the event file:
+    `cargo run --example feedback_replay -- <events.jsonl>...`. It is for the
+    experiment and not part of the binary, so no ranking can reach it. It
+    writes nothing and prints a report: lines read and skipped, recalls and
+    how many were answered, refusals by reason, effects by intent and by the
+    picked hit, picks per memory id, the ids reported as misleading, and an
+    estimate of how often a recall helped, per intent and work context. One
+    work tag and intent counts once, `unsure`, refused and missing feedback
+    are unknown and never 0, and a prediction for a recall uses only the
+    lines before it. Give several files oldest first; lines out of order are
+    counted, and the report warns of them. A line read before is not used
+    again, so files that overlap are safe. Orphans, lines that do not parse,
+    unknown kinds and versions and recall ids in two different exposure lines
+    are counted and not used. See "The event file" in
+    `docs/reference/mcp.mdx`.
 
 ### Fixed
 

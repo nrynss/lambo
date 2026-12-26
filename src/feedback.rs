@@ -8,7 +8,7 @@
 //! successful recall and carries feedback on later calls. That is behind
 //! `lambo serve --feedback <PATH>` and off by default.
 //!
-//! The module is public for one user, the replay example planned under
+//! The module is public for one user, the replay example under
 //! `examples/feedback_replay/`: an example is another crate than this library,
 //! and it reads the event file with the kinds and the enumerated words from
 //! here. It is not a stable surface: it belongs to an experiment and may

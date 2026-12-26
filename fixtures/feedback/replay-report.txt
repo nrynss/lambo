@@ -1,0 +1,141 @@
+Recall feedback replay (experimental, #380)
+
+Read from the event files alone, in the order given. It writes nothing
+and changes no ranking. It repeats ids and work tag values from the files,
+so keep it as private as the files. What counted nothing is not listed.
+
+Lines
+  A line read before is not counted again below. A torn or a joined line does
+  not parse. Lines the server dropped are not in the files: a running server
+  counts them in lambo_stats, as feedback_dropped_lines.
+  read: 35
+  read before, the same line again: 1 of 35 (2.9%)
+  read as events: 28 of 34 (82.4%)
+  skipped, blank: 1 of 34 (2.9%)
+  skipped, does not parse: 2 of 34 (5.9%)
+  skipped, another version than 1: 1 of 34 (2.9%)
+  skipped, an unknown kind: 1 of 34 (2.9%)
+  skipped, lacks a field of its kind: 1 of 34 (2.9%)
+  out of order by their ts: 1 of 34 (2.9%)
+      So predictions may have seen later feedback: give the files oldest first
+      (two servers that write at the same time, or a clock set back, do this too).
+
+Recalls (exposure lines: 10)
+  counted as a recall: 10 of 10 (100.0%)
+
+Accepted feedback (feedback lines: 11)
+  One that differs has another agent, session, intent or work. Whether an
+  episode wrote anything is not in these files: only a feedback line names
+  the tool that carried it.
+  joined to a recall: 9 of 11 (81.8%)
+  not used, no exposure line before it: 2 of 11 (18.2%)
+  joined, carried by lambo_recall: 2 of 9 (22.2%)
+  joined, carried by lambo_derive: 5 of 9 (55.6%)
+  joined, carried by lambo_record_action: 2 of 9 (22.2%)
+
+Refused feedback (feedback_refused lines: 7)
+  A refused feedback is unknown. It is never counted as a 0.
+  malformed: 1 of 7 (14.3%)
+  unknown: 1 of 7 (14.3%)
+  foreign: 1 of 7 (14.3%)
+  already_answered: 1 of 7 (14.3%)
+  expired: 1 of 7 (14.3%)
+  not_shown: 1 of 7 (14.3%)
+  ambiguous_pick: 1 of 7 (14.3%)
+
+Coverage of the recalls
+  Judged is changed_plan, confirmed_plan and avoided_error (helped) and
+  misleading and none (did not). Everything else is unknown, and never a 0.
+  all: answered 9 of 10 (90.0%)
+      judged: 8 of 10 (80.0%); unsure: 1 of 10 (10.0%); only a refused feedback: 1 of 10 (10.0%)
+      helped 6 of 8 (75.0%) of the judged
+  check_constraint: answered 6 of 7 (85.7%)
+      judged: 6 of 7 (85.7%); only a refused feedback: 1 of 7 (14.3%)
+      helped 4 of 6 (66.7%) of the judged
+  resume_work: answered 1 of 1 (100.0%)
+      judged: 1 of 1 (100.0%)
+      helped 1 of 1 (100.0%) of the judged
+  verify_claim: answered 1 of 1 (100.0%)
+      judged: 1 of 1 (100.0%)
+      helped 1 of 1 (100.0%) of the judged
+  no intent: answered 1 of 1 (100.0%)
+      unsure: 1 of 1 (100.0%)
+  with a work tag: answered 7 of 8 (87.5%)
+      judged: 7 of 8 (87.5%); only a refused feedback: 1 of 8 (12.5%)
+      helped 5 of 7 (71.4%) of the judged
+  without a work tag: answered 2 of 2 (100.0%)
+      judged: 1 of 2 (50.0%); unsure: 1 of 2 (50.0%)
+      helped 1 of 1 (100.0%) of the judged
+  showed a hit: answered 9 of 10 (90.0%)
+      judged: 8 of 10 (80.0%); unsure: 1 of 10 (10.0%); only a refused feedback: 1 of 10 (10.0%)
+      helped 6 of 8 (75.0%) of the judged
+
+Effects (joined feedbacks: 9)
+  With two or more warned ids an agent may pick the wrong one, so read the
+  warned row apart.
+  check_constraint: 6 (changed_plan 2, confirmed_plan 1, avoided_error 1, misleading 1, none 1)
+  resume_work: 1 (confirmed_plan 1)
+  verify_claim: 1 (confirmed_plan 1)
+  no intent: 1 (unsure 1)
+  pick under the hit at position 0: 4 (confirmed_plan 3, misleading 1)
+  pick under the hit at position 1: 2 (changed_plan 1, avoided_error 1)
+  pick under the hit at position 2: 1 (changed_plan 1)
+  pick under a hit shown as whole: 5 (changed_plan 1, confirmed_plan 3, avoided_error 1)
+  pick under a hit shown as truncated: 1 (misleading 1)
+  pick under a hit shown as warned: 1 (changed_plan 1)
+  no pick: 2 (none 1, unsure 1)
+  picks of an id beside the hit (also): 1 of 7 (14.3%)
+
+Predictions
+  One per recall, taken at its exposure line from the lines before it.
+  The baseline is the global level of the recall's intent alone.
+  scored against a judged feedback: 8 of 10 (80.0%)
+  all, 8 scored: Brier score 0.3580 (baseline 0.2982); log loss 0.9295 (baseline 0.7926)
+  same episode continued, 4 scored: Brier score 0.3388 (baseline 0.2726); log loss 0.8797 (baseline 0.7387)
+  episode revisited after another, 1 scored: Brier score 0.4298 (baseline 0.3906); log loss 1.0658 (baseline 0.9808)
+  new episode, 2 scored: Brier score 0.4344 (baseline 0.3472); log loss 1.1190 (baseline 0.8959)
+  no work tag, so not learned from, 1 scored: Brier score 0.2101 (baseline 0.2101); log loss 0.6131 (baseline 0.6131)
+
+Estimate at the end of the files
+  n is the episodes with judged feedback at the level, each counted once per
+  intent, and S the sum of their means. p(global) = (1 + S) / (2 + n), and
+  below it p = (4 * p(parent) + S) / (4 + n). A level without data has its
+  parent's p, and with no data at all p is 0.5. An episode counts at each of
+  its levels, so one answer moves its ticket's p far: a first one that
+  helped, from 0.5 to 0.83. The levels with the most episodes come first.
+  check_constraint | global: n 2, S 1.167, p 0.5417
+  check_constraint | project=proj-a: n 2, S 1.167, p 0.5556
+  check_constraint | project=proj-a repo=repo-a: n 2, S 1.167, p 0.5648
+  check_constraint | project=proj-a repo=repo-a ticket=t-1: n 1, S 0.667, p 0.5852
+  check_constraint | project=proj-a repo=repo-a ticket=t-2: n 1, S 0.500, p 0.5519
+  resume_work | global: n 1, S 1.000, p 0.6667
+  resume_work | project=proj-a: n 1, S 1.000, p 0.7333
+  resume_work | project=proj-a repo=repo-a: n 1, S 1.000, p 0.7867
+  resume_work | project=proj-a repo=repo-a ticket=t-1: n 1, S 1.000, p 0.8293
+  verify_claim | global: n 1, S 1.000, p 0.6667
+  verify_claim | project=proj-a: n 1, S 1.000, p 0.7333
+  verify_claim | project=proj-a repo=repo-a: n 1, S 1.000, p 0.7867
+  verify_claim | project=proj-a repo=repo-a ticket=t-1: n 1, S 1.000, p 0.8293
+
+Picks per memory (memories picked: 6)
+  Counts only, and no estimate: one pick per recall says nothing about the
+  hits that were not picked. The most picked come first.
+  a0000001-0000-0000-0000-000000000001 in s1: 2 (confirmed_plan 2)
+  a0000002-0000-0000-0000-000000000002 in s1: 1 (avoided_error 1)
+  a0000003-0000-0000-0000-000000000003 in s1: 1 (changed_plan 1)
+  a0000004-0000-0000-0000-000000000004 in s1: 1 (misleading 1)
+  a0000007-0000-0000-0000-000000000063 in s1: 1 (changed_plan 1)
+  a0000006-0000-0000-0000-000000000006 in shared: 1 (confirmed_plan 1)
+
+Reported as misleading, for someone to check
+  recall rhqf6wqyk: a0000004-0000-0000-0000-000000000004 in s1
+
+Limits
+  - Usefulness here is what an agent reported. It is not the truth, and
+    confirmed_plan is the easy answer. No outcome was checked.
+  - An agent id is what the caller says, and several conversations often
+    share one. Then continued, revisited and new above can be wrong.
+  - Feedback may not be missing at random: recalls that helped may be
+    answered more often than the others, and the last recalls of a file may
+    be answered after it ends.
+  - This changes no ranking. Nothing in Lambo reads this report or the files.
