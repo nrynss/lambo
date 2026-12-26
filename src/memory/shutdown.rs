@@ -28,10 +28,22 @@
 //! 10. `lease_release`: only after a durable tail, release the lease and
 //!     latch success.
 //!
+//! [`Memory::close_with`] (#396) is the same close with one more step, which
+//! its caller supplies, between 9 and the release. Such a close has eleven
+//! steps:
+//!
+//! 10. `before_release`: only after a durable tail and only when the close's
+//!     result is `Ok`, run the caller's step while the lease is still this
+//!     handle's to release. The heartbeat stopped in step 5, so the step
+//!     refreshes the lease itself if it needs it held
+//!     ([`Memory::refresh_own_lease`]). It cannot change the close's result;
+//! 11. `lease_release`, as above.
+//!
 //! # Step logging (#40)
 //!
 //! Every step logs `close: step N/10 <name> started` and `close: step N/10
-//! <name> finished in M ms` at INFO, with the session. A step whose future
+//! <name> finished in M ms` at INFO, with the session (`N/11` in a close
+//! with a `before_release` step). A step whose future
 //! is dropped before it finishes (an outer timeout abandoned the close) logs
 //! `close: step N/10 <name> abandoned after M ms` at WARN, so an abandoned
 //! close names the step it was abandoned in. Inside `lambo serve` these
@@ -318,6 +330,14 @@ impl Drop for TailCustody<'_> {
 /// How many steps [`Memory::close`] logs; the denominator in every line.
 const CLOSE_STEPS: u8 = 10;
 
+/// A step [`Memory::close_with`] runs between the final flush and the lease
+/// release (#396). It is a future that has not started: nothing of it runs
+/// until the close reaches it, and it is dropped unpolled when the close
+/// does not (a failed or fenced close, a degraded session, a close that had
+/// already finished).
+pub(crate) type BeforeRelease<'a> =
+    std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send + 'a>>;
+
 /// One logged step of [`Memory::close`] (#40): `started` when it is made,
 /// `finished in N ms` from [`CloseStep::done`], and `abandoned after N ms` at
 /// WARN if it is dropped first, which is what an outer timeout or a second
@@ -325,22 +345,31 @@ const CLOSE_STEPS: u8 = 10;
 pub(super) struct CloseStep<'a> {
     session: &'a crate::types::SessionId,
     number: u8,
+    /// How many steps this close logs: [`CLOSE_STEPS`], or one more with a
+    /// `before_release` step (#396).
+    total: u8,
     name: &'static str,
     started: Instant,
     done: bool,
 }
 
 impl<'a> CloseStep<'a> {
-    fn start(session: &'a crate::types::SessionId, number: u8, name: &'static str) -> Self {
+    fn start(
+        session: &'a crate::types::SessionId,
+        number: u8,
+        total: u8,
+        name: &'static str,
+    ) -> Self {
         tracing::info!(
             session = %session,
             step = number,
             step_name = name,
-            "close: step {number}/{CLOSE_STEPS} {name} started"
+            "close: step {number}/{total} {name} started"
         );
         Self {
             session,
             number,
+            total,
             name,
             started: Instant::now(),
             done: false,
@@ -355,8 +384,9 @@ impl<'a> CloseStep<'a> {
             step = self.number,
             step_name = self.name,
             elapsed_ms,
-            "close: step {}/{CLOSE_STEPS} {} finished in {elapsed_ms} ms",
+            "close: step {}/{} {} finished in {elapsed_ms} ms",
             self.number,
+            self.total,
             self.name,
         );
     }
@@ -373,9 +403,10 @@ impl Drop for CloseStep<'_> {
             step = self.number,
             step_name = self.name,
             elapsed_ms,
-            "close: step {}/{CLOSE_STEPS} {} abandoned after {elapsed_ms} ms (the close was \
+            "close: step {}/{} {} abandoned after {elapsed_ms} ms (the close was \
              dropped before this step finished)",
             self.number,
+            self.total,
             self.name,
         );
     }
@@ -729,9 +760,41 @@ impl Memory {
     /// same lie by a quieter route. `degraded()` is therefore checked before
     /// the empty-log shortcut, not after it.
     pub async fn close(&self) -> Result<(), LamboError> {
+        self.close_with(None).await
+    }
+
+    /// [`Memory::close`] with one step of the caller's between the final
+    /// flush and the lease release (#396): the place for a write that must
+    /// land after this handle's tail is durable and before any other writer
+    /// can attach to the session.
+    ///
+    /// The step runs only when the close's result is `Ok`: the tail is
+    /// durable, the flush task did not panic, the handle was not fenced and
+    /// the session is not degraded. It runs after the set-aside receipts are
+    /// settled and before the result is recorded, and it cannot change that
+    /// result: it returns nothing, and its caller reports what it did beside
+    /// what the close returns. On every other path, and when a close had
+    /// already finished, it is dropped without having started.
+    ///
+    /// **The lease is not refreshed for the step.** The heartbeat stopped in
+    /// step 5, and the flush join and the final flush came after it, so the
+    /// lease may have lapsed by now and another writer may hold it. A step
+    /// that needs the lease held asks [`Memory::refresh_own_lease`], before
+    /// its write to renew it and after to learn whether it was kept.
+    ///
+    /// **The step is not bounded here.** A step that never returns keeps the
+    /// close from releasing the lease. It does not keep the lease: with the
+    /// heartbeat stopped, the lease lapses at its TTL while this process still
+    /// waits, and another writer can take it. `serve` bounds its closes and
+    /// passes no step.
+    pub(crate) async fn close_with(
+        &self,
+        before_release: Option<BeforeRelease<'_>>,
+    ) -> Result<(), LamboError> {
+        let total = CLOSE_STEPS + u8::from(before_release.is_some());
         // One close body at a time. A concurrent second caller parks
         // here until the first completes or leaves a retryable tail.
-        let step = CloseStep::start(&self.session, 1, "serialize");
+        let step = CloseStep::start(&self.session, 1, total, "serialize");
         let mut state = self.close_state.lock().await;
         if state.finished {
             step.done();
@@ -756,7 +819,7 @@ impl Memory {
         // workers. Bounded by `WRITE_QUEUE_DRAIN_BUDGET`; anything left over is
         // deferred (its receipt answered once the final flush reports, below)
         // rather than waited for.
-        let step = CloseStep::start(&self.session, 2, "replay_stop");
+        let step = CloseStep::start(&self.session, 2, total, "replay_stop");
         self.pipeline.abort_probe();
         // The intent replay is stopped — aborted AND joined — before the
         // quiesce and therefore well before the final drain: an aborted task
@@ -765,11 +828,11 @@ impl Memory {
         // durable for the next serve.
         self.pipeline.stop_replay().await;
         step.done();
-        let step = CloseStep::start(&self.session, 3, "queue_quiesce");
+        let step = CloseStep::start(&self.session, 3, total, "queue_quiesce");
         self.pipeline.quiesce().await;
         step.done();
 
-        let step = CloseStep::start(&self.session, 4, "writers_gate");
+        let step = CloseStep::start(&self.session, 4, total, "writers_gate");
         let _quiesced = self.writers.write().await;
         step.done();
 
@@ -777,7 +840,7 @@ impl Memory {
         // here the lease is released explicitly on the success paths below, so
         // it must not keep being refreshed. Aborting is synchronous and the task
         // touches neither the graph nor the tail, so no custody/join is needed.
-        let step = CloseStep::start(&self.session, 5, "heartbeat_abort");
+        let step = CloseStep::start(&self.session, 5, total, "heartbeat_abort");
         self.abort_heartbeat();
 
         // A fenced handle lost its lease — another writer owns the
@@ -811,7 +874,7 @@ impl Memory {
         // reasoning per-handle about window width is exactly the mistake that
         // let the flush task detach. Same class of documented blind spot as
         // `begin_write_sync`'s re-check and the flush select's `biased;`.
-        let step = CloseStep::start(&self.session, 6, "producer_joins");
+        let step = CloseStep::start(&self.session, 6, total, "producer_joins");
         let mut canon = HandleCustody::take(&self.canon_handle);
         canon.abort();
         let _ = canon.join().await;
@@ -824,7 +887,7 @@ impl Memory {
         step.done();
 
         // 1 — graceful stop; the loop returns custody of `pending`.
-        let step = CloseStep::start(&self.session, 7, "flush_join");
+        let step = CloseStep::start(&self.session, 7, total, "flush_join");
         self.flush.stop();
 
         // 2 — join. After this the flush task cannot touch the graph. This is
@@ -874,7 +937,7 @@ impl Memory {
         // same critical section, so a recall still in flight that finishes
         // after this point is dropped explicitly instead of noting into a
         // ledger nothing will apply again.
-        let step = CloseStep::start(&self.session, 8, "final_drain");
+        let step = CloseStep::start(&self.session, 8, total, "final_drain");
         let accesses = self.accesses.close();
         let batch = {
             let mut g = self.graph.write();
@@ -931,16 +994,16 @@ impl Memory {
                 session = %self.session,
                 step = 9,
                 step_name = "final_flush",
-                "close: step 9/{CLOSE_STEPS} final_flush skipped (empty tail)"
+                "close: step 9/{total} final_flush skipped (empty tail)"
             );
-            return self.finish_close(&mut state).await;
+            return self.finish_close(&mut state, before_release).await;
         }
 
         // 4 — the final flush, no lock held, armored. The result is
         // bound out of the `match` scrutinee so the borrow of `tail` ends
         // here rather than spanning the arms.
         let count = tail.len();
-        let step = CloseStep::start(&self.session, 9, "final_flush");
+        let step = CloseStep::start(&self.session, 9, total, "final_flush");
         crate::store::replay_flush::stamp_attempt(&self.graph, &mut tail.batch);
         let mut flushed =
             final_flush(self.store.as_ref(), tail.batch(), Some(self.lease_token)).await;
@@ -969,7 +1032,7 @@ impl Memory {
                     session = %self.session,
                     "close: final tail flushed"
                 );
-                self.finish_close(&mut state).await
+                self.finish_close(&mut state, before_release).await
             }
             Err(err) => {
                 // The batch is NOT lost with the error. `tail`'s `Drop`
@@ -997,7 +1060,15 @@ impl Memory {
     /// Finish after both the task has been joined and the surviving log has
     /// been flushed. A panic still prevents us from vouching for the writes
     /// that close set aside, since any of them may be in the lost batch.
-    async fn finish_close(&self, state: &mut CloseState) -> Result<(), LamboError> {
+    ///
+    /// `before_release` is [`Memory::close_with`]'s step. It runs here, after
+    /// the receipts and before the result is recorded, and only when that
+    /// result is `Ok`.
+    async fn finish_close(
+        &self,
+        state: &mut CloseState,
+        before_release: Option<BeforeRelease<'_>>,
+    ) -> Result<(), LamboError> {
         debug_assert!(
             self.flush_handle.lock().is_none(),
             "close() finished with an un-joined flush task still in its slot"
@@ -1010,12 +1081,33 @@ impl Memory {
         };
         self.pipeline.settle_deferred(durability);
 
+        // #396: the caller's step, while the lease is still this handle's to
+        // release. Its number is 10 and the release's 11 in such a close; a
+        // close without one logs ten steps, as before. A result that is not
+        // `Ok` drops the step unpolled.
+        let total = CLOSE_STEPS + u8::from(before_release.is_some());
+        match before_release {
+            Some(before_release) if result.is_ok() => {
+                let step = CloseStep::start(&self.session, CLOSE_STEPS, total, "before_release");
+                before_release.await;
+                step.done();
+            }
+            Some(_) => tracing::info!(
+                session = %self.session,
+                step = CLOSE_STEPS,
+                step_name = "before_release",
+                "close: step {CLOSE_STEPS}/{total} before_release skipped (the close's result \
+                 is an error)"
+            ),
+            None => {}
+        }
+
         // Only the release is left, and it cannot change the result. Recorded
         // before the first `await` of that step, so a caller that drops this
         // close in it can still say what became of the tail (#395). Anything
         // that can change the result belongs above this line.
         let _ = self.close_verdict.set(state.verdict);
-        let step = CloseStep::start(&self.session, 10, "lease_release");
+        let step = CloseStep::start(&self.session, total, total, "lease_release");
         self.release_lease_once().await;
         state.finished = true;
         self.unregister_once();

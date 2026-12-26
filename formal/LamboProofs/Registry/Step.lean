@@ -77,7 +77,9 @@ the early-shutdown pre-arm and a close's second-signal escape;
 `ERASE_PERMIT_WAIT` and the erase's cut-off; an erase whose read-back finds
 the tombstone after an error; the `ExitProcess` wind-down; the write-behind
 log and the flush ladder (`Flush/`); how `build_attach` loads and checks the
-contract (`Contract/Reembed.lean`); a heartbeat's transient errors; and the
+contract (`Contract/Reembed.lean`); a heartbeat's transient errors;
+`Memory::refresh_own_lease` (#396), which only the CLI's `re-embed` calls, in
+a process that is no serve; and the
 lease row's expiry clock, folded into `rowLapse`. In this file a store call
 that outlives its caller's wait lands later only for `release_abandoned`
 (`aband`, `abandRun`): a close's release, `build_attach`'s release after a

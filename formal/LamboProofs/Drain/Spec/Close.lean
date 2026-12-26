@@ -7,7 +7,9 @@ dead-lettered set's bookkeeping with worker panics (`stepP`); and how the lookup
 counts (`lookupStreak`).
 
 Rust: `quiesce`, `abort_workers`, `settle_deferred` (`src/writeq/drain.rs`); `Memory::close`,
-`Memory::finish_close`, `Memory::close_fenced` (`src/memory/shutdown.rs`);
+whose body is `Memory::close_with`, `Memory::finish_close`, `Memory::close_fenced`
+(`src/memory/shutdown.rs`). The step a caller gives `close_with` (#396) runs after
+`settle_deferred` and answers no receipt, so it is not in the model;
 `consume_write_intent` (`src/graph/graph/mutation_log.rs`); `Graph::note_dead_lettered_intents`,
 `intent_dead_lettered`, `mark_consumed_unsettled`, `settled_write`
 (`src/graph/graph/unflushed.rs`); `FlushLoop::drain_and_flush` (`src/store/flush.rs`);

@@ -539,6 +539,109 @@ async fn close_after_flush_task_panic_only_flushes_the_surviving_tail() {
     }
 }
 
+/// #396: the step of `close_with` runs after the tail is durable and while
+/// the lease is still this handle's: at the step the store holds the tail
+/// and refuses another writer's acquire, and after the close the lease is
+/// free. The step's own refresh answers the token of the attach.
+#[tokio::test]
+async fn close_with_runs_its_step_between_the_final_flush_and_the_release() {
+    use crate::store::lease::{LeaseHolder, LeaseOutcome};
+    let store: Arc<dyn GraphStore> = Arc::new(MemoryStore::new());
+    let mem = memory_on(store.clone(), "step").await;
+    mem.set_root_goal(&["the tail"]).unwrap();
+    let session = SessionId::new("step");
+    let probe = LeaseHolder::for_this_process(&AgentId::new("probe"));
+    let acquire = || async {
+        let got = store
+            .acquire_lease(&session, &probe, Duration::from_secs(5))
+            .await
+            .unwrap();
+        if got.is_acquired() {
+            store.release_lease(&session, &probe).await.unwrap();
+        }
+        got
+    };
+
+    let seen = std::sync::OnceLock::new();
+    let step = async {
+        let durable = store
+            .load_session(&session)
+            .await
+            .is_ok_and(|s| s.root_goal == Some(serde_json::json!(["the tail"])));
+        let refused = matches!(acquire().await, LeaseOutcome::Held { .. });
+        let _ = seen.set((durable, refused, mem.refresh_own_lease().await));
+    };
+    mem.close_with(Some(Box::pin(step))).await.unwrap();
+
+    assert_eq!(
+        seen.into_inner(),
+        Some((true, true, crate::memory::LeaseCheck::Ours)),
+        "at the step: the tail durable, another writer refused, the lease ours"
+    );
+    assert!(acquire().await.is_acquired(), "released after the step");
+}
+
+/// #396: a close whose result is not `Ok` drops its step without starting
+/// it. The flush task panicked with a batch in hand, so the close saves the
+/// surviving tail, releases the lease and answers the panic error; a step
+/// that wrote "this tail is durable" beside it would say more than the close
+/// does.
+#[tokio::test(start_paused = true)]
+async fn close_with_drops_its_step_when_the_result_is_an_error() {
+    use super::replay::{HangingEmbedder, VectorSearchable};
+    let inner = Arc::new(MemoryStore::new());
+    let store = Arc::new(FlakyStore::new(
+        Arc::new(VectorSearchable(inner.clone())),
+        0,
+    ));
+    let mem = Memory::builder()
+        .session("step-after-panic")
+        .agent("agent-a")
+        .store(store.clone() as Arc<dyn GraphStore>)
+        .embedder(Arc::new(HangingEmbedder::new()) as Arc<dyn Embedder>)
+        .embedding_contract(contract("fixture", 1024))
+        .match_strategy(crate::types::MatchStrategy::Hybrid)
+        .flush_interval(Duration::from_secs(3600))
+        .build()
+        .await
+        .unwrap();
+    let agent = AgentId::new("agent-a");
+    mem.derive_async_as(
+        &agent,
+        &[("pending schema", ConceptType::Entity)],
+        &ParentOf::none(),
+        None,
+    )
+    .await
+    .unwrap();
+    let drained = Arc::new(tokio::sync::Notify::new());
+    let resume = Arc::new(tokio::sync::Notify::new());
+    mem.flush
+        .pause_next_drain(drained.clone(), resume.clone(), true);
+    tokio::time::timeout(Duration::from_secs(5), drained.notified())
+        .await
+        .expect("the background flusher took the write's intent");
+    mem.set_root_goal(&["surviving log"]).unwrap();
+    resume.notify_one();
+
+    let ran = std::sync::atomic::AtomicBool::new(false);
+    let step = async { ran.store(true, Ordering::SeqCst) };
+    let err = mem
+        .close_with(Some(Box::pin(step)))
+        .await
+        .expect_err("a panicked flush task lost the drained batch");
+    assert!(err.to_string().contains("flush task panicked"), "{err}");
+    let stored = inner
+        .load_session(&SessionId::new("step-after-panic"))
+        .await
+        .unwrap();
+    assert_eq!(stored.root_goal, Some(serde_json::json!(["surviving log"])));
+    assert!(
+        !ran.load(Ordering::SeqCst),
+        "the step must not run beside a close that answers an error"
+    );
+}
+
 /// Cancellation after joining the panicked task must preserve both the panic
 /// verdict and custody of the surviving tail for the next close.
 #[tokio::test(start_paused = true)]

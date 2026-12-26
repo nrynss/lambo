@@ -105,7 +105,13 @@ async fn an_acked_write_survives_a_clean_close_as_a_durable_intent_and_replays()
         .expect("ack");
     assert!(!submitted.dropped(), "the write must be ADMITTED");
 
-    mem1.close().await.expect("clean close");
+    // #396: also settled by the time the close runs its caller's step.
+    let step = async {
+        let answer = mem1.pipeline().lookup(&agent, submitted.receipt);
+        assert_eq!(answer.tag(), "intent_durable", "at the step");
+    };
+    let closed = mem1.close_with(Some(Box::pin(step))).await;
+    closed.expect("clean close");
     assert_eq!(
         mem1.pipeline().lookup(&agent, submitted.receipt).tag(),
         "intent_durable",

@@ -153,6 +153,13 @@
     a reference to that concept only once it is a durable name.
   - No name, row or concept is changed or removed, every reference by name
     resolves as before, and `names migrate` imports what it imported.
+- **`lambo re-embed` has a new exit status 1 (#396).** A full re-embed whose
+  rewrite landed now exits with status 1 when it finds that it lost the
+  session's writer lease before it could confirm the canary pin, or that the
+  session was erased meanwhile. It exited 0 before, because it did not look.
+  A script that treats status 1 as "nothing was written" must read the
+  message: the rewrite was durable, and the message names the holder, if there
+  is one, and the command to run, if there is anything to repair. See Fixed.
 - **Receipts.** A write queued by 0.17.0 that is ambiguous when this build
   applies it, or is a statement that only 0.17.0's name rule took, settles
   `failed` with the refusal. The writes behind it apply.
@@ -202,6 +209,11 @@
 - **Breaking (library API):** `mcp::ServeOptions` gains
   `feedback: Option<PathBuf>` (#380). A struct literal must name it;
   `..ServeOptions::new(..)` keeps compiling.
+- **Breaking (library API):** `cli::re_embed::Args` gains
+  `config: Option<PathBuf>` (#396), the path given with `--config`. The
+  commands that the report of `cli::re_embed::run` names carry it; `run` does
+  not read the file. A struct literal must name the field; `None` leaves the
+  flag out of the commands.
 - **Breaking (library API): `Memory::demote` answers a sentence that a durable
   name holds in a new way (#386).** Four things a caller can see:
   - The refusal is typed. A sentence whose key a durable name holds, and that
@@ -377,10 +389,81 @@
     at its shutdown as before, and so do the CLI and the library, since they
     never attach a session a second time after a release. Such a serve's
     release after a failed erase is counted like any other. `lambo re-embed`'s
-    release is #396.
+    release is the entry on #396 below.
   - A failed erase sends its release only when the store answered the erase
     with an error. When the store answered that another writer holds the
     session, nothing is sent, as before.
+- **`lambo re-embed` writes the canary pin before it gives up the session's
+  writer lease (#396).** A full re-embed closed its writer, which released the
+  lease, and only then embedded the canary phrases and replaced the pin. For
+  that time, up to about a minute, a writer of another build of the model
+  could attach to the session just rewritten, pass the canary against the old
+  pin, and stay attached after the pin was replaced, writing its vectors among
+  the new ones with nothing flagged. It needed two builds under one contract
+  name and an attach in that window; a serve that retries a pinned session
+  every 5 s could hit it. Found while modelling #304, not seen in use.
+  - The order is now: embed the concepts, embed the canary phrases, append the
+    rewrite, flush it, renew the lease, replace the pin, ask the store once
+    more whose the lease is, release. A writer attach reads the pin only once
+    it holds the lease, and the lease's token rises whenever another writer is
+    granted it. So when that last answer carries the token the command
+    attached with, no other writer held the session in between, and every
+    later writer of the session reads the pin after the swap.
+  - The lease can run out while the command closes, because the heartbeat
+    stops before the last flush. The command then reports what it found, after
+    the lines about the rewrite and the pin. Another writer holds the lease:
+    exit status 1 and the holder named. The lease is the command's own again
+    under a later token, because a writer came and went or it was released by
+    hand: exit status 1 and no holder to name. The session was erased: exit
+    status 1 and nothing left to repair in it. The store did not answer: a
+    warning, and the exit status is otherwise unchanged. Unless the session
+    was erased, the message says when there is nothing to do, and otherwise
+    which writer to stop and to run `lambo re-embed --rewrite-same-contract`
+    again. The pin is written in all four when it can be, also when the lease
+    was already lost before the pin write, because the rewrite is durable and
+    the old pin is wrong whoever holds the lease. When it was not written, the
+    line about the pin names the one repair that covers both. A loss that only
+    the look before the pin write saw, because the store did not answer the
+    one after it, is exit status 1 too; the message then says that it is not
+    known who holds the lease now.
+  - Every command that these messages name carries the `--config` path of the
+    run, quoted for a shell, and one line asks for the same directory and
+    environment. A command without it could reach a session of the same name
+    in another store.
+  - A close that fails is still exit status 1, and now says more than the
+    store's error: that it is not known whether the rewrite reached the store,
+    that the pin was not written, and which command to run. The advice is
+    right in both cases: the same command again, and for a migration that is
+    then refused because the rewrite did land, the in-place one. When the
+    session was erased meanwhile, it says so instead.
+  - Not changed: `--missing-only` and `[embedder] canary = "off"` pin nothing.
+    A pin that cannot be written keeps its outcome: canary phrases that could
+    not be embedded, a store that fails the write, and a pin row that kept
+    changing are a warning with exit status 0 while the lease was not lost,
+    and a pin that another build wrote during the rewrite is left in place
+    with exit status 1. Once the store has confirmed the rewrite the lease is
+    released, whatever became of the pin. After a last flush that failed (also
+    when it landed and only the answer was lost), a release that the store did
+    not take, a crash or a panic, it runs out 45 seconds after its last
+    renewal, as before.
+  - What is left. In those cases, when the close fails although the store
+    made the rewrite durable, and when the process stops between the flush
+    and the pin, the lease is released or runs out with the old pin over the
+    new vectors, and a writer of the old build passes the canary. Under
+    `canary = "warn"` a writer of another build attaches whatever the pin
+    says: with a warning, or with none if a check against that pin passed less
+    than 10 minutes ago. A writer of another session under the contract holds
+    another lease and can read the old pin at any time. The pin step has no
+    time limit of its own: a store that never answers one of its calls leaves
+    the command waiting. That does not keep the lease, which runs out 45
+    seconds after its last renewal, and another writer can then take it.
+  - The command's summary and `lambo re-embed --help` said that the rewrite
+    flushes "as ONE transaction with this writer's lease release". It never
+    did: the flush is one transaction that the lease token fences, and the
+    release is a separate store call after it. Both texts now say so.
+  - Library: `embed::canary::repin` is unchanged. `lambo re-embed` no longer
+    calls it. `cli::re_embed::Args` has a new field; see
+    Upgrading from 0.17.0.
 - **`Memory::demote` stores a whole chunk or nothing (#386).** It inserted one
   `Observation` per sentence with no transaction and no look at the durable
   names. A sentence with the key of a durable name was refused by the insert,
@@ -696,16 +779,19 @@
     a rename must reproduce both pins. Vectors written after an admitted rename
     are near the pin, not in its space, so a second rename need not reproduce
     them.
-  - `formal/LamboProofs/Contract/Repin/Planned.lean` (#396): the pin is swapped
+  - `formal/LamboProofs/Contract/PinLease.lean` (#396): the pin is swapped
     after the flush and before the release, and a refresh that answers the
     re-embed's own token shows that no other writer held the lease in between,
     so each writer admitted since read the pin after the swap
     (`pinned_before_admitted`, on the new `Lease.refresh_same_token_unbroken`;
-    `stale_flush_no_pin`). Otherwise the command says so: another writer holds
-    the lease, or one came and went (exit 1 for both), or the store does not
-    answer (a warning, exit 0). Whatever keeps the swap from landing after the
-    flush (a crash, a swap refused or failed, canaries that cannot be embedded)
-    still leaves the old pin over the new vectors.
+    `stale_flush_no_pin`). It was a planned rule
+    (`Contract/Repin/Planned.lean`) and is now the model of the pin step of
+    `lambo re-embed` (`src/cli/re_embed.rs`, `Memory::close_with`). Otherwise
+    the command says so: another writer holds the lease, or one came and went
+    (exit 1 for both), or the store does not answer (a warning, exit 0).
+    Whatever keeps the swap from landing after the flush (a crash, a swap
+    refused or failed, canaries that cannot be embedded) still leaves the old
+    pin over the new vectors.
   - `formal/LamboProofs/Registry/Late.lean` (#395): the releases of a
     detach, a failed erase and a failed load can land after their caller has
     gone on. It was a planned rule (`Registry/Planned.lean`) and is now the

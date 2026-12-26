@@ -43,8 +43,10 @@ not realizable; the theorems hold of every run. The erased answer is an input
 (that a wrong "not erased" never writes rests on the adapters' commit-time
 fence, `erase::check_fence`, not modelled). Not modelled: read-access drains
 (#30), the `mutation_epoch` and GC-mark carry, the unflushed set (#60), what
-`publish_stats` writes, writes landing during a cycle, and `Memory::close`'s
-own final flush beyond the `closeOk` outcome.
+`publish_stats` writes, writes landing during a cycle, `Memory::close`'s
+own final flush beyond the `closeOk` outcome, and the step a caller gives
+`Memory::close_with` (#396), which runs after that flush, only when the
+close's result is `Ok`, and cannot change the result.
 -/
 
 namespace Lambo.Flush

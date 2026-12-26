@@ -63,32 +63,89 @@
 //! That check refuses before anything is written. The pin itself is written
 //! after the rewrite, which can take long, and other writers write the same
 //! row meanwhile: a writer attach pins it or rewrites its bookkeeping, and
-//! another re-embed replaces it. So the re-pin
-//! ([`crate::embed::canary::repin`], #304) reads the row again after the
-//! rewrite, judges that row, and replaces it only if it is still the row it
-//! judged. A pin the live embedder reproduces, or a row with no usable pin,
-//! is replaced. A pin it does not reproduce is replaced with
-//! `--repin-canary` (with the same line about the other sessions). Without
-//! the flag, such a pin can only have been written during the rewrite (the
-//! check above refuses otherwise) and is left in place: the command then
-//! exits 1 after its durable rewrite and names the two repairs. Until one of
-//! them has run, the session must not be attached with the build that pin
-//! was taken from: the canary compares the pin with the live embedder, never
-//! with a session's vectors, so it would pass there.
+//! another re-embed replaces it. So the pin step (`canary::swap`, #304)
+//! reads the row again after the rewrite, judges that row, and replaces it
+//! only if it is still the row it judged. A pin the live embedder
+//! reproduces, or a row with no usable pin, is replaced. A pin it does not
+//! reproduce is replaced with `--repin-canary` (with the same line about the
+//! other sessions). Without the flag, such a pin can only have been written
+//! during the rewrite (the check above refuses otherwise) and is left in
+//! place: the command then exits 1 after its durable rewrite and names the
+//! two repairs. Until one of them has run, the session must not be attached
+//! with the build that pin was taken from: the canary compares the pin with
+//! the live embedder, never with a session's vectors, so it would pass
+//! there.
 //!
-//! Not covered (#396): the writer lease is released before the pin is
-//! written, so a writer of another build can attach to the rewritten session
-//! in between, verify against the pin still there, and stay attached after
-//! this run replaces it.
+//! # The pin is written before the lease is released (#396)
+//!
+//! A writer attach reads the pin only once it holds the session's lease. So
+//! the order is: embed the concepts, embed the canaries
+//! (`canary::prepare`, while the heartbeat still runs), append the rewrite,
+//! and close with one step of this command's between the close's final
+//! flush and its lease release (`Memory::close_with`). The step runs only
+//! when the close's result is `Ok`. It renews the lease, swaps the pin, and
+//! refreshes the lease once more. The lease's token rises whenever another
+//! writer is granted it, so an answer at the token of this run's attach
+//! says that no other writer held the session from the attach to that
+//! moment: every later writer of the session reads the pin after the swap.
+//! Which pin it reads then is not said: another session's re-embed can
+//! replace it again.
+//!
+//! Once the store has confirmed the rewrite the lease is released, whatever
+//! the step did. A close whose last flush failed (also when it landed and
+//! only the answer was lost) keeps the lease on purpose, because such a
+//! close can be tried again. After it, a release that the store did not
+//! take, a crash or a panic, the lease lapses 45 s after its last renewal
+//! (`LEASE_TTL`).
+//!
+//! The second refresh has four other answers, and the pin step's own result
+//! is reported beside each (`Report`):
+//!
+//! * another writer holds the lease (it lapsed during the close: the
+//!   heartbeat stops before the flush join and the final flush): exit 1,
+//!   naming the holder;
+//! * the session was erased meanwhile: exit 1, and nothing is left to
+//!   repair in it;
+//! * the lease is this run's again at another token, so a writer came and
+//!   went, or an operator released the lease by hand: exit 1, with no
+//!   holder to name;
+//! * the store did not answer: a warning, and the exit status the pin step
+//!   gives. If the refresh before the swap had already found the lease
+//!   lost, that counts, as one of the cases above. What it found is then
+//!   told as seen before: who holds the lease now is not known.
+//!
+//! A lease the first refresh finds lost does not stop the swap: the rewrite
+//! is durable, so the old pin is wrong whoever holds the lease. Canaries
+//! that could not be embedded leave nothing to swap; the step then only
+//! asks about the lease.
+//!
+//! Not covered: whatever keeps the swap from landing after the flush leaves
+//! the old pin over the new vectors, and the lease is then released or
+//! lapses. That is a crash between the flush and the swap, a close that
+//! failed although its flush landed (the store's answer was lost), a swap
+//! that is refused (the row holds a pin this run may not replace) or fails,
+//! and canaries that could not be embedded. All but the crash are reported,
+//! each with its repair. Writers of the store's other sessions under the
+//! contract hold other leases and read the pin at any time. And under
+//! `canary = "warn"` a writer of another build attaches whatever the pin
+//! says: with a warning, or with none when a check against that pin passed
+//! in the last 10 minutes (`CanaryVerdict::RecentlyVerified`).
+//!
+//! The step is not bounded: a store that never answers one of its calls
+//! hangs the command. That does not keep the lease. The heartbeat has
+//! stopped, so the lease lapses 45 s after its last renewal while the command
+//! still waits, and another writer can take it.
 
 use std::sync::Arc;
 
 use super::caps::{check_size_cli, require_nonempty, CliError};
-use super::{close_writer, map_writer_err};
+use super::{close_writer, close_writer_with, map_writer_err};
+use crate::embed::canary::{self, CanaryMode, PreparedPin, Repin, CANARY_MIN_COSINE};
 use crate::embed::Embedder;
-use crate::memory::Memory;
+use crate::memory::{LeaseCheck, Memory};
 use crate::resolve::ResolvedBackends;
-use crate::types::{EmbeddingContract, NodeId};
+use crate::store::erase::{is_erased_holder, read_tombstone, Tombstone};
+use crate::types::{EmbeddingContract, LamboError, NodeId};
 
 /// Parsed `re-embed` flags.
 pub struct Args {
@@ -124,6 +181,11 @@ pub struct Args {
     /// refused before it writes, because the store's other sessions under
     /// that contract rest on the pin.
     pub repin_canary: bool,
+    /// The `lambo.toml` given with `--config`, `None` without the flag. The
+    /// run reads nothing from it (`backends` is resolved already); the
+    /// commands its report names carry the flag, so that they reach the same
+    /// store (#396).
+    pub config: Option<std::path::PathBuf>,
 }
 
 /// Run the re-embed migration for one session.
@@ -243,6 +305,11 @@ pub async fn run(backends: ResolvedBackends, args: Args) -> Result<String, CliEr
     // Every path below — success or any mid-run abort — funnels into
     // close_writer at the end of this function: a failed migration
     // must release the writer lease immediately, not hold it to TTL.
+    //
+    // #396: `pin` is the canaries of the live embedder, embedded by
+    // `rewrite_all` after the concepts and before it appends anything. Set
+    // only by a full rewrite with the canary on.
+    let mut pin: Option<Result<PreparedPin, LamboError>> = None;
     let out = if !args.missing_only && images.with_vector > 0 && !args.drop_image_vectors {
         let n = images.with_vector;
         Err(CliError::Runtime(format!(
@@ -317,6 +384,7 @@ pub async fn run(backends: ResolvedBackends, args: Args) -> Result<String, CliEr
                 &concepts,
                 args.drop_image_vectors,
                 args.rewrite_same_contract,
+                (canary_mode != CanaryMode::Off).then_some(&mut pin),
             )
             .await
             .map(|out| out + &images.skipped_note()),
@@ -324,115 +392,509 @@ pub async fn run(backends: ResolvedBackends, args: Args) -> Result<String, CliEr
     };
     // #176: a full rewrite moved this session into the live space (or
     // rewrote it in place), so the store's canary is pinned again from the
-    // live embedder — after the rewrite is durable, never before. A backfill
+    // live embedder: after the rewrite is durable, never before. A backfill
     // changes no space.
-    let full_rewrite = out.is_ok() && !args.missing_only && total > 0;
-    let out = close_writer(mem, out).await?;
-    if !full_rewrite || canary_mode == crate::embed::canary::CanaryMode::Off {
-        return Ok(out);
+    //
+    // #396: and before the lease is released. A writer attach reads the pin
+    // only once it holds the session's lease, so the swap is a step of the
+    // close, between its final flush and its release, and runs only when the
+    // close's result is `Ok` (the rewrite is durable). The close stopped the
+    // heartbeat long before, so the step renews the lease, swaps, and asks
+    // once more whose the lease is: the same token as at the attach says
+    // that no other writer held the session in between.
+    //
+    // A rewrite that failed has no such step. One whose canaries could not
+    // be embedded has no pin to swap, and still asks about the lease: a
+    // writer that took it needs stopping before the repair.
+    let pin = match pin {
+        Some(pin) if out.is_ok() => pin,
+        _ => return close_writer(mem, out).await,
+    };
+    let stepped = std::sync::OnceLock::new();
+    let step: crate::memory::BeforeRelease<'_> = {
+        let (mem, store, stepped) = (&mem, store.as_ref(), &stepped);
+        let replace_unconfirmed = args.repin_canary;
+        Box::pin(async move {
+            let renewed = mem.refresh_own_lease().await;
+            // #304: the pin is read again here, after the rewrite, and
+            // replaced only by a swap of that read. `repin_guard` judged the
+            // row before anything was written; this judges the row that is
+            // replaced, which a writer attach or another re-embed may have
+            // written since. A lease the renewal found lost does not stop
+            // it: the rewrite is durable, so the old pin is wrong whoever
+            // holds the lease. The loss is reported below.
+            let swapped = match pin {
+                Ok(prepared) => canary::swap(store, &prepared, replace_unconfirmed).await,
+                Err(e) => Err(e),
+            };
+            let confirmed = mem.refresh_own_lease().await;
+            let _ = stepped.set((swapped, LeaseVerdict::of(renewed, confirmed)));
+        })
+    };
+    let report = Report {
+        args: &args,
+        no_vector: concepts.is_empty(),
+    };
+    let rewritten = match close_writer_with(&mem, out, Some(step)).await {
+        Ok(rewritten) => rewritten,
+        // The rewrite's own result was `Ok`, so this is the close's error.
+        Err(e) => {
+            let erased = tokio::time::timeout(
+                ERASED_LOOK_TIMEOUT,
+                read_tombstone(store.as_ref(), mem.session()),
+            )
+            .await
+                == Ok(Tombstone::Yes);
+            return Err(report.close_failed(&e, erased));
+        }
+    };
+    let (swapped, lease) = stepped.into_inner().unwrap_or_else(|| {
+        // Not reached: a close that answers `Ok` has run its step.
+        let e = "embedder canary: the close did not run the pin step";
+        (Err(LamboError::Config(e.to_string())), LeaseVerdict::Kept)
+    });
+    report.finish(rewritten, swapped, lease)
+}
+
+/// How long a full rewrite whose close failed waits for the store to say
+/// whether the session was erased. The store may be the reason the close
+/// failed, and without an answer the message is the ordinary one.
+const ERASED_LOOK_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// #396: whether the re-embed still held its session's lease once the pin
+/// step was over, from the two refreshes around the swap.
+enum LeaseVerdict {
+    /// The refresh after the swap answered the token of the attach.
+    Kept,
+    /// Another writer held the lease at the last refresh that the store
+    /// answered; its holder string.
+    LostTo {
+        holder: String,
+        unanswered: Unanswered,
+    },
+    /// The session was erased: its lease row is the erasure tombstone.
+    Erased,
+    /// The lease is this run's again at another token: a writer came and
+    /// went, or an operator released the lease by hand
+    /// ([`crate::store::lease::OPERATOR_OVERRIDE`]). There is none to name.
+    Retaken {
+        attached: u64,
+        now: u64,
+        unanswered: Unanswered,
+    },
+    /// The store did not answer the refresh after the swap, and the one
+    /// before it had not found the lease lost; the store's error.
+    Unknown(String),
+}
+
+/// The store's error, when the loss was seen by the refresh before the swap
+/// and the store did not answer the one after it: then it is not known who
+/// holds the lease now.
+type Unanswered = Option<String>;
+
+impl LeaseVerdict {
+    /// The refresh after the swap decides. Where the store did not answer
+    /// it, a loss the refresh before the swap already found still counts:
+    /// the token never comes back.
+    fn of(renewed: LeaseCheck, confirmed: LeaseCheck) -> Self {
+        let (seen, unanswered) = match (confirmed, renewed) {
+            (LeaseCheck::Unanswered(e), LeaseCheck::Ours | LeaseCheck::Unanswered(_)) => {
+                return Self::Unknown(e);
+            }
+            (LeaseCheck::Unanswered(e), lost) => (lost, Some(e)),
+            (answered, _) => (answered, None),
+        };
+        match seen {
+            LeaseCheck::Ours => Self::Kept,
+            // An erased session stays erased, so an older answer counts.
+            LeaseCheck::HeldBy(holder) if is_erased_holder(&holder) => Self::Erased,
+            LeaseCheck::HeldBy(holder) => Self::LostTo { holder, unanswered },
+            LeaseCheck::Retaken { attached, now } => Self::Retaken {
+                attached,
+                now,
+                unanswered,
+            },
+            LeaseCheck::Unanswered(e) => Self::Unknown(e),
+        }
     }
-    // #304: the pin is read again here, after the rewrite, and replaced only
-    // by a swap of that read. `repin_guard` judged the row before anything
-    // was written; this judges the row that is replaced, which a writer
-    // attach or another re-embed may have written since.
-    use crate::embed::canary::{repin, Repin, CANARY_MIN_COSINE};
-    // A session with no text concept holds no vector after a full rewrite
-    // (its image vectors were dropped, or there were none), and
-    // --rewrite-same-contract refuses it (`contract_refusal`). So its pin is
-    // repaired from another session, and it has nothing to mix.
-    let no_vector = concepts.is_empty();
-    let from_another_session = format!(
-        "run `lambo re-embed --rewrite-same-contract --repin-canary --session <other session> \
-         --agent {}` on another session under this contract that holds a vector. If there is \
-         none, attach this one under canary = \"warn\", derive a text concept, and run that \
-         command on it",
-        args.agent,
-    );
-    match repin(
-        store.as_ref(),
-        embedder.as_ref(),
-        &live_contract,
-        args.repin_canary,
-    )
-    .await
-    {
-        // #304: as below, for a session whose rewrite left it no vector.
-        Ok(Repin::Kept { min_cosine, worst }) if no_vector => Err(CliError::Runtime(format!(
-            "{out}\nerror: session '{session}' is durably under the live contract and holds no \
-             vector, but the embedder canary was not pinned again. The store's pin for this \
-             contract is now one the live embedder does not reproduce (canary {worst} has cosine \
-             {min_cosine:.5}, below {CANARY_MIN_COSINE}), which it was not when this run checked \
-             before writing, so another build of the model pinned it meanwhile. The pin was left \
-             as it is. To keep the other build, switch to it: this session has no vector to \
-             rewrite. To keep this embedder, {from_another_session}, then re-embed the store's \
-             other sessions under this contract with --rewrite-same-contract.",
-            session = args.session,
-        ))),
-        // The canary is store-wide per contract. A re-pin over a pin the
-        // live embedder did not reproduce (--repin-canary; the drift the
-        // canary exists for) leaves the store's other sessions under that
-        // contract in the pinned embedder's space, and after this pin
-        // nothing flags them any more: say so. The line follows the row
-        // replaced, not what `repin_guard` saw before the rewrite.
-        Ok(Repin::Replaced { unconfirmed: true }) => Ok(format!(
-            "{out}\nembedder canary pinned again for the live contract, replacing a pin the \
-             live embedder did not reproduce (--repin-canary). Any other session in this \
-             store under the same contract still holds vectors from the embedder that pin \
-             recorded, and the canary no longer flags it: re-embed each of them with \
-             --rewrite-same-contract"
-        )),
-        Ok(Repin::Replaced { unconfirmed: false }) => Ok(format!(
-            "{out}\nembedder canary pinned again for the live contract"
-        )),
-        // #304: the store's pin is one the live embedder does not reproduce,
-        // and it was not when this run checked before writing (that check
-        // refuses), so it was written during the rewrite. It was never
-        // judged by this run's operator, so it is not replaced. The rewrite
-        // is already durable: this is a failure that wrote, and it says what
-        // state the store is in.
-        Ok(Repin::Kept { min_cosine, worst }) => Err(CliError::Runtime(format!(
-            "{out}\nerror: the rewrite of session '{session}' is durable and its vectors are \
-             the live embedder's, but the embedder canary was not pinned again. The store's \
-             pin for this contract is now one the live embedder does not reproduce (canary \
-             {worst} has cosine {min_cosine:.5}, below {CANARY_MIN_COSINE}), which it was not \
-             when this run checked before writing, so another build of the model pinned it \
-             meanwhile. The pin was left as it is. Do not attach session '{session}' with that \
-             other build until one of the two repairs below has run: it passes the canary \
-             there, and its writer would mix its vectors with the ones just written, with \
-             nothing flagged. To keep this embedder, run `lambo re-embed \
-             --rewrite-same-contract --repin-canary --session {session} --agent {agent}`, \
-             then re-embed the store's other sessions under this contract with \
-             --rewrite-same-contract. To keep the other build, switch to it and run `lambo \
-             re-embed --rewrite-same-contract --session {session} --agent {agent}`.",
-            session = args.session,
-            agent = args.agent,
-        ))),
-        // #296: the rewrite is durable but this run did not pin. #304: a
-        // re-pin whose swap kept being refused ends here too, and then
-        // another writer changed the row after this run last read it, so
-        // which pin the store holds is not known here. If it is another
-        // build's, this embedder is refused under canary = "verify" and that
-        // build is not, so name both consequences and the exact recovery.
-        Err(e) if no_vector => Ok(format!(
-            "{out}\nwarning: the embedder canary could not be pinned again ({e}). The session is \
-             durably under the live contract and holds no vector. Whether the store's pin for \
-             this contract is the live embedder's is not known: if it was taken from another \
-             build, every writer attach with this embedder under canary = \"verify\" is refused. \
-             In that case, once the embedder answers, {from_another_session}."
-        )),
-        Err(e) => Ok(format!(
-            "{out}\nwarning: the embedder canary could not be pinned again ({e}). The \
-             rewrite is durable, but whether the store's pin for this contract is the live \
-             embedder's is not known, and the next writer attach compares against it. If it was \
-             taken from another build, every writer attach with this embedder under canary = \
-             \"verify\" is refused, while that build passes the canary and would mix its vectors \
-             with the ones just written. So do not attach session '{session}' with another build \
-             until the canary is pinned again: once the embedder answers, rerun `lambo re-embed \
-             --rewrite-same-contract --repin-canary --session {session} --agent {agent}` to \
-             rewrite this session again and pin the canary.",
-            session = args.session,
-            agent = args.agent,
-        )),
+}
+
+/// #396: what a full rewrite says once its close is over.
+///
+/// The pin and the lease each have an outcome of their own, and every pair
+/// of them can happen. So each gets a line that states its own facts, and
+/// the repair of the session is named once: by the pin's line when the pin
+/// is not the live embedder's, since that repair rewrites the session and so
+/// covers what a lost lease may have done to it, and by the lease's line
+/// otherwise. An erased session has nothing to repair, and no line names a
+/// command for it.
+struct Report<'a> {
+    args: &'a Args,
+    /// The rewrite left the session no vector: it has no text concept, and
+    /// its image vectors were dropped, or there were none. Then
+    /// `--rewrite-same-contract` refuses it ([`contract_refusal`]), so the
+    /// pin is repaired from another session.
+    no_vector: bool,
+}
+
+impl Report<'_> {
+    /// A `lambo re-embed` of this session by this agent, to be pasted into a
+    /// shell.
+    fn command(&self, flags: &[&str]) -> String {
+        self.command_on(&shell_word(&self.args.session), flags)
+    }
+
+    /// [`Report::command`] on `session`, one word of a shell or a
+    /// placeholder. The `--config` of this run goes with it: without it the
+    /// command could reach another store that holds a session of this name.
+    fn command_on(&self, session: &str, flags: &[&str]) -> String {
+        let flags: String = flags.iter().map(|f| format!("{f} ")).collect();
+        let config = match self.args.config.as_deref().map(std::path::Path::to_str) {
+            None => String::new(),
+            Some(Some(path)) => format!(" --config {}", shell_word(path)),
+            Some(None) => " --config <path>".to_string(),
+        };
+        format!(
+            "lambo re-embed {flags}--session {session} --agent {}{config}",
+            shell_word(&self.args.agent)
+        )
+    }
+
+    /// The last line of a report that names a command: what the command
+    /// line does not carry.
+    fn note(&self, switches_build: bool) -> String {
+        let mut note = "note: run each command named above in the same directory and with the \
+                        same environment variables as this one. LAMBO_* variables can choose the \
+                        store and the embedder too."
+            .to_string();
+        if switches_build {
+            note.push_str(" For the other build, change only the embedder settings.");
+        }
+        if self
+            .args
+            .config
+            .as_deref()
+            .is_some_and(|p| p.to_str().is_none())
+        {
+            note.push_str(
+                " <path> stands for the path this command was given with --config: it is not \
+                 valid UTF-8, so it is not printed.",
+            );
+        }
+        note
+    }
+
+    /// The repair of the store's pin for a session that holds no vector.
+    fn repair_elsewhere(&self) -> String {
+        let command = self.command_on(
+            "<other session>",
+            &["--rewrite-same-contract", "--repin-canary"],
+        );
+        format!(
+            "run `{command}` on another session under this contract that holds a vector. If \
+             there is none, attach this one under canary = \"warn\", derive a text concept, and \
+             run that command on it"
+        )
+    }
+
+    /// The run's result after a close that answered `Ok`: the rewrite's own
+    /// lines, the pin's line, and the lease's line unless the lease was
+    /// kept. A pin that was left in place and a lost lease are failures that
+    /// wrote. A pin that could not be written and a store that did not
+    /// answer about the lease are warnings.
+    fn finish(
+        &self,
+        rewritten: String,
+        pin: Result<Repin, LamboError>,
+        lease: LeaseVerdict,
+    ) -> Result<String, CliError> {
+        let session = &self.args.session;
+        let again = self.command(&["--rewrite-same-contract"]);
+        let again_and_repin = self.command(&["--rewrite-same-contract", "--repin-canary"]);
+        let other_session = self.repair_elsewhere();
+        let pinned = matches!(pin, Ok(Repin::Replaced { .. }));
+        let mut failed = matches!(pin, Ok(Repin::Kept { .. }));
+        let note = self.note(failed && !self.no_vector);
+
+        let erased = matches!(lease, LeaseVerdict::Erased);
+        let not_pinned = |kind: &str, fact: String, repair: String| {
+            if erased {
+                format!("{kind}: {fact}")
+            } else {
+                format!(
+                    "{kind}: the rewrite of session '{session}' is durable, but {fact} {repair}"
+                )
+            }
+        };
+        let pin_line = match pin {
+            Ok(Repin::Replaced { unconfirmed: false }) => {
+                "embedder canary pinned again for the live contract".to_string()
+            }
+            // The canary is store-wide per contract. A re-pin over a pin the
+            // live embedder did not reproduce (--repin-canary; the drift the
+            // canary exists for) leaves the store's other sessions under
+            // that contract in the pinned embedder's space, and after this
+            // pin nothing flags them any more: say so. The line follows the
+            // row replaced, not what `repin_guard` saw before the rewrite.
+            Ok(Repin::Replaced { unconfirmed: true }) => {
+                "embedder canary pinned again for the live contract, replacing a pin the live \
+                 embedder did not reproduce (--repin-canary). Any other session in this store \
+                 under the same contract still holds vectors from the embedder that pin \
+                 recorded, and the canary no longer flags it: re-embed each of them with \
+                 --rewrite-same-contract"
+                    .to_string()
+            }
+            // #304: the store's pin is one the live embedder does not
+            // reproduce, and it was not when this run checked before writing
+            // (that check refuses), so it was written during the rewrite. It
+            // was never judged by this run's operator, so it is not
+            // replaced. Until it is repaired that other build would pass the
+            // canary over this run's vectors: the canary compares the pin
+            // with the live embedder, never with a session's vectors.
+            Ok(Repin::Kept { min_cosine, worst }) => not_pinned(
+                "error",
+                format!(
+                    "the embedder canary was not pinned again. The store's pin for this contract \
+                     is now one the live embedder does not reproduce (canary {worst} has cosine \
+                     {min_cosine:.5}, below {CANARY_MIN_COSINE}). That was not so when this \
+                     command checked, before it wrote anything, so another build of the model \
+                     pinned it meanwhile. That pin was left as it is."
+                ),
+                if self.no_vector {
+                    format!(
+                        "After the rewrite the session holds no vector, so there is none to mix. \
+                         To keep the other build, make it the configured embedder: there is \
+                         nothing to rewrite. To keep this embedder, {other_session}. Then \
+                         re-embed the store's other sessions under this contract with \
+                         --rewrite-same-contract."
+                    )
+                } else {
+                    format!(
+                        "Do not attach session '{session}' with that other build until one of \
+                         these two repairs has run: the canary would let it in, and it would mix \
+                         its vectors with the ones just written, with nothing flagged. To keep \
+                         this embedder, run `{again_and_repin}`, then re-embed the store's other \
+                         sessions under this contract with --rewrite-same-contract. To keep the \
+                         other build, keep the store, make that build the configured embedder, \
+                         and run `{again}`."
+                    )
+                },
+            ),
+            // #296: the canaries could not be embedded, or the store failed
+            // the swap. #304: or the swap kept being refused, and then
+            // another writer changed the row after this run last read it. In
+            // none of them is it known here which pin the store holds.
+            Err(e) => not_pinned(
+                "warning",
+                format!("the embedder canary could not be pinned again ({e})."),
+                if self.no_vector {
+                    format!(
+                        "After the rewrite the session holds no vector, so there is none to mix. \
+                         Whether the store's pin for this contract is the live embedder's is not \
+                         known. If it was taken from another build of the model, a writer with \
+                         this embedder is refused under canary = \"verify\". To pin the canary \
+                         once the cause above is gone, {other_session}."
+                    )
+                } else {
+                    format!(
+                        "Whether the store's pin for this contract is the live embedder's is not \
+                         known. If it was taken from another build of the model, that build \
+                         passes the canary and would mix its vectors with the ones just written, \
+                         and a writer with this embedder is refused under canary = \"verify\". So \
+                         do not attach session '{session}' with another build until the canary is \
+                         pinned again. Once the cause above is gone, run `{again_and_repin}`, \
+                         which rewrites the session's vectors again and pins the canary."
+                    )
+                },
+            ),
+        };
+
+        let lost = "this command lost the writer lease";
+        let durable = "after the rewrite was durable";
+        // Whether the lease is known to be lost, what else is known, and
+        // which writer to stop first.
+        let (is_lost, fact, stop) = match lease {
+            LeaseVerdict::Kept => {
+                let said = format!("{rewritten}\n{pin_line}");
+                return match (pinned, failed) {
+                    (true, _) => Ok(said),
+                    (false, false) => Ok(format!("{said}\n{note}")),
+                    (false, true) => Err(CliError::Runtime(format!("{said}\n{note}"))),
+                };
+            }
+            LeaseVerdict::Erased => {
+                return Err(CliError::Runtime(format!(
+                    "{rewritten}\n{pin_line}\nerror: session '{session}' was erased (lambo \
+                     erase-session) while this command closed, {durable}. Its vectors are gone \
+                     with it, so there is nothing left to repair in this session."
+                )));
+            }
+            LeaseVerdict::LostTo {
+                holder,
+                unanswered: None,
+            } => (
+                true,
+                format!(
+                    "{lost} of session '{session}' while it closed, {durable}: {holder} holds the \
+                     lease now."
+                ),
+                Some("that writer"),
+            ),
+            LeaseVerdict::LostTo {
+                holder,
+                unanswered: Some(e),
+            } => (
+                true,
+                format!(
+                    "{lost} of session '{session}' while it closed, {durable}: {holder} held it \
+                     when the store last answered. The store did not answer when asked again \
+                     ({e}), so it is not known who holds the lease now."
+                ),
+                Some("any other writer of the session"),
+            ),
+            LeaseVerdict::Retaken {
+                attached,
+                now,
+                unanswered,
+            } => {
+                let (when, since) = match &unanswered {
+                    None => ("now", String::new()),
+                    Some(e) => (
+                        "when the store last answered",
+                        format!(
+                            " The store did not answer when asked again ({e}), so another writer \
+                             may have taken the lease since."
+                        ),
+                    ),
+                };
+                (
+                    true,
+                    format!(
+                        "{lost} of session '{session}' while it closed, {durable}, and then got \
+                         it back (lease token {attached} before, {now} {when}). Another writer \
+                         took the lease and gave it up again, or it was released by hand, so \
+                         there is no holder to name.{since}"
+                    ),
+                    unanswered.map(|_| "any other writer of the session"),
+                )
+            }
+            LeaseVerdict::Unknown(e) => (
+                false,
+                format!(
+                    "the store did not answer when this command asked whether it still held the \
+                     writer lease of session '{session}' ({e}), so another writer may have taken \
+                     it."
+                ),
+                Some("any other writer of the session"),
+            ),
+        };
+        failed |= is_lost;
+        let kind = if is_lost { "error" } else { "warning" };
+        let risk = "The canary may have let a writer of another build of the model attach in that \
+                    time, and such a writer may write its own vectors into the session.";
+        let action = if pinned {
+            let stop = stop.map_or(String::new(), |who| format!("stop {who} and "));
+            let none = if self.no_vector {
+                " If that answers that the session holds no vector, there is nothing to repair."
+            } else {
+                ""
+            };
+            format!(
+                "If every writer of this session runs the same build of the model as this \
+                 command, there is nothing to do. Otherwise {stop}run `{again}`, which rewrites \
+                 the session's vectors again and pins the canary.{none}"
+            )
+        } else {
+            let stop = stop.map_or(String::new(), |who| format!("Stop {who} first. "));
+            if self.no_vector {
+                format!(
+                    "{stop}After the repair above, also run `{again}`. If that answers that the \
+                     session holds no vector, there is nothing more to repair."
+                )
+            } else {
+                format!(
+                    "{stop}The repair above covers this too: it rewrites the session's vectors \
+                     again."
+                )
+            }
+        };
+        let said = format!("{rewritten}\n{pin_line}\n{kind}: {fact} {risk} {action}\n{note}");
+        if failed {
+            Err(CliError::Runtime(said))
+        } else {
+            Ok(said)
+        }
+    }
+
+    /// The run's result after a close that failed, `close` being its error.
+    /// The flush that carried the rewrite may have landed all the same (the
+    /// store committed it and the answer was lost), so the session is under
+    /// the old contract or under the live one, and the command to run
+    /// depends on which. The first one named answers that question: over a
+    /// rewrite that did not land it is right, and over one that did it is
+    /// refused before it writes, by [`contract_refusal`].
+    fn close_failed(&self, close: &CliError, erased: bool) -> CliError {
+        let session = &self.args.session;
+        if erased {
+            return CliError::Runtime(format!(
+                "session '{session}' was erased (lambo erase-session) while this command ran. The \
+                 embedder canary was not pinned again. There is nothing left to repair in this \
+                 session."
+            ));
+        }
+        let in_place = self.args.rewrite_same_contract;
+        let mut flags = Vec::new();
+        if self.args.repin_canary {
+            flags.push("--repin-canary");
+        }
+        if self.args.drop_image_vectors {
+            flags.push("--drop-image-vectors");
+        }
+        let same_contract: Vec<&str> = ["--rewrite-same-contract"]
+            .into_iter()
+            .chain(flags.iter().copied())
+            .collect();
+        let same = self.command(if in_place { &same_contract } else { &flags });
+        let landed = if in_place {
+            "holds no vector"
+        } else {
+            "already carries the live contract"
+        };
+        let then = if self.no_vector {
+            format!(
+                " If that answers that the session {landed}, the rewrite did reach the store and \
+                 left no vector to rewrite: to pin the canary, {}.",
+                self.repair_elsewhere()
+            )
+        } else if in_place {
+            String::new()
+        } else {
+            format!(
+                " If that answers that the session {landed}, the rewrite did reach the store: run \
+                 `{}` instead.",
+                self.command(&same_contract)
+            )
+        };
+        CliError::Runtime(format!(
+            "{close}\nerror: it is not known whether the rewrite of session '{session}' reached \
+             the store, and the embedder canary was not pinned again. Do not attach the session \
+             with another build of the model before this is repaired. Stop any other writer of \
+             the session, wait {} seconds for this command's own writer lease to run out, and run \
+             the same command again: `{same}`.{then}\n{}",
+            crate::store::lease::LEASE_TTL.as_secs(),
+            self.note(false)
+        ))
+    }
+}
+
+/// `word` as one word of a POSIX shell: as it is when no character in it
+/// means anything to a shell, else in single quotes.
+fn shell_word(word: &str) -> String {
+    let plain = |c: char| c.is_ascii_alphanumeric() || "-_./:@%+=,".contains(c);
+    if !word.is_empty() && word.chars().all(plain) {
+        word.to_string()
+    } else {
+        format!("'{}'", word.replace('\'', "'\\''"))
     }
 }
 
@@ -492,7 +954,7 @@ fn contract_refusal(
 /// (it drifted, or could not be checked) is replaced only with
 /// `--repin-canary`. This is the check that refuses before anything is
 /// written. It does not decide what the re-pin replaces: the row may change
-/// during the rewrite, so [`crate::embed::canary::repin`] reads and judges it
+/// during the rewrite, so the pin step (`canary::swap`) reads and judges it
 /// again (#304).
 async fn repin_guard(
     store: &dyn crate::store::GraphStore,
@@ -642,7 +1104,9 @@ async fn backfill_missing(
 /// rewrite, no mixed-space state — and the caller's `close_writer` still
 /// releases the lease on this error path. `in_place`
 /// (`--rewrite-same-contract`, #296) keeps the contract
-/// ([`crate::graph::Graph::reembed_in_place`]).
+/// ([`crate::graph::Graph::reembed_in_place`]). With `pin`, the canaries are
+/// embedded too, after the concepts and before the append, and left there
+/// for the caller's pin step (#396).
 #[allow(clippy::too_many_arguments)]
 async fn rewrite_all(
     mem: &Memory,
@@ -653,6 +1117,7 @@ async fn rewrite_all(
     concepts: &[(NodeId, String)],
     drop_image_vectors: bool,
     in_place: bool,
+    pin: Option<&mut Option<Result<PreparedPin, LamboError>>>,
 ) -> Result<String, CliError> {
     let mut updates: Vec<(NodeId, Vec<f32>)> = Vec::with_capacity(concepts.len());
     for (id, content) in concepts {
@@ -665,12 +1130,22 @@ async fn rewrite_all(
         updates.push((*id, vector));
     }
 
+    // #396: the canaries are embedded here, after the concepts and before
+    // anything is appended, while the lease heartbeat still runs: they can
+    // take up to `CANARY_EMBED_TIMEOUT`, longer than the lease lasts once
+    // the close has stopped the heartbeat. A failure does not stop the
+    // rewrite (#296): the caller then pins nothing and says so.
+    if let Some(pin) = pin {
+        *pin = Some(canary::prepare(embedder.as_ref(), live_contract).await);
+    }
+
     // Under the graph WRITE lock: capture before-coverage, append the whole
     // ordered batch, capture after-coverage. Deliberately NO manual drain:
-    // close_writer's Memory::close final flush drains this exact log —
-    // UpsertNodes then SetEmbedding, or on a session with no contract
-    // SetEmbedding then UpsertNodes (#322) — and flushes it transactionally with
-    // the lease token before releasing the lease. The write lock makes the
+    // the close's final flush drains this exact log (UpsertNodes then
+    // SetEmbedding, or on a session with no contract SetEmbedding then
+    // UpsertNodes, #322) and flushes it as one store transaction that the
+    // lease token fences. The lease is released later, by a separate store
+    // call, after the pin step (#396). The write lock makes the
     // append sequence atomic against the flush task's drain_log, so no
     // partial batch can ever be flushed between the two coverages.
     let rewritten = concepts.len();
@@ -712,13 +1187,13 @@ async fn rewrite_all(
     let (contract_line, flush_line) = if in_place {
         (
             "contract unchanged (rewritten in place)",
-            "the vector rewrite flushes as ONE transaction with this writer's lease release",
+            "the vector rewrite flushes as ONE transaction, fenced by this writer's lease token",
         )
     } else {
         (
             "contract now",
-            "the vector rewrite and contract swap flush as ONE transaction with this \
-             writer's lease release",
+            "the vector rewrite and contract swap flush as ONE transaction, fenced by this \
+             writer's lease token",
         )
     };
     Ok(format!(
@@ -922,8 +1397,120 @@ mod tests {
     /// two-processes-one-file shape the sibling CLI tests model).
     ///
     /// The second field makes every conditional `store_meta` write lose
-    /// (#304: a pin row that keeps changing under its writer).
-    struct ArcStore<S>(Arc<S>, bool);
+    /// (#304: a pin row that keeps changing under its writer). The third is
+    /// what happens around the pin step, and what the step was seen to do
+    /// (#396, [`Stage`]).
+    struct ArcStore<S>(Arc<S>, bool, Option<Arc<Stage>>);
+
+    /// Something that happens to the store just before one call of the pin
+    /// step reaches it (#396).
+    #[derive(Clone, Copy, Debug, Default, PartialEq)]
+    enum Meanwhile {
+        #[default]
+        Nothing,
+        /// The re-embed's lease has lapsed and [`other_writer`] has taken it.
+        Taken,
+        /// As [`Meanwhile::Taken`], and that writer has released it again.
+        TakenAndReleased,
+        /// The re-embed's lease has lapsed, a writer took it and released it
+        /// again, and [`other_writer`] has taken it since.
+        TakenTwice,
+        /// An operator released the re-embed's lease by hand
+        /// (`OPERATOR_OVERRIDE`), and no other writer attached.
+        ReleasedByHand,
+        /// The session was erased.
+        Erased,
+        /// The store does not answer this call.
+        StoreErrs,
+    }
+
+    /// The writer that takes a lapsed lease in these tests.
+    fn other_writer() -> LeaseHolder {
+        LeaseHolder {
+            agent: AgentId::from("another-build"),
+            pid: 4242,
+            host: "elsewhere".into(),
+            endpoint: None,
+        }
+    }
+
+    /// A script for the store calls of the pin step, and a record of them
+    /// (#396). The step's calls are a refresh of the lease (the renewal),
+    /// the pin write, and a second refresh (the confirm); no test here runs
+    /// long enough for a heartbeat, so these are the only refreshes.
+    #[derive(Default)]
+    struct Stage {
+        before_renewal: Meanwhile,
+        before_pin_write: Meanwhile,
+        before_confirm: Meanwhile,
+        /// Before the first flush.
+        before_flush: Meanwhile,
+        /// Every flush through the double fails.
+        flush_fails: bool,
+        /// Every flush lands, and the store's answer to it is lost.
+        flush_answer_lost: bool,
+        /// The holder the re-embed acquired with.
+        holder: std::sync::Mutex<Option<LeaseHolder>>,
+        flushes: std::sync::atomic::AtomicUsize,
+        refreshes: std::sync::atomic::AtomicUsize,
+        pin_writes: std::sync::atomic::AtomicUsize,
+        /// Set once a flush that carries the session's contract has landed:
+        /// the rewrite is durable.
+        durable: Arc<std::sync::atomic::AtomicBool>,
+        /// At the first pin write: whether another writer's acquire was
+        /// refused, and the contract kind the stored session carried.
+        at_pin_write: std::sync::Mutex<Option<(bool, Option<String>)>>,
+    }
+
+    impl<S: GraphStore + 'static> ArcStore<S> {
+        /// Put the store in the state `what` describes. A lapsed lease that
+        /// another writer took leaves the row that a release followed by
+        /// that writer's acquire leaves: its holder, at the next token.
+        async fn meanwhile(&self, what: Meanwhile) -> Result<(), StoreError> {
+            let Some(stage) = &self.2 else { return Ok(()) };
+            let session = SessionId::from(SESSION);
+            match what {
+                Meanwhile::Nothing => Ok(()),
+                Meanwhile::StoreErrs => Err(StoreError::Backend("the store is away".into())),
+                Meanwhile::ReleasedByHand => {
+                    let holder = stage.holder.lock().unwrap().clone().expect("attached");
+                    self.0.release_lease(&session, &holder).await
+                }
+                Meanwhile::Erased => {
+                    let holder = stage.holder.lock().unwrap().clone().expect("attached");
+                    let erased = self.0.erase_session(&session, &holder).await?;
+                    assert!(
+                        matches!(erased, crate::store::erase::EraseOutcome::Erased(_)),
+                        "test setup: {erased:?}"
+                    );
+                    Ok(())
+                }
+                Meanwhile::Taken | Meanwhile::TakenAndReleased | Meanwhile::TakenTwice => {
+                    let holder = stage.holder.lock().unwrap().clone().expect("attached");
+                    self.0.release_lease(&session, &holder).await?;
+                    let other = other_writer();
+                    if what == Meanwhile::TakenTwice {
+                        let first = LeaseHolder {
+                            agent: AgentId::from("came-and-went"),
+                            ..other_writer()
+                        };
+                        let ttl = Duration::from_secs(30);
+                        self.0.acquire_lease(&session, &first, ttl).await?;
+                        self.0.release_lease(&session, &first).await?;
+                    }
+                    let taken = self
+                        .0
+                        .acquire_lease(&session, &other, Duration::from_secs(30))
+                        .await?;
+                    assert!(taken.is_acquired(), "test setup: {taken:?}");
+                    if what == Meanwhile::TakenAndReleased {
+                        self.0.release_lease(&session, &other).await?;
+                    }
+                    Ok(())
+                }
+            }
+        }
+    }
 
     #[async_trait::async_trait]
     impl<S: GraphStore + 'static> GraphStore for ArcStore<S> {
@@ -937,7 +1524,34 @@ mod tests {
             self.0.vector_dimensions()
         }
         async fn flush(&self, batch: &MutationBatch, token: Option<u64>) -> Result<(), StoreError> {
-            self.0.flush(batch, token).await
+            let Some(stage) = &self.2 else {
+                return self.0.flush(batch, token).await;
+            };
+            let nth = stage
+                .flushes
+                .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            if nth == 0 {
+                self.meanwhile(stage.before_flush).await?;
+            }
+            if stage.flush_fails {
+                return Err(StoreError::Backend("the flush is refused".into()));
+            }
+            self.0.flush(batch, token).await?;
+            if stage.flush_answer_lost {
+                return Err(StoreError::Backend(
+                    "connection lost during the commit".into(),
+                ));
+            }
+            if batch
+                .mutations
+                .iter()
+                .any(|m| matches!(m, crate::types::Mutation::SetEmbedding { .. }))
+            {
+                stage
+                    .durable
+                    .store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+            Ok(())
         }
         async fn load_session(&self, session: &SessionId) -> Result<GraphSnapshot, StoreError> {
             self.0.load_session(session).await
@@ -986,6 +1600,9 @@ mod tests {
             holder: &LeaseHolder,
             ttl: Duration,
         ) -> Result<LeaseOutcome, StoreError> {
+            if let Some(stage) = &self.2 {
+                *stage.holder.lock().unwrap() = Some(holder.clone());
+            }
             self.0.acquire_lease(session, holder, ttl).await
         }
         async fn refresh_lease(
@@ -994,6 +1611,17 @@ mod tests {
             holder: &LeaseHolder,
             ttl: Duration,
         ) -> Result<LeaseOutcome, StoreError> {
+            if let Some(stage) = &self.2 {
+                let nth = stage
+                    .refreshes
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                self.meanwhile(match nth {
+                    0 => stage.before_renewal,
+                    1 => stage.before_confirm,
+                    _ => Meanwhile::Nothing,
+                })
+                .await?;
+            }
             self.0.refresh_lease(session, holder, ttl).await
         }
         async fn release_lease(
@@ -1002,6 +1630,12 @@ mod tests {
             holder: &LeaseHolder,
         ) -> Result<(), StoreError> {
             self.0.release_lease(session, holder).await
+        }
+        async fn read_lease(
+            &self,
+            session: &SessionId,
+        ) -> Result<Option<crate::store::lease::LeaseInfo>, StoreError> {
+            self.0.read_lease(session).await
         }
         async fn vector_candidates(
             &self,
@@ -1042,6 +1676,32 @@ mod tests {
             if self.1 {
                 return Ok(false);
             }
+            if let Some(stage) = &self.2 {
+                let first = stage
+                    .pin_writes
+                    .fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+                    == 0;
+                if first {
+                    let session = SessionId::from(SESSION);
+                    let probe = LeaseHolder::for_this_process(&AgentId::from("probe"));
+                    let refused = match self
+                        .0
+                        .acquire_lease(&session, &probe, Duration::from_secs(5))
+                        .await?
+                    {
+                        LeaseOutcome::Held { .. } => true,
+                        LeaseOutcome::Acquired(_) => {
+                            self.0.release_lease(&session, &probe).await?;
+                            false
+                        }
+                    };
+                    // `None` once the session was erased.
+                    let stored = self.0.load_session(&session).await.ok();
+                    let contract = stored.and_then(|s| s.embedding).map(|c| c.kind);
+                    *stage.at_pin_write.lock().unwrap() = Some((refused, contract));
+                    self.meanwhile(stage.before_pin_write).await?;
+                }
+            }
             self.0
                 .write_store_meta_if_unchanged(key, expected, value)
                 .await
@@ -1054,7 +1714,7 @@ mod tests {
         model: &str,
     ) -> ResolvedBackends {
         ResolvedBackends {
-            store: Box::new(ArcStore(store, false)),
+            store: Box::new(ArcStore(store, false, None)),
             embedder: Box::new(FixtureEmbedder::new()),
             store_cfg: StoreConfig {
                 kind: StoreKind::Memory,
@@ -1163,6 +1823,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -1326,6 +1987,7 @@ mod tests {
             drop_image_vectors,
             rewrite_same_contract: false,
             repin_canary: false,
+            config: None,
         }
     }
 
@@ -1453,6 +2115,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -1477,6 +2140,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -1510,6 +2174,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -1977,7 +2642,9 @@ mod tests {
     /// that is not a canary phrase: something another writer does to the
     /// store while this re-embed is rewriting (#304). With `first_embed` it
     /// runs before the first text of any kind: a session with no text concept
-    /// embeds nothing but the canaries, after its rewrite.
+    /// embeds nothing but the canaries, which a re-embed embeds before it
+    /// appends its rewrite (#396), so the hook still runs before the pin
+    /// step reads the row.
     struct MidRewrite {
         live: FixtureEmbedder,
         first_embed: bool,
@@ -2350,7 +3017,7 @@ mod tests {
             backends_on(store.clone(), "fixture", "fixture-model"),
             crate::embed::canary::CanaryMode::Warn,
         );
-        backends.store = Box::new(ArcStore(store.clone(), true));
+        backends.store = Box::new(ArcStore(store.clone(), true, None));
         let out = run(backends, args(false, false))
             .await
             .expect("the rewrite is durable; the pin is a warning");
@@ -2373,6 +3040,1024 @@ mod tests {
         );
         assert_eq!(pin_row(&store, &fixture_contract()).await, before);
         assert_rewritten_by_the_live_embedder(&store).await;
+    }
+
+    /// A migration into the fixture contract through a double that follows
+    /// `stage` (#396), under `canary = "warn"`. The store holds a pin for
+    /// that contract from the live embedder, so a pin step that lands
+    /// replaces a row this test can tell from the new one. Returns the run's
+    /// result, the stage, and that row.
+    async fn run_staged(
+        store: &Arc<MemoryStore>,
+        stage: Stage,
+    ) -> (Result<String, CliError>, Arc<Stage>, Option<String>) {
+        seed_damaged_session(store).await;
+        pin_from(store, &FixtureEmbedder::new(), &fixture_contract()).await;
+        let before = pin_row(store, &fixture_contract()).await;
+        let stage = Arc::new(stage);
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Warn,
+        );
+        backends.store = Box::new(ArcStore(store.clone(), false, Some(stage.clone())));
+        let out = run(backends, args(false, false)).await;
+        (out, stage, before)
+    }
+
+    fn count(n: &std::sync::atomic::AtomicUsize) -> usize {
+        n.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    /// Who holds the session's lease in `store` now, if a writer does.
+    async fn lease_holder(store: &Arc<MemoryStore>) -> Option<String> {
+        let probe = LeaseHolder::for_this_process(&AgentId::from("probe"));
+        let sid = SessionId::from(SESSION);
+        match store
+            .acquire_lease(&sid, &probe, Duration::from_secs(5))
+            .await
+            .unwrap()
+        {
+            LeaseOutcome::Held { current, .. } => Some(current.holder),
+            LeaseOutcome::Acquired(_) => {
+                store.release_lease(&sid, &probe).await.unwrap();
+                None
+            }
+        }
+    }
+
+    /// #396 as filed: the pin is written while the re-embed still holds the
+    /// session's lease. At the pin write another writer's acquire is
+    /// refused, so no writer can attach between the rewrite and the pin and
+    /// be judged against the pin from before; once the command returns the
+    /// lease is free.
+    ///
+    /// Mirrors `Contract.PinLease.pinned_before_admitted` and its first
+    /// `example` (the order before #396).
+    #[tokio::test]
+    async fn re_embed_pins_the_canary_while_it_still_holds_the_lease() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, stage, before) = run_staged(&store, Stage::default()).await;
+        let out = out.expect("the migration");
+        assert!(out.contains("embedder canary pinned again"), "{out}");
+        assert!(!out.contains("warning"), "{out}");
+        let (refused, _) = stage.at_pin_write.lock().unwrap().clone().expect("pinned");
+        assert!(
+            refused,
+            "another writer's acquire must be refused while the pin is written"
+        );
+        assert_eq!(count(&stage.refreshes), 2, "a renewal and a confirm");
+        assert_ne!(pin_row(&store, &fixture_contract()).await, before);
+        assert!(lease_is_free(&store).await, "released after the pin");
+    }
+
+    /// #396: the pin is written after the rewrite is durable, never before.
+    /// At the pin write the stored session already carries the new contract
+    /// and the live embedder's vectors, so a crash can leave the old pin over
+    /// the new vectors (the configured build is then refused under
+    /// `verify`), and never the new pin over the old vectors (which the
+    /// configured build would pass).
+    ///
+    /// Mirrors `Contract.PinLease.stale_flush_no_pin` and the `example` with
+    /// the pin first.
+    #[tokio::test]
+    async fn re_embed_pins_the_canary_only_over_its_durable_rewrite() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, stage, _) = run_staged(&store, Stage::default()).await;
+        out.expect("the migration");
+        let (_, contract) = stage.at_pin_write.lock().unwrap().clone().expect("pinned");
+        assert_eq!(
+            contract.as_deref(),
+            Some("fixture"),
+            "the stored session is under the new contract when the pin is written"
+        );
+        assert!(stage.durable.load(std::sync::atomic::Ordering::SeqCst));
+        assert_rewritten_by_the_live_embedder(&store).await;
+    }
+
+    /// #396: a rewrite that is not durable pins nothing. The final flush
+    /// fails, so the command exits 1, the pin row is the one from before, and
+    /// the pin step never ran: no refresh of the lease, no pin write.
+    ///
+    /// Mirrors `Contract.PinLease.stale_flush_no_pin`.
+    #[tokio::test]
+    async fn re_embed_whose_final_flush_fails_leaves_the_pin_alone() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, stage, before) = run_staged(
+            &store,
+            Stage {
+                flush_fails: true,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let err = out.expect_err("the rewrite did not land");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        assert!(err.to_string().contains("close:"), "{err}");
+        assert_eq!(pin_row(&store, &fixture_contract()).await, before);
+        assert_eq!(count(&stage.pin_writes), 0);
+        assert_eq!(count(&stage.refreshes), 0);
+        assert_eq!(
+            durable_state(&store).await.0.as_deref(),
+            Some("legacy"),
+            "the old contract, the old vectors and the old pin are left together"
+        );
+    }
+
+    /// What a run that lost its lease to [`other_writer`] must say and
+    /// leave: exit 1 through the command's own result, the holder by name,
+    /// that it holds the lease now or, if the store did not answer the
+    /// confirm (`unanswered`), that it did when the store last answered, the
+    /// command to run, the pin replaced all the same, and that writer's
+    /// lease untouched by the release.
+    async fn assert_lost_to_the_other_writer(
+        store: &Arc<MemoryStore>,
+        out: Result<String, CliError>,
+        before: Option<String>,
+        unanswered: bool,
+    ) {
+        let err = out.expect_err("a lost lease is a failure that wrote");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        let msg = err.to_string();
+        let other = other_writer().token();
+        assert!(msg.contains(&other), "the holder is named: {msg}");
+        let now = msg.contains(&format!("{other} holds the lease now"));
+        let last = msg.contains(&format!("{other} held it when the store last answered"));
+        assert_eq!((now, last), (!unanswered, unanswered), "{msg}");
+        let unknown = msg.contains("not known who holds the lease now");
+        assert_eq!(unknown, unanswered, "{msg}");
+        let that = msg.contains("stop that writer");
+        let any = msg.contains("stop any other writer of the session");
+        assert_eq!((that, any), (!unanswered, unanswered), "{msg}");
+        assert!(
+            msg.contains(&format!(
+                "lambo re-embed --rewrite-same-contract --session {SESSION} --agent {AGENT}"
+            )),
+            "{msg}"
+        );
+        assert!(msg.contains("embedder canary pinned again"), "{msg}");
+        assert_ne!(
+            pin_row(store, &fixture_contract()).await,
+            before,
+            "the rewrite is durable, so the pin is written whoever holds the lease"
+        );
+        assert_rewritten_by_the_live_embedder(store).await;
+        assert_eq!(
+            lease_holder(store).await,
+            Some(other),
+            "the release is the re-embed's own and leaves the new holder's lease"
+        );
+    }
+
+    /// #396, the first answer of the confirm: the lease lapsed during the
+    /// close and another writer took it before the pin was written. That
+    /// writer was judged against the pin from before and stays attached, so
+    /// the order alone is not trusted: the refresh after the pin write
+    /// answers `Held`, and the command exits 1 naming the holder.
+    ///
+    /// Mirrors the second `example` of `Contract.PinLease` (the order
+    /// without the confirm).
+    #[tokio::test]
+    async fn re_embed_that_loses_its_lease_before_the_pin_write_exits_1_and_names_the_holder() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, before) = run_staged(
+            &store,
+            Stage {
+                before_pin_write: Meanwhile::Taken,
+                ..Stage::default()
+            },
+        )
+        .await;
+        assert_lost_to_the_other_writer(&store, out, before, false).await;
+    }
+
+    /// #396: a lease that the renewal before the swap already finds lost
+    /// does not stop the pin. The rewrite is durable, so the pin from before
+    /// is wrong whoever holds the lease; it is replaced, and the command
+    /// exits 1 naming the holder.
+    #[tokio::test]
+    async fn re_embed_that_finds_its_lease_lost_at_the_renewal_pins_and_exits_1() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, stage, before) = run_staged(
+            &store,
+            Stage {
+                before_renewal: Meanwhile::Taken,
+                ..Stage::default()
+            },
+        )
+        .await;
+        assert_eq!(count(&stage.pin_writes), 1);
+        assert_lost_to_the_other_writer(&store, out, before, false).await;
+    }
+
+    /// #396, the second answer of the confirm: another writer took the
+    /// lapsed lease and released it again. The refresh answers `Acquired`,
+    /// so the lease is this run's, but at a later token than the attach's.
+    /// Exit 1; there is no holder to name, and none is named.
+    ///
+    /// Mirrors the third `example` of `Contract.PinLease`.
+    #[tokio::test]
+    async fn re_embed_whose_lease_came_back_at_another_token_exits_1_and_names_no_holder() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, before) = run_staged(
+            &store,
+            Stage {
+                before_pin_write: Meanwhile::TakenAndReleased,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let err = out.expect_err("a writer came and went");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        let msg = err.to_string();
+        assert!(msg.contains("no holder to name"), "{msg}");
+        assert!(msg.contains("gave it up again"), "{msg}");
+        assert!(
+            msg.contains("lease token 2 before, 4 now"),
+            "the seed's attach had token 1, this run's 2, the other writer's 3: {msg}"
+        );
+        assert!(!msg.contains(&other_writer().token()), "{msg}");
+        assert!(!msg.contains("holds the lease now"), "{msg}");
+        assert!(
+            msg.contains(&format!(
+                "lambo re-embed --rewrite-same-contract --session {SESSION} --agent {AGENT}"
+            )),
+            "{msg}"
+        );
+        assert!(msg.contains("embedder canary pinned again"), "{msg}");
+        assert_ne!(pin_row(&store, &fixture_contract()).await, before);
+        assert!(lease_is_free(&store).await, "released at once");
+    }
+
+    /// #396, the third answer of the confirm: the store does not answer it.
+    /// The rewrite and the pin are done, so this is a warning and exit 0, as
+    /// a pin that could not be written is. A store that did not answer the
+    /// renewal, and then confirms the token, leaves nothing to say.
+    #[tokio::test]
+    async fn re_embed_warns_when_the_store_does_not_answer_the_confirm() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, before) = run_staged(
+            &store,
+            Stage {
+                before_confirm: Meanwhile::StoreErrs,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let out = out.expect("an unanswered confirm is a warning");
+        assert!(out.contains("embedder canary pinned again"), "{out}");
+        assert!(
+            out.contains("warning: the store did not answer"),
+            "the run says that it could not confirm its lease: {out}"
+        );
+        assert!(out.contains("the store is away"), "{out}");
+        assert!(!out.contains("error:"), "{out}");
+        assert_ne!(pin_row(&store, &fixture_contract()).await, before);
+        assert!(lease_is_free(&store).await, "released at once");
+
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, before) = run_staged(
+            &store,
+            Stage {
+                before_renewal: Meanwhile::StoreErrs,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let out = out.expect("the confirm answered the attach's token");
+        assert!(!out.contains("warning"), "{out}");
+        assert_ne!(pin_row(&store, &fixture_contract()).await, before);
+    }
+
+    /// #396: the confirm decides, but a loss the renewal already found is
+    /// not forgotten when the store then fails to answer the confirm: the
+    /// token never comes back. Exit 1 naming the holder, not a warning. That
+    /// writer may have gone since, so the text says when it was seen, and to
+    /// stop any other writer, not that one.
+    #[tokio::test]
+    async fn re_embed_reports_a_lease_lost_at_the_renewal_though_the_confirm_is_unanswered() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, before) = run_staged(
+            &store,
+            Stage {
+                before_renewal: Meanwhile::Taken,
+                before_confirm: Meanwhile::StoreErrs,
+                ..Stage::default()
+            },
+        )
+        .await;
+        assert_lost_to_the_other_writer(&store, out, before, true).await;
+    }
+
+    /// The live fixture embedder, counting the texts it is asked for once
+    /// the rewrite is durable (`late`) and the canary phrases before that.
+    struct Watched {
+        live: FixtureEmbedder,
+        durable: Arc<std::sync::atomic::AtomicBool>,
+        late: Arc<std::sync::atomic::AtomicUsize>,
+        canaries: Arc<std::sync::atomic::AtomicUsize>,
+    }
+
+    #[async_trait::async_trait]
+    impl Embedder for Watched {
+        fn dimensions(&self) -> usize {
+            1024
+        }
+        async fn embed(&self, text: &str) -> Result<Vec<f32>, crate::embed::EmbedError> {
+            use std::sync::atomic::Ordering::SeqCst;
+            if self.durable.load(SeqCst) {
+                self.late.fetch_add(1, SeqCst);
+            } else if crate::embed::canary::CANARY_PHRASES.contains(&text) {
+                self.canaries.fetch_add(1, SeqCst);
+            }
+            Ok(self.live.embed_sync(text))
+        }
+    }
+
+    /// #396: nothing is embedded once the rewrite is durable. The close has
+    /// stopped the lease heartbeat by then, and the canary embeds may take
+    /// longer than the lease lasts, so they run before the rewrite is
+    /// appended and the pin step is store calls only.
+    #[tokio::test]
+    async fn re_embed_embeds_nothing_once_its_rewrite_is_durable() {
+        use std::sync::atomic::{AtomicUsize, Ordering::SeqCst};
+        let store = Arc::new(MemoryStore::new());
+        seed_damaged_session(&store).await;
+        let stage = Arc::new(Stage::default());
+        let (late, canaries) = (Arc::new(AtomicUsize::new(0)), Arc::new(AtomicUsize::new(0)));
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Warn,
+        );
+        backends.store = Box::new(ArcStore(store.clone(), false, Some(stage.clone())));
+        backends.embedder = Box::new(Watched {
+            live: FixtureEmbedder::new(),
+            durable: stage.durable.clone(),
+            late: late.clone(),
+            canaries: canaries.clone(),
+        });
+        let out = run(backends, args(false, false))
+            .await
+            .expect("the migration");
+        assert!(out.contains("embedder canary pinned again"), "{out}");
+        assert!(stage.durable.load(SeqCst), "test setup: the flush was seen");
+        assert_eq!(
+            canaries.load(SeqCst),
+            crate::embed::canary::CANARY_PHRASES.len(),
+            "the canaries were embedded once, before the rewrite was durable"
+        );
+        assert_eq!(
+            late.load(SeqCst),
+            0,
+            "no embed after the rewrite is durable"
+        );
+    }
+
+    /// #396: a pin step that fails does not keep the lease. A pin write that
+    /// the store fails keeps the outcome it had (a warning after a durable rewrite, exit 0, the
+    /// pin from before left in place), and the lease is free as soon as the
+    /// command returns, not at its TTL.
+    #[tokio::test]
+    async fn re_embed_whose_pin_write_fails_still_releases_the_lease_at_once() {
+        let store = Arc::new(MemoryStore::new());
+        let (out, stage, before) = run_staged(
+            &store,
+            Stage {
+                before_pin_write: Meanwhile::StoreErrs,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let out = out.expect("the rewrite is durable; the pin is a warning");
+        assert!(out.contains("could not be pinned again"), "{out}");
+        assert!(out.contains("the store is away"), "{out}");
+        assert_eq!(pin_row(&store, &fixture_contract()).await, before);
+        assert_eq!(count(&stage.refreshes), 2, "the confirm still ran");
+        assert_rewritten_by_the_live_embedder(&store).await;
+        assert!(lease_is_free(&store).await, "released at once");
+    }
+
+    /// #396: `canary = "off"` and `--missing-only` have no pin step, as
+    /// before: the close is the plain one, and nothing refreshes the lease
+    /// or writes a pin after the flush.
+    #[tokio::test]
+    async fn re_embed_without_a_pin_has_no_pin_step() {
+        let store = Arc::new(MemoryStore::new());
+        seed_damaged_session(&store).await;
+        let stage = Arc::new(Stage::default());
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Off,
+        );
+        backends.store = Box::new(ArcStore(store.clone(), false, Some(stage.clone())));
+        let out = run(backends, args(false, false))
+            .await
+            .expect("the migration");
+        assert!(!out.contains("canary"), "{out}");
+        assert_eq!(count(&stage.refreshes), 0);
+        assert_eq!(count(&stage.pin_writes), 0);
+        assert_eq!(pin_row(&store, &fixture_contract()).await, None);
+        assert!(lease_is_free(&store).await);
+
+        let store = Arc::new(MemoryStore::new());
+        seed_damaged_session(&store).await;
+        pin_from(&store, &FixtureEmbedder::new(), &legacy()).await;
+        let stage = Arc::new(Stage::default());
+        let mut backends =
+            with_canary(backends_on(store.clone(), "legacy", "v1"), CanaryMode::Warn);
+        backends.store = Box::new(ArcStore(store.clone(), false, Some(stage.clone())));
+        let out = run(backends, args(true, false))
+            .await
+            .expect("the backfill");
+        assert!(out.contains("coverage: embedded 1/2 -> 2/2"), "{out}");
+        assert!(!out.contains("pinned again"), "{out}");
+        assert_eq!(count(&stage.refreshes), 0);
+        assert!(lease_is_free(&store).await);
+    }
+
+    /// What became of the pin in a full re-embed, for
+    /// [`every_outcome_of_a_re_embed_names_a_repair_that_works`].
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    enum Pin {
+        /// Written over a pin the live embedder reproduces.
+        Pinned,
+        /// Written over another build's, with `--repin-canary`.
+        PinnedOver,
+        /// Another build pinned during the rewrite; its pin was left.
+        Kept,
+        /// The store failed the pin write.
+        SwapFailed,
+        /// The canary phrases could not be embedded.
+        NotEmbedded,
+    }
+
+    /// The live fixture embedder, failing on the canary phrases.
+    struct NoCanaries(FixtureEmbedder);
+
+    #[async_trait::async_trait]
+    impl Embedder for NoCanaries {
+        fn dimensions(&self) -> usize {
+            1024
+        }
+        async fn embed(&self, text: &str) -> Result<Vec<f32>, crate::embed::EmbedError> {
+            if crate::embed::canary::CANARY_PHRASES.contains(&text) {
+                return Err(crate::embed::EmbedError::Unavailable(
+                    "the embedder is away".into(),
+                ));
+            }
+            Ok(self.0.embed_sync(text))
+        }
+    }
+
+    /// The `--config` of the runs whose named commands are checked.
+    const CONFIG: &str = "/srv/lambo/lambo.toml";
+
+    /// A migration into the fixture contract that ends with `pin` and meets
+    /// `lease`: what happens just before the renewal and just before the
+    /// confirm. With `vectors` the session has text concepts, else only
+    /// images, whose vectors are dropped.
+    async fn run_to(
+        store: &Arc<MemoryStore>,
+        pin: Pin,
+        lease: (Meanwhile, Meanwhile),
+        vectors: bool,
+    ) -> Result<String, CliError> {
+        let image = (!vectors).then(image_source);
+        seed_session_with_sources(store, image.clone(), image).await;
+        let old_build = OldBuild(FixtureEmbedder::new());
+        let mut stage = Stage {
+            before_renewal: lease.0,
+            before_confirm: lease.1,
+            ..Stage::default()
+        };
+        let mut embedder: Box<dyn Embedder> = Box::new(FixtureEmbedder::new());
+        match pin {
+            Pin::Pinned => pin_from(store, &FixtureEmbedder::new(), &fixture_contract()).await,
+            Pin::PinnedOver => pin_from(store, &old_build, &fixture_contract()).await,
+            Pin::Kept => {
+                let store = store.clone();
+                embedder = MidRewrite::new(!vectors, async move {
+                    pin_from(&store, &old_build, &fixture_contract()).await;
+                });
+            }
+            Pin::SwapFailed => stage.before_pin_write = Meanwhile::StoreErrs,
+            Pin::NotEmbedded => embedder = Box::new(NoCanaries(FixtureEmbedder::new())),
+        }
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Warn,
+        );
+        backends.embedder = embedder;
+        backends.store = Box::new(ArcStore(store.clone(), false, Some(Arc::new(stage))));
+        let args = Args {
+            repin_canary: pin == Pin::PinnedOver,
+            config: Some(CONFIG.into()),
+            ..args(false, !vectors)
+        };
+        run(backends, args).await
+    }
+
+    /// The commands a message names, in its order.
+    fn named_commands(message: &str) -> Vec<String> {
+        message
+            .split('`')
+            .skip(1)
+            .step_by(2)
+            .map(str::to_string)
+            .collect()
+    }
+
+    /// Run a named command as it is printed, with `embedder`, in the fixture
+    /// contract.
+    async fn run_named(
+        store: &Arc<MemoryStore>,
+        command: &str,
+        embedder: impl Embedder + 'static,
+    ) -> Result<String, CliError> {
+        let mut parsed = args(false, false);
+        let mut words = command
+            .strip_prefix("lambo re-embed ")
+            .unwrap_or_else(|| panic!("not a re-embed: {command}"))
+            .split(' ');
+        while let Some(word) = words.next() {
+            match word {
+                "--rewrite-same-contract" => parsed.rewrite_same_contract = true,
+                "--repin-canary" => parsed.repin_canary = true,
+                "--drop-image-vectors" => parsed.drop_image_vectors = true,
+                "--session" => parsed.session = words.next().expect("a session").into(),
+                "--agent" => parsed.agent = words.next().expect("an agent").into(),
+                "--config" => parsed.config = Some(words.next().expect("a path").into()),
+                other => panic!("{other}: {command}"),
+            }
+        }
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Verify,
+        );
+        backends.embedder = Box::new(embedder);
+        run(backends, parsed).await
+    }
+
+    async fn assert_repaired(store: &Arc<MemoryStore>, case: &str) {
+        let now = verdict(store, &fixture_contract()).await;
+        assert!(
+            matches!(now, crate::embed::canary::CanaryVerdict::Verified { .. }),
+            "{case}: the pin is the live embedder's: {now:?}"
+        );
+    }
+
+    /// #396: every outcome of the pin step with every state of the lease.
+    /// The exit status is 1 when the pin was left in place or the lease was
+    /// lost, else 0, and an `error:` line gives each cause. No command is
+    /// named twice, every command named for this session works when it is run
+    /// as printed (after the writer that the message says to stop has
+    /// stopped), and it leaves the live embedder's pin and vectors. An
+    /// erased session has no command named for it. Every command carries the
+    /// run's `--config`, and one line says what else must be the same.
+    #[tokio::test]
+    async fn every_outcome_of_a_re_embed_names_a_repair_that_works() {
+        use Meanwhile::*;
+        let pins = [
+            Pin::Pinned,
+            Pin::PinnedOver,
+            Pin::Kept,
+            Pin::SwapFailed,
+            Pin::NotEmbedded,
+        ];
+        let leases = [
+            (Nothing, Nothing),
+            (Nothing, Taken),
+            (Nothing, TakenTwice),
+            (Nothing, Erased),
+            (Nothing, TakenAndReleased),
+            (Nothing, ReleasedByHand),
+            (Nothing, StoreErrs),
+            // A loss that only the renewal saw.
+            (Taken, StoreErrs),
+            (Erased, StoreErrs),
+            (TakenAndReleased, StoreErrs),
+        ];
+        for (pin, vectors) in pins.into_iter().flat_map(|p| [(p, true), (p, false)]) {
+            for steps in leases {
+                let case = format!("{pin:?}, vectors {vectors}, lease {steps:?}");
+                let store = Arc::new(MemoryStore::new());
+                let out = run_to(&store, pin, steps, vectors).await;
+                // What the command knows, and whether it is what holds now.
+                let (lease, unanswered) = match steps {
+                    (Nothing, seen) => (seen, seen == StoreErrs),
+                    (seen, _) => (seen, true),
+                };
+                let status = out.as_ref().map_or_else(|e| e.exit_code(), |_| 0);
+                let said = out.unwrap_or_else(|e| e.to_string());
+                let case = format!("{case}:\n{said}");
+
+                let lost = !matches!(lease, Nothing | StoreErrs);
+                assert_eq!(status, u8::from(lost || pin == Pin::Kept), "{case}");
+                assert_eq!(
+                    said.lines().filter(|l| l.starts_with("error: ")).count(),
+                    usize::from(lost) + usize::from(pin == Pin::Kept),
+                    "{case}"
+                );
+                let pinned = matches!(pin, Pin::Pinned | Pin::PinnedOver);
+                assert_eq!(said.contains("pinned again for the live"), pinned, "{case}");
+
+                let named = named_commands(&said);
+                let (other_session, here): (Vec<_>, Vec<_>) =
+                    named.iter().partition(|c| c.contains("<other session>"));
+                for command in &named {
+                    assert!(command.ends_with(&format!(" --config {CONFIG}")), "{case}");
+                }
+                let notes = said.lines().filter(|l| l.starts_with("note: "));
+                assert_eq!(notes.count(), usize::from(!named.is_empty()), "{case}");
+                let mut once = here.clone();
+                once.sort();
+                once.dedup();
+                assert_eq!(once.len(), here.len(), "{case}");
+                if lease == Erased {
+                    assert!(said.contains("was erased (lambo erase-session)"), "{case}");
+                    assert!(!said.contains("lambo:erased"), "{case}");
+                    assert_eq!(named, Vec::<String>::new(), "{case}");
+                    continue;
+                }
+                if matches!(lease, TakenAndReleased | ReleasedByHand) {
+                    // The answer is the same for both, so the text is too.
+                    let both = "Another writer took the lease and gave it up again, or it was \
+                                released by hand, so there is no holder to name";
+                    assert!(said.contains(both), "{case}");
+                }
+                assert_eq!(said.contains("store did not answer"), unanswered, "{case}");
+                // A writer is told to stop by name only if it holds the
+                // lease now.
+                let said_to_stop = said.to_lowercase();
+                assert_eq!(
+                    said_to_stop.contains("stop that writer"),
+                    matches!(lease, Taken | TakenTwice) && !unanswered,
+                    "{case}"
+                );
+                assert_eq!(
+                    said_to_stop.contains("stop any other writer of the session"),
+                    unanswered,
+                    "{case}"
+                );
+                if pinned && lease != Nothing {
+                    // Not on the build of the one writer it can name.
+                    let whose = "If every writer of this session runs the same build of the model";
+                    assert!(said.contains(whose), "{case}");
+                }
+                if matches!(lease, Taken | TakenTwice) {
+                    let other = other_writer();
+                    let seen = if unanswered {
+                        "held it when the store last answered"
+                    } else {
+                        "holds the lease now"
+                    };
+                    let named = format!("{} {seen}", other.token());
+                    assert!(said.contains(&named), "{case}");
+                    for command in &here {
+                        run_named(&store, command, FixtureEmbedder::new())
+                            .await
+                            .expect_err("the writer still holds the lease");
+                    }
+                    store
+                        .release_lease(&SessionId::from(SESSION), &other)
+                        .await
+                        .unwrap();
+                }
+                if pinned && lease == Nothing {
+                    assert_eq!(named, Vec::<String>::new(), "{case}");
+                    continue;
+                }
+
+                if !vectors && !pinned {
+                    // The pin is repaired from another session.
+                    assert_eq!(other_session.len(), 1, "{case}");
+                    let other = "holds-a-vector";
+                    let contract = Some(fixture_contract());
+                    super::seed::seed_session(store.as_ref(), other, 1024, contract, None, None)
+                        .await;
+                    let command = other_session[0].replace("<other session>", other);
+                    run_named(&store, &command, FixtureEmbedder::new())
+                        .await
+                        .unwrap_or_else(|e| panic!("{case}\n{command}: {e}"));
+                    assert_repaired(&store, &case).await;
+                } else {
+                    assert_eq!(other_session.len(), 0, "{case}");
+                }
+                if !vectors {
+                    // Named only when a writer may have written a vector.
+                    assert_eq!(here.len(), usize::from(lease != Nothing), "{case}");
+                    for command in here {
+                        let answer = run_named(&store, command, FixtureEmbedder::new())
+                            .await
+                            .expect_err("no writer wrote a vector here");
+                        assert!(answer.to_string().contains("holds no vector"), "{answer}");
+                    }
+                    continue;
+                }
+                assert_eq!(here.len(), 1 + usize::from(pin == Pin::Kept), "{case}");
+                if pin == Pin::Kept {
+                    // The second repair is for keeping the other build.
+                    run_named(&store, here[1], OldBuild(FixtureEmbedder::new()))
+                        .await
+                        .unwrap_or_else(|e| panic!("{case}\n{}: {e}", here[1]));
+                }
+                run_named(&store, here[0], FixtureEmbedder::new())
+                    .await
+                    .unwrap_or_else(|e| panic!("{case}\n{}: {e}", here[0]));
+                assert_repaired(&store, &case).await;
+                assert_rewritten_by_the_live_embedder(&store).await;
+            }
+        }
+    }
+
+    /// #396: a close that fails after the rewrite was appended. The store
+    /// may have refused the flush, or committed it and lost the answer, and
+    /// the command cannot tell. It exits 1, says that it does not know and
+    /// that the canary was not pinned, and names the same command again. If
+    /// the rewrite did land, that command is refused with the answer the
+    /// message quotes, and the second one it names works.
+    #[tokio::test]
+    async fn re_embed_whose_close_fails_names_a_command_that_is_right_either_way() {
+        for (landed, in_place, vectors) in [
+            (false, false, true),
+            (false, true, true),
+            (true, false, true),
+            (true, true, true),
+            (false, false, false),
+            (true, false, false),
+            (true, true, false),
+        ] {
+            let case = format!("landed {landed}, in place {in_place}, vectors {vectors}");
+            let store = Arc::new(MemoryStore::new());
+            let image = (!vectors).then(image_source);
+            let seeded = if in_place {
+                fixture_contract()
+            } else {
+                legacy()
+            };
+            seed_session_under(store.as_ref(), Some(seeded), image.clone(), image).await;
+            // The pin is another build's, as after a drift.
+            let old_build = OldBuild(FixtureEmbedder::new());
+            pin_from(&store, &old_build, &fixture_contract()).await;
+            let before = pin_row(&store, &fixture_contract()).await;
+            let stage = Stage {
+                flush_fails: !landed,
+                flush_answer_lost: landed,
+                ..Stage::default()
+            };
+            let mut backends = with_canary(
+                backends_on(store.clone(), "fixture", "fixture-model"),
+                CanaryMode::Warn,
+            );
+            backends.store = Box::new(ArcStore(store.clone(), false, Some(Arc::new(stage))));
+            let args = Args {
+                rewrite_same_contract: in_place,
+                repin_canary: true,
+                config: Some(CONFIG.into()),
+                ..args(false, !vectors)
+            };
+            let err = run(backends, args).await.expect_err("the close failed");
+            assert_eq!(err.exit_code(), 1, "{case}");
+            let said = err.to_string();
+            let case = format!("{case}:\n{said}");
+            assert!(said.starts_with("close: backend: "), "{case}");
+            assert!(said.contains("not known whether the rewrite"), "{case}");
+            assert!(said.contains("was not pinned again"), "{case}");
+            assert_eq!(pin_row(&store, &fixture_contract()).await, before, "{case}");
+            // The wait it advises: a failed close keeps the lease, so a new
+            // process is refused until the lease lapses.
+            assert!(said.contains("wait 45 seconds"), "{case}");
+            assert!(!lease_is_free(&store).await, "{case}");
+
+            let named = named_commands(&said);
+            for command in &named {
+                assert!(command.ends_with(&format!(" --config {CONFIG}")), "{case}");
+            }
+            assert_eq!(said.matches("\nnote: ").count(), 1, "{case}");
+            let again = run_named(&store, &named[0], FixtureEmbedder::new()).await;
+            if landed && !(in_place && vectors) {
+                let answer = again.expect_err("it landed").to_string();
+                let quoted = if in_place {
+                    "holds no vector"
+                } else {
+                    "already carries the live contract"
+                };
+                assert!(answer.contains(quoted), "{case}\n{answer}");
+                assert!(said.contains(quoted), "{case}");
+                if vectors {
+                    run_named(&store, &named[1], FixtureEmbedder::new())
+                        .await
+                        .unwrap_or_else(|e| panic!("{case}\n{e}"));
+                } else {
+                    assert!(named[1].contains("--session <other session>"), "{case}");
+                    continue;
+                }
+            } else {
+                again.unwrap_or_else(|e| panic!("{case}\n{e}"));
+            }
+            assert_repaired(&store, &case).await;
+            if vectors {
+                assert_rewritten_by_the_live_embedder(&store).await;
+            }
+        }
+    }
+
+    /// #396: a close that fails because the session was erased, or because
+    /// another writer took it, before the flush. Over an erased session
+    /// there is nothing to run again; over the other writer's, the named
+    /// command works once that writer has stopped.
+    #[tokio::test]
+    async fn re_embed_whose_close_fails_over_a_lost_lease_says_what_is_left_to_do() {
+        for lease in [Meanwhile::Erased, Meanwhile::Taken] {
+            let store = Arc::new(MemoryStore::new());
+            let stage = Stage {
+                before_flush: lease,
+                ..Stage::default()
+            };
+            let (out, _, before) = run_staged(&store, stage).await;
+            let err = out.expect_err("the flush is refused as stale");
+            assert_eq!(err.exit_code(), 1, "{err}");
+            let said = err.to_string();
+            assert_eq!(pin_row(&store, &fixture_contract()).await, before);
+            if lease == Meanwhile::Erased {
+                assert!(said.contains("was erased (lambo erase-session)"), "{said}");
+                assert!(said.contains("nothing left to repair"), "{said}");
+                assert_eq!(named_commands(&said), Vec::<String>::new(), "{said}");
+                continue;
+            }
+            assert!(said.contains("Stop any other writer"), "{said}");
+            store
+                .release_lease(&SessionId::from(SESSION), &other_writer())
+                .await
+                .unwrap();
+            run_named(&store, &named_commands(&said)[0], FixtureEmbedder::new())
+                .await
+                .expect("the named command");
+            assert_rewritten_by_the_live_embedder(&store).await;
+        }
+    }
+
+    /// #396: a store that does not answer the confirm adds a warning and
+    /// takes no failure away: a pin that was left in place is still exit 1.
+    #[tokio::test]
+    async fn re_embed_that_left_a_pin_exits_1_though_the_confirm_is_unanswered() {
+        let store = Arc::new(MemoryStore::new());
+        let unanswered = (Meanwhile::Nothing, Meanwhile::StoreErrs);
+        let err = run_to(&store, Pin::Kept, unanswered, true)
+            .await
+            .expect_err("the pin was left in place");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        let msg = err.to_string();
+        assert!(msg.contains("was not pinned again"), "{msg}");
+        assert!(msg.contains("warning: the store did not answer"), "{msg}");
+    }
+
+    /// #396: the renewal answers a later token, so the lease was lost and
+    /// got back, and the store does not answer the confirm. The loss is
+    /// known: exit 1, not a warning.
+    #[tokio::test]
+    async fn re_embed_whose_lease_was_back_at_the_renewal_exits_1_though_the_confirm_is_unanswered()
+    {
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, _) = run_staged(
+            &store,
+            Stage {
+                before_renewal: Meanwhile::TakenAndReleased,
+                before_confirm: Meanwhile::StoreErrs,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let err = out.expect_err("a writer came and went");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        let msg = err.to_string();
+        assert!(msg.contains("no holder to name"), "{msg}");
+        assert!(!msg.contains("warning:"), "{msg}");
+        assert!(
+            msg.contains("lease token 2 before, 4 when the store last answered"),
+            "{msg}"
+        );
+        assert!(
+            msg.contains("another writer may have taken the lease since"),
+            "{msg}"
+        );
+        assert!(
+            msg.contains("stop any other writer of the session"),
+            "{msg}"
+        );
+    }
+
+    /// #396: an erased session stays erased, so a tombstone that only the
+    /// renewal saw still counts: exit 1, nothing to repair, no command.
+    #[tokio::test]
+    async fn re_embed_whose_session_was_erased_at_the_renewal_says_so_though_the_confirm_is_unanswered(
+    ) {
+        let store = Arc::new(MemoryStore::new());
+        let (out, _, _) = run_staged(
+            &store,
+            Stage {
+                before_renewal: Meanwhile::Erased,
+                before_confirm: Meanwhile::StoreErrs,
+                ..Stage::default()
+            },
+        )
+        .await;
+        let err = out.expect_err("the session was erased");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        let msg = err.to_string();
+        assert!(msg.contains("was erased (lambo erase-session)"), "{msg}");
+        assert!(!msg.contains("did not answer"), "{msg}");
+        assert_eq!(named_commands(&msg), Vec::<String>::new(), "{msg}");
+    }
+
+    /// #396: a rewrite that the graph refuses is not appended, so the close
+    /// flushes nothing and answers `Ok`, and the pin must not be written over
+    /// the old vectors. The embedder here gives concepts a wrong width and
+    /// the canaries the right one.
+    #[tokio::test]
+    async fn re_embed_whose_rewrite_is_refused_pins_nothing() {
+        struct NarrowConcepts(FixtureEmbedder);
+        #[async_trait::async_trait]
+        impl Embedder for NarrowConcepts {
+            fn dimensions(&self) -> usize {
+                1024
+            }
+            async fn embed(&self, text: &str) -> Result<Vec<f32>, crate::embed::EmbedError> {
+                let mut vector = self.0.embed_sync(text);
+                if !crate::embed::canary::CANARY_PHRASES.contains(&text) {
+                    vector.truncate(8);
+                }
+                Ok(vector)
+            }
+        }
+        let store = Arc::new(MemoryStore::new());
+        seed_damaged_session(&store).await;
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Warn,
+        );
+        backends.embedder = Box::new(NarrowConcepts(FixtureEmbedder::new()));
+        let err = run(backends, args(false, false))
+            .await
+            .expect_err("a vector of the wrong width");
+        assert_eq!(err.exit_code(), 1, "{err}");
+        assert_eq!(
+            pin_row(&store, &fixture_contract()).await,
+            None,
+            "a pin over the old vectors"
+        );
+        assert_eq!(durable_state(&store).await.0.as_deref(), Some("legacy"));
+        assert!(lease_is_free(&store).await, "released at once");
+    }
+
+    /// #396: a `--config` path that is not text cannot be printed. The
+    /// commands then hold a placeholder, which no shell takes for a path,
+    /// and the note says what it stands for.
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn a_config_path_that_is_not_utf8_is_a_placeholder_in_the_named_commands() {
+        use std::os::unix::ffi::OsStrExt;
+        let store = Arc::new(MemoryStore::new());
+        seed_damaged_session(&store).await;
+        let stage = Stage {
+            before_pin_write: Meanwhile::StoreErrs,
+            ..Stage::default()
+        };
+        let mut backends = with_canary(
+            backends_on(store.clone(), "fixture", "fixture-model"),
+            CanaryMode::Warn,
+        );
+        backends.store = Box::new(ArcStore(store.clone(), false, Some(Arc::new(stage))));
+        let path = std::ffi::OsStr::from_bytes(b"/srv/caf\xe9/lambo.toml");
+        let args = Args {
+            config: Some(path.into()),
+            ..args(false, false)
+        };
+        let said = run(backends, args).await.expect("the pin is a warning");
+        assert_eq!(
+            named_commands(&said),
+            [format!(
+                "lambo re-embed --rewrite-same-contract --repin-canary --session {SESSION} \
+                 --agent {AGENT} --config <path>"
+            )]
+        );
+        assert!(said.contains("<path> stands for the path"), "{said}");
+        assert!(
+            !said.contains("caf") && !said.contains('\u{fffd}'),
+            "{said}"
+        );
+    }
+
+    /// A printed command is one a shell reads as it was meant.
+    #[test]
+    fn a_named_command_quotes_what_a_shell_would_split() {
+        for (word, printed) in [
+            ("github.com/nrynss/lambo", "github.com/nrynss/lambo"),
+            ("my session", "'my session'"),
+            ("it's $HOME", "'it'\\''s $HOME'"),
+            ("", "''"),
+        ] {
+            assert_eq!(shell_word(word), printed);
+        }
     }
 
     /// #296 review: `--repin-canary` under `canary = "off"` is a usage
@@ -2431,6 +4116,7 @@ mod tests {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await
@@ -2568,6 +4254,7 @@ mod postgres_live {
                 drop_image_vectors: false,
                 rewrite_same_contract: false,
                 repin_canary: false,
+                config: None,
             },
         )
         .await

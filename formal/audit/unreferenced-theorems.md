@@ -28,9 +28,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Conflict/Contradiction.lean` | 44 | 18 | 12 | 12 | 0 | 0 |
 | `Conflict/Detect.lean` | 82 | 41 | 24 | 24 | 0 | 0 |
 | `Conflict/Planned.lean` | 16 | 9 | 0 | 0 | 0 | 0 |
+| `Contract/PinLease.lean` | 5 | 3 | 0 | 0 | 0 | 0 |
 | `Contract/Planned.lean` | 6 | 3 | 0 | 0 | 0 | 0 |
 | `Contract/Reembed.lean` | 102 | 41 | 32 | 32 | 0 | 0 |
-| `Contract/Repin/Planned.lean` | 5 | 3 | 0 | 0 | 0 | 0 |
 | `Contract/Stamp.lean` | 10 | 2 | 5 | 5 | 0 | 0 |
 | `Contract/Store.lean` | 20 | 11 | 1 | 1 | 0 | 0 |
 | `Discovery.lean` | 15 | 9 | 0 | 0 | 0 | 0 |
@@ -83,7 +83,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
 | **Total** | 2608 | 1567 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1524, simp 37, example 6, anchor 304, ledger 216, rust 288, audit 926.
+Other references, theorems with at least one: named 1524, simp 37, example 6, anchor 306, ledger 216, rust 289, audit 926.
 
 ## `BatchQueue/Pure.lean`
 
@@ -245,11 +245,11 @@ Other references, theorems with at least one: named 1524, simp 37, example 6, an
 
 ## `Flush/Loop.lean`
 
-- (a) `checkFence_unfenced` (line 716): reviewed against the rule: the doc states what `drain_and_flush` does, no more broadly than the statement.
-- (a) `stale_write_erased` (line 844): reviewed against the rule: `drain_and_flush` on an erased session's stale write: fence latched, batch dropped, loop stopped (#23).
-- (a) `run_degraded_silent` (line 975): reviewed against the rule: the doc states what `drain_and_flush` does, no more broadly than the statement.
-- (a) `override_fences_fixed` (line 1593): reviewed against the rule: `spawn_lease_heartbeat` since #293 latches after an operator override, so the flush loop calls the store no more.
-- (a) `runGuarded_lift` (line 2148): reviewed against the rule: the guarded store calls of #301 change nothing when every call answers: the loop is #293's.
+- (a) `checkFence_unfenced` (line 718): reviewed against the rule: the doc states what `drain_and_flush` does, no more broadly than the statement.
+- (a) `stale_write_erased` (line 846): reviewed against the rule: `drain_and_flush` on an erased session's stale write: fence latched, batch dropped, loop stopped (#23).
+- (a) `run_degraded_silent` (line 977): reviewed against the rule: the doc states what `drain_and_flush` does, no more broadly than the statement.
+- (a) `override_fences_fixed` (line 1595): reviewed against the rule: `spawn_lease_heartbeat` since #293 latches after an operator override, so the flush loop calls the store no more.
+- (a) `runGuarded_lift` (line 2150): reviewed against the rule: the guarded store calls of #301 change nothing when every call answers: the loop is #293's.
 
 ## `Fusion/Max.lean`
 
@@ -365,7 +365,7 @@ Other references, theorems with at least one: named 1524, simp 37, example 6, an
 
 ## `Registry/Step.lean`
 
-- (a) `stale_release_fences` (line 2446): reviewed against the rule: the doc states what a pending `release_abandoned` did before #313, no more broadly than the statement, and names the rule that now rules its hypotheses out.
+- (a) `stale_release_fences` (line 2450): reviewed against the rule: the doc states what a pending `release_abandoned` did before #313, no more broadly than the statement, and names the rule that now rules its hypotheses out.
 
 ## `Resolve/Args.lean`
 
