@@ -1,0 +1,135 @@
+---
+title: "Lambo 0.18.0"
+description: "A final full stop no longer makes a second memory, opposite actions and statements are no longer folded together, and every store needs provisioning before the upgrade."
+sidebar:
+  label: "0.18.0"
+  order: -23
+---
+
+import { Badge } from '@astrojs/starlight/components';
+
+Released 2026-12-27.
+
+[GitHub release and downloads](https://github.com/nrynss/lambo/releases/tag/v0.18.0) · [Changelog entry](https://github.com/nrynss/lambo/blob/v0.18.0/CHANGELOG.md#0180-2026-12-27)
+
+## Back up and provision before restarting anything
+
+<Badge text="Breaking change" variant="danger" />
+
+This version refuses to open a store that `lambo provision` has not re-keyed, on SQLite,
+PostgreSQL and CockroachDB.
+
+1. Let queued writes finish and stop every process that uses the store, readers included.
+2. Back up the store. Keep the previous binary and its configuration. On SQLite, use SQLite’s
+   own backup, such as `sqlite3 lambo.db ".backup lambo-backup.db"`. A copy of the `.db` file
+   alone can miss recent writes that are still in its `-wal` file.
+3. With the 0.18.0 binary, run `lambo --config lambo.toml provision`. On CockroachDB, check out
+   the `v0.18.0` tag and run the command inside that checkout.
+4. Read the line it prints. Leaving the concepts and synonym rows it lists as they are is safe.
+   A session listed as `BLOCKED` does not load until you do what the line says and provision
+   again. See [Outside marks](/lambo/migration/#outside-marks).
+5. Start 0.18.0 in every process that opens the store, including `lambo serve-web`.
+
+If you upgrade from 0.16.0, the same run also makes the index change of 0.17.0. Read the
+[0.17.0 notes](/lambo/release-notes/v0-17-0/) too. A store first written before 0.12.0 also
+needs [`lambo names migrate`](/lambo/migration/#import-surviving-synonyms) before the new binary
+takes writes.
+
+The PostgreSQL and CockroachDB changes have not been run against a live database. Try them on a
+restored copy of the store first.
+
+## Do not let an older binary write afterwards
+
+<Badge text="Breaking change" variant="danger" />
+
+Nothing stops 0.17.0 from writing to an upgraded store, and it writes keys that this version
+does not find. A session can then refuse to load. If that happens, stop the older
+binary and run `lambo provision --rekey`. To go back to the older version, restore the backup.
+Writes made after it are lost.
+
+## A final full stop no longer makes a second memory
+
+<Badge text="Behavior change" variant="caution" />
+
+`Renew the writer lease.` and `Renew the writer lease` are now one concept. Lambo ignores a
+final full stop, comma or semicolon, and one pair of quotes, backticks or round brackets around
+the whole text. A citation with or without them reaches the same rule. Concepts that were
+already stored twice stay two.
+
+## Opposite texts stay apart
+
+<Badge text="Behavior change" variant="caution" />
+
+Some texts used to be taken for a stored concept that says something else, with no error. Four
+of these cases are closed:
+
+- **Actions.** “Moved lease from store to graph” and “moved lease from graph to store” are two
+  actions, each with its own edges. See
+  [Actions and word order](/lambo/migration/#actions-and-word-order).
+- **Durable names.** A statement that reaches a durable name is the named concept only in that
+  concept’s own word order. Any other order is refused, also when it matches the name’s
+  spelling.
+- **Labels.** A label text that matches both a stored label and a stored statement is refused,
+  and the error lists both.
+- **Comparisons.** “Limit <5” no longer merges into “limit >5” because their vectors are close.
+
+Clients can see refusals where 0.17.0 accepted a write. The error says what to send instead.
+Cite statements by id or durable name. A write that was still queued at the upgrade can settle
+as `failed` for the same reason, and the writes behind it still apply.
+
+## Search finds words next to punctuation
+
+<Badge text="Enhancement" variant="note" />
+
+A search for “embedder” now finds “Recall must never block on the embedder.” by its words.
+Keyword scores and the provisional confidence of a recall differ from 0.17.0 for the same query.
+See [`lambo_recall`](/lambo/mcp/#lambo_recall).
+
+## The serve no longer takes its own session’s lease
+
+<Badge text="Enhancement" variant="note" />
+
+A lease release that the store answered late could end a session that `lambo serve` had attached
+again meanwhile, and its unflushed writes were lost. The serve now waits for every release it
+sent before it attaches that session again. Until the store answers, requests for the session
+can get `503`. On PostgreSQL and CockroachDB, a release whose connection fails can still arrive late.
+
+If only the lease release is unanswered when the serve shuts down, the writes are safe and it
+now exits with status 0. It used to exit with status 1.
+
+## Re-embedding pins its canary while it holds the lease
+
+<Badge text="Behavior change" variant="caution" />
+
+`lambo re-embed` used to release the session before it replaced the canary pin, so a writer with
+another build of the model could attach in between. It now replaces the pin first. If it finds
+that it lost the lease meanwhile, it exits with status 1, although the rewrite is stored. Read
+the message before you rerun it from a script. See
+[Re-embed stored concepts](/lambo/cli/#re-embed-stored-concepts).
+
+## Try recall feedback
+
+<Badge text="New" variant="success" />
+
+`lambo serve --feedback <PATH>` lets agents report whether a recalled memory changed or confirmed
+their plan, or misled them. It is experimental and off by default. The reports go to a file on
+your machine, and nothing in Lambo reads them, so ranking does not change. The file names agents
+and memory ids, so keep it private. See
+[Recall feedback](/lambo/mcp/#recall-feedback-experimental).
+
+## Update Rust code that uses the library
+
+<Badge text="Breaking change" variant="danger" />
+
+- `Memory::demote` stores a whole chunk or nothing. Its refusal is typed, and it can return the
+  id of an existing named concept.
+- `graph::demote::demote` opens its own transaction and panics inside one of yours.
+- `Graph::match_concept` returns a `ConceptMatch`.
+- `ServeOptions` has a `feedback` field and `cli::re_embed::Args` a `config` field.
+- `normalize_tokens` is now the rule for search terms. Use `key_tokens` for anything compared
+  with a stored key.
+- A custom `GraphStore` must keep `canonical_key` byte for byte and read it through
+  `graph::stored_key`.
+
+The [changelog entry](https://github.com/nrynss/lambo/blob/v0.18.0/CHANGELOG.md#0180-2026-12-27)
+has the full list.
