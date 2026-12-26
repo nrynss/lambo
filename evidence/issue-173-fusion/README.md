@@ -144,8 +144,9 @@ For reference, the vector leg alone (#202's bare cosines, self-framed,
 `dev` and 0.850 on `held_out` under BGE-M3. Those two numbers are from the
 run of 2026-10-23, on the 204 answerable queries the set held then
 (`git show 8d2269a9:evidence/eval-set/runs/bge-m3-candle-cpu.json`). The run
-of 2026-12-26 that replaced that file measures the 262 queries the tables
-above are on, and gives 0.865 on `dev` and 0.836 on `held_out`.
+of 2026-12-26 that replaced that file measures the 262 answerable queries of
+"Re-run on the 368-query set" below, not those of the tables above, and gives
+0.865 on `dev` and 0.836 on `held_out`.
 
 ## What it shows
 
