@@ -35,12 +35,12 @@
 //!
 //! The registry is asked with the key the Observation would be stored under
 //! (`canonical_key_for`, which follows the sentence's synonym): the insert
-//! gate's own question, [`Graph::name_holding`].
+//! gate's own question, `Graph::name_holding`.
 //!
 //! ## All or nothing (#386)
 //!
-//! A call stores every sentence of the chunk or none. [`plan`] decides every
-//! sentence first and only reads; [`write`] then applies the plan, and its
+//! A call stores every sentence of the chunk or none. `plan` decides every
+//! sentence first and only reads; `write` then applies the plan, and its
 //! caller runs it inside one [`Graph::transaction`], so a refusal or an error
 //! at any sentence leaves the graph, its mutation log and its epoch as they
 //! were. [`demote`] does both for an interaction that already exists;
@@ -357,12 +357,12 @@ fn interaction_created_at(
 /// 1. Validate `interaction` — must be an existing `Interaction` node.
 /// 2. Segment `chunk` with UAX #29 (`split_sentence_bounds`) — the one and
 ///    only segmentation (custom `chunk_split_fn` is cut, spec §7).
-/// 3. Plan every sentence ([`plan`]), reading only: trim, skip
+/// 3. Plan every sentence (`plan`), reading only: trim, skip
 ///    empty/whitespace-only, derive the key with the graph's synonym table
 ///    (`canonical_key_for`) and ask the name registry with it. The key is
 ///    derived, never matched against stored concepts (demoted observations
 ///    skip spec §7.1 step 5); only a durable name is asked.
-/// 4. In one [`Graph::transaction`] ([`write`]), per sentence no name holds,
+/// 4. In one [`Graph::transaction`] (`write`), per sentence no name holds,
 ///    create exactly one `Observation` concept:
 ///    * `content` = the trimmed sentence, `canonical_key` = its key;
 ///    * `origin_interaction` = `interaction`, `origin_agent` = `agent`;
