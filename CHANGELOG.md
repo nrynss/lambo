@@ -301,12 +301,12 @@
 
 ### Fixed
 
-- **`lambo serve`: no lease release of the serve can take the lease of a later
-  attach of the same session (#395).** #313 fixed this for the release of an
-  attach that was given up. Four more releases were issued under a wait that
-  could end before the store answered, and ending the wait dropped the call,
-  which does not recall a statement the store already has. Each could land
-  after the same serve had attached the session again. A release is by
+- **`lambo serve`: a late lease release of the serve no longer takes the lease
+  of a later attach of the same session (#395).** #313 fixed this for the
+  release of an attach that was given up. Four more releases were issued under
+  a wait that could end before the store answered, and ending the wait dropped
+  the call, which does not recall a statement the store already has. Each could
+  land after the same serve had attached the session again. A release is by
   holder, which every attachment of one serve shares, so it released the new
   attachment's lease, and that attachment's next heartbeat fenced a healthy
   session, which lost its unflushed writes with no other writer involved.
@@ -329,30 +329,47 @@
     second at a time.
   - What you see: a session whose detach or failed erase left a release
     unanswered now answers `503` until the store answers, where it used to
-    attach and could then be fenced. Other sessions are served meanwhile. An
-    attach that waits takes no attach permit and no place, but it counts
-    toward the bound on attaches waiting to start (twice `max_attached`), so
-    that many sessions waiting at once make the first request for any other
-    session `503` too.
+    attach and could then be fenced. Other sessions do not wait for the
+    release, but a call that needs the same store connection does, and a
+    SQLite store has only one, so there a stuck release holds up every
+    session, as before. An attach that waits takes no attach permit and no
+    place, but it counts toward the bound on attaches waiting to start (twice
+    `max_attached`), so that many sessions waiting at once make the first
+    request for any other session `503` too.
   - A release the store has not answered after 60 s is logged once at ERROR,
     with the session and what to do. There is no timer that gives up: if the
     store's connection is dead the answer never comes, the session stays at
     `503`, and the remedy is to restart the serve; the lease lapses 45 s after
-    its last renewal. The unanswered call holds its store connection, and SQLite has
-    only the one, so there a stuck release holds up every session, as before.
-    An answer that comes after its caller stopped waiting is logged, since it
-    is when the session can be attached again.
+    its last renewal. An answer that comes after its caller stopped waiting is
+    logged, with whether the session can be attached again or still waits for
+    another release.
   - The warnings at these sites no longer say that the lease "will lapse at
     TTL" when the release is still on its way: they say that it is in flight
     and that a later attach waits for it.
-  - The shutdown's bounds are unchanged. A release still pending when the
+  - A close whose deadline, or a second shutdown signal, cuts it in its last
+    step, the lease release, no longer says that the tail is LOST. The flush
+    is over by then and the writes are in the store. The close now reports
+    its own result, and one WARN says that the store had not answered the
+    release. **So the exit status changes**: a serve whose shutdown is cut
+    there, also a serve of one session, exits 0 where it exited 1. A close
+    cut before that step, or one that ended with an error, reports the loss
+    and exits 1 as before.
+  - The shutdown's bounds are unchanged, but more of it is used. The close
+    stage waits up to its 10 s budget for every release the store has not
+    answered, also one a detach left behind minutes earlier. Before, only an
+    abandoned attach's was waited for so. A release still pending when the
     serve exits is dropped with the process, and the lease lapses at its TTL
-    unless the store still applies it. A shutdown that begins while a detach
-    waits for its release now waits for that release up to the 10 s close
-    budget, where the detach's own 8 s deadline ended it before.
-  - Not changed: a serve of one session with no on-demand sessions, the CLI
-    and the library release as before, since they never attach a session a
-    second time after a release. `lambo re-embed`'s release is #396.
+    unless the store still applies it.
+  - What is left: on PostgreSQL and CockroachDB a release whose connection
+    fails is answered with an error while the server may still be running the
+    statement, for up to its 20 s `statement_timeout`. The serve takes the
+    error as the answer, so an attach granted in that time can still lose its
+    lease to it. SQLite is not affected.
+  - Not changed: a serve of one session with no on-demand sessions releases
+    at its shutdown as before, and so do the CLI and the library, since they
+    never attach a session a second time after a release. Such a serve's
+    release after a failed erase is counted like any other. `lambo re-embed`'s
+    release is #396.
   - A failed erase sends its release only when the store answered the erase
     with an error. When the store answered that another writer holds the
     session, nothing is sent, as before.
@@ -689,10 +706,11 @@
     attach's lease, also when the lease had been lost before the release was
     sent (five runs). With every release counted as pending until the store
     has answered, none does (`counted_release_no_handle`,
-    `counted_release_spares_handles`), and a detach cut in its release leaves
-    exactly one release pending (`late_detach_release`). A session whose
-    release is never answered is then never attached
-    (`unanswered_stays_unattachable`). The rule refuses no other session's
+    `counted_release_spares_handles`), for a store whose answer is final: the
+    PostgreSQL and CockroachDB case under Fixed is outside the model. A detach
+    cut in its release leaves exactly one release pending
+    (`late_detach_release`). A session whose release is never answered is then
+    never attached (`unanswered_stays_unattachable`). The rule refuses no other session's
     lease (`gate_refuses_iff`), but an attach that waits counts toward the cap
     on unplaced attaches, so many such sessions can use the cap up.
   - `formal/LamboProofs/Statement/Spec.lean` (#386): `demote` as one plan and
