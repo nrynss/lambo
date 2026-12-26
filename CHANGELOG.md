@@ -301,6 +301,61 @@
 
 ### Fixed
 
+- **`lambo serve`: no lease release of the serve can take the lease of a later
+  attach of the same session (#395).** #313 fixed this for the release of an
+  attach that was given up. Four more releases were issued under a wait that
+  could end before the store answered, and ending the wait dropped the call,
+  which does not recall a statement the store already has. Each could land
+  after the same serve had attached the session again. A release is by
+  holder, which every attachment of one serve shares, so it released the new
+  attachment's lease, and that attachment's next heartbeat fenced a healthy
+  session, which lost its unflushed writes with no other writer involved.
+  The four: the last step of a session close, which every idle detach and
+  eviction runs under an 8 s deadline (the common one, and not in the issue);
+  the release after a close that was cut earlier (2 s); the release after a
+  failed erase of an attached session (2 s); and the release an attach issues
+  itself when its load fails, if the 60 s attach time then cuts it short (the
+  release issued for the abandoned attach was waited for, this one was not).
+  Each needed a store that stalled past the wait and then applied the release
+  after the next attach.
+  - Now every release of the serve is issued in one place. It counts as
+    pending from before the session can be attached again until the store has
+    answered, and its store call is never dropped: a deadline, the attach
+    time, a second shutdown signal and a failure of the caller end only the
+    wait. Two releases of one session can be pending at once, and both are
+    waited for. While one is pending the serve does not ask the store for
+    that session's lease: a request waits, and gets the usual `503` with
+    `Retry-After` after 15 s; a pinned session's background retry is put off a
+    second at a time.
+  - What you see: a session whose detach or failed erase left a release
+    unanswered now answers `503` until the store answers, where it used to
+    attach and could then be fenced. Other sessions are served meanwhile. An
+    attach that waits takes no attach permit and no place, but it counts
+    toward the bound on attaches waiting to start (twice `max_attached`), so
+    that many sessions waiting at once make the first request for any other
+    session `503` too.
+  - A release the store has not answered after 60 s is logged once at ERROR,
+    with the session and what to do. There is no timer that gives up: if the
+    store's connection is dead the answer never comes, the session stays at
+    `503`, and the remedy is to restart the serve; the lease lapses 45 s after
+    its last renewal. The unanswered call holds its store connection, and SQLite has
+    only the one, so there a stuck release holds up every session, as before.
+    An answer that comes after its caller stopped waiting is logged, since it
+    is when the session can be attached again.
+  - The warnings at these sites no longer say that the lease "will lapse at
+    TTL" when the release is still on its way: they say that it is in flight
+    and that a later attach waits for it.
+  - The shutdown's bounds are unchanged. A release still pending when the
+    serve exits is dropped with the process, and the lease lapses at its TTL
+    unless the store still applies it. A shutdown that begins while a detach
+    waits for its release now waits for that release up to the 10 s close
+    budget, where the detach's own 8 s deadline ended it before.
+  - Not changed: a serve of one session with no on-demand sessions, the CLI
+    and the library release as before, since they never attach a session a
+    second time after a release. `lambo re-embed`'s release is #396.
+  - A failed erase sends its release only when the store answered the erase
+    with an error. When the store answered that another writer holds the
+    session, nothing is sent, as before.
 - **`Memory::demote` stores a whole chunk or nothing (#386).** It inserted one
   `Observation` per sentence with no transaction and no look at the durable
   names. A sentence with the key of a durable name was refused by the insert,
