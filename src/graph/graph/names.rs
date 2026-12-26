@@ -97,6 +97,17 @@ impl Graph {
         self.names.get(&canonical_key(mapped, |_| None))
     }
 
+    /// The durable name that holds `key`, a concept's lookup key
+    /// ([`crate::types::Concept::lookup_key`]): the question the name gate of
+    /// [`Graph::insert_concept`] asks. `demote` plans with it (#386), so a
+    /// sentence is refused or taken as a name's target exactly when the
+    /// insert would be refused. Unlike [`Graph::name_for_text`] it does not
+    /// ask the text's synonym-free key first. The binding may outlive its
+    /// target.
+    pub(crate) fn name_holding(&self, key: &str) -> Option<&ConceptName> {
+        self.names.get(key)
+    }
+
     /// Whether a text that reaches the durable name `entry`
     /// ([`Graph::name_for_text`]) is the name's target (#375; #402, owner's
     /// decision of 2026-12-24). `order` is [`ordered_stems`] of the text.
@@ -163,7 +174,20 @@ impl Graph {
         content: &str,
         entry: &ConceptName,
     ) -> LamboError {
-        let kind = kind.into();
+        self.name_order_refusal_in(None, kind.into(), content, entry)
+    }
+
+    /// [`Graph::name_order_refusal`] with the refusal's field given: a
+    /// sentence of a demoted chunk is refused as
+    /// [`ReferenceField::DemotedSentence`] (#386). `None` is the field of
+    /// the text's kind.
+    pub(crate) fn name_order_refusal_in(
+        &self,
+        field: Option<ReferenceField>,
+        kind: TextKind,
+        content: &str,
+        entry: &ConceptName,
+    ) -> LamboError {
         // The key as the write path reads it, through the text's synonym.
         let raw = content.trim();
         let key = canonical_key(self.synonym(raw).unwrap_or(raw), |_| None);
@@ -203,10 +227,10 @@ impl Graph {
         };
         // An action's text is refused as the action's, so the message can
         // say what a record_action can do about it.
-        let field = match kind {
+        let field = field.unwrap_or(match kind {
             TextKind::Action => ReferenceField::ActionText,
             TextKind::Concept(_) => ReferenceField::Name,
-        };
+        });
         crate::surface::resolve::refusal(
             field,
             None,

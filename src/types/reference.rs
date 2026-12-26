@@ -52,6 +52,13 @@ pub enum ReferenceField {
     /// that knows it has the action's text: a
     /// [`ReferenceRefusalKind::NameOrder`].
     ActionText,
+    /// One sentence of a chunk given to
+    /// [`crate::memory::Memory::demote`] (#386), whose key a durable name
+    /// holds and which is not the name's target: a
+    /// [`ReferenceRefusalKind::NameOrder`], or a
+    /// [`ReferenceRefusalKind::Retired`] when the name's target is gone.
+    /// The reference is the sentence, and nothing of the chunk is stored.
+    DemotedSentence,
 }
 
 impl ReferenceField {
@@ -66,6 +73,7 @@ impl ReferenceField {
             ReferenceField::ParentOf => "parent_of",
             ReferenceField::ConceptText => "content",
             ReferenceField::ActionText => "action",
+            ReferenceField::DemotedSentence => "sentence",
         }
     }
 
@@ -398,6 +406,34 @@ impl fmt::Display for ReferenceRefusal {
         match &self.kind {
             ReferenceRefusalKind::InvalidName { reason } => write!(f, "{field} {r}{on} is invalid: {reason}"),
             ReferenceRefusalKind::NameTaken { target } => write!(f, "{field} {r}{on} already belongs to concept {target}; names cannot be retargeted or shadow existing concepts; use a reviewed repair for historical aliases"),
+            // A sentence of a demoted chunk (#386). A demote has no
+            // depends_on to offer, and the sentence is an Observation, which
+            // the target's own words would not restate under another type.
+            ReferenceRefusalKind::NameOrder { name, target, .. }
+                if self.field == ReferenceField::DemotedSentence =>
+            {
+                write!(
+                    f,
+                    "demoted sentence {r} reaches the durable name {name}, which belongs to \
+                     concept {}, and is not written in that concept's word order, so it is \
+                     not taken as the same statement, and it cannot be stored as a separate \
+                     concept while the name holds its key; nothing of the chunk was stored; \
+                     reword the sentence, or leave it out of the chunk and cite that concept \
+                     by its id or name in the write that rests on it",
+                    candidate(target)
+                )
+            }
+            ReferenceRefusalKind::Retired { .. }
+                if self.field == ReferenceField::DemotedSentence =>
+            {
+                write!(
+                    f,
+                    "demoted sentence {r} reaches a reserved durable name whose concept is no \
+                     longer available, and it cannot be stored while the name holds its key; \
+                     nothing of the chunk was stored; reword the sentence or leave it out of \
+                     the chunk"
+                )
+            }
             // The text is a concept's content, not a name declaration, so
             // this one does not open with the field.
             ReferenceRefusalKind::NameOrder { name, target, stored_as, own_words } => {

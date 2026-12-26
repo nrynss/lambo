@@ -320,7 +320,7 @@ pub struct Memory {
     /// hold it, and because [`Memory::close`] must reach it before it takes the
     /// writers gate.
     pipeline: Arc<WritePipeline>,
-    /// Where [`Memory::begin_interaction`] takes its stamp. [`Timestamp::now`](crate::time::Timestamp::now) unless
+    /// Where `Memory::begin_interaction_full` takes its stamp. [`Timestamp::now`](crate::time::Timestamp::now) unless
     /// the *process* replaced it at construction ([`MemoryBuilder::clock`],
     /// crate-private) — never something a caller can reach or vary per write.
     clock: Clock,

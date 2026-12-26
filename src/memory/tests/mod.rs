@@ -36,6 +36,7 @@ mod calibration;
 mod citations;
 mod context_limit;
 mod contradiction;
+mod demote;
 mod image;
 #[cfg(feature = "store-sqlite")]
 mod issue221_fusion;

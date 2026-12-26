@@ -15,6 +15,40 @@
 //!   sibling co-retrieval contract: recall phase 2 force-includes
 //!   `chunk_group_id` siblings (spec §8).
 //!
+//! ## Durable names (#386)
+//!
+//! One kind of sentence is not new: a sentence whose key a durable name
+//! holds. [`Graph::insert_concept`] refuses any concept but the name's target
+//! under that key, so such a sentence cannot be stored as a fresh Observation.
+//! The rule is the one every write follows for a sentence that reaches a name
+//! ([`Graph::name_accepts`], #402):
+//!
+//! * a sentence in the word order of the target's own content **is** the
+//!   target. No second concept is stored, the target is re-upserted once per
+//!   call, however often the chunk states it, and its id is returned at the
+//!   sentence's place;
+//! * any other sentence whose key a name holds refuses the whole call, as a
+//!   typed [`ReferenceRefusalKind::NameOrder`], or
+//!   [`ReferenceRefusalKind::Retired`] when the name's target is gone, on the
+//!   field [`ReferenceField::DemotedSentence`]. The refusal names the
+//!   sentence.
+//!
+//! The registry is asked with the key the Observation would be stored under
+//! (`canonical_key_for`, which follows the sentence's synonym): the insert
+//! gate's own question, [`Graph::name_holding`].
+//!
+//! ## All or nothing (#386)
+//!
+//! A call stores every sentence of the chunk or none. [`plan`] decides every
+//! sentence first and only reads; [`write`] then applies the plan, and its
+//! caller runs it inside one [`Graph::transaction`], so a refusal or an error
+//! at any sentence leaves the graph, its mutation log and its epoch as they
+//! were. [`demote`] does both for an interaction that already exists;
+//! `Memory::demote` puts the interaction it opens inside the same
+//! transaction. Lean: `Statement.demote`, `Statement.Spec.demote_refused_unchanged`,
+//! `Statement.Spec.demote_refused_iff`, `Statement.Spec.demote_ids`,
+//! `Statement.Spec.demote_unnamed`.
+//!
 //! ## Segmentation
 //!
 //! Sentences are split with [`UnicodeSegmentation::split_sentence_bounds`]
@@ -46,71 +80,70 @@
 //! `Graph::apply_canonization_transition` stamps it on the concept. The matching
 //! `canonization_events` audit row for the demotion is P6's carry — demote
 //! emits no `CanonizationEvent` (no `Mutation` kind exists for one), a
-//! decision of the wave-3 graph review.
+//! decision of the wave-3 graph review. A named ruling that a sentence
+//! restates is re-upserted as it is: its `last_demotion_time` is not touched.
+
+use std::collections::HashSet;
 
 use unicode_segmentation::UnicodeSegmentation;
 
+use crate::graph::canonical::ordered_stems;
 use crate::graph::{canonical, Graph};
 use crate::types::{
-    AgentId, CanonizationStatus, Concept, ConceptType, LamboError, Node, NodeId, StoreError,
+    AgentId, CanonizationStatus, Concept, ConceptType, LamboError, Node, NodeId, ReferenceField,
+    ReferenceRefusalKind, StoreError,
 };
 
-/// Context-overflow demotion: one fresh `Observation` concept per non-empty
-/// sentence of `chunk`, all sharing `chunk_group_id`; returns the created
-/// concept ids in sentence order.
+/// One planned sentence of a chunk (Lean `Statement.Piece`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum Piece {
+    /// No durable name holds the sentence's key: a fresh `Observation` with
+    /// this content, stored under this key.
+    New {
+        /// The trimmed sentence.
+        content: String,
+        /// Its canonical key, through the graph's synonym table.
+        key: String,
+    },
+    /// A durable name holds the sentence's key and the sentence has the word
+    /// order of the name's target: the sentence is that concept.
+    Held(NodeId),
+}
+
+/// What [`write`] did.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct Demoted {
+    /// One id per sentence, in sentence order. An id repeats when the chunk
+    /// states one named ruling more than once, and it is the id of a concept
+    /// that existed before the call when the sentence is that ruling.
+    pub ids: Vec<NodeId>,
+    /// The concepts the call wrote, each once, in the order written: the new
+    /// Observations and the re-upserted targets. What the index mirrors.
+    pub written: Vec<NodeId>,
+}
+
+/// Plan a chunk: one [`Piece`] per non-empty sentence, in order, or the
+/// refusal of the first sentence that cannot be stored. Reads the graph and
+/// writes nothing (Lean `Statement.demotePlan`).
+///
+/// A plan stays true for as long as the caller holds the graph: names and
+/// their targets change only through `&mut Graph`, and what [`write`]
+/// inserts has a key no name holds.
 ///
 /// # Errors
 ///
-/// [`StoreError::NotFound`] when `interaction` is not an `Interaction` node in
-/// `graph` — missing entirely, or present but a concept (both are the pinned
-/// "validate the interaction" contract; `insert_concept` would reject a
-/// non-interaction origin with an `Invariant`, so we validate up front for the
-/// typed error). Nothing is written on error.
-///
-/// # Behavior
-///
-/// 1. Validate `interaction` — must be an existing `Interaction` node.
-/// 2. Segment `chunk` with UAX #29 (`split_sentence_bounds`) — the one and
-///    only segmentation (custom `chunk_split_fn` is cut, spec §7).
-/// 3. Per sentence: trim, skip empty/whitespace-only, then create exactly one
-///    `Observation` concept:
-///    * `content` = the trimmed sentence;
-///    * `canonical_key` = the T2.2 derivation with the graph's synonym table
-///      (`canonical_key_for`) — the key is derived, never matched (demoted
-///      observations skip spec §7.1 step 5);
-///    * `origin_interaction` = `interaction`, `origin_agent` = `agent`;
-///    * `chunk_group_id` = `Some(chunk_group_id)` (T5.2 co-retrieval contract).
-///
-///    No dedup across sentences — duplicates are new by construction.
-/// 4. Insert via [`Graph::insert_concept`], which creates the structural
-///    `Derives` edge from `interaction` by construction.
-///
-/// An empty or whitespace-only `chunk` yields `Ok(vec![])` with no mutations.
-pub fn demote(
-    graph: &mut Graph,
-    interaction: NodeId,
-    agent: &AgentId,
+/// * [`StoreError::Invariant`] for an empty `chunk_group_id`.
+/// * A typed [`LamboError::Reference`] on [`ReferenceField::DemotedSentence`]
+///   for a sentence whose key a durable name holds and that is not the
+///   name's target ([`Graph::name_accepts`]):
+///   [`ReferenceRefusalKind::NameOrder`], or
+///   [`ReferenceRefusalKind::Retired`] when the target is gone. Its
+///   reference is the sentence.
+pub(crate) fn plan(
+    graph: &Graph,
     chunk: &str,
     chunk_group_id: &str,
-) -> Result<Vec<NodeId>, LamboError> {
-    // Step 1 — validate the interaction up front. A missing node and a node that
-    // exists but is not an interaction are both `NotFound`. The interaction's
-    // `created_at` becomes the logical timestamp for every Observation below —
-    // deterministic, matching `derive`/`record_action` (muse-spark S1; the
-    // pinned signature has no clock param by design).
-    let interaction_created_at = match graph.node(interaction) {
-        Some(Node::Interaction(i)) => i.created_at,
-        Some(_) => {
-            return Err(LamboError::Store(StoreError::NotFound(format!(
-                "interaction {interaction} not found (node exists but is not an interaction)"
-            ))));
-        }
-        None => {
-            return Err(LamboError::Store(StoreError::NotFound(format!(
-                "interaction {interaction} not found"
-            ))));
-        }
-    };
+) -> Result<Vec<Piece>, LamboError> {
     // `chunk_group_id` is the T5.2 sibling co-retrieval key (spec §8): an empty
     // id would collapse the grouping boundary and force-include unrelated
     // Observations in recall phase 2 (grok G3). Reject it like every other
@@ -121,47 +154,248 @@ pub fn demote(
                 .to_string(),
         )));
     }
-
-    // Steps 2–4 — one Observation per non-empty sentence, in order.
-    let mut created: Vec<NodeId> = Vec::new();
+    let mut pieces = Vec::new();
     for sentence in chunk.split_sentence_bounds() {
         let sentence = sentence.trim();
         if sentence.is_empty() {
             continue;
         }
-        let concept = Concept {
-            id: NodeId::new(),
-            session_id: graph.session_id().clone(),
-            content: sentence.to_string(),
-            canonical_key: canonical_key_for(graph, sentence),
-            concept_type: ConceptType::Observation,
-            origin_interaction: interaction,
-            origin_agent: agent.clone(),
-            created_at: interaction_created_at,
-            access_count: 0,
-            last_accessed: None,
-            gc_survived: 0,
-            canonization_status: CanonizationStatus::None,
-            blast_radius: None,
-            // COH-3: this write path IS the demotion — the observation is new
-            // information demoted out of the context window, so the concept is
-            // stamped with the demotion time (the interaction's created_at,
-            // deterministic per this module's no-clock convention). T6.3's
-            // repromotion cooldown / T6.4 read this field. The matching
-            // canonization_events audit row for the demotion is P6's carry
-            // (demote emits no CanonizationEvent — no Mutation kind exists for
-            // one).
-            last_demotion_time: Some(interaction_created_at),
-            embedding: None,
-            human_confirmed: 0,
-            embedding_source: None,
-            chunk_group_id: Some(chunk_group_id.to_string()),
+        let key = canonical_key_for(graph, sentence);
+        // The insert gate's own question: the name that holds the key the
+        // Observation would be stored under.
+        let Some(entry) = graph.name_holding(crate::graph::stored_key::lookup_key(&key)) else {
+            pieces.push(Piece::New {
+                content: sentence.to_string(),
+                key,
+            });
+            continue;
         };
-        let id = concept.id;
-        graph.insert_concept(concept, interaction)?;
-        created.push(id);
+        if !matches!(graph.node(entry.node_id), Some(Node::Concept(_))) {
+            return Err(crate::surface::resolve::refusal(
+                ReferenceField::DemotedSentence,
+                None,
+                sentence,
+                ReferenceRefusalKind::Retired { target: None },
+            ));
+        }
+        if !graph.name_accepts(ConceptType::Observation, &ordered_stems(sentence), entry) {
+            return Err(graph.name_order_refusal_in(
+                Some(ReferenceField::DemotedSentence),
+                ConceptType::Observation.into(),
+                sentence,
+                entry,
+            ));
+        }
+        pieces.push(Piece::Held(entry.node_id));
     }
-    Ok(created)
+    Ok(pieces)
+}
+
+/// Apply a [`plan`] made on this graph: one fresh `Observation` per
+/// [`Piece::New`], and one re-upsert per call of each [`Piece::Held`]
+/// target, all derived from `interaction`.
+///
+/// Not atomic by itself: the caller runs it inside a [`Graph::transaction`],
+/// together with whatever else must stand or fall with the chunk.
+///
+/// # Errors
+///
+/// [`StoreError::NotFound`] when `interaction` is not an `Interaction` node,
+/// before anything is written. Anything [`Graph::insert_concept`] refuses,
+/// which a plan made on this graph rules out.
+pub(crate) fn write(
+    graph: &mut Graph,
+    interaction: NodeId,
+    agent: &AgentId,
+    pieces: Vec<Piece>,
+    chunk_group_id: &str,
+) -> Result<Demoted, LamboError> {
+    // The interaction's `created_at` becomes the logical timestamp for every
+    // Observation below — deterministic, matching `derive`/`record_action`
+    // (muse-spark S1; the pinned signature has no clock param by design).
+    let interaction_created_at = interaction_created_at(graph, interaction)?;
+    let mut ids: Vec<NodeId> = Vec::with_capacity(pieces.len());
+    let mut written: Vec<NodeId> = Vec::new();
+    let mut held: HashSet<NodeId> = HashSet::new();
+    for piece in pieces {
+        #[cfg(test)]
+        injected_failure(ids.len())?;
+        match piece {
+            Piece::New { content, key } => {
+                let concept = Concept {
+                    id: NodeId::new(),
+                    session_id: graph.session_id().clone(),
+                    content,
+                    canonical_key: key,
+                    concept_type: ConceptType::Observation,
+                    origin_interaction: interaction,
+                    origin_agent: agent.clone(),
+                    created_at: interaction_created_at,
+                    access_count: 0,
+                    last_accessed: None,
+                    gc_survived: 0,
+                    canonization_status: CanonizationStatus::None,
+                    blast_radius: None,
+                    // COH-3: this write path IS the demotion — the observation is new
+                    // information demoted out of the context window, so the concept is
+                    // stamped with the demotion time (the interaction's created_at,
+                    // deterministic per this module's no-clock convention). T6.3's
+                    // repromotion cooldown / T6.4 read this field. The matching
+                    // canonization_events audit row for the demotion is P6's carry
+                    // (demote emits no CanonizationEvent — no Mutation kind exists for
+                    // one).
+                    last_demotion_time: Some(interaction_created_at),
+                    embedding: None,
+                    human_confirmed: 0,
+                    embedding_source: None,
+                    chunk_group_id: Some(chunk_group_id.to_string()),
+                };
+                let id = concept.id;
+                graph.insert_concept(concept, interaction)?;
+                ids.push(id);
+                written.push(id);
+            }
+            Piece::Held(target) => {
+                // Once per call, as `derive` does for a match: a second
+                // re-upsert would reinforce the Derives edge just written.
+                if held.insert(target) {
+                    let existing = match graph.node(target) {
+                        Some(Node::Concept(c)) => c.clone(),
+                        _ => {
+                            return Err(LamboError::Store(StoreError::Invariant(format!(
+                                "demote: the plan holds {target}, which is not a stored concept"
+                            ))))
+                        }
+                    };
+                    graph.insert_concept(existing, interaction)?;
+                    written.push(target);
+                }
+                ids.push(target);
+            }
+        }
+    }
+    #[cfg(test)]
+    injected_failure(ids.len())?;
+    Ok(Demoted { ids, written })
+}
+
+#[cfg(test)]
+thread_local! {
+    /// Tests only: the number of sentences after which this thread's next
+    /// [`write`] fails. A plan made on the graph it is applied to cannot
+    /// fail, so this is the only way to show that an error in the middle of
+    /// a chunk is undone.
+    static FAIL_AFTER: std::cell::Cell<Option<usize>> = const { std::cell::Cell::new(None) };
+}
+
+/// Make this thread's next [`write`] fail once it has written `sentences`
+/// sentences: before the first for 0, after the last for the chunk's count.
+#[cfg(test)]
+pub(crate) fn fail_next_write_after(sentences: usize) {
+    FAIL_AFTER.with(|f| f.set(Some(sentences)));
+}
+
+#[cfg(test)]
+fn injected_failure(written: usize) -> Result<(), LamboError> {
+    if FAIL_AFTER.with(std::cell::Cell::get) == Some(written) {
+        FAIL_AFTER.with(|f| f.set(None));
+        return Err(LamboError::Store(StoreError::Invariant(
+            "demote: failure injected by a test".to_string(),
+        )));
+    }
+    Ok(())
+}
+
+/// The `created_at` of `interaction`, or [`StoreError::NotFound`] when it is
+/// not an `Interaction` node in `graph`: missing entirely, or present but a
+/// concept.
+fn interaction_created_at(
+    graph: &Graph,
+    interaction: NodeId,
+) -> Result<crate::time::Timestamp, LamboError> {
+    match graph.node(interaction) {
+        Some(Node::Interaction(i)) => Ok(i.created_at),
+        Some(_) => Err(LamboError::Store(StoreError::NotFound(format!(
+            "interaction {interaction} not found (node exists but is not an interaction)"
+        )))),
+        None => Err(LamboError::Store(StoreError::NotFound(format!(
+            "interaction {interaction} not found"
+        )))),
+    }
+}
+
+/// Context-overflow demotion: one `Observation` concept per non-empty
+/// sentence of `chunk`, all sharing `chunk_group_id`; returns one concept id
+/// per sentence, in sentence order.
+///
+/// The ids are not always new and not always distinct (#386). A sentence
+/// whose key a durable name holds, written in the word order of the name's
+/// target, is that target: its place holds the id of a concept that existed
+/// before the call, and two such sentences give the same id twice. Every
+/// other id is a fresh `Observation`, also for two identical sentences.
+///
+/// The call stores every sentence or nothing: on any error the graph, its
+/// mutation log and its epoch are as they were.
+///
+/// # Errors
+///
+/// * [`StoreError::NotFound`] when `interaction` is not an `Interaction` node
+///   in `graph` — missing entirely, or present but a concept (both are the
+///   pinned "validate the interaction" contract; `insert_concept` would
+///   reject a non-interaction origin with an `Invariant`, so we validate up
+///   front for the typed error).
+/// * [`StoreError::Invariant`] for an empty `chunk_group_id`.
+/// * A typed [`LamboError::Reference`] on [`ReferenceField::DemotedSentence`]
+///   when a durable name holds a sentence's key and the sentence is not in
+///   the word order of the name's target
+///   ([`ReferenceRefusalKind::NameOrder`]), or the target is gone
+///   ([`ReferenceRefusalKind::Retired`]). Its reference is the sentence. The
+///   caller rewords that sentence, or leaves it out and cites the ruling.
+///
+/// # Behavior
+///
+/// 1. Validate `interaction` — must be an existing `Interaction` node.
+/// 2. Segment `chunk` with UAX #29 (`split_sentence_bounds`) — the one and
+///    only segmentation (custom `chunk_split_fn` is cut, spec §7).
+/// 3. Plan every sentence ([`plan`]), reading only: trim, skip
+///    empty/whitespace-only, derive the key with the graph's synonym table
+///    (`canonical_key_for`) and ask the name registry with it. The key is
+///    derived, never matched against stored concepts (demoted observations
+///    skip spec §7.1 step 5); only a durable name is asked.
+/// 4. In one [`Graph::transaction`] ([`write`]), per sentence no name holds,
+///    create exactly one `Observation` concept:
+///    * `content` = the trimmed sentence, `canonical_key` = its key;
+///    * `origin_interaction` = `interaction`, `origin_agent` = `agent`;
+///    * `chunk_group_id` = `Some(chunk_group_id)` (T5.2 co-retrieval contract).
+///
+///    No dedup across sentences — duplicates are new by construction. It is
+///    inserted via [`Graph::insert_concept`], which creates the structural
+///    `Derives` edge from `interaction` by construction. A named ruling the
+///    chunk restates is re-upserted the same way, once per call, so it gains
+///    a `Derives` edge from `interaction` and nothing else about it changes.
+///
+/// An empty or whitespace-only `chunk` yields `Ok(vec![])` with no mutations.
+///
+/// # Panics
+///
+/// Inside a [`Graph::transaction`], which does not nest.
+pub fn demote(
+    graph: &mut Graph,
+    interaction: NodeId,
+    agent: &AgentId,
+    chunk: &str,
+    chunk_group_id: &str,
+) -> Result<Vec<NodeId>, LamboError> {
+    // Step 1 — validate the interaction up front. A missing node and a node that
+    // exists but is not an interaction are both `NotFound`.
+    interaction_created_at(graph, interaction)?;
+    let pieces = plan(graph, chunk, chunk_group_id)?;
+    if pieces.is_empty() {
+        return Ok(Vec::new());
+    }
+    graph
+        .transaction(|g| write(g, interaction, agent, pieces, chunk_group_id))
+        .map(|demoted| demoted.ids)
 }
 
 /// Canonical-key derivation for a demoted observation — the T2.2 pipeline with
@@ -496,6 +730,271 @@ mod tests {
             })
             .collect();
         assert_eq!(obs_in_log, ids);
+        g.assert_invariants().unwrap();
+    }
+
+    // -- #386: durable names, and all or nothing ---------------------------
+
+    const RULING: &str = "the single writer lease";
+
+    /// Store the Logic `RULING` under the durable name `single-writer-lease`.
+    fn ruling(g: &mut Graph, iid: NodeId) -> NodeId {
+        let mut c = concept(9, iid, RULING);
+        c.concept_type = ConceptType::Logic;
+        c.canonical_key = canonical::canonical_key(RULING, no_synonym);
+        let id = c.id;
+        g.insert_concept(c, iid).unwrap();
+        assert!(g.declare_name("single-writer-lease", id).unwrap());
+        id
+    }
+
+    /// `demote` as it was before #386: one `insert_concept` per sentence, no
+    /// plan and no transaction.
+    fn loop_before_386(
+        graph: &mut Graph,
+        interaction: NodeId,
+        chunk: &str,
+        chunk_group_id: &str,
+    ) -> Result<Vec<NodeId>, LamboError> {
+        let at = interaction_created_at(graph, interaction)?;
+        let mut created = Vec::new();
+        for sentence in chunk.split_sentence_bounds() {
+            let sentence = sentence.trim();
+            if sentence.is_empty() {
+                continue;
+            }
+            let mut c = concept(0, interaction, sentence);
+            c.id = NodeId::new();
+            c.canonical_key = canonical_key_for(graph, sentence);
+            c.concept_type = ConceptType::Observation;
+            c.created_at = at;
+            c.last_demotion_time = Some(at);
+            c.chunk_group_id = Some(chunk_group_id.to_string());
+            let id = c.id;
+            graph.insert_concept(c, interaction)?;
+            created.push(id);
+        }
+        Ok(created)
+    }
+
+    /// Replace every id in `value` with the place of its first appearance.
+    fn number_ids(value: &mut serde_json::Value, seen: &mut Vec<String>) {
+        match value {
+            serde_json::Value::String(text) if Uuid::parse_str(text).is_ok() => {
+                let at = seen.iter().position(|id| id == text).unwrap_or_else(|| {
+                    seen.push(text.clone());
+                    seen.len() - 1
+                });
+                *text = format!("#{at}");
+            }
+            serde_json::Value::Array(items) => items.iter_mut().for_each(|v| number_ids(v, seen)),
+            serde_json::Value::Object(map) => map.values_mut().for_each(|v| number_ids(v, seen)),
+            _ => {}
+        }
+    }
+
+    /// The graph's log entries in order, then its concepts and its edges,
+    /// with every id replaced by the place of its first appearance in the
+    /// log, so two runs that differ only in fresh ids compare equal.
+    fn numbered(g: &mut Graph) -> (Vec<String>, Vec<String>, Vec<String>) {
+        let mut seen = Vec::new();
+        let mut text = |item: serde_json::Value| {
+            let mut item = item;
+            number_ids(&mut item, &mut seen);
+            item.to_string()
+        };
+        let log: Vec<String> = g
+            .drain_log()
+            .mutations
+            .iter()
+            .map(|m| text(serde_json::to_value(m).unwrap()))
+            .collect();
+        let snapshot = g.snapshot();
+        let mut concepts: Vec<String> = snapshot
+            .concepts
+            .iter()
+            .map(|c| text(serde_json::to_value(c).unwrap()))
+            .collect();
+        let mut edges: Vec<String> = snapshot
+            .edges
+            .iter()
+            .map(|e| text(serde_json::to_value(e).unwrap()))
+            .collect();
+        concepts.sort();
+        edges.sort();
+        (log, concepts, edges)
+    }
+
+    /// A chunk that touches no durable name is stored as the loop before
+    /// #386 stored it: the same concepts, edges and log entries in the same
+    /// order, identical sentences and a sentence with an empty key included.
+    #[test]
+    fn a_chunk_no_name_touches_is_stored_as_before() {
+        let chunk = "First fact. Same. Same. The. A heading\nwriter of the lease\nLast fact";
+        let (mut new, iid) = fresh_graph();
+        ruling(&mut new, iid);
+        let (mut old, _) = fresh_graph();
+        ruling(&mut old, iid);
+
+        let new_ids = demote(&mut new, iid, &agent(), chunk, "g").unwrap();
+        let old_ids = loop_before_386(&mut old, iid, chunk, "g").unwrap();
+
+        assert_eq!(new_ids.len(), 7);
+        assert_eq!(contents(&new, &new_ids), contents(&old, &old_ids));
+        assert_eq!(new.epoch(), old.epoch());
+        let (new_log, new_concepts, new_edges) = numbered(&mut new);
+        let (old_log, old_concepts, old_edges) = numbered(&mut old);
+        assert_eq!(new_log, old_log);
+        assert_eq!(new_concepts, old_concepts);
+        assert_eq!(new_edges, old_edges);
+        // The ruling, then seven sentences with a node and an edge each.
+        assert_eq!(new_log.len(), 1 + 2 + 1 + 7 * 2);
+        new.assert_invariants().unwrap();
+    }
+
+    /// Before #386 the sentences ahead of a refused one stayed stored. The
+    /// same chunk is now refused with a typed error that names the sentence
+    /// and the ruling, and the graph, its log and its epoch are as they were.
+    #[test]
+    fn a_refused_chunk_leaves_the_graph_as_it_was() {
+        for chunk in [
+            "First fact. The lease of the single writer. Last fact.",
+            "First fact\nThe lease of the single writer\nLast fact",
+        ] {
+            let (mut old, iid) = fresh_graph();
+            ruling(&mut old, iid);
+            let nodes = old.node_count();
+            loop_before_386(&mut old, iid, chunk, "g").unwrap_err();
+            assert_eq!(
+                old.node_count(),
+                nodes + 1,
+                "the loop kept the first sentence"
+            );
+
+            let (mut g, iid) = fresh_graph();
+            let target = ruling(&mut g, iid);
+            let before = (g.snapshot(), g.log_len(), g.epoch());
+            let err = demote(&mut g, iid, &agent(), chunk, "g").unwrap_err();
+            let LamboError::Reference(refusal) = &err else {
+                panic!("expected a reference refusal, got {err:?}");
+            };
+            assert_eq!(refusal.field, ReferenceField::DemotedSentence);
+            assert!(refusal.reference.contains("The lease of the single writer"));
+            assert!(
+                matches!(&refusal.kind, ReferenceRefusalKind::NameOrder { target: t, .. } if t.node == target),
+                "{err}"
+            );
+            assert_eq!((g.snapshot(), g.log_len(), g.epoch()), before, "{chunk:?}");
+            g.assert_invariants().unwrap();
+        }
+    }
+
+    /// A sentence in the ruling's own order is planned as the ruling, and
+    /// stated twice it is written once.
+    #[test]
+    fn a_restated_ruling_is_planned_as_its_target_and_written_once() {
+        let (mut g, iid) = fresh_graph();
+        let target = ruling(&mut g, iid);
+        let chunk = "The single writer lease. A fact. Single-writer leases.";
+        let pieces = plan(&g, chunk, "g").unwrap();
+        assert!(
+            matches!(
+                pieces.as_slice(),
+                [Piece::Held(a), Piece::New { content, .. }, Piece::Held(b)]
+                    if *a == target && *b == target && content == "A fact."
+            ),
+            "{pieces:?}"
+        );
+        let second = interaction(2, Some(iid), 1);
+        let second_id = second.id;
+        g.insert_interaction(second).unwrap();
+        let log = g.log_len();
+        let ids = demote(&mut g, second_id, &agent(), chunk, "g").unwrap();
+        assert_eq!((ids[0], ids[2]), (target, target));
+        // The ruling and its edge once, the new sentence and its edge.
+        assert_eq!(g.log_len(), log + 4);
+        assert_eq!(
+            g.edge_between(second_id, target, EdgeType::Derives)
+                .unwrap()
+                .reinforcements,
+            1
+        );
+        assert_eq!(concept_of(&g, target).content, RULING);
+        assert_eq!(concept_of(&g, target).last_demotion_time, None);
+        g.assert_invariants().unwrap();
+    }
+
+    /// The registry is asked with the key the Observation would be stored
+    /// under, through the sentence's synonym, as the insert gate asks. A
+    /// sentence whose own words are a name's but whose synonym row keys it
+    /// elsewhere is stored, as before #386; a sentence whose synonym row
+    /// leads to a name's key is refused, where the insert refused it.
+    #[test]
+    fn the_registry_is_asked_with_the_key_the_sentence_is_stored_under() {
+        let (mut g, iid) = fresh_graph();
+        let target = ruling(&mut g, iid);
+        g.declare_synonym("lease of the single writer", "cache layer");
+        g.declare_synonym("the lock", "writer single lease");
+
+        let ids = demote(&mut g, iid, &agent(), "lease of the single writer", "g").unwrap();
+        assert_ne!(ids[0], target);
+        assert_eq!(concept_of(&g, ids[0]).canonical_key, "cach layer");
+
+        let before = (g.snapshot(), g.log_len(), g.epoch());
+        let err = demote(&mut g, iid, &agent(), "A fact.\nthe lock", "g").unwrap_err();
+        assert!(
+            matches!(&err, LamboError::Reference(r)
+                if r.field == ReferenceField::DemotedSentence
+                    && matches!(r.kind, ReferenceRefusalKind::NameOrder { .. })),
+            "{err}"
+        );
+        assert_eq!((g.snapshot(), g.log_len(), g.epoch()), before);
+        g.assert_invariants().unwrap();
+    }
+
+    /// A name whose target is gone still holds its key: `Retired`.
+    #[test]
+    fn a_name_without_its_target_refuses_as_retired() {
+        let (mut g, iid) = fresh_graph();
+        let target = ruling(&mut g, iid);
+        g.remove_node(target).unwrap();
+        let before = (g.snapshot(), g.log_len(), g.epoch());
+        let err = demote(
+            &mut g,
+            iid,
+            &agent(),
+            "A fact. The single writer lease.",
+            "g",
+        )
+        .unwrap_err();
+        assert!(
+            matches!(&err, LamboError::Reference(r)
+                if r.field == ReferenceField::DemotedSentence
+                    && r.kind == ReferenceRefusalKind::Retired { target: None }),
+            "{err}"
+        );
+        assert_eq!((g.snapshot(), g.log_len(), g.epoch()), before);
+    }
+
+    /// An error after any number of sentences undoes them all.
+    #[test]
+    fn a_failure_in_the_middle_of_the_write_is_undone() {
+        let (mut g, iid) = fresh_graph();
+        ruling(&mut g, iid);
+        let before = (g.snapshot(), g.log_len(), g.epoch());
+        for written in 0..=3 {
+            fail_next_write_after(written);
+            let err = demote(
+                &mut g,
+                iid,
+                &agent(),
+                "One. The single writer lease. Two.",
+                "g",
+            )
+            .unwrap_err();
+            assert!(err.to_string().contains("injected"), "{err}");
+            assert_eq!((g.snapshot(), g.log_len(), g.epoch()), before, "{written}");
+        }
         g.assert_invariants().unwrap();
     }
 }
