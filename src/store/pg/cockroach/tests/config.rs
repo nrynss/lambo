@@ -8,25 +8,31 @@ use super::*;
 /// variable set and NO credentials anywhere, this store still builds its ordinary
 /// pool, where the Postgres dialect refuses (see
 /// `iam_without_credentials_fails_closed_naming_the_variables`).
+///
+/// The environment lock is held until the pool is built, because building it reads
+/// `LAMBO_VECTOR_BEAM_SIZE`, which `vector_beam_size_env_parses_and_fails_closed` sets to
+/// values that are refused. A plain test with a runtime of its own, so that the lock is
+/// not held across an `await` (`clippy::await_holding_lock`).
 #[cfg(feature = "store-postgres")]
-#[tokio::test]
-async fn cockroach_ignores_the_cloud_sql_iam_opt_in() {
+#[test]
+fn cockroach_ignores_the_cloud_sql_iam_opt_in() {
     const { assert!(!CockroachDialect::SUPPORTS_CLOUD_SQL_IAM_AUTH) };
-    let store = {
-        let env = crate::test_util::env_lock();
-        env.set("LAMBO_POSTGRES_IAM", "1");
-        env.clear_google_credentials();
-        CockroachStore::new(StoreConfig {
-            kind: crate::store::StoreKind::Cockroach,
-            dsn: Some("postgresql://u@127.0.0.1:1/lambo?sslmode=disable".into()),
-            path: None,
-            vector_dim: None,
-        })
-        .expect("construct")
-    };
-    store
-        .pool()
-        .await
+    let rt = tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .expect("runtime");
+    let env = crate::test_util::env_lock();
+    env.set("LAMBO_POSTGRES_IAM", "1");
+    env.clear_google_credentials();
+    env.remove(VECTOR_BEAM_SIZE_ENV);
+    let store = CockroachStore::new(StoreConfig {
+        kind: crate::store::StoreKind::Cockroach,
+        dsn: Some("postgresql://u@127.0.0.1:1/lambo?sslmode=disable".into()),
+        path: None,
+        vector_dim: None,
+    })
+    .expect("construct");
+    rt.block_on(store.pool())
         .expect("cockroach must not take the Cloud SQL IAM path");
 }
 

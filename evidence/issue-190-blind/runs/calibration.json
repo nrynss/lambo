@@ -1,0 +1,7651 @@
+{
+  "a_limit_of_this_slice": "\"Works\" cannot come out for any rule on this slice. Each of the 32 disputed questions of the evaluation side is a false answer when disputes count as no_answer, or a lost answer when they count as answerable, and for those two counts to say \"works\" they may hold at most 23 false answers in 170 and 5 lost answers in 58, 28 together. The slice can show that a rule fails, or leave it open.",
+  "beside_the_rules": {
+    "cosine_raw": {
+      "bars": {
+        "agreed": {
+          "cosine_raw": {
+            "n": 124,
+            "rank": 113,
+            "value": 0.575724315425604,
+            "value_bits": "3fe26c5566487a88",
+            "without_a_score": 0
+          }
+        },
+        "agreed_standing_alone": {
+          "cosine_raw": {
+            "n": 123,
+            "rank": 112,
+            "value": 0.575724315425604,
+            "value_bits": "3fe26c5566487a88",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_answerable": {
+          "cosine_raw": {
+            "n": 124,
+            "rank": 113,
+            "value": 0.575724315425604,
+            "value_bits": "3fe26c5566487a88",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_no_answer": {
+          "cosine_raw": {
+            "n": 136,
+            "rank": 124,
+            "value": 0.576676366966259,
+            "value_bits": "3fe27421ff0fe0af",
+            "without_a_score": 0
+          }
+        }
+      },
+      "counts": {
+        "agreed": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0462,
+                0.1379
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0462,
+                0.1379
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            },
+            "says": null
+          }
+        },
+        "agreed_standing_alone": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0455,
+                0.1544
+              ],
+              "interval_from_resampling_groups": [
+                0.0467,
+                0.1386
+              ],
+              "interval_if_questions_were_independent": [
+                0.0455,
+                0.1544
+              ],
+              "of": 123,
+              "rate": 0.0894
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0455,
+                0.1544
+              ],
+              "interval_from_resampling_groups": [
+                0.0467,
+                0.1386
+              ],
+              "interval_if_questions_were_independent": [
+                0.0455,
+                0.1544
+              ],
+              "of": 123,
+              "rate": 0.0894
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            },
+            "says": null
+          }
+        },
+        "disputes_as_answerable": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0462,
+                0.1379
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.2912,
+                0.75
+              ],
+              "interval_from_resampling_groups": [
+                0.3429,
+                0.75
+              ],
+              "interval_if_questions_were_independent": [
+                0.2912,
+                0.7088
+              ],
+              "of": 24,
+              "rate": 0.5
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0462,
+                0.1379
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.2912,
+                0.75
+              ],
+              "interval_from_resampling_groups": [
+                0.3429,
+                0.75
+              ],
+              "interval_if_questions_were_independent": [
+                0.2912,
+                0.7088
+              ],
+              "of": 24,
+              "rate": 0.5
+            },
+            "says": null
+          }
+        },
+        "disputes_as_no_answer": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  2,
+                  4
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0441,
+                0.1491
+              ],
+              "interval_from_resampling_groups": [
+                0.0441,
+                0.1399
+              ],
+              "interval_if_questions_were_independent": [
+                0.0464,
+                0.1491
+              ],
+              "of": 136,
+              "rate": 0.0882
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 13,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  2,
+                  4
+                ],
+                [
+                  2,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0519,
+                0.1579
+              ],
+              "interval_from_resampling_groups": [
+                0.0522,
+                0.1458
+              ],
+              "interval_if_questions_were_independent": [
+                0.0519,
+                0.1579
+              ],
+              "of": 136,
+              "rate": 0.0956
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            },
+            "says": null
+          }
+        }
+      },
+      "outcome": null
+    },
+    "decides": "nothing",
+    "retrieval": {
+      "raw": {
+        "agreed": {
+          "concepts_both_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          },
+          "concepts_either_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          }
+        },
+        "agreed_standing_alone": {
+          "concepts_both_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          },
+          "concepts_either_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          }
+        }
+      },
+      "self": {
+        "agreed": {
+          "concepts_both_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          },
+          "concepts_either_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          }
+        },
+        "agreed_standing_alone": {
+          "concepts_both_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          },
+          "concepts_either_graded_2": {
+            "hit@1": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.5159,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                0.5556,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.5159,
+                0.9791
+              ],
+              "of": 12,
+              "rate": 0.8333
+            },
+            "hit@5": {
+              "count": 12,
+              "each_group": [
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  3
+                ],
+                [
+                  4,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.7354,
+                1.0
+              ],
+              "interval_from_resampling_groups": [
+                1.0,
+                1.0
+              ],
+              "interval_if_questions_were_independent": [
+                0.7354,
+                1.0
+              ],
+              "of": 12,
+              "rate": 1.0
+            },
+            "mrr": {
+              "each_group": [
+                [
+                  0.2,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  1.0,
+                  1.0
+                ],
+                [
+                  2.0,
+                  2.0
+                ],
+                [
+                  2.5,
+                  3.0
+                ],
+                [
+                  4.0,
+                  4.0
+                ]
+              ],
+              "groups": 6,
+              "interval_from_resampling_groups": [
+                0.6778,
+                1.0
+              ],
+              "value": 0.8917
+            },
+            "questions": 12,
+            "without_a_relevant_concept": 0
+          }
+        }
+      }
+    },
+    "scores": {
+      "bm25": {
+        "answerable": {
+          "max": 20.7589,
+          "min": 6.8419,
+          "n": 12,
+          "p10": 7.4154,
+          "p50": 8.9154,
+          "p90": 13.9872
+        },
+        "disputed": {
+          "max": 15.4499,
+          "min": 5.5703,
+          "n": 12,
+          "p10": 5.6967,
+          "p50": 8.4122,
+          "p90": 13.0117
+        },
+        "no_answer": {
+          "max": 12.2369,
+          "min": 3.829,
+          "n": 124,
+          "p10": 4.9047,
+          "p50": 7.0883,
+          "p90": 9.7511
+        }
+      },
+      "confidence": {
+        "answerable": {
+          "max": 0.9187,
+          "min": 0.6757,
+          "n": 12,
+          "p10": 0.7264,
+          "p50": 0.7714,
+          "p90": 0.8485
+        },
+        "disputed": {
+          "max": 0.8503,
+          "min": 0.5583,
+          "n": 12,
+          "p10": 0.6144,
+          "p50": 0.701,
+          "p90": 0.8496
+        },
+        "no_answer": {
+          "max": 0.8024,
+          "min": 0.499,
+          "n": 124,
+          "p10": 0.5861,
+          "p50": 0.6839,
+          "p90": 0.7613
+        }
+      },
+      "cosine_raw": {
+        "answerable": {
+          "max": 0.724,
+          "min": 0.5099,
+          "n": 12,
+          "p10": 0.5289,
+          "p50": 0.6194,
+          "p90": 0.6614
+        },
+        "disputed": {
+          "max": 0.6904,
+          "min": 0.4029,
+          "n": 12,
+          "p10": 0.4692,
+          "p50": 0.5119,
+          "p90": 0.6142
+        },
+        "no_answer": {
+          "max": 0.6635,
+          "min": 0.3842,
+          "n": 124,
+          "p10": 0.4614,
+          "p50": 0.5187,
+          "p90": 0.5756
+        }
+      },
+      "cosine_self": {
+        "answerable": {
+          "max": 0.7314,
+          "min": 0.5073,
+          "n": 12,
+          "p10": 0.5338,
+          "p50": 0.604,
+          "p90": 0.6342
+        },
+        "disputed": {
+          "max": 0.654,
+          "min": 0.3938,
+          "n": 12,
+          "p10": 0.4351,
+          "p50": 0.4879,
+          "p90": 0.6055
+        },
+        "no_answer": {
+          "max": 0.6271,
+          "min": 0.4021,
+          "n": 124,
+          "p10": 0.4469,
+          "p50": 0.5073,
+          "p90": 0.5593
+        }
+      }
+    },
+    "size_check": null
+  },
+  "embedder": {
+    "config": {
+      "device": "cpu",
+      "dim": 1024,
+      "elastic_model": null,
+      "gemini_model": null,
+      "llama_model": null,
+      "repo": null,
+      "revision": null,
+      "send_input_type": null,
+      "weights_file": null
+    },
+    "dimensions": 1024,
+    "identity": "BAAI/bge-m3@5617a9f61b028005a4858fdac845db406aefb181 model.safetensors sha256:68440cc1b73b",
+    "kind": "Candle"
+  },
+  "environment": {
+    "RAYON_NUM_THREADS": "6",
+    "arch": "aarch64",
+    "os": "macos",
+    "prepare_secs": 2.5
+  },
+  "labellers": [
+    "claude-opus-5-6",
+    "claude-fable-5-2"
+  ],
+  "labels": "labelled by two models of one family (Claude); model labels, not audited",
+  "measurement": "#190: the first measurement of the rules of #174 on the blind slice",
+  "outcomes": null,
+  "program_sha256": "7d44242e19603911afe4a351791c4434fe8580950241ded12fa11c2cec5693d4",
+  "question_writer": "claude-sonnet-5-6",
+  "reads_the_evaluation_side": false,
+  "recall": {
+    "of_these_one_leg_ran": 0,
+    "questions_that_are_a_concepts_name": 0,
+    "questions_without_a_leg": {
+      "answerable": 0,
+      "disputed": 0,
+      "no_answer": 0
+    },
+    "session": "one side's concepts, each stored by a derive of its own in a new SQLite session; semantic merging off",
+    "widest_gap_to_own_cosine": 2.2455797721310233e-7
+  },
+  "rule": {
+    "bar": "the k-th smallest score of the calibration side's no_answer questions, k = ceil((n + 1)(1 - alpha))",
+    "beside_the_rules": {
+      "cosine_raw": {
+        "alpha_of_each_bar": 0.1,
+        "answered_when": "the best cosine of the bare question to a concept's bare text is above its bar"
+      }
+    },
+    "confidence_basis": "noisy-or-v0",
+    "deciding_bars": "the bars of the agreed questions, in all four counts",
+    "does_not_work_needs_one_interval_wholly_above": {
+      "false_answers": 0.2,
+      "lost_answers": 0.2
+    },
+    "each_group": "the count and the number of questions of every group, sorted, in the order the resampling takes them; no group is named",
+    "false_answer": "a no_answer question that is answered",
+    "interval": "95%: the hull of the percentile interval from resampling whole groups and the exact binomial interval; 0 to 1 with fewer than two groups",
+    "lost_answer": "an answerable question that is not answered; one that is answered counts as answered also when its best concept is a wrong one",
+    "nothing_stored": "every score is at or below its bar",
+    "recall_and_own_cosine_agree_within": 0.00001,
+    "recall_ran_no_keyword_leg_or_no_vector_leg": "an error in whichever class the question is in, for the rules that use recall's scores",
+    "resamples": 10000,
+    "rules": {
+      "confidence": {
+        "alpha_of_each_bar": 0.1,
+        "answered_when": "recall's confidence (noisy-or-v0) is above its bar"
+      },
+      "cosine": {
+        "alpha_of_each_bar": 0.1,
+        "answered_when": "the best cosine of the bare question to a concept framed as a one-concept derive stores it is above its bar"
+      },
+      "two_legs": {
+        "alpha_of_each_bar": 0.05,
+        "answered_when": "recall's best BM25 is above its bar, or recall's best cosine is above its bar"
+      }
+    },
+    "seed": 1901742026,
+    "works_needs": {
+      "false_answers_interval_at_most": 0.2,
+      "lost_answers_interval_at_most": 0.2
+    }
+  },
+  "rules": {
+    "confidence": {
+      "bars": {
+        "agreed": {
+          "confidence": {
+            "n": 124,
+            "rank": 113,
+            "value": 0.764553930298449,
+            "value_bits": "3fe87739cdd51f8e",
+            "without_a_score": 0
+          }
+        },
+        "agreed_standing_alone": {
+          "confidence": {
+            "n": 123,
+            "rank": 112,
+            "value": 0.764553930298449,
+            "value_bits": "3fe87739cdd51f8e",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_answerable": {
+          "confidence": {
+            "n": 124,
+            "rank": 113,
+            "value": 0.764553930298449,
+            "value_bits": "3fe87739cdd51f8e",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_no_answer": {
+          "confidence": {
+            "n": 136,
+            "rank": 124,
+            "value": 0.7659896738579972,
+            "value_bits": "3fe882fcc6c966d8",
+            "without_a_score": 0
+          }
+        }
+      },
+      "counts": {
+        "agreed": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0455,
+                0.1402
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0455,
+                0.1402
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            },
+            "says": null
+          }
+        },
+        "agreed_standing_alone": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0455,
+                0.1544
+              ],
+              "interval_from_resampling_groups": [
+                0.0462,
+                0.141
+              ],
+              "interval_if_questions_were_independent": [
+                0.0455,
+                0.1544
+              ],
+              "of": 123,
+              "rate": 0.0894
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0455,
+                0.1544
+              ],
+              "interval_from_resampling_groups": [
+                0.0462,
+                0.141
+              ],
+              "interval_if_questions_were_independent": [
+                0.0455,
+                0.1544
+              ],
+              "of": 123,
+              "rate": 0.0894
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            },
+            "says": null
+          }
+        },
+        "disputes_as_answerable": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0455,
+                0.1402
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 14,
+              "each_group": [
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.3664,
+                0.8235
+              ],
+              "interval_from_resampling_groups": [
+                0.4231,
+                0.8235
+              ],
+              "interval_if_questions_were_independent": [
+                0.3664,
+                0.7789
+              ],
+              "of": 24,
+              "rate": 0.5833
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0455,
+                0.1402
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 14,
+              "each_group": [
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.3664,
+                0.8235
+              ],
+              "interval_from_resampling_groups": [
+                0.4231,
+                0.8235
+              ],
+              "interval_if_questions_were_independent": [
+                0.3664,
+                0.7789
+              ],
+              "of": 24,
+              "rate": 0.5833
+            },
+            "says": null
+          }
+        },
+        "disputes_as_no_answer": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  4
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0448,
+                0.1491
+              ],
+              "interval_from_resampling_groups": [
+                0.0448,
+                0.1405
+              ],
+              "interval_if_questions_were_independent": [
+                0.0464,
+                0.1491
+              ],
+              "of": 136,
+              "rate": 0.0882
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 13,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  4
+                ],
+                [
+                  2,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0515,
+                0.1579
+              ],
+              "interval_from_resampling_groups": [
+                0.0515,
+                0.1478
+              ],
+              "interval_if_questions_were_independent": [
+                0.0519,
+                0.1579
+              ],
+              "of": 136,
+              "rate": 0.0956
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            },
+            "says": null
+          }
+        }
+      },
+      "outcome": null
+    },
+    "cosine": {
+      "bars": {
+        "agreed": {
+          "cosine_self": {
+            "n": 124,
+            "rank": 113,
+            "value": 0.5603475141900826,
+            "value_bits": "3fe1ee5de8faebef",
+            "without_a_score": 0
+          }
+        },
+        "agreed_standing_alone": {
+          "cosine_self": {
+            "n": 123,
+            "rank": 112,
+            "value": 0.5603475141900826,
+            "value_bits": "3fe1ee5de8faebef",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_answerable": {
+          "cosine_self": {
+            "n": 124,
+            "rank": 113,
+            "value": 0.5603475141900826,
+            "value_bits": "3fe1ee5de8faebef",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_no_answer": {
+          "cosine_self": {
+            "n": 136,
+            "rank": 124,
+            "value": 0.5612388288949508,
+            "value_bits": "3fe1f5ab21eb2c44",
+            "without_a_score": 0
+          }
+        }
+      },
+      "counts": {
+        "agreed": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  7
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0488,
+                0.1393
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  7
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0488,
+                0.1393
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            },
+            "says": null
+          }
+        },
+        "agreed_standing_alone": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0455,
+                0.1544
+              ],
+              "interval_from_resampling_groups": [
+                0.0491,
+                0.1404
+              ],
+              "interval_if_questions_were_independent": [
+                0.0455,
+                0.1544
+              ],
+              "of": 123,
+              "rate": 0.0894
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0455,
+                0.1544
+              ],
+              "interval_from_resampling_groups": [
+                0.0491,
+                0.1404
+              ],
+              "interval_if_questions_were_independent": [
+                0.0455,
+                0.1544
+              ],
+              "of": 123,
+              "rate": 0.0894
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            },
+            "says": null
+          }
+        },
+        "disputes_as_answerable": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  7
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0488,
+                0.1393
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.2912,
+                0.75
+              ],
+              "interval_from_resampling_groups": [
+                0.3429,
+                0.75
+              ],
+              "interval_if_questions_were_independent": [
+                0.2912,
+                0.7088
+              ],
+              "of": 24,
+              "rate": 0.5
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 11,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  7
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0451,
+                0.1532
+              ],
+              "interval_from_resampling_groups": [
+                0.0488,
+                0.1393
+              ],
+              "interval_if_questions_were_independent": [
+                0.0451,
+                0.1532
+              ],
+              "of": 124,
+              "rate": 0.0887
+            },
+            "lost_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  2,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.2912,
+                0.75
+              ],
+              "interval_from_resampling_groups": [
+                0.3429,
+                0.75
+              ],
+              "interval_if_questions_were_independent": [
+                0.2912,
+                0.7088
+              ],
+              "of": 24,
+              "rate": 0.5
+            },
+            "says": null
+          }
+        },
+        "disputes_as_no_answer": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  4
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0464,
+                0.1491
+              ],
+              "interval_from_resampling_groups": [
+                0.0467,
+                0.1398
+              ],
+              "interval_if_questions_were_independent": [
+                0.0464,
+                0.1491
+              ],
+              "of": 136,
+              "rate": 0.0882
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 13,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  7
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  4
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0519,
+                0.1579
+              ],
+              "interval_from_resampling_groups": [
+                0.0534,
+                0.1462
+              ],
+              "interval_if_questions_were_independent": [
+                0.0519,
+                0.1579
+              ],
+              "of": 136,
+              "rate": 0.0956
+            },
+            "lost_answers": {
+              "count": 2,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0,
+                0.4841
+              ],
+              "interval_from_resampling_groups": [
+                0.0,
+                0.4
+              ],
+              "interval_if_questions_were_independent": [
+                0.0209,
+                0.4841
+              ],
+              "of": 12,
+              "rate": 0.1667
+            },
+            "says": null
+          }
+        }
+      },
+      "outcome": null
+    },
+    "two_legs": {
+      "bars": {
+        "agreed": {
+          "bm25": {
+            "n": 124,
+            "rank": 119,
+            "value": 11.087285141005703,
+            "value_bits": "40262cb0a35417ad",
+            "without_a_score": 0
+          },
+          "vector_cosine": {
+            "n": 124,
+            "rank": 119,
+            "value": 0.5842416882514954,
+            "value_bits": "3fe2b21ba0000000",
+            "without_a_score": 0
+          }
+        },
+        "agreed_standing_alone": {
+          "bm25": {
+            "n": 123,
+            "rank": 118,
+            "value": 11.087285141005703,
+            "value_bits": "40262cb0a35417ad",
+            "without_a_score": 0
+          },
+          "vector_cosine": {
+            "n": 123,
+            "rank": 118,
+            "value": 0.5842416882514954,
+            "value_bits": "3fe2b21ba0000000",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_answerable": {
+          "bm25": {
+            "n": 124,
+            "rank": 119,
+            "value": 11.087285141005703,
+            "value_bits": "40262cb0a35417ad",
+            "without_a_score": 0
+          },
+          "vector_cosine": {
+            "n": 124,
+            "rank": 119,
+            "value": 0.5842416882514954,
+            "value_bits": "3fe2b21ba0000000",
+            "without_a_score": 0
+          }
+        },
+        "disputes_as_no_answer": {
+          "bm25": {
+            "n": 136,
+            "rank": 131,
+            "value": 11.819784998500769,
+            "value_bits": "4027a3badbfc9fda",
+            "without_a_score": 0
+          },
+          "vector_cosine": {
+            "n": 136,
+            "rank": 131,
+            "value": 0.5993729829788208,
+            "value_bits": "3fe32e1040000000",
+            "without_a_score": 0
+          }
+        }
+      },
+      "counts": {
+        "agreed": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0394,
+                0.1433
+              ],
+              "interval_from_resampling_groups": [
+                0.0429,
+                0.129
+              ],
+              "interval_if_questions_were_independent": [
+                0.0394,
+                0.1433
+              ],
+              "of": 124,
+              "rate": 0.0806
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0394,
+                0.1433
+              ],
+              "interval_from_resampling_groups": [
+                0.0429,
+                0.129
+              ],
+              "interval_if_questions_were_independent": [
+                0.0394,
+                0.1433
+              ],
+              "of": 124,
+              "rate": 0.0806
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            },
+            "says": null
+          }
+        },
+        "agreed_standing_alone": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0397,
+                0.1444
+              ],
+              "interval_from_resampling_groups": [
+                0.0432,
+                0.1296
+              ],
+              "interval_if_questions_were_independent": [
+                0.0397,
+                0.1444
+              ],
+              "of": 123,
+              "rate": 0.0813
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0397,
+                0.1444
+              ],
+              "interval_from_resampling_groups": [
+                0.0432,
+                0.1296
+              ],
+              "interval_if_questions_were_independent": [
+                0.0397,
+                0.1444
+              ],
+              "of": 123,
+              "rate": 0.0813
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            },
+            "says": null
+          }
+        },
+        "disputes_as_answerable": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0394,
+                0.1433
+              ],
+              "interval_from_resampling_groups": [
+                0.0429,
+                0.129
+              ],
+              "interval_if_questions_were_independent": [
+                0.0394,
+                0.1433
+              ],
+              "of": 124,
+              "rate": 0.0806
+            },
+            "lost_answers": {
+              "count": 14,
+              "each_group": [
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.3664,
+                0.8235
+              ],
+              "interval_from_resampling_groups": [
+                0.4231,
+                0.8235
+              ],
+              "interval_if_questions_were_independent": [
+                0.3664,
+                0.7789
+              ],
+              "of": 24,
+              "rate": 0.5833
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 10,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  8
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0394,
+                0.1433
+              ],
+              "interval_from_resampling_groups": [
+                0.0429,
+                0.129
+              ],
+              "interval_if_questions_were_independent": [
+                0.0394,
+                0.1433
+              ],
+              "of": 124,
+              "rate": 0.0806
+            },
+            "lost_answers": {
+              "count": 14,
+              "each_group": [
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  2,
+                  2
+                ],
+                [
+                  3,
+                  6
+                ]
+              ],
+              "groups": 12,
+              "interval_95": [
+                0.3664,
+                0.8235
+              ],
+              "interval_from_resampling_groups": [
+                0.4231,
+                0.8235
+              ],
+              "interval_if_questions_were_independent": [
+                0.3664,
+                0.7789
+              ],
+              "of": 24,
+              "rate": 0.5833
+            },
+            "says": null
+          }
+        },
+        "disputes_as_no_answer": {
+          "bars_of_its_own_questions": {
+            "false_answers": {
+              "count": 8,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  0,
+                  13
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0255,
+                0.1126
+              ],
+              "interval_from_resampling_groups": [
+                0.0255,
+                0.1009
+              ],
+              "interval_if_questions_were_independent": [
+                0.0257,
+                0.1126
+              ],
+              "of": 136,
+              "rate": 0.0588
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            }
+          },
+          "bars_of_the_agreed_questions": {
+            "failed": null,
+            "false_answers": {
+              "count": 12,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  3
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  4
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  5
+                ],
+                [
+                  0,
+                  6
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  7
+                ],
+                [
+                  0,
+                  9
+                ],
+                [
+                  1,
+                  2
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ],
+                [
+                  1,
+                  5
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  6
+                ],
+                [
+                  1,
+                  8
+                ],
+                [
+                  1,
+                  13
+                ],
+                [
+                  2,
+                  4
+                ]
+              ],
+              "groups": 30,
+              "interval_95": [
+                0.0464,
+                0.1491
+              ],
+              "interval_from_resampling_groups": [
+                0.0473,
+                0.1379
+              ],
+              "interval_if_questions_were_independent": [
+                0.0464,
+                0.1491
+              ],
+              "of": 136,
+              "rate": 0.0882
+            },
+            "lost_answers": {
+              "count": 4,
+              "each_group": [
+                [
+                  0,
+                  1
+                ],
+                [
+                  0,
+                  2
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  1
+                ],
+                [
+                  1,
+                  3
+                ],
+                [
+                  1,
+                  4
+                ]
+              ],
+              "groups": 6,
+              "interval_95": [
+                0.0992,
+                0.6667
+              ],
+              "interval_from_resampling_groups": [
+                0.1538,
+                0.6667
+              ],
+              "interval_if_questions_were_independent": [
+                0.0992,
+                0.6511
+              ],
+              "of": 12,
+              "rate": 0.3333
+            },
+            "says": null
+          }
+        }
+      },
+      "outcome": null
+    }
+  },
+  "side": "calibration",
+  "side_holds": {
+    "answerable": 12,
+    "concepts": 65,
+    "disputed": 12,
+    "in_no_class": {
+      "cross_side": 79,
+      "partial": 46
+    },
+    "no_answer": 124,
+    "not_standing_alone": 4,
+    "questions": 273
+  },
+  "slice_manifest_sha256": "12c6769a9ba5510044499a1baa4dd8691f4dbb2c1d4cc351867b48117776f956",
+  "three_rules": "Three rules are measured in one read, all fixed before any score of the slice existed. Each has an outcome of its own. No rule is called the best, and none is chosen from these results.",
+  "weaknesses": [
+    "The sessions of the question writers and of the labellers held standing agent rules that state facts about the project, so the slice may lean towards what those rules cover (PROTOCOL.md section 11).",
+    "20 of the 602 questions do not stand alone, so a no_answer label for one of them may mean that nobody could tell what was asked (PROTOCOL.md section 11); one count leaves them out.",
+    "A question is scored against the concepts of its own side only, and the two sides do not hold the same number of concepts. The best score of a question rises with the number of concepts, and in a keyword score a rare word weighs more among more of them, so on the larger side a bar from the smaller one gives more false answers and fewer lost ones.",
+    "This is the calibration side: its no_answer questions set the bars, so its false answers are not a test of the bars, and no outcome is drawn from this side."
+  ]
+}

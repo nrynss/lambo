@@ -19,7 +19,7 @@ the owner settles it.
 
 There are three reasons, each counted from the files here. First, the split leaks. It is a hash of the item id, not of the subject, so one subject is on both sides: all 21 topics have queries in both splits, 60 of the 100 concepts are named by queries in both, 82 of the 97 `held_out` answerable queries name a concept that a `dev` query also names, and 117 of the 185 `held_out` pairs share a text with a `dev` pair. Second, the `held_out` half has been read many times. Ten committed reports quote numbers from it: `evidence/eval-set/`, `evidence/issue-87-calibration/`, `evidence/issue-173-fusion/`, `evidence/issue-181/`, `evidence/issue-198-trigger/`, `evidence/issue-198c-candidates/`, `evidence/issue-221/`, `evidence/issue-237/`, `evidence/issue-254/` and `evidence/issue-374-tokens/`. The first nine tuned on `dev` only, and the rule in the tenth had been scored on both halves while it was designed. The set has guided choices since October 2026, and a half that is read after every change is no longer unseen. Third, every one of the 106 no-answer queries was written to have no answer, by the same labeller that wrote the corpus, and 32 of them are in `held_out`. Their style may give them away, and no rate of real misses follows from them.
 
-Every query has one labeller, and no item was labelled twice. Of the 547 pairs, 395 and 142 were labelled by one agent each and 10 by the owner. The committed BGE-M3 run in `evidence/eval-set/` was taken on an earlier state of the files (403 pairs, 204 answerable queries); it has not been taken again on the 547 and 262 here.
+Every query has one labeller, and no item was labelled twice. Of the 547 pairs, 395 and 142 were labelled by one agent each and 10 by the owner. The committed BGE-M3 run in `evidence/eval-set/` was taken again on 2026-12-26 on the 547 pairs and 262 answerable queries here, on another machine than the run of 2026-10-23, which had measured 403 pairs and 204 answerable queries; its README sets the two side by side.
 
 An independent number needs a slice that was split by subject before it was labelled, labelled twice without scores, and frozen before the first run. That slice is in `blind/`, described next. Real ledger queries are not part of either: a ledger query is not public text, and none is committed here.
 
@@ -65,7 +65,7 @@ No question was put in `no_answer` by one labeller and `answerable` by the other
 
 **A known flaw in the corpus.** `bc-105` leaves out a version. Its source describes rmcp 3.1.2, and the concept states the same behaviour with no version. `bc-076` describes rmcp 3.17.0, where a `tools/call` with `null` or non-object `arguments` is a JSON-RPC error, so the two read as if they disagree. The corpus is frozen, so the flaw is recorded here and the text stays as it is.
 
-`python3 scripts/eval/check_blind.py` checks the files against the protocol, its stop rule and its kappa rule included, and computes the agreement report and the manifest's counts again. It searches for private text by its form, so it cannot detect the name of a person, an employer or a machine. `scripts/pre-push.sh` runs it and the tests in `scripts/eval/`. `tests/eval_set.rs` loads the slice through `examples/eval_measure/blind.rs` and checks what a Rust reader relies on: the files parse, every id a label names exists, sides agree with the groups, kinds follow from the two labels, and the counts are the manifest's. Its hygiene guard walks `blind/` with the rest of this directory. No example measures the slice yet.
+`python3 scripts/eval/check_blind.py` checks the files against the protocol, its stop rule and its kappa rule included, and computes the agreement report and the manifest's counts again. It searches for private text by its form, so it cannot detect the name of a person, an employer or a machine. `scripts/pre-push.sh` runs it and the tests in `scripts/eval/`. `tests/eval_set.rs` loads the slice through `examples/eval_measure/blind.rs` and checks what a Rust reader relies on: the files parse, every id a label names exists, sides agree with the groups, kinds follow from the two labels, and the counts are the manifest's. Its hygiene guard walks `blind/` with the rest of this directory.
 
 ## Files
 
@@ -139,7 +139,9 @@ Per consumer:
   2026-10-27): the identifier guard refuses every one of them before any threshold
   applies, so they barely move the threshold the export derives (BGE-M3 p99
   0.98921 with them out, 0.98934 with them in) while they push the canary's
-  embed of the export from 62.6 s to 87.6 s, past its 60 s timeout. The export is
+  embed of the export from 62.6 s to 87.6 s, past its 60 s timeout (both times
+  on the Linux box of the run of 2026-10-23; the run of 2026-12-26, on another
+  machine, embeds the export in 46.4 s). The export is
   therefore the one the committed runs in `evidence/eval-set/` and
   `evidence/issue-87-calibration/` measured.
 - **#173**: 262 answerable queries with graded ids; nDCG@10 is computed by
@@ -373,6 +375,10 @@ place (labeller "Narayan SS (owner)"), keeping its id, split and
 
 `examples/eval_measure/` measures the set under the configured embedder; see
 `evidence/eval-set/README.md` for committed runs and how to add one.
+
+`eval_measure --set blind` measures the blind slice instead: three rules for #174 on one side of it, in `examples/eval_measure/blind_measure.rs`. `two_legs` answers a question when recall's best BM25 or its best cosine is above a bar of its own, `confidence` when recall's `noisy-or-v0` value is, and `cosine` when the best cosine alone is. A bar is the split-conformal quantile of that score over the calibration side's no-answer questions, at α = 0.05 for each bar of `two_legs` and 0.10 for the others, and a question at or below its bars is "nothing stored". Recall's scores come from lambo's own recall, over a scratch SQLite session that holds the concepts of one side and is removed at the end, so the program must be built with `store-sqlite` beside the embedder's feature. The run reports false answers (no-answer questions that are answered) and lost answers (answerable ones that are not) together, in four counts: the agreed questions, the disputed ones counted each way, and the agreed ones without the 20 that do not stand alone. Each rate has a 95% interval from resampling whole groups, widened to the exact binomial interval, and the errors and questions of each group, without its name. Each rule gets an outcome of its own; none is called the best.
+
+It reads the calibration side. The evaluation side needs `--evaluation`, `--bars` with the report of a calibration run, whose bars it takes, and `--out` with a file that is not there yet. It embeds nothing of the calibration side, and a calibration run embeds nothing of the evaluation side. Before the embedder is built the run refuses a slice whose files do not have the hashes in `blind/manifest.json`, and an `--out` file that exists. It takes no fixture embedder, because recall's keyword scores do not depend on the embedder and would be a real result. A report names its side and holds ids and numbers, never a text. `tests/eval_blind_measure.rs` checks the arithmetic on slices made up in the test, with numbers worked out by hand; it embeds and searches no text of the slice. **Every run with `--evaluation` is a read of the evaluation side and belongs in `blind/reads.md`.** The plan for the first measurement, written before any score of the slice existed, is `evidence/issue-190-blind/PLAN.md`; it says why no rule can come out as "works" on this slice. The evaluation side was read once by that plan, on 2026-12-26, and the outcome is "cannot say" for each rule: `evidence/issue-190-blind/README.md`.
 
 ## Known biases
 

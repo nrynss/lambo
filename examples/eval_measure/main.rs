@@ -21,6 +21,14 @@
 //! Items awaiting the owner's review (`review` set) are left out of every
 //! number and counted separately.
 //!
+//! `--set blind` measures the blind slice in `fixtures/eval/blind/` instead
+//! (`blind_measure.rs`): the rules of #174 on one side of it. That is the
+//! calibration side unless `--evaluation` is given, which also needs
+//! `--bars`, the report of a calibration run, and `--out`, a file that is
+//! not there yet. Recall's own scores come from a scratch SQLite session, so
+//! this needs `--features store-sqlite`. Every read of the evaluation side
+//! belongs in the slice's `reads.md`, and the report names its side.
+//!
 //! The embedder comes from the environment, exactly as `lambo` reads it:
 //!
 //! ```text
@@ -38,12 +46,21 @@
 //!
 //! The fixture embedder (`LAMBO_EMBEDDER=fixture`) gives meaningless
 //! numbers, so it is refused unless `--allow-fixture` is passed (a smoke run
-//! of the harness itself).
+//! of the harness itself, on v0 only).
 
+// The slice's formats have fields, and the measurement has parts, that this
+// example does not read and `tests/eval_blind_measure.rs` does.
+#[allow(dead_code)]
+mod blind;
+#[allow(dead_code)]
+mod blind_measure;
+mod blind_recall;
+mod cli;
 mod schema;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use lambo::embed::canary::{
@@ -57,17 +74,7 @@ use serde_json::{json, Value};
 /// α for the split-conformal gate: answerable queries keep at least 1 − α
 /// coverage on exchangeable data.
 const ALPHA: f64 = 0.10;
-const FRAMINGS: [&str; 2] = ["raw", "self"];
-
-/// What a one-concept derive embeds: `context_text(content, Some(origin))`
-/// in src/graph/hybrid.rs with the derive prompt as origin, which for a
-/// single concept is the content itself.
-fn frame(text: &str, framing: &str) -> String {
-    match framing {
-        "raw" => text.to_string(),
-        _ => format!("{text} — {text}"),
-    }
-}
+use blind_measure::{frame, FRAMINGS};
 
 /// The candle identity names a local weights directory when one overrides
 /// the hub artifact (`dir:<path> <file> sha256:<12 hex>`); a run file keeps
@@ -192,50 +199,6 @@ fn fraction(num: usize, den: usize) -> Value {
     } else {
         json!(((num as f64 / den as f64) * 10_000.0).round() / 10_000.0)
     }
-}
-
-struct Args {
-    dir: PathBuf,
-    out: Option<PathBuf>,
-    cache: Option<PathBuf>,
-    export_only: bool,
-    detail: Option<PathBuf>,
-    allow_fixture: bool,
-}
-
-fn args() -> Result<Args, String> {
-    let usage = "usage: eval_measure [--dir fixtures/eval] [--out run.json] \
-                 [--cache vectors.jsonl] [--export-only] [--detail items.json] [--allow-fixture]";
-    let mut a = Args {
-        dir: PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/eval"),
-        out: None,
-        cache: None,
-        export_only: false,
-        detail: None,
-        allow_fixture: false,
-    };
-    let mut it = std::env::args().skip(1);
-    while let Some(flag) = it.next() {
-        match flag.as_str() {
-            "--dir" => a.dir = it.next().ok_or(usage)?.into(),
-            "--out" => a.out = Some(it.next().ok_or(usage)?.into()),
-            "--cache" => a.cache = Some(it.next().ok_or(usage)?.into()),
-            "--export-only" => a.export_only = true,
-            "--detail" => a.detail = Some(it.next().ok_or(usage)?.into()),
-            "--allow-fixture" => a.allow_fixture = true,
-            "-h" | "--help" => {
-                println!("{usage}");
-                std::process::exit(0);
-            }
-            other => return Err(format!("unknown argument {other:?}\n{usage}")),
-        }
-    }
-    if a.export_only && a.detail.is_some() {
-        return Err(format!(
-            "--detail lists pairs and queries, which --export-only skips\n{usage}"
-        ));
-    }
-    Ok(a)
 }
 
 /// Embeds texts once each, in the document or query role, with progress on
@@ -413,15 +376,33 @@ async fn canary_export_pass(cache: &mut Cache<'_>, texts: &[&str]) -> Result<f64
 }
 
 async fn run() -> Result<(), String> {
-    let args = args()?;
-    let set = schema::load(&args.dir)?;
-    let errors = schema::validate(&set, MAX_CONTENT_BYTES);
-    if !errors.is_empty() {
-        return Err(format!("the set fails its schema:\n{}", errors.join("\n")));
-    }
-    if set.corpus.is_empty() && !args.export_only {
-        return Err("corpus.json holds no concepts: there is nothing to retrieve over".into());
-    }
+    let Some(args) = cli::parse(std::env::args().skip(1))? else {
+        println!("{}", cli::USAGE);
+        return Ok(());
+    };
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("fixtures/eval");
+    // Whatever can refuse a run on the blind slice does so before the
+    // embedder is built, so before anything is embedded.
+    let blind = match args.blind {
+        false => None,
+        true => Some(cli::prepare_blind(&args, &root.join("blind"))?),
+    };
+    let set = match &blind {
+        Some(_) => None,
+        None => {
+            let set = schema::load(args.dir.as_deref().unwrap_or(&root))?;
+            let errors = schema::validate(&set, MAX_CONTENT_BYTES);
+            if !errors.is_empty() {
+                return Err(format!("the set fails its schema:\n{}", errors.join("\n")));
+            }
+            if set.corpus.is_empty() && !args.export_only {
+                return Err(
+                    "corpus.json holds no concepts: there is nothing to retrieve over".into(),
+                );
+            }
+            Some(set)
+        }
+    };
 
     // The `[embedder]` table of the `lambo.toml` that `EVAL_EMBEDDER_CONFIG`
     // names, if set, under the environment (as `eval_fusion` reads it).
@@ -456,7 +437,29 @@ async fn run() -> Result<(), String> {
                 .into(),
         );
     }
-    let embedder = build_embedder(cfg.clone()).map_err(|e| e.to_string())?;
+    let (embedder, stamped) = match &blind {
+        None => (
+            build_embedder(cfg.clone()).map_err(|e| e.to_string())?,
+            None,
+        ),
+        // The scratch session is stamped with the contract a `lambo` process
+        // would stamp with this embedder, which only the resolver gives. The
+        // store it is resolved with is in memory and holds nothing.
+        Some(_) => {
+            let file = lambo::LamboFile {
+                store: lambo::StoreConfig {
+                    kind: lambo::StoreKind::Sqlite,
+                    path: Some("sqlite::memory:".to_string()),
+                    ..Default::default()
+                },
+                embedder: cfg.clone(),
+                ..Default::default()
+            };
+            let resolved = lambo::resolve_backends(file).map_err(|e| e.to_string())?;
+            (resolved.embedder, Some(resolved.embedding))
+        }
+    };
+    let embedder: Arc<dyn Embedder> = Arc::from(embedder);
     let started = Instant::now();
     embedder
         .prepare()
@@ -474,6 +477,44 @@ async fn run() -> Result<(), String> {
     let elastic = lambo::embed::elastic_identity(embedder.as_ref());
     let reported_identity = join_identities(identity.clone(), eg2, elastic.clone());
     contract = with_elastic_contract(contract, &kind, &cfg, &elastic);
+    let embedder_described = json!({
+        "kind": kind,
+        "config": contract,
+        "identity": reported_identity.as_deref().map(public_identity),
+        "dimensions": embedder.dimensions(),
+    });
+    if let (Some(given), Some(stamped)) = (&blind, &stamped) {
+        let measured = blind_measure::run(blind_measure::Setup {
+            set: &given.set,
+            side: given.side,
+            embedder: embedder.clone(),
+            contract: stamped,
+            about: blind_measure::About {
+                embedder: &embedder_described,
+                manifest_sha256: &given.manifest_sha256,
+                program_sha256: &program_sha256()?,
+            },
+            calibration: given.calibration.as_ref(),
+            scratch_in: &std::env::temp_dir(),
+        })
+        .await?;
+        let mut report = measured.report;
+        // What the numbers were computed on, beyond the embedder: nothing
+        // that names the machine or a path.
+        report["environment"] = json!({
+            "os": std::env::consts::OS,
+            "arch": std::env::consts::ARCH,
+            "RAYON_NUM_THREADS": std::env::var("RAYON_NUM_THREADS").ok(),
+            "prepare_secs": (prepare_secs * 10.0).round() / 10.0,
+        });
+        let text = serde_json::to_string_pretty(&report).expect("json");
+        let delivered = cli::deliver(&text, given.out.as_ref(), &mut std::io::stdout().lock());
+        if let Some(file) = &given.detail {
+            file.write(&serde_json::to_string_pretty(&measured.detail).expect("json"))?;
+        }
+        return delivered;
+    }
+    let set = set.expect("v0 was loaded");
     let mut cache = Cache {
         embedder: embedder.as_ref(),
         docs: HashMap::new(),
@@ -523,15 +564,7 @@ async fn run() -> Result<(), String> {
     let within_timeout = export_secs <= CANARY_EMBED_TIMEOUT.as_secs_f64();
 
     let mut report = BTreeMap::new();
-    report.insert(
-        "embedder",
-        json!({
-            "kind": kind,
-            "config": contract,
-            "identity": reported_identity.as_deref().map(public_identity),
-            "dimensions": embedder.dimensions(),
-        }),
-    );
+    report.insert("embedder", embedder_described);
     report.insert(
         "related_pairs_export",
         json!({
@@ -816,7 +849,18 @@ async fn run() -> Result<(), String> {
     emit(&report, args.out.as_deref())
 }
 
-fn emit(report: &BTreeMap<&str, Value>, out: Option<&std::path::Path>) -> Result<(), String> {
+/// The SHA-256 of this program's own file: a run on the evaluation side
+/// takes no bars that another program computed.
+fn program_sha256() -> Result<String, String> {
+    let path = std::env::current_exe().map_err(|e| format!("this program's file: {e}"))?;
+    let bytes = std::fs::read(path).map_err(|e| format!("this program's file: {e}"))?;
+    Ok(blind::sha256_hex(&bytes))
+}
+
+fn emit<K: serde::Serialize + Ord>(
+    report: &BTreeMap<K, Value>,
+    out: Option<&std::path::Path>,
+) -> Result<(), String> {
     let text = serde_json::to_string_pretty(report).expect("json");
     println!("{text}");
     if let Some(out) = out {
