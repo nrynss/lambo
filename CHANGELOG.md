@@ -646,7 +646,7 @@
     handle (`one_accepted_per_handle`); and a refusal leaves the table as it
     was (`refusal_keeps_state`).
 
-  With them the models have 2,605 theorems in 71 files.
+  With them the models have 2,607 theorems in 70 files.
 
 ## 0.17.0 (2026-12-23)
 

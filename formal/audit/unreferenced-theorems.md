@@ -14,7 +14,7 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 
 ## Summary
 
-2605 theorems in 64 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
+2607 theorems in 63 model files; 244 unreferenced: 244 (a), 0 (b), 0 (c).
 
 | File | Theorems | Used by a proof | Unreferenced | (a) | (b) | (c) |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -70,9 +70,8 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Resolve/Construction.lean` | 58 | 36 | 2 | 2 | 0 | 0 |
 | `Resolve/Serve.lean` | 43 | 23 | 1 | 1 | 0 | 0 |
 | `Score.lean` | 40 | 18 | 19 | 19 | 0 | 0 |
-| `Statement/Demote/Planned.lean` | 9 | 3 | 0 | 0 | 0 | 0 |
-| `Statement/Examples.lean` | 29 | 0 | 0 | 0 | 0 | 0 |
-| `Statement/Proofs.lean` | 116 | 80 | 0 | 0 | 0 | 0 |
+| `Statement/Examples.lean` | 30 | 0 | 0 | 0 | 0 | 0 |
+| `Statement/Proofs.lean` | 126 | 85 | 0 | 0 | 0 | 0 |
 | `Supersession/Pass.lean` | 41 | 24 | 5 | 5 | 0 | 0 |
 | `Supersession/Recall.lean` | 13 | 5 | 1 | 1 | 0 | 0 |
 | `Supersession/Suspected.lean` | 58 | 37 | 9 | 9 | 0 | 0 |
@@ -82,9 +81,9 @@ Precedence: a same-statement twin (b); a review verdict (a); a superseding count
 | `Tiered/Runs.lean` | 13 | 1 | 0 | 0 | 0 | 0 |
 | `TopK.lean` | 59 | 40 | 5 | 5 | 0 | 0 |
 | `TopK/Planned.lean` | 13 | 9 | 0 | 0 | 0 | 0 |
-| **Total** | 2605 | 1565 | 244 | 244 | 0 | 0 |
+| **Total** | 2607 | 1567 | 244 | 244 | 0 | 0 |
 
-Other references, theorems with at least one: named 1522, simp 37, example 6, anchor 296, ledger 216, rust 284, audit 924.
+Other references, theorems with at least one: named 1524, simp 37, example 6, anchor 304, ledger 216, rust 288, audit 925.
 
 ## `BatchQueue/Pure.lean`
 
@@ -316,7 +315,7 @@ Other references, theorems with at least one: named 1522, simp 37, example 6, an
 
 ## `Names.lean`
 
-- (a) `declare_idempotent` (line 161): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
+- (a) `declare_idempotent` (line 164): reviewed against the rule: the doc states what `src/graph/graph/names.rs` does, no more broadly than the statement.
 
 ## `Policy/Score.lean`
 
@@ -381,7 +380,7 @@ Other references, theorems with at least one: named 1522, simp 37, example 6, an
 
 ## `Resolve/Serve.lean`
 
-- (a) `session_errors_labelled_store` (line 474): reviewed against the rule: `main` labels a refused `session classify` or `split` "failed to resolve store", a finding.
+- (a) `session_errors_labelled_store` (line 481): reviewed against the rule: `main` labels a refused `session classify` or `split` "failed to resolve store", a finding.
 
 ## `Score.lean`
 
