@@ -1,18 +1,25 @@
 import LamboProofs.Lease
 
 /-
-# Planned: the pin is swapped while the re-embed still holds the lease (#396)
+# The pin is swapped while the re-embed still holds the lease (#396)
 
-Not in the Rust yet. Today `lambo re-embed` flushes its rewrite, releases the
-session's lease (`close_writer`) and only then embeds the canaries and swaps the
-pin (`canary::repin`), so a writer of another build can attach in between and
-be judged against the pin that is about to be replaced. The planned order:
-embed the canaries, append, flush, renew the lease, swap the pin, confirm the
-lease, release. The confirm is a refresh, after the pin is written, that must
-answer the token the re-embed attached with. Otherwise: another writer holds
-the lease, exit 1 naming it; the lease is ours again at a later token, so a
-writer came and went, exit 1 with no holder to name and the advice to run the
-command again; the store did not answer, a warning and exit 0.
+A full `lambo re-embed` embeds the canaries, appends its rewrite and closes
+with one step of its own between the close's final flush and its lease release
+(`Memory::close_with`, run only when the close's result is `Ok`): renew the
+lease, swap the pin, refresh the lease once more, the confirm. Then the lease
+is released, on every path. Before #396 the command flushed, released the
+lease (`close_writer`) and only then embedded the canaries and swapped the pin
+(`canary::repin`), so a writer of another build could attach in between and be
+judged against the pin that was about to be replaced.
+
+The confirm must answer the token the re-embed attached with
+(`LeaseCheck::Ours`). Otherwise: another writer holds the lease, exit 1 naming
+it; the lease is the re-embed's again at a later token, so a writer came and
+went, exit 1 with no holder to name and the advice to run the command again;
+the store did not answer, a warning and exit 0, unless the renewal before the
+swap had already found the lease lost, which is then one of the two cases
+before. A lease the renewal finds lost does not stop the swap: `swap` below
+asks only that a flush landed, and so does the Rust.
 
 The model: one session's lease row (`Lease.Row`, with `Lease.acquire` and
 `Lease.release`), the pin cell of its contract, which every session under the
@@ -24,7 +31,10 @@ point. How a swap is judged and retried is `Reembed.lean`'s `PinRow`; here it
 is one write.
 
 Results: `pinned_before_admitted`, `stale_flush_no_pin`, on top of
-`Lease.refresh_same_token_unbroken`. The examples are the outcomes of the
+`Lease.refresh_same_token_unbroken`. In the Rust, "the swap landed" is
+`Repin::Replaced` and "the confirm answered the token" is `LeaseCheck::Ours`;
+the command reports the two separately, so a confirmed lease beside a pin that
+was not replaced says nothing here. The examples are the outcomes of the
 confirm, the orders not taken and the window that stays: whatever keeps the
 swap from landing after the flush (a crash, a swap refused or failed, canaries
 that cannot be embedded) leaves the old pin over the new vectors, and the
@@ -39,9 +49,10 @@ the pin is admitted with a warning; `Adm.passes` is `verify`'s verdict on a
 writer it could compare. `verify` also admits one whose canaries could not be
 embedded and one that attaches with `--allow-embedding-mismatch`. The
 heartbeat's refresh is a `renew`, at any point. `durable` is "some flush of
-the re-embed landed"; that it was the last one, `close_writer` answering `Ok`,
-is for the Rust to supply. Not modelled: the refusals of `repin_guard`,
-`--missing-only` and `canary = "off"` (no pin step).
+the re-embed landed"; that it was the last one is the Rust's to supply, and it
+does: the step runs only in a close whose result is `Ok`. Not modelled: the
+refusals of `repin_guard`, `--missing-only` and `canary = "off"` (no pin
+step), and that the store calls of the step have no time limit.
 -/
 
 namespace Lambo.Contract.PinLease
@@ -85,7 +96,8 @@ structure St where
   elsewhere : List (Nat × Bool)
 
 /-- The re-embed: the token its attach was given, its build, and whether it
-swaps the pin only after its flush landed (the planned rule). -/
+swaps the pin only after its flush landed (the rule; `false` is the order not
+taken, for an example). -/
 structure Cfg where
   token : Nat
   build : Nat
@@ -279,8 +291,7 @@ theorem kept_run (c : Cfg) {s0 : St} (h0 : Start c s0) :
   | [], _, h => h
   | e :: evs, _, h => kept_run c h0 evs _ (kept_step c h0 h e)
 
-/-- **Planned: a writer admitted since the attach read the pin after the
-swap.** If the re-embed's refresh after its pin swap answers the token its
+/-- **A writer admitted since the attach read the pin after the swap.** If the re-embed's refresh after its pin swap answers the token its
 attach was given, then every writer of this session that acquired the lease
 since that attach read the pin cell after the swap, whatever the interleaving
 and whenever the lease lapsed. Which pin it read is not said: another
@@ -294,7 +305,7 @@ theorem pinned_before_admitted (c : Cfg) {s0 : St} (h0 : Start c s0) (evs : List
       fun hc => by rw [h0.confirmed] at hc; cases hc⟩
   exact (kept_run c h0 evs s0 hk).conf hc
 
-/-- **Planned: no new pin over old vectors.** The re-embed swaps the pin only
+/-- **No new pin over old vectors.** The re-embed swaps the pin only
 after its flush landed (the test in `swap`): when the flush was refused as
 stale, or never ran, the cell is not written by it, whatever the interleaving. -/
 theorem stale_flush_no_pin (c : Cfg) (hp : c.pinLast = true) {s0 : St}
@@ -331,13 +342,13 @@ against, whether it passed `verify`, and whether that was after the swap. -/
 def seen (s : St) : List (Nat × Nat × Bool × Bool) :=
   s.admitted.map (fun a => (a.who, a.cell, a.passes, a.afterSwap))
 
-/-- Today's order (#396): flush, release, then the swap. A writer of build 1
+/-- The order before #396: flush, release, then the swap. A writer of build 1
 attaches in between, passes against build 1's pin over build 2's vectors, and
 the pin is then replaced under it. -/
 example : let s := run exCfg ex0 [.flush, .release 10, .acq 2 11 45, .judge 2 1, .swap]
     seen s = [(2, 1, true, false)] ∧ s.cell = 2 ∧ s.vecs = 2 := by decide
 
-/-- The planned order without the confirm: the lease lapses during the close,
+/-- The order without the confirm: the lease lapses during the close,
 the same writer gets in before the swap, and nothing reports it. With the
 confirm the refresh is answered `Held`, and the command exits 1 naming writer
 `2`. -/
@@ -371,13 +382,13 @@ example : let s := run exCfg ex0 [.flush, .renew 5 45, .confirm 6 45, .release 1
 
 /-- Why the pin is last: with the swap first, a crash before the flush leaves
 build 2's pin over build 1's vectors, and the build most likely to come next,
-the configured one, passes. Under the planned rule the swap does not run. -/
+the configured one, passes. Under the rule the swap does not run. -/
 example : let evs : List Ev := [.swap, .acq 2 100 45, .judge 2 2]
     seen (run { exCfg with pinLast := false } ex0 evs) = [(2, 2, true, true)] ∧
       (run { exCfg with pinLast := false } ex0 evs).vecs = 1 ∧
       (run exCfg ex0 evs).cell = 1 := by decide
 
-/-- The planned order, lease kept: the next writer of build 1 is judged against
+/-- The order as it is, lease kept: the next writer of build 1 is judged against
 build 2's pin and refused under `verify`. -/
 example : let s := run exCfg ex0 [.flush, .renew 5 45, .swap, .confirm 6 45, .release 7,
       .acq 2 8 45, .judge 2 1]

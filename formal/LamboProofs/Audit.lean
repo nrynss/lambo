@@ -15,7 +15,7 @@ import LamboProofs.Contract.Stamp
 import LamboProofs.Contract.Reembed
 import LamboProofs.Contract.Store
 import LamboProofs.Contract.Planned
-import LamboProofs.Contract.Repin.Planned
+import LamboProofs.Contract.PinLease
 import LamboProofs.Fusion.Max
 import LamboProofs.Fusion.Rrf
 import LamboProofs.Confidence
@@ -324,7 +324,7 @@ open Lambo
 #print axioms Contract.attachGuarded_no_vectors
 #print axioms Contract.guarded_relabel_reproduces
 #print axioms Contract.renames_judged_by_first_pin
--- The order planned for #396, not in the Rust yet
+-- The pin is swapped before the lease is released (#396)
 #print axioms Contract.PinLease.pinned_before_admitted
 #print axioms Contract.PinLease.stale_flush_no_pin
 -- Context fitting with truncation (#130)

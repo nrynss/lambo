@@ -28,7 +28,7 @@ live contract, the canary gate on `--missing-only`, a guard on the pin
 (`reembedCmdFixed`, `missingOnly_fixed_refuses_drift`, `runAll2_oneSpace`).
 
 The last section is the store's canary pin row and its writers
-(`canary::repin`, `compare_pin` and `check_at` in `src/embed/canary.rs`, over
+(`canary::swap`, `compare_pin` and `check_at` in `src/embed/canary.rs`, over
 `GraphStore::write_store_meta_if_unchanged`). Before #304 a write of that row
 landed whatever the row held (`blind_put_lands`), so a re-embed replaced a
 pin written during its rewrite (`example_repin_replaces_unread`) and a writer
@@ -2092,8 +2092,9 @@ Rust items modelled (`src/embed/canary.rs`, `src/store/`):
 * A full re-embed (`re_embed::run`) reads the row before its rewrite
   (`repin_guard`, `canary::compare_pin`), which only refuses before anything
   is written, and after the rewrite is flushed reads it again, judges it and
-  writes (`canary::repin`): `PinWriter.repin`, whose `look` is that second
-  read. `canary::repin` decides, by the test `repin_guard` applies: replace
+  writes (`canary::swap`, with the canaries `canary::prepare` embedded before
+  the rewrite was appended, #396): `PinWriter.repin`, whose `look` is that
+  second read. `canary::swap` decides, by the test `repin_guard` applies: replace
   the row it read if the live embedder reproduces it or it holds no usable
   pin, or `--repin-canary` was given. A refused swap is another `look` (at
   most `REPIN_ATTEMPTS`); a decision against is `Repin::Kept`, and the
@@ -2169,9 +2170,12 @@ written and the writer decides again on the row now there, or gives up.
   pin it verified against may be gone, so the attach judges the row now there
   before it is admitted. Then the pin it was admitted against is the one in
   the store when its write arrived, and the write leaves it there. A
-  re-embed's swap that lands later is not caught
-  (`example_refused_stamp_rejudges`): the Rust does not close that window
-  either, and it is filed as #396.
+  re-embed's swap that lands later is not caught by the row
+  (`example_refused_stamp_rejudges`). For a writer of the session being
+  re-embedded the lease closes that window (#396, `PinLease.lean`): it
+  acquires the lease before it reads the pin, and the re-embed swaps while it
+  holds the lease. A writer of another session under the contract is still
+  not caught.
 
 Not modelled: which build's vectors each session under the contract holds (the
 row says nothing about them, so a pin a re-embed leaves in place vouches for
@@ -2332,7 +2336,7 @@ inductive PinWriter (V : Type) where
 
 /-- What a writer decides on the row it read. A re-embed replaces a row its
 embedder reproduces or that holds no usable pin, and any row with
-`--repin-canary` (`canary::repin`, by the test `repin_guard` applies before the
+`--repin-canary` (`canary::swap`, by the test `repin_guard` applies before the
 rewrite). An attach writes over a row with no usable pin, or writes a row
 carrying the pin it read (`pinOf`: the pinned vectors, `none` for a row
 `check_at` would pin again). -/
@@ -2469,10 +2473,12 @@ theorem example_stamp_undoes_repin :
 `--repin-canary`) puts build 2's pin there; the attach's swap is refused. The
 row it has to judge is then build 2's, which build 1 does not reproduce, so
 the attach is refused under `canary = "verify"`; keeping the verdict on the
-row it read would let it in. The half this does not catch (#396): the
+row it read would let it in. The half the row alone does not catch: the
 attach's stamp lands first, on the pin it verified, and the re-embed's swap
 (after a read of the stamped row) replaces the pin under an attach already
-admitted. -/
+admitted. An attach to the session being re-embedded cannot be that one,
+because the re-embed swaps while it holds that session's lease (#396,
+`PinLease.lean`); an attach to another session under the contract can. -/
 theorem example_refused_stamp_rejudges :
     let all : Nat → Bool := fun _ => true
     let race := pinRun all exMay (PinRow.init (some 10)) [.look 1 11, .look 2 20, .put 2]

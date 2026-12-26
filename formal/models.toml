@@ -249,14 +249,16 @@ rust = [
 # before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "81714ff8"
-read_digest = "v2:sha256:e17ab1b7a03619a6194928133f52bc3e656ccd3ed7135da516f540b3cf6114ec"
+read_against = "edd4b960"
+read_digest = "v2:sha256:c1eb5b4ff9a2357628bb7cc66032aee52707281cb9759c97dc13a471a4512b14"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
   "src/memory/builder.rs#canary_gate",
   "src/cli/re_embed.rs",
   "src/embed/canary.rs#repin",
+  "src/embed/canary.rs#prepare",
+  "src/embed/canary.rs#swap",
   "src/embed/canary.rs#usable_pin",
   "src/embed/canary.rs#settle",
   "src/embed/canary.rs#compare_pin",
@@ -309,18 +311,26 @@ rust = [
   "src/graph/graph/embeddings.rs#Graph::reembed",
 ]
 
-# The order planned for #396, which the Rust does not follow yet: the command
-# as it runs today (flush and release in close_writer, then the pin), the pin
-# write, which takes no lease token, and the builder, which acquires the lease
-# before its canary gate reads the pin. The lease row is Lease.lean's.
+# The order of #396: the command, its close with the pin step between the
+# final flush and the lease release, the two refreshes around the pin write
+# and what the command makes of them, the pin write, which takes no lease
+# token, and the builder, which acquires the lease before its canary gate
+# reads the pin. The lease row is Lease.lean's.
 [[model]]
-lean = "formal/LamboProofs/Contract/Repin/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:34ceaffb6b882186a954c59b4d1a3940e0b6b76c431b2d1b85ce476e81c3b30a"
+lean = "formal/LamboProofs/Contract/PinLease.lean"
+read_against = "edd4b960"
+read_digest = "v2:sha256:4ab4943e0598b5319a25e4b6758cfe71a6840c5df778f6b654fdc264f4bd936d"
 rust = [
   "src/cli/re_embed.rs#run",
-  "src/cli/mod.rs#close_writer",
-  "src/embed/canary.rs#repin",
+  "src/cli/re_embed.rs#rewrite_all",
+  "src/cli/re_embed.rs#LeaseVerdict",
+  "src/cli/mod.rs#close_writer_with",
+  "src/memory/shutdown.rs#Memory::close_with",
+  "src/memory/shutdown.rs#Memory::finish_close",
+  "src/memory/leases.rs#Memory::refresh_own_lease",
+  "src/memory/leases.rs#LeaseCheck",
+  "src/embed/canary.rs#prepare",
+  "src/embed/canary.rs#swap",
   "src/store/mod.rs#GraphStore::write_store_meta_if_unchanged",
   "src/memory/builder.rs#MemoryBuilder::build",
   "src/memory/builder.rs#canary_gate",
@@ -644,11 +654,12 @@ rust = [
 # worker panics after `WriteCtx::run`'s commit) and where the lookup streak resets (#346, at the commit).
 [[model]]
 lean = "formal/LamboProofs/Drain/Spec/Close.lean"
-read_against = "81714ff8"
-read_digest = "v2:sha256:375b66359a327111798a7a42563fc4c9532111a942d42fef801adbbce4d5a3dc"
+read_against = "edd4b960"
+read_digest = "v2:sha256:5ff09b63375cb75b73ae83c65adfc3390f99038dc392b042b418aa99c85caae1"
 rust = [
   "src/writeq/drain.rs",
   "src/memory/shutdown.rs#Memory::close",
+  "src/memory/shutdown.rs#Memory::close_with",
   "src/memory/shutdown.rs#Memory::finish_close",
   "src/memory/shutdown.rs#Memory::close_fenced",
   "src/graph/graph/mutation_log.rs#consume_write_intent",
@@ -683,10 +694,11 @@ rust = [
 # The flush loop before #293, after it, and with #301's two store calls.
 [[model]]
 lean = "formal/LamboProofs/Flush/Loop.lean"
-read_against = "81714ff8"
-read_digest = "v2:sha256:234ebec45652ca816d51ab1d2be0285bf403bd780ea2c4797976a689c5242c2a"
+read_against = "edd4b960"
+read_digest = "v2:sha256:6e9c259268172731c6e4226cb0000030f35d87246491a897443fa96cf04ba0cf"
 rust = [
   "src/memory/shutdown.rs#Memory::close",
+  "src/memory/shutdown.rs#Memory::close_with",
   "src/memory/shutdown.rs#Memory::finish_close",
   "src/memory/shutdown.rs#CloseVerdict::result",
   "src/store/flush.rs",
@@ -737,8 +749,8 @@ rust = [
 # wake-up. Flush/Loop.lean handles the write-behind consequences.
 [[model]]
 lean = "formal/LamboProofs/Registry/Step.lean"
-read_against = "81714ff8"
-read_digest = "v2:sha256:4b31a385ae74e672f347b48e0f351ef7431355f3273d211569f9dda4ac2b295f"
+read_against = "edd4b960"
+read_digest = "v2:sha256:976b441d4a5566d3b541a1494a824fd804142b6f45ac616d0b779c250ef1180c"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
