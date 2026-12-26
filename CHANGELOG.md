@@ -209,6 +209,11 @@
 - **Breaking (library API):** `mcp::ServeOptions` gains
   `feedback: Option<PathBuf>` (#380). A struct literal must name it;
   `..ServeOptions::new(..)` keeps compiling.
+- **Breaking (library API):** `cli::re_embed::Args` gains
+  `config: Option<PathBuf>` (#396), the path given with `--config`. The
+  commands that the report of `cli::re_embed::run` names carry it; `run` does
+  not read the file. A struct literal must name the field; `None` leaves the
+  flag out of the commands.
 - **Breaking (library API): `Memory::demote` answers a sentence that a durable
   name holds in a new way (#386).** Four things a caller can see:
   - The refusal is typed. A sentence whose key a durable name holds, and that
@@ -417,7 +422,14 @@
     again. The pin is written in all four when it can be, also when the lease
     was already lost before the pin write, because the rewrite is durable and
     the old pin is wrong whoever holds the lease. When it was not written, the
-    line about the pin names the one repair that covers both.
+    line about the pin names the one repair that covers both. A loss that only
+    the look before the pin write saw, because the store did not answer the
+    one after it, is exit status 1 too; the message then says that it is not
+    known who holds the lease now.
+  - Every command that these messages name carries the `--config` path of the
+    run, quoted for a shell, and one line asks for the same directory and
+    environment. A command without it could reach a session of the same name
+    in another store.
   - A close that fails is still exit status 1, and now says more than the
     store's error: that it is not known whether the rewrite reached the store,
     that the pin was not written, and which command to run. The advice is
@@ -443,13 +455,15 @@
     than 10 minutes ago. A writer of another session under the contract holds
     another lease and can read the old pin at any time. The pin step has no
     time limit of its own: a store that never answers one of its calls leaves
-    the command waiting with the lease held.
+    the command waiting. That does not keep the lease, which runs out 45
+    seconds after its last renewal, and another writer can then take it.
   - The command's summary and `lambo re-embed --help` said that the rewrite
     flushes "as ONE transaction with this writer's lease release". It never
     did: the flush is one transaction that the lease token fences, and the
     release is a separate store call after it. Both texts now say so.
   - Library: `embed::canary::repin` is unchanged. `lambo re-embed` no longer
-    calls it.
+    calls it. `cli::re_embed::Args` has a new field; see
+    Upgrading from 0.17.0.
 - **`Memory::demote` stores a whole chunk or nothing (#386).** It inserted one
   `Observation` per sentence with no transaction and no look at the durable
   names. A sentence with the key of a durable name was refused by the insert,
