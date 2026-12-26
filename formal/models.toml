@@ -249,8 +249,8 @@ rust = [
 # before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "629b4da6"
-read_digest = "v2:sha256:fd279b959ca3e12c7cda32d6fcda1a7fba5247f5c9a8dd94a2df241d06e93184"
+read_against = "ba7e461e"
+read_digest = "v2:sha256:a9a1d13d44ff6d3daefb85f5a2fea6be963e9535e3253fae374a6ab136cf7393"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
@@ -318,8 +318,8 @@ rust = [
 # reads the pin. The lease row is Lease.lean's.
 [[model]]
 lean = "formal/LamboProofs/Contract/PinLease.lean"
-read_against = "629b4da6"
-read_digest = "v2:sha256:8c08f587351b241f3544fda0aa369df96ba42d8358a1899a288363366c94a2b6"
+read_against = "ba7e461e"
+read_digest = "v2:sha256:73e204cfc79cadeab8f2d08750d826c7e060ef7c0f29ae56616c6db5518b91bd"
 rust = [
   "src/cli/re_embed.rs#run",
   "src/cli/re_embed.rs#rewrite_all",
@@ -845,8 +845,8 @@ rust = [
 # Serve preflight and main's routing.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Serve.lean"
-read_against = "17da7dc6"
-read_digest = "v2:sha256:1556a009ac6b88ffe0cd6e581cb1350b71a28f8d03094dc8391f4d850bbad038"
+read_against = "ba7e461e"
+read_digest = "v2:sha256:0988ea38eb0d35534bd80d1122ffa94e77c1216a8ef963fd797fe71781329906"
 rust = [
   "src/main.rs",
   "src/mcp/serve/pinned.rs#pin_sessions",
@@ -866,8 +866,8 @@ rust = [
 # The --auth-token parsers and what their refusals print (#315).
 [[model]]
 lean = "formal/LamboProofs/Resolve/Auth.lean"
-read_against = "17da7dc6"
-read_digest = "v2:sha256:b40adc15af17928eb87ed699799f1f2a87c15d4f32a3304db3c3c7e9dca64938"
+read_against = "ba7e461e"
+read_digest = "v2:sha256:b8f3e6ede8acdac66ad82b41c9b55e4b84441e2b7dd0b1dd24a2f0a0c265a2f3"
 rust = [
   "src/main.rs",
   "src/mcp/serve/http_guards.rs#SecretToken",
@@ -877,8 +877,8 @@ rust = [
 # The per-command clap rules.
 [[model]]
 lean = "formal/LamboProofs/Resolve/Args.lean"
-read_against = "17da7dc6"
-read_digest = "v2:sha256:b7a1bbe211f2a15fef1c5700fb506e2e3fbfec844152c5a7cbd10a3a49c54157"
+read_against = "ba7e461e"
+read_digest = "v2:sha256:a433c126ac6324f2f49b8c92a45fade2c3ce589e199d04030099b49bdac312f4"
 rust = [
   "src/main.rs",
 ]

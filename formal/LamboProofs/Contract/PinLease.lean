@@ -21,10 +21,11 @@ with nothing to repair; the lease is the re-embed's again at a later token, so
 a writer came and went or an operator released the lease by hand, exit 1 with
 no holder to name; the store did not answer, a warning that leaves the exit
 status to the pin step, unless the renewal before the swap had already found
-the lease lost, which is then one of the cases before. A lease the renewal
-finds lost does not stop the swap: `swap` below asks only that a flush landed,
-and so does the Rust. When the canaries could not be embedded there is no
-swap, and the step still asks about the lease.
+the lease lost, which is then one of the cases before, told as what the store
+last answered. A lease the renewal finds lost does not stop the swap: `swap`
+below asks only that a flush landed, and so does the Rust. When the canaries
+could not be embedded there is no swap, and the step still asks about the
+lease.
 
 The model: one session's lease row (`Lease.Row`, with `Lease.acquire` and
 `Lease.release`), the pin cell of its contract, which every session under the
@@ -59,7 +60,9 @@ heartbeat's refresh is a `renew`, at any point. `durable` is "some flush of
 the re-embed landed"; that it was the last one is the Rust's to supply, and it
 does: the step runs only in a close whose result is `Ok`. Not modelled: the
 refusals of `repin_guard`, `--missing-only` and `canary = "off"` (no pin
-step), and that the store calls of the step have no time limit.
+step), and that the store calls of the step have no time limit. A step that
+waits does not keep the lease: no `renew` comes from it, so the lease lapses
+and another writer may acquire, which the interleavings cover.
 -/
 
 namespace Lambo.Contract.PinLease
