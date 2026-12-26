@@ -324,9 +324,11 @@
     time, a second shutdown signal and a failure of the caller end only the
     wait. Two releases of one session can be pending at once, and both are
     waited for. While one is pending the serve does not ask the store for
-    that session's lease: a request waits, and gets the usual `503` with
-    `Retry-After` after 15 s; a pinned session's background retry is put off a
-    second at a time.
+    that session's lease. A request for an on-demand session waits for the
+    attach, and gets the usual `503` with `Retry-After` after 15 s. A pinned
+    session's background retry is put off a second at a time, and a request
+    for it gets its `503` at once, as for any pinned session that is not
+    attached.
   - What you see: a session whose detach or failed erase left a release
     unanswered now answers `503` until the store answers, where it used to
     attach and could then be fenced. Other sessions do not wait for the
@@ -334,8 +336,9 @@
     SQLite store has only one, so there a stuck release holds up every
     session, as before. An attach that waits takes no attach permit and no
     place, but it counts toward the bound on attaches waiting to start (twice
-    `max_attached`), so that many sessions waiting at once make the first
-    request for any other session `503` too.
+    `max_attached`). With that many sessions waiting at once, a request that
+    would attach another on-demand session gets `503` too. The bound does not
+    refuse a request for a session that is attached.
   - A release the store has not answered after 60 s is logged once at ERROR,
     with the session and what to do. There is no timer that gives up: if the
     store's connection is dead the answer never comes, the session stays at
@@ -348,18 +351,23 @@
     and that a later attach waits for it.
   - A close whose deadline, or a second shutdown signal, cuts it in its last
     step, the lease release, no longer says that the tail is LOST. The flush
-    is over by then and the writes are in the store. The close now reports
-    its own result, and one WARN says that the store had not answered the
-    release. **So the exit status changes**: a serve whose shutdown is cut
-    there, also a serve of one session, exits 0 where it exited 1. A close
-    cut before that step, or one that ended with an error, reports the loss
-    and exits 1 as before.
+    is over by then. The close now reports its own result: `Ok` when its
+    writes are in the store, and its own error when they may not be (a flush
+    task that panicked can have lost some). One WARN says that the store had
+    not answered the release. **So the exit status changes**: a serve whose
+    shutdown is cut there with every close `Ok`, also a serve of one session,
+    exits 0 where it exited 1. A close cut before that step, or one that ended
+    with an error, reports the loss and exits 1 as before.
   - The shutdown's bounds are unchanged, but more of it is used. The close
     stage waits up to its 10 s budget for every release the store has not
-    answered, also one a detach left behind minutes earlier. Before, only an
-    abandoned attach's was waited for so. A release still pending when the
-    serve exits is dropped with the process, and the lease lapses at its TTL
-    unless the store still applies it.
+    answered: one a detach left behind minutes earlier, and one the shutdown's
+    own close issued and stopped waiting for at 8 s. Before, only an abandoned
+    attach's was waited for so. **A second signal (Ctrl-C again) still ends
+    the wait**, 2 s later at most, the time a close cut by that signal gives
+    its release. It ends the wait for a detach or an erase still in flight
+    too, which it did not before. A release still pending when the serve exits
+    is dropped with the process, and the lease lapses at its TTL unless the
+    store still applies it.
   - What is left: on PostgreSQL and CockroachDB a release whose connection
     fails is answered with an error while the server may still be running the
     statement, for up to its 20 s `statement_timeout`. The serve takes the
