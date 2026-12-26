@@ -1005,3 +1005,88 @@ async fn the_builder_wires_the_sessions_token_into_the_heartbeat() {
     let err = mem.close().await.expect_err("a fenced close refuses");
     assert!(matches!(err, LamboError::Conflict(_)), "{err:?}");
 }
+
+/// A process's [`LeaseReleaser`](super::builder::LeaseReleaser) that issues
+/// nothing and never answers: it counts how often it was asked.
+#[derive(Default)]
+struct NeverAnswers(AtomicUsize);
+
+impl crate::memory::LeaseReleaser for NeverAnswers {
+    fn release(
+        &self,
+        _store: Arc<dyn GraphStore>,
+        _session: &SessionId,
+        _holder: &crate::store::lease::LeaseHolder,
+    ) -> crate::memory::LeaseReleaseAnswer {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Box::pin(std::future::pending())
+    }
+}
+
+/// #395: a handle built with a `LeaseReleaser` hands every release of its
+/// lease to it and never calls the store itself, and it has done so by the
+/// time a close that is cut in its last step is dropped. So the release
+/// after that abandoned close issues nothing more: the first one is on its
+/// way, with whoever counts it.
+///
+/// Mutation: call the store in `release_lease_once` and `releases()` is 1.
+#[tokio::test(start_paused = true)]
+async fn a_close_cut_in_its_release_has_handed_it_to_the_releaser_once() {
+    let store = Arc::new(RoundTripStore::new(
+        Arc::new(MemoryStore::new()),
+        CostModel::PerMutation,
+        Duration::from_millis(1),
+    ));
+    let releaser = Arc::new(NeverAnswers::default());
+    let mem = Memory::builder()
+        .session("issue395-releaser")
+        .agent("agent-a")
+        .flush_interval(Duration::from_secs(3_600))
+        .store(store.clone() as Arc<dyn GraphStore>)
+        .embedder(Arc::new(FixtureEmbedder::new()) as Arc<dyn Embedder>)
+        .embedding_contract(contract("fixture", 1024))
+        .lease_releaser(releaser.clone())
+        .build()
+        .await
+        .expect("build");
+    assert!(mem.lease_release_is_counted());
+
+    assert!(
+        tokio::time::timeout(crate::mcp::serve::CLOSE_FLUSH_GRACE, mem.close())
+            .await
+            .is_err(),
+        "the close waits for the release's answer, which never comes"
+    );
+    assert_eq!(
+        releaser.0.load(Ordering::SeqCst),
+        1,
+        "the release was handed over before the close was dropped"
+    );
+    mem.release_lease_after_abandoned_close().await;
+    assert_eq!(
+        releaser.0.load(Ordering::SeqCst),
+        1,
+        "at most once: the release after the abandoned close hands over nothing more"
+    );
+    assert_eq!(
+        store.releases(),
+        0,
+        "the handle never calls the store itself"
+    );
+}
+
+/// #395: a handle built without a `LeaseReleaser` (the library, every CLI
+/// verb, a one-session serve) releases as it always has: the store call is
+/// made where the release is awaited.
+#[tokio::test]
+async fn a_handle_without_a_releaser_calls_the_store_on_close() {
+    let store = Arc::new(RoundTripStore::new(
+        Arc::new(MemoryStore::new()),
+        CostModel::PerMutation,
+        Duration::ZERO,
+    ));
+    let mem = memory_on(store.clone(), "issue395-inline").await;
+    assert!(!mem.lease_release_is_counted());
+    mem.close().await.expect("close");
+    assert_eq!(store.releases(), 1);
+}

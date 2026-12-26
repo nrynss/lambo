@@ -80,7 +80,7 @@ use std::time::Duration;
 use std::sync::Weak;
 use std::time::Instant;
 
-use super::{Negative, PreviousHandle, SessionRegistry, Slot, PINNED_RETRY};
+use super::{Negative, PreviousHandle, ReleaseOf, SessionRegistry, Slot, PINNED_RETRY};
 use crate::mcp::serve::session::AttachedSession;
 use crate::mcp::serve::shutdown::{
     close_bounded, CLOSE_FLUSH_GRACE, CLOSE_GRACE, LEASE_RELEASE_GRACE, SHUTDOWN_GRACE,
@@ -384,15 +384,37 @@ impl SessionRegistry {
                 // Hand the lease back so the session can be served again
                 // from what is durable (holder-scoped: a no-op if it lapsed,
                 // or if the erase did commit and the row is the tombstone).
-                let released =
-                    tokio::time::timeout(LEASE_RELEASE_GRACE, store.release_lease(&sid, &holder))
-                        .await;
-                if !matches!(released, Ok(Ok(()))) {
-                    tracing::warn!(
+                // Only here, where the store erred: on `Held` above the row
+                // was read as another writer's, and nothing is sent.
+                //
+                // Issued while the slot is still this erase's `Erasing`, and
+                // pending from then until the store has answered (#395).
+                // `LEASE_RELEASE_GRACE` bounds this wait and nothing else:
+                // the store call is not dropped with it, and an attach of
+                // the session waits for the answer once the slot is given up
+                // below.
+                let released = self.issue_release(store, id, holder, ReleaseOf::FailedErase);
+                match tokio::time::timeout(LEASE_RELEASE_GRACE, released).await {
+                    Ok(Ok(Ok(()))) => {}
+                    Ok(Ok(Err(release_error))) => tracing::warn!(
                         session = %id,
+                        error = %release_error,
                         "lambo serve: could not release the lease after a failed erase; it will \
                          lapse at TTL"
-                    );
+                    ),
+                    // A panic in the store call; its pending mark went with it.
+                    Ok(Err(_)) => tracing::warn!(
+                        session = %id,
+                        "lambo serve: the release of the lease after a failed erase ended \
+                         without an answer; it will lapse at TTL"
+                    ),
+                    Err(_) => tracing::warn!(
+                        session = %id,
+                        grace_secs = LEASE_RELEASE_GRACE.as_secs(),
+                        "lambo serve: the store has not answered the release of the lease after \
+                         a failed erase; the release is still in flight, and a later attach of \
+                         this session waits until the store has answered it"
+                    ),
                 }
                 // A retry, or the next request, reads the row and finds out.
                 self.after_failed_attached(id, previous);

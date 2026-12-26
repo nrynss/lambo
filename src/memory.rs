@@ -88,8 +88,8 @@ mod types;
 mod writes;
 
 pub use crate::recall::layered::{LayerCopy, LayerTopLegs, LayeredHit, LayeredRecall};
-pub(crate) use builder::AttachShutdown;
 pub use builder::{Attach, LeaseHeldElsewhere, MemoryBuilder};
+pub(crate) use builder::{AttachShutdown, LeaseReleaseAnswer, LeaseReleaser};
 pub(crate) use image::embed_server_image;
 pub use layered::LayerRef;
 pub(crate) use layered::LayerSlot;
@@ -288,6 +288,10 @@ pub struct Memory {
     /// `Drop` cannot `await` the store anyway); it only aborts the heartbeat so
     /// the lease is actually free to lapse.
     lease_released: AtomicBool,
+    /// Where this handle has its lease release issued (#395), from the
+    /// builder: `None` calls the store where the release is awaited. See
+    /// [`builder::LeaseReleaser`].
+    lease_releaser: Option<Arc<dyn builder::LeaseReleaser>>,
     /// **Single-writer-lease fence**. Latched `true` by the heartbeat
     /// the instant it observes the lease was LOST — this handle's lease expired
     /// (a store outage starved the beat past the TTL) and another writer took

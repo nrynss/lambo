@@ -736,6 +736,18 @@ pub(super) async fn join_all_catching<F: Future>(futures: Vec<F>) -> Vec<Result<
 /// under [`LEASE_RELEASE_GRACE`] before returning. It cannot rescue the tail and
 /// does not pretend to: the returned error is unchanged, and a release that
 /// itself times out leaves the row to lapse at TTL, which is where this started.
+///
+/// ## A close cut in its last step (#395)
+///
+/// The deadline covers the whole close, its lease release (step 10) included,
+/// and every idle detach and eviction of `lambo serve` closes through here. A
+/// close dropped in that step has already marked its lease released, so the
+/// bounded release below returns at once: nothing waits for the store. For a
+/// handle the registry attached that is right, because the handle issued the
+/// release through the registry in the same poll that marked it
+/// (`Memory::release_lease_once`): the store call is on a task of its own,
+/// the drop ended only the wait, and the registry starts no attach of the
+/// session until the store has answered. See [`release_lease_bounded`].
 pub(super) async fn close_bounded(mem: &Memory, early: &EarlyShutdown) -> Result<(), LamboError> {
     close_bounded_until(mem, early.second_signal()).await
 }
@@ -819,6 +831,15 @@ pub(crate) async fn close_bounded_until(
 /// timeout is logged, not returned: the caller's error is already the honest
 /// account of what went wrong, and "we also could not tidy the lease" does not
 /// change what an operator must do.
+///
+/// What the bound ends depends on who issued the release (#395). A handle the
+/// registry attached issues it through the registry
+/// ([`Memory::lease_release_is_counted`]): the timeout then ends this wait
+/// only, the store call goes on, and the session is not attached again until
+/// the store has answered. A close that was cut in its own last step has
+/// issued that release already, so the call below returns at once and the
+/// same holds. Any other handle (a one-session serve's, which exits next)
+/// calls the store from here, and the timeout drops that call.
 pub(super) async fn release_lease_bounded(mem: &Memory) {
     if tokio::time::timeout(
         LEASE_RELEASE_GRACE,
@@ -827,12 +848,23 @@ pub(super) async fn release_lease_bounded(mem: &Memory) {
     .await
     .is_err()
     {
-        tracing::warn!(
-            grace_secs = LEASE_RELEASE_GRACE.as_secs(),
-            "lambo serve: could not release the single-writer lease within its window after an \
-             abandoned close; the row will lapse at LEASE_TTL instead, and until then this \
-             session refuses new writers"
-        );
+        if mem.lease_release_is_counted() {
+            tracing::warn!(
+                session = %mem.session(),
+                grace_secs = LEASE_RELEASE_GRACE.as_secs(),
+                "lambo serve: the store has not answered the release of the single-writer \
+                 lease within its window after an abandoned close; the release is still in \
+                 flight, and a later attach of this session waits until the store has answered \
+                 it. If this process exits first, the row lapses at LEASE_TTL"
+            );
+        } else {
+            tracing::warn!(
+                grace_secs = LEASE_RELEASE_GRACE.as_secs(),
+                "lambo serve: could not release the single-writer lease within its window after \
+                 an abandoned close; the call is given up, and unless the store still applies \
+                 it the row lapses at LEASE_TTL, and until then this session refuses new writers"
+            );
+        }
     }
 }
 

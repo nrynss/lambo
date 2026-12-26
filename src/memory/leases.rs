@@ -304,15 +304,26 @@ impl Memory {
     /// redundant round-trip. `Drop` deliberately does not call this (see the
     /// field docs): a handle abandoned without a clean close lets its lease lapse
     /// at TTL, the crash-shaped path.
+    ///
+    /// The flag is set and the release issued in one poll, with no `await`
+    /// between (#395). `serve` drops a close at its deadline, and with it
+    /// whatever this was awaiting; a drop between "marked released" and
+    /// "release issued" would leave a handle that says it released and a
+    /// process that never counted the release. With a
+    /// [`LeaseReleaser`](super::builder::LeaseReleaser) the store call then
+    /// runs on the process's own task and only the wait for its answer is
+    /// here to drop; without one the store is called here, as before.
     pub(super) async fn release_lease_once(&self) {
         if self.lease_released.swap(true, Ordering::AcqRel) {
             return;
         }
-        if let Err(err) = self
-            .store
-            .release_lease(&self.session, &self.lease_holder)
-            .await
-        {
+        let released = super::builder::issue_lease_release(
+            self.lease_releaser.as_ref(),
+            &self.store,
+            &self.session,
+            &self.lease_holder,
+        );
+        if let Err(err) = released.await {
             // Non-fatal: the lease lapses at TTL even if the explicit release
             // could not reach the store. A failed release must not turn a
             // durable close into an error.
@@ -351,6 +362,11 @@ impl Memory {
     /// Best-effort by construction: `release_lease_once` already downgrades a
     /// store error to a warning, and the caller bounds this with its own
     /// deadline.
+    ///
+    /// When the abandoned close had reached its own release (step 10), this
+    /// returns at once: that release was issued, and at most once is the rule.
+    /// Whether it is still on its way is then the business of whoever issued
+    /// it (`Memory::lease_release_is_counted`).
     pub async fn release_lease_after_abandoned_close(&self) {
         if self.lease_lost() {
             tracing::debug!(
@@ -365,6 +381,16 @@ impl Memory {
         // have been dropped before reaching that line.
         self.abort_heartbeat();
         self.release_lease_once().await;
+    }
+
+    /// Whether this handle's lease release is issued through its process's
+    /// [`LeaseReleaser`](super::builder::LeaseReleaser) (#395): the store
+    /// call then outlives a caller that stops waiting for it, and the process
+    /// counts it as pending until the store has answered. `false` for every
+    /// handle built without one, whose release is the store call its caller
+    /// awaits and drops.
+    pub(crate) fn lease_release_is_counted(&self) -> bool {
+        self.lease_releaser.is_some()
     }
 
     /// Test hook: latch the lease-lost fence exactly as
