@@ -76,13 +76,14 @@
   - From 0.16.0, the same `lambo provision` run also makes the index change of
     0.17.0. Read "Upgrading from 0.16.0" under that version too, with one
     change of order. A store first written before 0.12.0 may need `lambo names
-    migrate`: run it with the previous binary, after the backup and before
-    `lambo provision`, and again with `--apply`. The re-key does not rewrite
-    synonym rows, and one row left with an old key makes this version refuse
-    the whole import. If that happened, or the previous binary has no `names`
-    command, bind each text that the provision line lists with `lambo names
-    assign`, or delete its row with the statement that line prints if the
-    concept is gone, and run the import again.
+    migrate`: run it with the previous binary, first as a preview and then with
+    `--apply --expect-epoch <source_epoch from the preview>`, both after the
+    backup and before `lambo provision`. The re-key does not rewrite synonym
+    rows, and one row left with an old key makes this version refuse the whole
+    import. If that happened, or the previous binary has no `names` command,
+    bind each text that the provision line lists with `lambo names assign`, or
+    delete its row with the statement that line prints if the concept is gone,
+    and run the import again.
   - Known limits: `x = 1.` and `x = 1` are one concept, and so are `"null"`
     and `null`, and `pytest --rootdir=.` and `pytest --rootdir=`; `TCP/IP.`
     keeps its full stop while `use TCP/IP.` loses it; `./my notes.md.` takes
@@ -129,7 +130,7 @@
   - Roll back only by restoring the backup. Nothing fences an older build out
     of an upgraded store: it reads an action key as an ordinary key, does not
     find the action, and can write the same action again under the plain key.
-    After that the session does not load on this version, and the error names
+    After that the session may not load on this version, and the error names
     both concepts, the cause and `lambo provision --rekey`, which sets one of
     the two aside so that the session loads.
   - An action recorded by 0.17.0 or earlier keeps its key and stays a label.
