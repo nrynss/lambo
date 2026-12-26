@@ -8,9 +8,9 @@
 
 - **Every existing store needs `lambo provision` before this version opens it.**
   Stop every process and back up first; see Upgrading below.
-- A text with and without its final full stop, or in quotes, is one memory.
-  It was two, and a citation with the full stop missed the rule stored without
-  it (#374).
+- A text with and without its final full stop, or in quotes, is one memory, with
+  a few exceptions. It was two, and a citation with the full stop missed the
+  rule stored without it (#374).
 - Search finds a word that ends a sentence or sits beside punctuation (#374).
 - Lambo no longer folds a text into a memory that says something else: two
   actions that differ in direction are two (#385), a statement is a durable
