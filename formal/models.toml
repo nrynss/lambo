@@ -185,8 +185,8 @@ rust = [
 
 [[model]]
 lean = "formal/LamboProofs/Names.lean"
-read_against = "1d0f05b2"
-read_digest = "v2:sha256:e2d75a48010d1f9502a2fc88ec678cf18d2e23b1d2e45c17cdb5ba0c534b0d34"
+read_against = "4c5bfb62"
+read_digest = "v2:sha256:a53b3a0d715fa1a3459f1ce7ecdada8db5c30053a7dbd0bd610f7ca87f32f41d"
 rust = [
   "src/graph/graph/names.rs",
   "src/surface/resolve.rs#resolve_reference_scoped",
@@ -945,15 +945,15 @@ rust = [
 # newly trip, the scoped key of a path, which does not go through it, and the
 # re-key planner with its rows, its placeholder and its blocked cases. The
 # search rule (`normalize_tokens`) is not modelled.
-# Since #386 it also reads `demote`: the plan and its pieces, the write step,
-# the key the registry is asked with and the function that asks it, and
-# `Memory::demote`, which runs both under one lock and one transaction.
+# Since #386 it also reads `demote`: the plan, its pieces and its refusals, the
+# write step, the key the registry is asked with and the function that asks it,
+# and `Memory::demote`, which runs both under one lock and one transaction.
 # Statement/Proofs.lean proves this file's propositions and
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
 lean = "formal/LamboProofs/Statement/Spec.lean"
-read_against = "1d0f05b2"
-read_digest = "v2:sha256:0ba8b4b10f7fe47a6d735dbee9d854061294b9358953be6185bd8e92632a70fe"
+read_against = "4c5bfb62"
+read_digest = "v2:sha256:e157bbf0d779f09c4cf7997f999ecf15caf2716aeeb18dc9410e00db332edfc9"
 rust = [
   "src/graph/canonical.rs#TextKind",
   "src/graph/canonical.rs#canonicalize",
@@ -998,10 +998,15 @@ rust = [
   "src/graph/graph/names.rs#Graph::name_accepts",
   "src/graph/graph/names.rs#Graph::name_order_refusal",
   "src/graph/graph/names.rs#Graph::name_order_refusal_in",
+  "src/graph/graph/names.rs#Graph::restates",
   "src/graph/graph/names.rs#Graph::name_holding",
   "src/graph/demote.rs#Piece",
   "src/graph/demote.rs#Demoted",
   "src/graph/demote.rs#plan",
+  "src/graph/demote.rs#sentences",
+  "src/graph/demote.rs#piece",
+  "src/graph/demote.rs#refused",
+  "src/graph/demote.rs#restates",
   "src/graph/demote.rs#write",
   "src/graph/demote.rs#demote",
   "src/graph/demote.rs#canonical_key_for",

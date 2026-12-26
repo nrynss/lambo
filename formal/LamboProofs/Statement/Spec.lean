@@ -79,11 +79,12 @@ Rust: every place that decides identity by key or by a durable name.
   (`newlyRefused`), of two rows that stay and are one concept the later is set aside (`setAside`,
   `planRows`), and an action key gets its order half again (`storedAfter`, or is reported,
   `stale`);
-* `demote`: the plan (`plan`, which is `demotePlan` and for one sentence `demoteOne`; its
-  `Piece`), the write step `write`, and `demote`, which runs the write in one transaction
-  (`src/graph/demote.rs`); `Memory::demote` (`src/memory/writes.rs`), which plans and writes under
-  one lock and puts its interaction in the same transaction; and `Graph::name_holding`
-  (`src/graph/graph/names.rs`), which asks the registry with a key as the insert gate does;
+* `demote`: the plan (`plan`, which is `demotePlan`; for one sentence `piece`, which is
+  `demoteOne`; its `Piece`), the write step `write`, and `demote`, which runs the write in one
+  transaction (`src/graph/demote.rs`); `Memory::demote` (`src/memory/writes.rs`), which plans and
+  writes under one lock and puts its interaction in the same transaction; and
+  `Graph::name_holding` (`src/graph/graph/names.rs`), which asks the registry with a key as the
+  insert gate does;
 * the stored key of an action (`src/graph/stored_key.rs`): `action_key` (`actionKey`),
   `StoredKey::of` (`readKey`), `Concept::lookup_key` and `Concept::is_action` (`ofRow`),
   `Concept::is_label`, and `action_key_error` (`ActionRowsOk`), which the insert gate and the load
@@ -556,7 +557,7 @@ def Piece.stored : Piece ι κ τ → Option (Concept ι κ τ)
   | .new a fresh => some { toItem := a, id := fresh }
   | .held _ => none
 
-/-- The plan for one sentence, the body of `plan`'s loop; `none` is a refusal. `named` is asked
+/-- The plan for one sentence (`piece`); `none` is a refusal. `named` is asked
 with the key the Observation would be stored under (`Graph::name_holding`). -/
 def demoteOne (ord : τ → ω) (named : κ → Option (Name ι)) (g : List (Concept ι κ τ))
     (a : Item κ τ) (fresh : ι) : Option (Piece ι κ τ) :=
