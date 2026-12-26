@@ -1,0 +1,8 @@
+# The embedder of the #190 measurement on the blind slice (PLAN.md), read by
+# examples/eval_measure through EVAL_EMBEDDER_CONFIG. `offline` cannot be set
+# from the environment, and with it the weights come from the local hub cache
+# or the run stops: nothing is downloaded.
+[embedder]
+kind = "candle"
+device = "cpu"
+offline = true

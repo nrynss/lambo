@@ -19,7 +19,7 @@ the owner settles it.
 
 There are three reasons, each counted from the files here. First, the split leaks. It is a hash of the item id, not of the subject, so one subject is on both sides: all 21 topics have queries in both splits, 60 of the 100 concepts are named by queries in both, 82 of the 97 `held_out` answerable queries name a concept that a `dev` query also names, and 117 of the 185 `held_out` pairs share a text with a `dev` pair. Second, the `held_out` half has been read many times. Ten committed reports quote numbers from it: `evidence/eval-set/`, `evidence/issue-87-calibration/`, `evidence/issue-173-fusion/`, `evidence/issue-181/`, `evidence/issue-198-trigger/`, `evidence/issue-198c-candidates/`, `evidence/issue-221/`, `evidence/issue-237/`, `evidence/issue-254/` and `evidence/issue-374-tokens/`. The first nine tuned on `dev` only, and the rule in the tenth had been scored on both halves while it was designed. The set has guided choices since October 2026, and a half that is read after every change is no longer unseen. Third, every one of the 106 no-answer queries was written to have no answer, by the same labeller that wrote the corpus, and 32 of them are in `held_out`. Their style may give them away, and no rate of real misses follows from them.
 
-Every query has one labeller, and no item was labelled twice. Of the 547 pairs, 395 and 142 were labelled by one agent each and 10 by the owner. The committed BGE-M3 run in `evidence/eval-set/` was taken on an earlier state of the files (403 pairs, 204 answerable queries); it has not been taken again on the 547 and 262 here.
+Every query has one labeller, and no item was labelled twice. Of the 547 pairs, 395 and 142 were labelled by one agent each and 10 by the owner. The committed BGE-M3 run in `evidence/eval-set/` was taken again on 2026-12-26 on the 547 pairs and 262 answerable queries here, on another machine than the run of 2026-10-23, which had measured 403 pairs and 204 answerable queries; its README sets the two side by side.
 
 An independent number needs a slice that was split by subject before it was labelled, labelled twice without scores, and frozen before the first run. That slice is in `blind/`, described next. Real ledger queries are not part of either: a ledger query is not public text, and none is committed here.
 
@@ -139,7 +139,9 @@ Per consumer:
   2026-10-27): the identifier guard refuses every one of them before any threshold
   applies, so they barely move the threshold the export derives (BGE-M3 p99
   0.98921 with them out, 0.98934 with them in) while they push the canary's
-  embed of the export from 62.6 s to 87.6 s, past its 60 s timeout. The export is
+  embed of the export from 62.6 s to 87.6 s, past its 60 s timeout (both times
+  on the Linux box of the run of 2026-10-23; the run of 2026-12-26, on another
+  machine, embeds the export in 46.4 s). The export is
   therefore the one the committed runs in `evidence/eval-set/` and
   `evidence/issue-87-calibration/` measured.
 - **#173**: 262 answerable queries with graded ids; nDCG@10 is computed by

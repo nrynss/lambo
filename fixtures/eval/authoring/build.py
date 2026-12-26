@@ -332,7 +332,7 @@ assert len({p["id"] for p in pairs}) == len(pairs)
 # #198's pairs stay out of the export: the identifier guard refuses every one
 # before any threshold applies, so they barely move the threshold it derives
 # (BGE-M3 p99 0.98921 to 0.98934) but lengthen the canary's embed from 62.6 s
-# to 87.6 s, past its 60 s timeout.
+# to 87.6 s, past its 60 s timeout (on the Linux box of the 2026-10-23 run).
 export = [{"a": p["a"], "b": p["b"]} for p in pairs
           if p["label"] == "related_distinct" and "review" not in p
           and not p["id"].startswith("p-198-")]
