@@ -9,7 +9,7 @@ Lines
   not parse. Lines the server dropped are not in the files: a running server
   counts them in lambo_stats, as feedback_dropped_lines.
   read: 35
-  read before (files that overlap): 1 of 35 (2.9%)
+  read before, the same line again: 1 of 35 (2.9%)
   read as events: 28 of 34 (82.4%)
   skipped, blank: 1 of 34 (2.9%)
   skipped, does not parse: 2 of 34 (5.9%)
@@ -18,7 +18,7 @@ Lines
   skipped, lacks a field of its kind: 1 of 34 (2.9%)
   out of order by their ts: 1 of 34 (2.9%)
       So predictions may have seen later feedback: give the files oldest first
-      (two servers that write at the same time do this too).
+      (two servers that write at the same time, or a clock set back, do this too).
 
 Recalls (exposure lines: 10)
   counted as a recall: 10 of 10 (100.0%)

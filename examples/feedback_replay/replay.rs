@@ -40,8 +40,9 @@
 //!
 //! # Files that overlap
 //!
-//! A line with the bytes of a line read before is the same event, since an
-//! event line holds a random handle and a time. It is counted as read before
+//! A line with the bytes of a line read before, but for a carriage return at
+//! its end, is the same event, since an event line holds a random handle and a
+//! time. It is counted as read before
 //! and not used. So a file given twice, or after an earlier copy of itself,
 //! changes only how many lines were read and read before; a copy that ends
 //! inside a line adds one that does not parse. The one exception is two
@@ -351,6 +352,7 @@ impl Replay {
     /// The next line of the file, without its line feed.
     pub fn line(&mut self, line: &[u8]) {
         self.lines += 1;
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
         let mut hash = DefaultHasher::new();
         hash.write(line);
         if !self.read.insert(hash.finish()) {
@@ -664,7 +666,7 @@ impl Display for Replay {
         )?;
 
         let mut rows = vec![format!("read: {}", self.lines)];
-        let before = ("read before (files that overlap)", skipped.read_before);
+        let before = ("read before, the same line again", skipped.read_before);
         rows.extend(counts(self.lines, [before]));
         rows.extend(counts(
             self.lines - skipped.read_before,
@@ -681,7 +683,7 @@ impl Display for Replay {
         if self.out_of_order > 0 {
             rows.push(
                 "    So predictions may have seen later feedback: give the files oldest first\n      \
-                 (two servers that write at the same time do this too)."
+                 (two servers that write at the same time, or a clock set back, do this too)."
                     .to_string(),
             );
         }

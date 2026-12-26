@@ -441,24 +441,28 @@ fn an_episode_is_the_full_tag_and_a_hole_ends_its_levels() {
 #[test]
 fn an_episode_is_followed_per_agent_id_and_session() {
     let (w1, w2) = (Some("pa ra t1 o1"), Some("pa ra t2 o1"));
-    let elsewhere = changed(&exposure(3, "a", CHECK, w1), |line| {
-        line["session"] = json!("s2");
-    });
+    let elsewhere = |n, work| {
+        changed(&exposure(n, "a", CHECK, work), |line| {
+            line["session"] = json!("s2");
+        })
+    };
     let lines = [
         exposure(1, "a", CHECK, w1),
         exposure(2, "b", CHECK, w1),
-        elsewhere,
+        elsewhere(3, w1),
         exposure(4, "a", CHECK, w1),
         exposure(5, "a", CHECK, w2),
         exposure(6, "a", CHECK, None),
         exposure(7, "a", CHECK, w1),
         exposure(8, "a", CHECK, w1),
+        elsewhere(9, w2),
+        exposure(10, "a", CHECK, w1),
     ];
     let replay = replay_of(&lines);
     let threads: Vec<Thread> = replay.recalls.iter().map(|r| r.thread).collect();
     use Thread::{Continued, New, Revisited, Untagged};
     let want = [
-        New, New, New, Continued, New, Untagged, Revisited, Continued,
+        New, New, New, Continued, New, Untagged, Revisited, Continued, New, Continued,
     ];
     assert_eq!(threads, want);
 }
@@ -632,9 +636,14 @@ fn an_earlier_copy_of_a_file_changes_only_the_lines_read() {
     assert_eq!(both.lines, 21);
     assert_eq!(both.skipped.read_before, 9);
     assert_eq!(but_for_lines_read(&both), but_for_lines_read(&alone));
+    // Also when the earlier copy was given other line ends.
+    let crlf = monday.clone().map(|line| line + "\r");
+    let both = replay_of(&[&crlf[..], &friday].concat());
+    assert_eq!(both.skipped.read_before, 9);
+    assert_eq!(but_for_lines_read(&both), but_for_lines_read(&alone));
     assert_eq!(
         rows(&both.to_string(), "read before"),
-        ["read before (files that overlap): 9 of 21 (42.9%)"]
+        ["read before, the same line again: 9 of 21 (42.9%)"]
     );
 }
 
@@ -668,13 +677,7 @@ fn lines_out_of_order_are_counted_and_the_report_warns() {
     // whose ts is missing or no time. An offset is read.
     let same = changed(&new[3], |line| line["recall_id"] = json!(rid(9)));
     let ts = |ts: &str| changed(&same, |line| line["ts"] = json!(ts));
-    let fine = [
-        new.clone(),
-        old[..0].to_vec(),
-        new.clone(),
-        vec![same.clone()],
-    ]
-    .concat();
+    let fine = [new.clone(), new.clone(), vec![same.clone()]].concat();
     assert_eq!(replay_of(&fine).out_of_order, 0);
     let odd = [
         ts("yesterday"),
