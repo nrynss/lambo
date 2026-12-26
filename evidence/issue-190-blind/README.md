@@ -1,6 +1,6 @@
 # The first measurement on the blind slice (#190, for #174)
 
-**Every number here is labelled by two models of one family (Claude); model labels, not audited.** Two weaknesses belong to each of them (`fixtures/eval/blind/PROTOCOL.md`, section 11). The sessions of the question writers and the labellers held standing agent rules that state facts about the project, so the slice may lean towards what those rules cover. And 20 of the 602 questions do not stand alone, so a `no_answer` label for one of them may mean that nobody could tell what was asked.
+**Every number here is labelled by two models of one family (Claude); model labels, not audited.** The labellers were `claude-opus-5-6` and `claude-fable-5-2`, and the questions were written by a third model, `claude-sonnet-5-6`. Two weaknesses belong to each of them (`fixtures/eval/blind/PROTOCOL.md`, section 11). The sessions of the question writers and the labellers held standing agent rules that state facts about the project, so the slice may lean towards what those rules cover; and 20 of the 602 questions do not stand alone, so a `no_answer` label for one of them may mean that nobody could tell what was asked.
 
 **"Works" could not come out.** Each of the 32 disputed evaluation questions is a false answer in one of the two dispute counts or a lost answer in the other, and for "works" those two counts may hold 28 errors together. The slice could show that a rule fails, or leave it open. The plan said so before any score existed (`PLAN.md`, section 1).
 
@@ -10,7 +10,7 @@ The question was whether recall can tell "nothing stored answers this" on questi
 
 **The outcome is "cannot say" for each of the three.** No rule is recommended, none is ruled out, and nothing in the engine and no constant changes.
 
-A **false answer** is a no-answer question that the rule answers. A **lost answer** is an answerable question that it does not answer. The brackets are 95% intervals. A count says "works" when both intervals end at 0.20 or below, "does not work" when one of them lies wholly above 0.20, and "cannot say" otherwise; a rule fails when all four counts say so. Each rule is to be read alone: the plan allows no comparison between them, and three rules are three chances of a wrong word.
+A **false answer** is a no-answer question that the rule answers. A **lost answer** is an answerable question that it does not answer; one that is answered counts as answered also when its best concept is a wrong one. The brackets are 95% intervals. A count says "works" when both intervals end at 0.20 or below, "does not work" when one of them lies wholly above 0.20, and "cannot say" otherwise; a rule fails when all four counts say so. Each rule is to be read alone: the plan allows no comparison between them, and three rules are three chances of a wrong word.
 
 **`two_legs`**: answered when recall's best BM25 is above 11.0873 or its best cosine is above 0.5842 (α = 0.05 for each bar). This is what #174 proposes now. Outcome: **cannot say**.
 
@@ -21,6 +21,8 @@ A **false answer** is a no-answer question that the rule answers. A **lost answe
 | Disputes as answerable | 25 of 138: 0.181 [0.111, 0.256] | 27 of 58: 0.466 [0.333, 0.610] | does not work: too many lost answers |
 | Agreed, standing alone | 24 of 130: 0.185 [0.110, 0.262] | 9 of 25: 0.360 [0.179, 0.643] | cannot say |
 
+Three of the four counts say "does not work", the agreed questions among them, each time for lost answers. The fourth leaves the outcome open by one question: 9 of 25 are lost, and the word needs 10. Seen afterwards: on the agreed questions the interval of the false answers starts at 0.111, above the 0.10 that the bars promise.
+
 **`confidence`**: answered when recall's `noisy-or-v0` value is above 0.7646 (α = 0.10). Outcome: **cannot say**.
 
 | Count | False answers | Lost answers | Says |
@@ -29,6 +31,8 @@ A **false answer** is a no-answer question that the rule answers. A **lost answe
 | Disputes as `no_answer` | 40 of 170: 0.235 [0.163, 0.321] | 9 of 26: 0.346 [0.158, 0.667] | cannot say |
 | Disputes as answerable | 23 of 138: 0.167 [0.107, 0.240] | 24 of 58: 0.414 [0.286, 0.591] | does not work: too many lost answers |
 | Agreed, standing alone | 22 of 130: 0.169 [0.105, 0.245] | 8 of 25: 0.320 [0.143, 0.625] | cannot say |
+
+One of the four counts says "does not work", the one that takes disputes as answerable. Seen afterwards: on the agreed questions the interval of the false answers starts at 0.107, above the 0.10 that the bar promises.
 
 **`cosine`**: answered when the best cosine alone is above 0.5603, with concepts embedded as a one-concept derive stores them (α = 0.10). Outcome: **cannot say**.
 
@@ -39,15 +43,18 @@ A **false answer** is a no-answer question that the rule answers. A **lost answe
 | Disputes as answerable | 13 of 138: 0.094 [0.051, 0.156] | 26 of 58: 0.448 [0.317, 0.585] | does not work: too many lost answers |
 | Agreed, standing alone | 13 of 130: 0.100 [0.054, 0.165] | 7 of 25: 0.280 [0.121, 0.500] | cannot say |
 
+One of the four counts says "does not work", the one that takes disputes as answerable. On the agreed questions the interval of the false answers holds the 0.10 that the bar promises.
+
 The bars come from the 124 agreed no-answer questions of the calibration side and decide in all four counts. The reports also give each count under the bars of its own calibration questions, which decide nothing.
 
 ## What this says for #174, and what it does not
 
-- **The limit of #174 is not shown for any rule.** #174 asks for at most α + 0.02 = 0.12 false answers. No interval ends at or below 0.12. With 138 questions that takes 8 false answers or fewer, which the plan called unlikely even for a rule that keeps its promise.
-- **Every rule lost answers.** On the agreed questions 8 to 10 of 26 answerable ones were taken for "nothing stored". The 26 come from 12 groups, one of which holds 9 of them, so the intervals are wide: the lowest starts at 0.143 and the highest ends at 0.667. #174 sets no limit for lost answers; the 0.20 is this plan's.
-- **The disputes decide the reading.** The two labellers disagree on 32 questions, and always between `partial` and one of the two classes. Where they count as answerable, each rule fails on lost answers. Where they count as `no_answer`, the false answers go up instead.
+- **The limit of #174 is not shown for any rule.** #174 asks for at most α + 0.02 = 0.12 false answers, and no interval ends at or below 0.12. With 138 questions that takes 8 false answers or fewer, and the plan gave a rule that truly gives 10% a chance of 6% of that.
+- **Each rule lost answers.** On the agreed questions 8 to 10 of 26 answerable ones were taken for "nothing stored". The 26 come from 12 groups, one of which holds 9 of them, so the intervals are wide: the lowest starts at 0.143 and the highest ends at 0.667. #174 sets no limit for lost answers; the 0.20 is this plan's.
+- **What the disputes do.** Of the 32 disputed questions one labeller called 21 `no_answer` and the other `partial`, and one called 11 answerable and the other `partial`. They make "works" impossible. Counted as answerable they give "does not work" for lost answers under each rule, but that is the harshest reading: neither labeller called those 21 answerable. Without the two dispute counts each outcome would still be "cannot say".
+- **How far it reaches.** One embedder (BGE-M3), one project, 96 concepts, and questions a model wrote from issue texts. No question is a real recall query.
 
-**Seen afterwards, so not a finding of the plan.** The plan has no word for a false-answer rate that is above 0.10 and below 0.20. The interval starts above 0.10 in all four counts of `two_legs`, in all four of `confidence` and in one of `cosine`. The plan gives two reasons known beforehand why a bar at 0.10 can let through more than that on new questions: the bar itself varies with the calibration set, and the evaluation corpus is larger (96 concepts against 65), which by its upper guide turns 0.10 into 0.144. This read cannot tell those apart from other subjects.
+**Seen afterwards, so not a finding of the plan.** The plan has no word for a false-answer rate that is above 0.10 and below 0.20, and where the interval starts is given under each rule for that reason. The plan names three things, known beforehand, that can let a bar at 0.10 pass more than that on new questions: the questions come in groups, so the bar itself varies with the calibration set; the evaluation side holds other subjects by design; and its corpus is larger (96 concepts against 65), which by the plan's upper guide turns 0.10 into 0.144. This read cannot tell them apart.
 
 ## Beside the rules, deciding nothing
 
@@ -88,7 +95,7 @@ Its false answers are in sample: 10 of 124 for `two_legs`, 11 of 124 for `confid
 
 ## What a slice would need to answer the question
 
-- Disputes settled by a person, or fewer of them. With 32 of 58 possible answerable questions in dispute no rule can come out as "works".
+- Disputes settled by a person, or fewer of them. With 32 counted questions in dispute no rule can come out as "works".
 - More answerable questions from more groups. With 26 at most one may be lost.
 - An audit of the labels by the owner (section 10 of the protocol), which is still open.
 - Real recall queries. None is in this slice.

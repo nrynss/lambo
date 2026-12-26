@@ -70,7 +70,7 @@ True-recall band (bare query against each grade-2 concept, self-framed): p05 0.4
 
 ### Abstention (#174)
 
-Top-1 cosine, self-framed corpus: answerable p50 0.609 (dev) / 0.586 (`held_out`); no-answer p50 0.532 / 0.542. A split-conformal top-1 gate tuned on dev answerable at α = 0.10 gives τ = 0.518; on `held_out` it keeps 84% of answerable queries (raw: 88%) and abstains on 38% of no-answer queries (12 of 32; raw: 11 of 32). A cosine-only gate separates the two poorly on this corpus, which is near-domain by construction. These are development numbers: the 32 `held_out` no-answer queries are too few for #174, they were written to have no answer, and the split leaks. The measurement meant for #174 is the one on the blind slice, planned in `evidence/issue-190-blind/PLAN.md`; that one sets its bar from no-answer questions, which this gate does not.
+Top-1 cosine, self-framed corpus: answerable p50 0.609 (dev) / 0.586 (`held_out`); no-answer p50 0.532 / 0.542. A split-conformal top-1 gate tuned on dev answerable at α = 0.10 gives τ = 0.518; on `held_out` it keeps 84% of answerable queries (raw: 88%) and abstains on 38% of no-answer queries (12 of 32; raw: 11 of 32). A cosine-only gate separates the two poorly on this corpus, which is near-domain by construction. These are development numbers: the 32 `held_out` no-answer queries are too few for #174, they were written to have no answer, and the split leaks. The measurement meant for #174 is the one on the blind slice, made on 2026-12-26 with the outcome "cannot say" (`evidence/issue-190-blind/README.md`); that one sets its bar from no-answer questions, which this gate does not.
 
 ## The #198 pairs (2026-10-27)
 
