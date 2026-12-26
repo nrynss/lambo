@@ -54,6 +54,7 @@ fn layered_registry_at(backends: ResolvedBackends, session_rps: u32) -> Arc<Sess
             template,
             store_cfg,
             ledger: None,
+            feedback: None,
             max_sessions: 32,
             host_check: HostCheck::Loopback,
             agent: "agent-a".into(),

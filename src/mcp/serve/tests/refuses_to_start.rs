@@ -75,6 +75,29 @@ async fn serve_refuses_a_zero_idle_detach() {
     assert!(err.to_string().contains("idle_detach"), "{err}");
 }
 
+/// #380: one file for the call ledger and the recall feedback events is
+/// refused for a library caller too, before any lease and before either
+/// writer could create it.
+#[tokio::test]
+async fn serve_refuses_one_file_for_the_ledger_and_the_feedback() {
+    let dir = crate::test_util::ScratchDir::new("lambo-380-one-file");
+    let mut opts = ServeOptions {
+        transport: Transport::Http,
+        port: 0,
+        ..ServeOptions::new("fb-one-file", "agent-a")
+    };
+    opts.ledger = Some(dir.join("calls.jsonl"));
+    opts.feedback = Some(dir.join("./calls.jsonl"));
+    // Bounded: a serve that is not refused serves until it is stopped.
+    let refused = tokio::time::timeout(Duration::from_secs(20), serve(opts, backends()));
+    let err = refused
+        .await
+        .expect("refused at once")
+        .expect_err("one file is refused");
+    assert!(err.to_string().contains("name one file"), "{err}");
+    assert!(!dir.join("calls.jsonl").exists());
+}
+
 /// #33 PR 3: a credential that reaches a layered session but not its layer
 /// refuses the start, through the real entry point, before any lease.
 #[tokio::test]

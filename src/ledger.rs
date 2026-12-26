@@ -32,6 +32,7 @@
 //! | path **cannot** be opened (`ENOENT`, `ENOTDIR`, `EACCES`) | one WARN from the writer thread, every batch drops, serve serves |
 //! | path's `open` **blocks** (a FIFO with no reader, a hung mount) | the writer thread parks; serve starts, serves, and shuts down normally. Lines **queue** (visible immediately as `ledger_queued_lines`, `written` and both drop counters still `0`); once the queue fills they drop as channel-full; any still queued at shutdown are counted as `dropped_write_failed` by the abandoned-lines path |
 //! | path unwritable mid-run | one WARN, `dropped_write_failed += batch`, keep dropping |
+//! | file ends inside a line (an append that failed half way, a process that died in one) | the next batch starts with a line feed, so the torn line stands alone and costs no line after it |
 //! | shutdown drain exceeds [`SHUTDOWN_DRAIN`] | give up waiting, log, count the abandoned lines as `dropped_write_failed`, exit |
 //!
 //! "Cannot open" and "open blocks" are deliberately separate rows: the first is
@@ -64,7 +65,7 @@
 
 use std::collections::HashMap;
 use std::fs::OpenOptions;
-use std::io::Write;
+use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{sync_channel, Receiver, SyncSender, TrySendError};
@@ -235,6 +236,58 @@ impl LedgerCounters {
 /// than blocking the caller.
 type BatchSink = Arc<dyn Fn(&Path, &[u8]) -> std::io::Result<()> + Send + Sync>;
 
+/// What the writer's own messages in the process log say: which file they are
+/// about, and the `lambo_stats` key that counts the lines it dropped.
+///
+/// One writer, two files: the call ledger, and the event file of recall
+/// feedback (#380). A serve can have both, so a message that named the wrong
+/// one would send its reader to the wrong path and the wrong counter.
+#[derive(Debug)]
+struct Messages {
+    /// The OS refused the writer thread.
+    no_thread: &'static str,
+    /// A line would not serialize.
+    unserializable: &'static str,
+    /// The shutdown gave up on the writer.
+    abandoned: &'static str,
+    /// The path could not be opened at the start.
+    unopenable: &'static str,
+    /// A batch could not be appended.
+    append_failed: &'static str,
+}
+
+static CALL_LEDGER: Messages = Messages {
+    no_thread: "lambo serve: could not spawn the ledger writer thread; every line will be \
+                DROPPED and counted in lambo_stats",
+    unserializable: "ledger: line could not be serialized; dropped",
+    abandoned: "ledger: writer did not drain within the shutdown budget; abandoning it. \
+                The lines it still held are counted in ledger_dropped_lines — bounded by \
+                the channel capacity plus one batch, and never silent.",
+    unopenable: "lambo serve: the call ledger path could not be opened; every line will be \
+                 DROPPED and counted in lambo_stats (ledger_dropped_lines). Serving continues — \
+                 observability never takes down memory.",
+    append_failed: "ledger: append failed; these lines are DROPPED and counted in \
+                    lambo_stats (ledger_dropped_lines). Further failures are silent until \
+                    one write succeeds. Tool calls are unaffected.",
+};
+
+static FEEDBACK_EVENTS: Messages = Messages {
+    no_thread: "lambo serve: could not spawn the writer thread of the recall feedback event \
+                file; every line will be DROPPED and counted in lambo_stats \
+                (feedback_dropped_lines)",
+    unserializable: "recall feedback event file: line could not be serialized; dropped and \
+                     counted in lambo_stats (feedback_dropped_lines)",
+    abandoned: "recall feedback event file: writer did not drain within the shutdown budget; \
+                abandoning it. The lines it still held are counted in feedback_dropped_lines — \
+                bounded by the channel capacity plus one batch, and never silent.",
+    unopenable: "lambo serve: the recall feedback event file (--feedback) could not be opened; \
+                 every line will be DROPPED and counted in lambo_stats (feedback_dropped_lines). \
+                 Serving continues, and feedback is still judged and answered.",
+    append_failed: "recall feedback event file: append failed; these lines are DROPPED and \
+                    counted in lambo_stats (feedback_dropped_lines). Further failures are silent \
+                    until one write succeeds. Tool calls are unaffected.",
+};
+
 /// One line on its way to the writer thread, with the counters of the
 /// session it was appended for, so the writer can count it there too.
 #[derive(Debug)]
@@ -284,6 +337,8 @@ pub struct Ledger {
     writer: Arc<parking_lot::Mutex<Option<std::thread::JoinHandle<()>>>>,
     /// The session this handle stamps on its lines, if it is scoped.
     session: Option<Arc<str>>,
+    /// What the process log is told about this file.
+    says: &'static Messages,
 }
 
 impl Ledger {
@@ -351,11 +406,22 @@ impl Ledger {
     /// empty file a day later — the writer thread probes as its first act, with
     /// no tool call needed to provoke it.
     pub fn open(path: impl Into<PathBuf>) -> Arc<Self> {
-        Self::open_with_sink(path, Arc::new(write_batch))
+        Self::open_with_sink(path, &CALL_LEDGER, Arc::new(write_batch))
     }
 
-    /// [`Ledger::open`], with the durable-write step injected. See [`BatchSink`].
-    fn open_with_sink(path: impl Into<PathBuf>, sink: BatchSink) -> Arc<Self> {
+    /// The same writer for the event file of recall feedback (#380): what it
+    /// says in the process log names that file and its counter.
+    pub(crate) fn open_feedback_events(path: impl Into<PathBuf>) -> Arc<Self> {
+        Self::open_with_sink(path, &FEEDBACK_EVENTS, Arc::new(write_batch))
+    }
+
+    /// [`Ledger::open`], with the messages and the durable-write step
+    /// injected. See [`Messages`] and [`BatchSink`].
+    fn open_with_sink(
+        path: impl Into<PathBuf>,
+        says: &'static Messages,
+        sink: BatchSink,
+    ) -> Arc<Self> {
         let path = path.into();
         let counters = Arc::new(LedgerCounters::default());
 
@@ -365,7 +431,7 @@ impl Ledger {
             .spawn({
                 let path = path.clone();
                 let counters = Arc::clone(&counters);
-                move || writer_loop(&path, rx, &counters, &sink)
+                move || writer_loop(&path, rx, &counters, &sink, says)
             });
 
         let writer = match writer {
@@ -376,8 +442,8 @@ impl Ledger {
                 tracing::warn!(
                     target: "lambo::ledger",
                     error = %err,
-                    "lambo serve: could not spawn the ledger writer thread; every line will be \
-                     DROPPED and counted in lambo_stats"
+                    "{}",
+                    says.no_thread
                 );
                 None
             }
@@ -391,6 +457,7 @@ impl Ledger {
             scope: None,
             writer: Arc::new(parking_lot::Mutex::new(writer)),
             session: None,
+            says,
         })
     }
 
@@ -410,6 +477,7 @@ impl Ledger {
             scope: Some(scope),
             writer: Arc::clone(&self.writer),
             session: Some(session),
+            says: self.says,
         })
     }
 
@@ -478,7 +546,8 @@ impl Ledger {
                 tracing::debug!(
                     target: "lambo::ledger",
                     error = %err,
-                    "ledger: line could not be serialized; dropped"
+                    "{}",
+                    self.says.unserializable
                 );
                 self.count(|c| {
                     c.write_failed.fetch_add(1, Ordering::Relaxed);
@@ -561,9 +630,8 @@ impl Ledger {
                     abandoned,
                     dropped = self.counters.dropped(),
                     written = self.counters.written(),
-                    "ledger: writer did not drain within the shutdown budget; abandoning it. \
-                     The lines it still held are counted in ledger_dropped_lines — bounded by \
-                     the channel capacity plus one batch, and never silent."
+                    "{}",
+                    self.says.abandoned
                 );
                 return;
             }
@@ -594,7 +662,13 @@ fn open_for_append(path: &Path) -> std::io::Result<std::fs::File> {
 /// and nothing else, which is exactly the failure the OS-thread design exists to
 /// absorb. On the runtime's main task the same call wedged `serve` between the
 /// lease and the SIGTERM handler.
-fn writer_loop(path: &Path, rx: Receiver<Queued>, counters: &LedgerCounters, sink: &BatchSink) {
+fn writer_loop(
+    path: &Path,
+    rx: Receiver<Queued>,
+    counters: &LedgerCounters,
+    sink: &BatchSink,
+    says: &Messages,
+) {
     // One WARN for the whole run, however many writes fail (I1: "logs its own
     // failure once"). A recovered write re-arms it, so an operator who fixes the
     // path and breaks it again is told twice — which is information, not noise.
@@ -605,9 +679,8 @@ fn writer_loop(path: &Path, rx: Receiver<Queued>, counters: &LedgerCounters, sin
             target: "lambo::ledger",
             path = %path.display(),
             error = %err,
-            "lambo serve: the call ledger path could not be opened; every line will be \
-             DROPPED and counted in lambo_stats (ledger_dropped_lines). Serving continues — \
-             observability never takes down memory."
+            "{}",
+            says.unopenable
         );
         // Already told. The first failing batch must not repeat it.
         warned.store(true, Ordering::Relaxed);
@@ -647,9 +720,8 @@ fn writer_loop(path: &Path, rx: Receiver<Queued>, counters: &LedgerCounters, sin
                         path = %path.display(),
                         error = %err,
                         lines,
-                        "ledger: append failed; these lines are DROPPED and counted in \
-                         lambo_stats (ledger_dropped_lines). Further failures are silent until \
-                         one write succeeds. Tool calls are unaffected."
+                        "{}",
+                        says.append_failed
                     );
                 }
             }
@@ -657,11 +729,52 @@ fn writer_loop(path: &Path, rx: Receiver<Queued>, counters: &LedgerCounters, sin
     }
 }
 
-/// One `open` + one `write_all` + one `flush` per batch.
+/// One `open` + one `write_all` + one `flush` per batch. A file that ends
+/// inside a line gets a line feed before the batch: joined to the torn line,
+/// the batch's first line would be lost to every reader and counted as written.
 fn write_batch(path: &Path, batch: &[u8]) -> std::io::Result<()> {
     let mut file = open_for_append(path)?;
-    file.write_all(batch)?;
+    if ends_inside_a_line(&file, path) {
+        file.write_all(&[b"\n", batch].concat())?;
+    } else {
+        file.write_all(batch)?;
+    }
     file.flush()
+}
+
+/// Whether `file`, which is open for appending at `path`, is a regular file
+/// whose last byte is not a line feed.
+///
+/// Best effort: `false` for whatever cannot be told, which appends as if the
+/// file were whole. A FIFO or a device is never opened for reading, and the
+/// open does not block should one take the path's place in between. Nor is the
+/// last byte of another file taken for this one's, when a log rotation puts one
+/// at `path` in between (checked on Unix).
+fn ends_inside_a_line(file: &std::fs::File, path: &Path) -> bool {
+    let last_byte = || -> std::io::Result<Option<u8>> {
+        let meta = file.metadata()?;
+        if !meta.is_file() || meta.len() == 0 {
+            return Ok(None);
+        }
+        let mut options = OpenOptions::new();
+        options.read(true);
+        #[cfg(unix)]
+        std::os::unix::fs::OpenOptionsExt::custom_flags(&mut options, libc::O_NONBLOCK);
+        let mut tail = options.open(path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let other = tail.metadata()?;
+            if (other.dev(), other.ino()) != (meta.dev(), meta.ino()) {
+                return Ok(None);
+            }
+        }
+        tail.seek(SeekFrom::End(-1))?;
+        let mut byte = [0];
+        tail.read_exact(&mut byte)?;
+        Ok(Some(byte[0]))
+    };
+    matches!(last_byte(), Ok(Some(byte)) if byte != b'\n')
 }
 
 // ---------------------------------------------------------------------------
@@ -976,6 +1089,255 @@ mod tests {
         ledger.shutdown();
     }
 
+    const TORN: &str = r#"{"v":1,"kind":"call","tool":"lambo_re"#;
+
+    /// The file at `path` after one batch of one line was appended to it.
+    fn after_a_batch(path: &Path) -> String {
+        write_batch(path, b"{\"v\":1}\n").expect("append");
+        std::fs::read_to_string(path).expect("read back")
+    }
+
+    /// A process that died in a write leaves half a line. The next one's first
+    /// line stands on a line of its own, and the torn one is left as it is.
+    #[test]
+    fn a_torn_tail_of_an_earlier_process_costs_no_line() {
+        for open in [Ledger::open, Ledger::open_feedback_events] {
+            let dir = temp_dir("torn");
+            let path = dir.join("lines.jsonl");
+            std::fs::write(&path, format!("{{\"v\":1}}\n{TORN}")).unwrap();
+            let ledger = open(path.clone());
+            ledger.append(&call_line("lambo_recall", "a", "ok", None, 1, None));
+            ledger.append(&call_line("lambo_stats", "a", "ok", None, 1, None));
+            ledger.shutdown();
+            assert_eq!(ledger.counters().written(), 2);
+
+            let text = std::fs::read_to_string(&path).unwrap();
+            let lines: Vec<&str> = text.lines().collect();
+            assert_eq!(lines[..2], [r#"{"v":1}"#, TORN], "{text}");
+            let tools: Vec<Value> = lines[2..]
+                .iter()
+                .map(|line| serde_json::from_str::<Value>(line).expect(line)["tool"].clone())
+                .collect();
+            assert_eq!(tools, ["lambo_recall", "lambo_stats"], "{text}");
+            assert!(text.ends_with('\n'));
+        }
+    }
+
+    /// The same within one run: the disk fills in the middle of a batch, and
+    /// has room again for the next.
+    #[test]
+    fn a_batch_that_failed_half_way_costs_only_itself() {
+        let dir = temp_dir("half-way");
+        let path = dir.join("lines.jsonl");
+        let failed = AtomicBool::new(false);
+        let sink: BatchSink = Arc::new(move |path: &Path, batch: &[u8]| {
+            if failed.swap(true, Ordering::Relaxed) {
+                return write_batch(path, batch);
+            }
+            write_batch(path, &batch[..batch.len() / 2])?;
+            Err(std::io::Error::other("no space left"))
+        });
+        let ledger = Ledger::open_with_sink(&path, &CALL_LEDGER, sink);
+        ledger.append(&call_line("lambo_recall", "a", "ok", None, 1, None));
+        assert!(until(Duration::from_secs(5), || ledger
+            .counters()
+            .dropped()
+            == 1));
+        ledger.append(&call_line("lambo_stats", "a", "ok", None, 1, None));
+        ledger.shutdown();
+        assert_eq!(ledger.counters().written(), 1);
+
+        let text = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        assert_eq!(lines.len(), 2, "{text}");
+        assert!(serde_json::from_str::<Value>(lines[0]).is_err(), "{text}");
+        let whole: Value = serde_json::from_str(lines[1]).expect("the line that was written");
+        assert_eq!(whole["tool"], json!("lambo_stats"));
+    }
+
+    /// What is not torn gets the batch and nothing else: a file that is not
+    /// there, an empty one, and one that ends in a line feed, whatever its
+    /// lines hold.
+    #[test]
+    fn a_healthy_files_bytes_are_the_batches_alone() {
+        let dir = temp_dir("healthy");
+        let line = "{\"v\":1}\n";
+        assert_eq!(after_a_batch(&dir.join("new")), line);
+        let path = dir.join("lines.jsonl");
+        for before in ["", line, "\n", "not json\n\n"] {
+            std::fs::write(&path, before).unwrap();
+            assert_eq!(after_a_batch(&path), format!("{before}{line}"));
+            assert_eq!(after_a_batch(&path), format!("{before}{line}{line}"));
+        }
+    }
+
+    /// A log rotation between the two opens puts another file at the path. Its
+    /// last byte says nothing about the file that is written to.
+    #[cfg(unix)]
+    #[test]
+    fn the_last_byte_of_another_file_is_not_taken_for_this_ones() {
+        let dir = temp_dir("rotated");
+        let path = dir.join("lines.jsonl");
+        std::fs::write(&path, "{\"v\":1}\n").unwrap();
+        let whole = open_for_append(&path).expect("open");
+        assert!(!ends_inside_a_line(&whole, &path));
+        std::fs::rename(&path, dir.join("lines.jsonl.1")).unwrap();
+        std::fs::write(&path, TORN).unwrap();
+        assert!(!ends_inside_a_line(&whole, &path), "the file moved away");
+        let torn = open_for_append(&path).expect("open");
+        assert!(ends_inside_a_line(&torn, &path), "the file at the path");
+    }
+
+    /// A file the serve may append to and not read is appended to as it is.
+    #[cfg(unix)]
+    #[test]
+    fn a_torn_file_that_cannot_be_read_is_appended_to() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("write-only");
+        let path = dir.join("lines.jsonl");
+        std::fs::write(&path, TORN).unwrap();
+        let mode = |mode| std::fs::set_permissions(&path, PermissionsExt::from_mode(mode)).unwrap();
+        mode(0o200);
+        // Root reads it all the same, and then the line is repaired.
+        let between = if std::fs::File::open(&path).is_ok() {
+            "\n"
+        } else {
+            ""
+        };
+        write_batch(&path, b"{\"v\":1}\n").expect("append");
+        mode(0o600);
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            format!("{TORN}{between}{{\"v\":1}}\n")
+        );
+    }
+
+    /// What is not a regular file has no last byte to look at. A FIFO gets the
+    /// bytes of the batches and nothing blocks; a device takes them.
+    #[cfg(unix)]
+    #[test]
+    fn a_path_that_is_not_a_regular_file_is_appended_to_as_it_is() {
+        write_batch(Path::new("/dev/null"), b"{\"v\":1}\n").expect("a device");
+
+        let dir = temp_dir("fifo-append");
+        let path = dir.join("lines.jsonl");
+        let made = std::process::Command::new("mkfifo").arg(&path).status();
+        if !made.is_ok_and(|status| status.success()) {
+            // As above: no FIFO here, so nothing to say about one.
+            return;
+        }
+        let (tx, rx) = sync_channel(1);
+        let fifo = path.clone();
+        std::thread::spawn(move || {
+            // Held open for both batches, so the second finds a reader too.
+            let mut reader = std::fs::File::open(&fifo).expect("open the FIFO");
+            let mut got = Vec::new();
+            while got.len() < TORN.len() + 8 {
+                let mut some = [0; 64];
+                let n = reader.read(&mut some).expect("read the FIFO");
+                got.extend_from_slice(&some[..n]);
+            }
+            let _ = tx.send(got);
+        });
+        write_batch(&path, TORN.as_bytes()).expect("a FIFO");
+        write_batch(&path, b"{\"v\":1}\n").expect("a FIFO");
+        let got = rx
+            .recv_timeout(Duration::from_secs(10))
+            .expect("both batches arrive");
+        assert_eq!(
+            String::from_utf8(got).unwrap(),
+            format!("{TORN}{{\"v\":1}}\n")
+        );
+    }
+
+    /// What a writer that says `says` puts in the process log when its path
+    /// cannot be opened, when an append fails, and when the shutdown gives up
+    /// on it, in that order.
+    fn said(tag: &str, says: &'static Messages) -> Vec<String> {
+        let dir = temp_dir(tag);
+        let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::DEBUG);
+        let one_line = || {
+            let (tx, rx) = sync_channel::<Queued>(1);
+            let line = Queued {
+                bytes: b"{}\n".to_vec(),
+                scope: None,
+            };
+            tx.send(line).expect("queued");
+            rx
+        };
+        let counters = LedgerCounters::default();
+        // The writer's loop, run here because the capture is this thread's.
+        let missing = dir.join("no-such-dir").join("lines.jsonl");
+        let sink: BatchSink = Arc::new(write_batch);
+        writer_loop(&missing, one_line(), &counters, &sink, says);
+        let full: BatchSink = Arc::new(|_: &Path, _: &[u8]| Err(std::io::Error::other("full")));
+        writer_loop(&dir.join("full"), one_line(), &counters, &full, says);
+        assert_eq!(counters.dropped_write_failed(), 2);
+
+        let (release, parked) = sync_channel::<()>(0);
+        let parked = parking_lot::Mutex::new(parked);
+        let stuck: BatchSink = Arc::new(move |_: &Path, _: &[u8]| {
+            let _ = parked.lock().recv();
+            Ok(())
+        });
+        let ledger = Ledger::open_with_sink(dir.join("stuck"), says, stuck);
+        ledger.append(&json!({}));
+        ledger.shutdown();
+        assert_eq!(ledger.counters().dropped_write_failed(), 1);
+        drop(release);
+        // Without the colour codes the capture writes.
+        let logged = logs.contents();
+        let mut parts = logged.split("\x1b[");
+        let mut plain = parts.next().unwrap_or_default().to_owned();
+        for part in parts {
+            plain.push_str(part.split_once('m').map_or(part, |(_, text)| text));
+        }
+        plain.lines().map(str::to_owned).collect()
+    }
+
+    /// The call ledger's messages, word for word as they were before the
+    /// writer also wrote the event file of recall feedback (#380).
+    #[test]
+    fn the_call_ledgers_messages_are_pinned() {
+        let said = said("says-ledger", &CALL_LEDGER);
+        assert_eq!(said.len(), 3, "{said:?}");
+        for (line, want) in said.iter().zip([
+            "WARN lambo::ledger: lambo serve: the call ledger path could not be opened; every \
+             line will be DROPPED and counted in lambo_stats (ledger_dropped_lines). Serving \
+             continues — observability never takes down memory. path=",
+            "WARN lambo::ledger: ledger: append failed; these lines are DROPPED and counted in \
+             lambo_stats (ledger_dropped_lines). Further failures are silent until one write \
+             succeeds. Tool calls are unaffected. path=",
+            "WARN lambo::ledger: ledger: writer did not drain within the shutdown budget; \
+             abandoning it. The lines it still held are counted in ledger_dropped_lines — bounded \
+             by the channel capacity plus one batch, and never silent. abandoned=1 dropped=1 \
+             written=0",
+        ]) {
+            assert!(line.contains(want), "{line}\nshould hold\n{want}");
+        }
+    }
+
+    /// #380: the same three about the event file of recall feedback name that
+    /// file and `feedback_dropped_lines`, and never the call ledger's.
+    #[test]
+    fn the_feedback_files_messages_name_it_and_its_counter() {
+        let said = said("says-feedback", &FEEDBACK_EVENTS);
+        assert_eq!(said.len(), 3, "{said:?}");
+        for line in &said {
+            let (_, message) = line.split_once("lambo::ledger: ").expect("the target");
+            let message = message.split(" path=").next().unwrap();
+            assert!(message.contains("recall feedback event file"), "{line}");
+            assert!(message.contains("feedback_dropped_lines"), "{line}");
+            assert!(!message.contains("ledger"), "{line}");
+        }
+        // The two no test can bring about.
+        for message in [FEEDBACK_EVENTS.no_thread, FEEDBACK_EVENTS.unserializable] {
+            assert!(message.contains("recall feedback event file"), "{message}");
+            assert!(message.contains("feedback_dropped_lines"), "{message}");
+            assert!(!message.contains("ledger"), "{message}");
+        }
+    }
+
     /// **The failure table's first row, actually exercised.** A previous
     /// revision named a test for this and measured the unopenable-path arm
     /// instead: `writer_loop` calls `rx.recv()` first, so a receiver is never
@@ -996,6 +1358,7 @@ mod tests {
             let released = Arc::clone(&released);
             Ledger::open_with_sink(
                 &path,
+                &CALL_LEDGER,
                 Arc::new(move |p: &Path, batch: &[u8]| {
                     entered.fetch_add(1, Ordering::Relaxed);
                     let (lock, cv) = &*released;

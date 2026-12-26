@@ -1,11 +1,12 @@
 //! Recall feedback, the rule (#380): the table of recall handles, and the
 //! judgement of a `feedback` object against it.
 //!
-//! **Experimental, and nothing calls it yet.** This module is the rule alone:
-//! it parses, keeps the table, and builds the event values. It does no I/O,
-//! reads no clock and draws no random number; the caller passes those in. The
-//! serve path that issues handles and carries feedback comes next, behind
-//! `lambo serve --feedback <PATH>`, and is off by default.
+//! **Experimental.** This module is the rule alone: it parses, keeps the
+//! table, and builds the event values. It does no I/O, reads no clock and
+//! draws no random number; the caller passes those in. Its caller is the
+//! serve path, `src/mcp/server/feedback.rs`, which issues a handle at each
+//! successful recall and carries feedback on later calls. That is behind
+//! `lambo serve --feedback <PATH>` and off by default.
 //!
 //! The module is public for one user, the replay example planned under
 //! `examples/feedback_replay/`: an example is another crate than this library,
@@ -566,8 +567,8 @@ pub struct Exposure {
     pub intent: Option<Intent>,
     pub work: Option<Work>,
     /// The hits that were shown: a whole block, the truncated first block,
-    /// or a warning line. A hit cut by the budget without a warning is not
-    /// in the list.
+    /// or a warning line, the hit's own or that of a copy merged into it. A
+    /// hit cut by the budget without a warning is not in the list.
     pub shown: Vec<Shown>,
 }
 
@@ -631,6 +632,10 @@ words! {
         UnknownRecall => "unknown_recall",
         AlreadyAnswered => "already_answered",
         Expired => "expired",
+        /// The pick is not the id of a hit that was shown. An id inside the
+        /// text of a warning is none: the pick is the hit the warning was
+        /// printed on or, when that hit was cut, the id the handle's text
+        /// block lists as warned.
         NotShown => "not_shown",
         /// The pick names two shown ids or more: they share its 8 characters,
         /// or one id stands under two hits, as a hit's own or as `also <id>`.

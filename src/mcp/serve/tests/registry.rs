@@ -137,6 +137,7 @@ fn new_registry_ledgered(
             template,
             store_cfg,
             ledger,
+            feedback: None,
             max_sessions,
             host_check,
             agent: "agent-a".into(),

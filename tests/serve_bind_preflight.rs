@@ -1,7 +1,8 @@
 //! #316: `lambo serve` and `lambo serve-web` refuse a non-loopback bind
 //! with no credential, and `lambo serve` refuses a misused
 //! `--ledger-heartbeat`, before any backend is built, with the usage exit
-//! code 2 that every other preflight refusal uses.
+//! code 2 that every other preflight refusal uses. #380: `lambo serve` refuses
+//! one file for `--ledger` and `--feedback` the same way.
 //!
 //! The config pins `[store] vector_dim` to a width the embedder does not
 //! emit. The file loads, so every check before the backends passes, and
@@ -158,4 +159,45 @@ fn ledger_heartbeat_misuse_is_refused_before_any_backend() {
     // The control: both flags, a positive interval, gets to the backends.
     let both = with_ledger("30");
     reached_the_backends(&run(&cfg, &runtime, &both, None));
+}
+
+/// #380: the call ledger holds query and memory text and the recall feedback
+/// file must hold none, so one file for both is refused, under another
+/// spelling and before the file exists too. A name that differs only in case
+/// could be that file, and the refusal says no more than that.
+#[test]
+fn one_file_for_ledger_and_feedback_is_refused_before_any_backend() {
+    let dir = ScratchDir::new("lambo-380-one-file");
+    let cfg = unbuildable(&dir);
+    let runtime = RuntimeDir::new();
+    let ledger = dir.join("calls.jsonl");
+    let link = dir.join("feedback-link.jsonl");
+    std::os::unix::fs::symlink("calls.jsonl", &link).expect("symlink");
+    let with = |feedback: &std::path::Path| {
+        let mut args: Vec<std::ffi::OsString> = [
+            "serve",
+            "--transport",
+            "stdio",
+            "--session",
+            "one-file",
+            "--ledger",
+        ]
+        .iter()
+        .map(Into::into)
+        .collect();
+        args.push(ledger.clone().into());
+        args.push("--feedback".into());
+        args.push(feedback.into());
+        run(&cfg, &runtime, &args, None)
+    };
+    for same in [&ledger, &dir.join("./calls.jsonl"), &link] {
+        let out = with(same);
+        refused_before_build(&out, "name one file");
+        refused_before_build(&out, "query and memory text");
+    }
+    let other_case = with(&dir.join("CALLS.jsonl"));
+    refused_before_build(&other_case, "could be one file on this file system");
+    assert!(!ledger.exists(), "the refusal creates nothing");
+    // The control: two files get to the backends.
+    reached_the_backends(&with(&dir.join("feedback.jsonl")));
 }

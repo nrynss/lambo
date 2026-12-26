@@ -1666,3 +1666,163 @@ fn a_truncated_named_layer_first_block_keeps_names_and_scope() {
     assert!(r.detail.truncated_hit().is_some());
     assert!(default_token_count(&r.context) <= 120);
 }
+
+// ---------------------------------------------------------------------------
+// #380: which cut hits had a warning line sent
+// ---------------------------------------------------------------------------
+
+/// The hits an answer shows, as `(session, content, how)`.
+fn shown(r: &LayeredRecall) -> Vec<(String, String, crate::feedback::How)> {
+    r.shown()
+        .into_iter()
+        .map(|s| (s.session, r.hits[s.pos].hit.content.clone(), s.how))
+        .collect()
+}
+
+/// `r`'s context cut after its first block.
+fn cut_after_the_first(lists: &[TierList]) -> LayeredRecall {
+    let first = run(lists, params(10)).context;
+    let first = first.split("\n\n").next().expect("a first block");
+    run(
+        lists,
+        MergeParams {
+            max_tokens: default_token_count(first),
+            ..params(10)
+        },
+    )
+}
+
+/// A layer that answered by traversal keeps its hits' lines in their blocks.
+/// One of those hits, cut, was not warned of, though the caller's own hit has
+/// a line of the same text and that one was sent.
+#[test]
+fn a_cut_hit_is_not_warned_by_another_sessions_line() {
+    use crate::feedback::How;
+    const LINE: &str = "⚑ Load-bearing pillar — 0 nodes depend on this. Modify with caution.";
+    let mut general = layer(
+        1,
+        "general",
+        0.5,
+        &[
+            expanded("dep one"),
+            expanded("dep two").with(AnnotationKind::LoadBearing, LINE),
+        ],
+    );
+    let answered = &mut general.recall.as_mut().unwrap().recall;
+    let headline = crate::recall::dispatch::traversal_headline(2);
+    answered.warnings = vec![headline.clone()];
+    answered
+        .response_annotations
+        .push(Annotation::new(AnnotationKind::Traversal, headline));
+    let lists = [
+        primary(&[kw("p1").with(AnnotationKind::LoadBearing, LINE)]),
+        general,
+    ];
+    let r = cut_after_the_first(&lists);
+    assert_eq!(
+        order(&r),
+        ["lambo/p1", "general/dep one", "general/dep two"]
+    );
+    assert_eq!(
+        r.warnings,
+        [
+            LINE.to_string(),
+            "[general] recall: dependency question answered by graph traversal (0 dependents)"
+                .to_string(),
+        ]
+    );
+    assert_eq!(
+        shown(&r),
+        [("lambo".to_string(), "p1".to_string(), How::Whole)]
+    );
+}
+
+/// Two cut hits of one session whose lines have one text: the session sent
+/// both lines, so the agent was warned of both. The same in a layer, whose
+/// lines are sent with its name in front.
+#[test]
+fn cut_hits_with_one_line_text_are_each_warned() {
+    use crate::feedback::How;
+    const LINE: &str = "⚑ Load-bearing pillar — 0 nodes depend on this. Modify with caution.";
+    let marked = |content: &str| kw(content).with(AnnotationKind::LoadBearing, LINE);
+    let lists = [
+        primary(&[kw("p1"), marked("p2"), marked("p3")]),
+        layer(1, "general", 0.4, &[marked("g1"), marked("g2")]),
+    ];
+    let r = cut_after_the_first(&lists);
+    let layered_line = format!("[general] {LINE}");
+    assert_eq!(r.warnings, [LINE, LINE, &layered_line, &layered_line]);
+    let said = |session: &str, content: &str, how| (session.to_string(), content.to_string(), how);
+    assert_eq!(
+        shown(&r),
+        [
+            said("lambo", "p1", How::Whole),
+            said("lambo", "p2", How::Warned),
+            said("general", "g1", How::Warned),
+            said("lambo", "p3", How::Warned),
+            said("general", "g2", How::Warned),
+        ]
+    );
+}
+
+/// The line of a layer's copy is sent although the copy is merged into the
+/// caller's own hit. When that hit is cut, the agent was warned of the memory
+/// all the same, and the hit is what it can pick.
+#[test]
+fn a_cut_hit_is_warned_by_the_line_of_a_merged_copy() {
+    use crate::feedback::How;
+    let lists = [
+        primary(&[kw("p1"), kw("shared")]),
+        layer(
+            1,
+            "general",
+            0.5,
+            &[kw("shared").with(AnnotationKind::Reservation, "Reserved by agent-b until T")],
+        ),
+    ];
+    let r = cut_after_the_first(&lists);
+    assert_eq!(order(&r), ["lambo/p1", "lambo/shared"]);
+    assert_eq!(r.warnings, ["[general] Reserved by agent-b until T"]);
+    assert_eq!(
+        shown(&r),
+        [
+            ("lambo".to_string(), "p1".to_string(), How::Whole),
+            ("lambo".to_string(), "shared".to_string(), How::Warned),
+        ]
+    );
+    let cut = &r.shown()[1];
+    assert_eq!((cut.pos, cut.node), (1, nid(0, 1)));
+    assert!(cut.also.is_empty(), "the copy's id was not printed");
+}
+
+/// A suspected pair that the merge split loses its line, and the hit was not
+/// warned of, though a merged copy's line of the same text was sent: that one
+/// speaks for the hit the copy is merged into.
+#[test]
+fn a_line_the_merge_took_back_warns_of_nothing() {
+    use crate::feedback::How;
+    const LINE: &str = "⚠ Possibly superseded by the newer one";
+    let lists = [
+        primary(&[kw("p1"), kw("shared")]),
+        layer(
+            1,
+            "general",
+            0.5,
+            &[
+                kw("shared").superseded_by(2, Some(LINE)),
+                kw("g2").superseded_by(2, Some(LINE)),
+                expanded("the newer one"),
+            ],
+        ),
+    ];
+    let r = cut_after_the_first(&lists);
+    assert_eq!(order(&r), ["lambo/p1", "lambo/shared", "general/g2"]);
+    assert_eq!(r.warnings, [format!("[general] {LINE}")]);
+    assert_eq!(
+        shown(&r),
+        [
+            ("lambo".to_string(), "p1".to_string(), How::Whole),
+            ("lambo".to_string(), "shared".to_string(), How::Warned),
+        ]
+    );
+}

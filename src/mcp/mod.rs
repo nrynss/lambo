@@ -18,11 +18,12 @@ pub mod server;
 
 pub use endpoint::SessionEndpoint;
 pub use serve::{
-    build_memory, check_bind, check_ledger, check_serve_credentials, pin_sessions, plan_layers,
-    resolve_auth_token, resolve_serve_backends, serve, PinnedSessions, SecretToken, ServeOptions,
-    SessionBounds, Transport, AUTH_TOKEN_ENV, DEFAULT_MAX_SESSIONS, DEFAULT_RATE_LIMIT_RPS,
+    build_memory, check_bind, check_ledger, check_log_files, check_serve_credentials, pin_sessions,
+    plan_layers, resolve_auth_token, resolve_serve_backends, serve, PinnedSessions, SecretToken,
+    ServeOptions, SessionBounds, Transport, AUTH_TOKEN_ENV, DEFAULT_MAX_SESSIONS,
+    DEFAULT_RATE_LIMIT_RPS,
 };
-pub use server::LamboServer;
+pub use server::{FeedbackLog, LamboServer};
 
 /// Initialise logging for a serve process.
 ///

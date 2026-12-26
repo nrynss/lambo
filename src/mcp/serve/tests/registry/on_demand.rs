@@ -12,7 +12,7 @@
 //! one is 410, and the shutdown's close set takes the on-demand sessions
 //! too, releasing their leases.
 
-use super::pinned_serve::{Shared, StoreCalls};
+use super::pinned_serve::{bound_addr, PinnedServe, Shared, StoreCalls};
 use super::*;
 use crate::config::ServeCredential;
 use crate::mcp::serve::registry::{DetachReason, Lookup, OnDemandBounds, Requester};
@@ -152,6 +152,7 @@ impl OnDemand {
                 template,
                 store_cfg,
                 ledger: None,
+                feedback: None,
                 max_sessions: 64,
                 host_check: HostCheck::for_authority(Some(&authority)),
                 agent: "agent-a".into(),
@@ -1945,6 +1946,7 @@ async fn a_shutdown_that_interrupts_an_acquire_waits_for_its_release_once() {
             &early,
             &progress,
             None,
+            None,
         ),
         answered,
     );
@@ -2078,4 +2080,87 @@ async fn an_attach_that_times_out_at_the_gate_issues_no_release() {
     the_releases_settle(&od, id).await;
     assert_eq!(od.lease(id).await.holder, RELEASED_HOLDER, "lease released");
     od.close().await;
+}
+
+/// #380: one serve, a pinned session and one attached on demand, one feedback
+/// log. Each session's recalls carry handles and take feedback, a handle of
+/// one is refused in the other, every line is in the one file, and the
+/// shutdown closes it.
+#[tokio::test]
+async fn pinned_and_on_demand_sessions_share_the_recall_feedback_log() {
+    const ON_DEMAND: &str = "od-u-feedback";
+    let (logs, _guard) = crate::test_util::capture_logs(tracing::Level::INFO);
+    let dir = crate::test_util::ScratchDir::new("lambo-380-registry");
+    let path = dir.join("feedback.jsonl");
+    let store = Arc::new(MemoryStore::new());
+    let serve = PinnedServe::start(&store, &[PINNED], |opts| {
+        opts.credentials = vec![credential("maker", true)];
+        opts.feedback = Some(path.clone());
+    })
+    .await;
+    let addr = bound_addr(&logs).await;
+
+    let mut handles = Vec::new();
+    for id in [PINNED, ON_DEMAND] {
+        let at = format!("/mcp/s/{id}");
+        let (sid, _) = initialize_as(addr, &at, Some(&bearer("maker"))).await;
+        derive_as(addr, &at, &sid, "retry queue").await;
+        let recall = |feedback: serde_json::Value| {
+            let args = serde_json::json!({
+                "agent_id": "agent-a", "query": "retry queue", "feedback": feedback,
+            });
+            call_as(addr, &at, "maker", &sid, "lambo_recall", args)
+        };
+        let first = recall(serde_json::Value::Null).await;
+        let handle = first["structuredContent"]["recall_id"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{id}: a recall_id: {first}"))
+            .to_string();
+        let answered = recall(serde_json::json!({"recall_id": handle, "effect": "unsure"})).await;
+        assert_eq!(
+            answered["structuredContent"]["feedback"],
+            serde_json::json!({"status": "accepted"}),
+            "{id}"
+        );
+        if let Some(other) = handles.first() {
+            let foreign = recall(serde_json::json!({"recall_id": other, "effect": "unsure"})).await;
+            assert_eq!(
+                foreign["structuredContent"]["feedback"],
+                serde_json::json!({"status": "refused", "reason": "unknown_recall"})
+            );
+        }
+        handles.push(handle);
+    }
+    let session = serve.attached(ON_DEMAND).expect("attached on demand");
+    let log = Arc::clone(session.server.feedback_log().expect("feedback is on"));
+    drop(session);
+    serve.stop().await.expect("a clean shutdown");
+
+    let lines: Vec<serde_json::Value> = std::fs::read_to_string(&path)
+        .expect("the event file")
+        .lines()
+        .map(|l| serde_json::from_str(l).expect("a JSON line"))
+        .collect();
+    let of = |id: &str| -> Vec<&str> {
+        lines
+            .iter()
+            .filter(|l| l["session"] == serde_json::json!(id))
+            .map(|l| l["kind"].as_str().unwrap())
+            .collect()
+    };
+    assert_eq!(of(PINNED), ["exposure", "feedback", "exposure"]);
+    assert_eq!(
+        of(ON_DEMAND),
+        [
+            "exposure",
+            "feedback",
+            "exposure",
+            "feedback_refused",
+            "exposure"
+        ]
+    );
+    // The shutdown drained the file and closed it: a later line is dropped.
+    assert_eq!(log.events().counters().dropped(), 0);
+    log.events().append(&serde_json::json!({}));
+    assert_eq!(log.events().counters().dropped(), 1);
 }

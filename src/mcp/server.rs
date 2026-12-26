@@ -43,6 +43,8 @@
 //! * `params` — the published parameter schemas and the `agent_id` door check;
 //! * `response` — model-safe errors, warnings, receipts and panic containment;
 //! * `trace` — the call ledger's per-call trace slot and recall facts;
+//! * `feedback` — recall feedback on the wire (#380), off unless
+//!   `serve --feedback` names an event file;
 //! * `stats` — the `lambo_stats` / heartbeat payload;
 //! * `tools` — the tool bodies, one file per tool (the two text writes share
 //!   one).
@@ -60,6 +62,7 @@ use crate::ledger::Ledger;
 use crate::memory::Memory;
 use crate::types::AgentId;
 
+mod feedback;
 pub(crate) mod layers;
 mod params;
 mod response;
@@ -67,6 +70,7 @@ mod stats;
 mod tools;
 mod trace;
 
+pub use feedback::FeedbackLog;
 pub use params::{
     DeriveImageParams, DeriveParams, InspectParams, RecallParams, RecordActionParams,
     ReserveParams, SaintsParams, StaleParams, StatsParams, WireConcept, WireConceptType,
@@ -110,6 +114,14 @@ pub struct LamboServer {
     /// writes refuse relative file paths as a write scoped to it does. Set
     /// by a multi-session serve from `[serve] layers`; `false` otherwise.
     is_layer: bool,
+    /// Recall feedback (#380), `None` unless `serve --feedback` named an
+    /// event file.
+    ///
+    /// `None` is the whole of "off", as for the ledger: no argument is taken
+    /// out of a call, no handle is issued, and every schema, instruction,
+    /// result and refusal is byte for byte what it was before the field
+    /// existed. See `feedback`.
+    feedback: Option<feedback::FeedbackWire>,
 }
 
 impl std::fmt::Debug for LamboServer {
@@ -140,13 +152,21 @@ impl LamboServer {
             activity: None,
             layers: layers::ServerLayers::default(),
             is_layer: false,
+            feedback: None,
         }
     }
 
     /// The same handle, reading `layers` beside its own session on every
     /// `lambo_recall` (#33 PR 3). Clones share them.
     pub(crate) fn with_layers(self, layers: layers::ServerLayers) -> Self {
-        Self { layers, ..self }
+        // #380: the layers are part of what a recall is ranked by, so the
+        // hash an exposure line carries is taken again.
+        let feedback = self.feedback.as_ref().map(feedback::FeedbackWire::rehashed);
+        Self {
+            layers,
+            feedback,
+            ..self
+        }
     }
 
     /// The same handle, serving a session that is itself a layer of
@@ -498,8 +518,19 @@ impl ServerHandler for LamboServer {
         // In flight to the end of the call, so neither the idle sweeper nor
         // an eviction takes the session down under it (#32 PR 6).
         let _in_flight = self.activity.as_ref().map(|activity| activity.enter());
-        let call = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
-        trace::with_caller(caller, auth, self.tool_router.call(call)).await
+        // #380: with recall feedback on, `intent` and `feedback` leave the
+        // raw arguments in `carrying`, before the router can refuse them.
+        // With it off the arguments come back untouched and the call is
+        // dispatched exactly as before.
+        let mut request = request;
+        let name = request.name.clone();
+        let arguments = request.arguments.take();
+        let dispatch = |arguments| {
+            request.arguments = arguments;
+            let call = rmcp::handler::server::tool::ToolCallContext::new(self, request, context);
+            async move { self.tool_router.call(call).await }
+        };
+        trace::with_caller(caller, auth, self.carrying(&name, arguments, dispatch)).await
     }
 
     fn get_info(&self) -> ServerConfig {
@@ -574,6 +605,12 @@ impl ServerHandler for LamboServer {
                 layers = names.join(", "),
                 first = names[0],
             ));
+        }
+        // #380: appended like the layers' text, and only with feedback on.
+        if let Some(more) = self.feedback_instructions()
+            && let Some(text) = info.instructions.as_mut()
+        {
+            text.push_str(more);
         }
         info
     }

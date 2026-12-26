@@ -98,6 +98,26 @@ enum Commands {
         /// binary's version and git sha. Requires --ledger. Off by default.
         #[arg(long, value_name = "SECS")]
         ledger_heartbeat: Option<u64>,
+        /// EXPERIMENTAL: turn recall feedback on and append its events to
+        /// this path (append-only JSONL, created if absent). Off by default.
+        ///
+        /// With it, every lambo_recall result carries a recall_id, and
+        /// lambo_recall, lambo_derive and lambo_record_action accept a
+        /// `feedback` object that says what an earlier recall did for the
+        /// agent (lambo_recall also an `intent`). Nothing is ranked by it:
+        /// the events are only recorded. Without the flag no tool accepts
+        /// either field and nothing about the serve changes.
+        ///
+        /// Never affects a tool call: lines are dropped, and counted in
+        /// `lambo_stats` as `feedback_dropped_lines`, rather than delaying
+        /// anything. The file holds ids, agent ids and the values of a
+        /// query's work tag, never query or memory text; keep it private,
+        /// like the ledger. The ledger does hold such text, so one file for
+        /// both flags is refused, and so are two new files whose paths differ
+        /// only in letter case. A serve that proxies to another holder
+        /// ignores the flag.
+        #[arg(long, value_name = "PATH")]
+        feedback: Option<std::path::PathBuf>,
     },
     /// Serve the read-only page for one or more sessions: live recall, the canonization feed, and durable counts.
     ///
@@ -1253,6 +1273,7 @@ struct ServeFlags<'a> {
     bind: std::net::IpAddr,
     ledger: Option<&'a std::path::Path>,
     ledger_heartbeat: Option<u64>,
+    feedback: Option<&'a std::path::Path>,
 }
 
 /// What `lambo serve` decided before any backend or embedder is built: the
@@ -1275,14 +1296,16 @@ struct ServePlan {
 
 /// `lambo serve`'s checks that need no backend (#32 PR 4), run before the
 /// resolve so a usage error costs no model load: the transport, the stdio
-/// session rule, the ledger flags and the bind (#316), the pinned sessions
-/// over HTTP, the credentials (#32 PR 5) and the `[serve]` notice. `Err`
+/// session rule, the ledger flags and the bind (#316), one file for the
+/// ledger and the recall feedback (#380), the pinned sessions over HTTP, the
+/// credentials (#32 PR 5) and the `[serve]` notice. `Err`
 /// carries the exit code; the message is already printed. Every refusal is
 /// a usage error (exit 2) except an unreadable file and an undecidable
 /// `[[serve.projects]]` map (exit 1). `lambo::mcp::serve` runs the ledger
 /// and bind checks again for library callers; for the CLI they never
 /// refuse there (`formal/LamboProofs/Resolve/Serve.lean`,
-/// `preflight_ok_start_allowed`).
+/// `preflight_ok_start_allowed`). It runs the one-file check again too, over
+/// the file system as it is by then.
 fn serve_preflight(
     flags: ServeFlags<'_>,
     config: Option<&std::path::Path>,
@@ -1294,6 +1317,7 @@ fn serve_preflight(
         bind,
         ledger,
         ledger_heartbeat,
+        feedback,
     } = flags;
     // Diagnostics to stderr, before anything can log: under
     // `--transport stdio`, stdout is the JSON-RPC channel and one stray
@@ -1325,6 +1349,12 @@ fn serve_preflight(
     if let Err(e) =
         lambo::mcp::check_ledger(ledger, ledger_heartbeat.map(std::time::Duration::from_secs))
     {
+        eprintln!("lambo serve: {e}");
+        return Err(ExitCode::from(2));
+    }
+    // #380: one file for the call ledger and the recall feedback events is a
+    // usage error as well.
+    if let Err(e) = lambo::mcp::check_log_files(ledger, feedback) {
         eprintln!("lambo serve: {e}");
         return Err(ExitCode::from(2));
     }
@@ -2052,6 +2082,7 @@ fn main() -> ExitCode {
             bind,
             ledger,
             ledger_heartbeat,
+            feedback,
             ..
         } => match serve_preflight(
             ServeFlags {
@@ -2061,6 +2092,7 @@ fn main() -> ExitCode {
                 bind: *bind,
                 ledger: ledger.as_deref(),
                 ledger_heartbeat: *ledger_heartbeat,
+                feedback: feedback.as_deref(),
             },
             config,
         ) {
@@ -2269,6 +2301,7 @@ fn main() -> ExitCode {
                 allow_embedding_mismatch: _,
                 ledger,
                 ledger_heartbeat,
+                feedback,
             },
             Resolved::Full(backends),
         ) => {
@@ -2302,6 +2335,7 @@ fn main() -> ExitCode {
                 rate_limit_rps,
                 ledger,
                 ledger_heartbeat: ledger_heartbeat.map(std::time::Duration::from_secs),
+                feedback,
                 bounds,
                 layers,
             };

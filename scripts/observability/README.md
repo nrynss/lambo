@@ -263,13 +263,16 @@ jq -r 'select(.kind=="stats") | [.ts, .git_sha, .stats.ledger_dropped_lines, .st
 jq -r 'select(.kind=="call" and .outcome!="ok") | [.ts, .tool, .outcome, .error_kind] | @tsv' calls.jsonl
 ```
 
-A torn final line (the process was killed mid-write) is where the Python reader
-and these tools differ: the reader counts it and carries on, `duckdb` refuses the
-file, and `jq` emits every good line and *then* exits non-zero on the tail. Drop
-it first if that matters:
+A torn line (the process was killed mid-write, or an append failed half way) is
+where the Python reader and these tools differ: the reader counts it and carries
+on, `duckdb` refuses the file, and `jq` stops at it with a non-zero exit. It is the
+last line until a serve writes to the file again; the serve then starts a new line,
+so the torn one stands alone in the middle. It cannot do so for a file it may append
+to but not read, and 0.17.0 and earlier never did: there the next line may be joined
+to the torn one, and is lost with it. Drop such lines first if that matters:
 
 ```sh
-sed '$d' calls.jsonl > whole.jsonl     # not `head -n -1`: BSD head has no negative count
+jq -Rr '. as $line | fromjson? | $line' calls.jsonl > whole.jsonl
 ```
 
 ---

@@ -1,0 +1,538 @@
+{
+  "lambo_derive": {
+    "description": "Derive concepts from the current interaction into session memory. A concept is one fact, stated atomically and short enough that a later restatement of the same fact matches it, such as a decision with its reason. Good: 'Lease TTL is 45s because it must exceed the 15s shutdown budget'. Bad: a paragraph narrating what you did and found. It is not a log: record activity with lambo_record_action. To group facts under a decision, send each as its own concept and add parent_of pairs with the decision as parent and each fact as child. When a concept rests on a ruling or decision already in memory, cite it by id (the 8 hex characters recall shows) in that concept's depends_on: it must already exist and match exactly one concept, or the whole call is refused. A concept may declare an optional durable name; names shown by recall can also be used in depends_on and against. Names are session-local, normalized and bound to a fixed concept id. When a concept says an existing one is wrong, name that one the same way in the concept's against: it records the contradiction, dated by this write's event_time (else now), and adds no dependent, score or promotion. A settled outcome may list replacement_candidates: existing concepts of the same type, very close to a new one, that it may replace. Nothing is recorded for them; cite one in against on a later call only if the new concept really replaces it. A candidate marked newer is dated after the new concept: it may replace the new one, so never cite it in against. created_at is stamped server-side. event_time is optional RFC3339 historical about-time, such as a commit or document date; omit it for a live fact, which is about now. Returns as soon as the input is validated and ordered — the write is applied in the background and the ack carries a receipt id. The outcome is piggybacked on your next tool response; to wait for it, call lambo_stats with that receipt and a wait_ms. On a store with vector search each concept is embedded with the whole call's text, so a concept sent alone may be at most 8189 bytes; a longer call is refused before the ack, naming the part that is too long. scope (optional) writes to one of this session's shared layers instead; writes to different sessions have no ordering between them. feedback (optional, experimental) says what an earlier recall of yours did for you: once per recall, when you know the outcome; the first answer stands. It never changes or fails this call; its answer is the result's feedback field. A recall_id is not a concept id: never put it in depends_on.",
+    "inputSchema": {
+      "$defs": {
+        "WireConcept": {
+          "additionalProperties": false,
+          "properties": {
+            "against": {
+              "description": "Optional: up to 8 existing concepts this one contradicts, such as an\nolder belief a newer observation shows is wrong. Name each as for\n`depends_on`: its id (the 8 hex characters recall shows), full node id,\ndurable name, or exact content. Each must already exist in\nthe session the write goes to and match exactly one concept other\nthan this one, or the whole call is refused before the ack and\nnothing is written, as is a concept this one also lists in\n`depends_on`. Recorded as this concept contradicting each, dated by\nthis write's `event_time` (else when it is written) whatever the two\nconcepts' ages; sending it again does not re-date it. It adds no\ndependent and changes no score or promotion, and raises no conflict;\nit does count as a fresh write to the contradicted concept. Recall\nthen warns on the contradicted concept and shows this one beside it.\nNaming the other concept of a pair recall marks possibly superseded\nsettles it: the mark is removed. At most 32 across the call.",
+              "items": {
+                "$ref": "#/$defs/WireReference"
+              },
+              "maxItems": 8,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "concept_type": {
+              "description": "What kind of thing a concept is. Pick the one that fits the content best:\n\n- `entity` — a named thing: a person, service, file, table, or component.\n- `logic` — a rule, decision, or piece of reasoning about how things work.\n- `constraint` — a requirement or limit that must keep holding.\n- `resource` — something produced, consumed, or acted on by the work.\n- `observation` — something noticed in passing; the weakest kind, and\n  the only one that can later be demoted.",
+              "enum": [
+                "entity",
+                "logic",
+                "constraint",
+                "resource",
+                "observation"
+              ],
+              "type": "string"
+            },
+            "content": {
+              "description": "The concept text: one fact, stated atomically and short — a sentence,\nnot a paragraph or a log of what you did.",
+              "maxLength": 16384,
+              "type": "string"
+            },
+            "depends_on": {
+              "description": "Optional: up to 8 existing concepts this one rests on, such as the\nruling a decision applies. Cite each by its id (the 8 hex characters\nrecall shows), its full node id, its durable name, or its exact content.\nEach must already exist in this session and match exactly one\nconcept; one that does not, or that names this concept itself,\nrefuses the whole call before the ack and writes nothing. Recorded as\nthis concept depending on each, which makes the cited concept\nload-bearing. Citing the other concept of a pair recall marks\npossibly superseded settles it: the mark is removed. At most 32\nacross the call.",
+              "items": {
+                "$ref": "#/$defs/WireReference"
+              },
+              "maxItems": 8,
+              "type": [
+                "array",
+                "null"
+              ]
+            },
+            "name": {
+              "description": "Optional durable name for a standing ruling or pillar (e.g.\n`writer-lease-ttl`, lowercase kebab-case, 2-4 words). Omit for\nobservations or one-off facts — names stay permanently reserved even\nafter GC. Normalized like canonical keys; conflicting names or concept\nkeys refuse the call. Later writes and inspect may cite this name.",
+              "maxLength": 16384,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "content",
+            "concept_type"
+          ],
+          "type": "object"
+        },
+        "WireParentOf": {
+          "additionalProperties": false,
+          "properties": {
+            "child": {
+              "maxLength": 16384,
+              "type": "string"
+            },
+            "parent": {
+              "maxLength": 16384,
+              "type": "string"
+            }
+          },
+          "required": [
+            "parent",
+            "child"
+          ],
+          "type": "object"
+        },
+        "WireReference": {
+          "description": "One `depends_on` or `against` entry: an existing concept, by the id\nrecall shows, its full node id, its durable name, or its exact content.",
+          "maxLength": 16384,
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "description": "Stable caller id: use one stable id for the agent's whole life, never\none per call, task or topic (good: `claude-opus-5-5`, `gpt-5.6`, with a\nstable instance suffix if concurrent; bad: `b1-review`). Caller-asserted\nand unverified; callers sharing an id share soft locks and can release\neach other's.",
+          "maxLength": 16384,
+          "type": "string"
+        },
+        "concepts": {
+          "description": "Concepts to derive from this interaction.",
+          "items": {
+            "$ref": "#/$defs/WireConcept"
+          },
+          "type": "array"
+        },
+        "event_time": {
+          "description": "Optional RFC3339 historical about-time for this evidence, such as a\ncommit or document date. Omit it for a live fact, which is about now.\nNo additional date-range bounds are applied.",
+          "format": "date-time",
+          "maxLength": 16384,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "feedback": {
+          "additionalProperties": false,
+          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, when you know the outcome, on a lambo_recall, lambo_derive or lambo_record_action you make anyway. The first accepted answer stands. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
+          "properties": {
+            "effect": {
+              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick: leave it out. unsure takes either.",
+              "enum": [
+                "changed_plan",
+                "confirmed_plan",
+                "avoided_error",
+                "misleading",
+                "none",
+                "unsure"
+              ],
+              "type": "string"
+            },
+            "pick": {
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on or, when that hit was cut, the id that the recall_id line lists as warned; not an id inside the warning.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "recall_id": {
+              "description": "The recall_id that recall returned.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "recall_id",
+            "effect"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "parent_of": {
+          "description": "Optional `(parent, child)` hierarchy pairs. Both ends resolve (and may\nbe created) as concepts.",
+          "items": {
+            "$ref": "#/$defs/WireParentOf"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo_scope": {
+          "description": "Optional: the repository this call's path-like `resource` concepts\nand `parent_of` ends belong to, so that `README.md` in two\nrepositories is two concepts. Not the session written to (that is\n`scope`). Send one stable id per repository, the same from every clone\nand worktree: its remote as `host/owner/repo` (no scheme, credentials,\nquery or `.git`), or for a local-only repository an agreed unique root\nname: at most 512 bytes, with no whitespace or invisible characters\ninside. Taken as given, never verified; compared exactly after\ntrimming.\nA path is matched as exact text (case and `./` count), never resolved\non disk. With it, path text names only this repository's concept and\nnever falls back to an unscoped one; cite an older concept by its id.\nIn a shared layer it lets a relative path through on the entries it\ncovers. Omit it to keep the unscoped identity.",
+          "maxLength": 16384,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "description": "Optional: the session to write to. Omit it for this session; name\none of its layers (as `get_info` lists them), such as `general`, to\nwrite there instead. Writes to different sessions have no ordering\nbetween them, and every id or text a write cites must name a concept\nin the session it writes to.",
+          "maxLength": 16384,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent_id",
+        "concepts"
+      ],
+      "type": "object"
+    }
+  },
+  "lambo_recall": {
+    "description": "Recall relevant memory for a query and return the Lambo context block (canonical markers, blast-radius warnings, conflict lines, and contradiction warnings: a concept that a newer concept contradicts is shown with that concept beside it, a concept whose depends_on cites a contradicted concept is warned that it rests on it, and a concept a newer one may replace without declaring it is marked possibly superseded: a 'Possibly superseded by' line where the embedder is validated, and the hit's possibly_superseded_by field either way). Recall feedback (experimental) is on: the result carries a recall_id, as a text block of its own and in the structured result. intent (optional) says why you recall. feedback (optional) says what an earlier recall of yours did for you: once per recall, when you know the outcome; the first answer stands. Neither changes what this recall returns.",
+    "inputSchema": {
+      "$defs": {
+        "WireEmbeddingContract": {
+          "additionalProperties": false,
+          "description": "An embedding space: copy it from `lambo_stats`' `embedding_contract`.",
+          "properties": {
+            "dim": {
+              "description": "Vector width.",
+              "format": "uint",
+              "maximum": 4096,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "kind": {
+              "description": "Embedder kind, e.g. `embeddinggemma2`.",
+              "maxLength": 16384,
+              "type": "string"
+            },
+            "model": {
+              "description": "Model string, exactly as `lambo_stats` reports it (omit or null for\nthe server default).",
+              "maxLength": 16384,
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "kind",
+            "dim"
+          ],
+          "type": "object"
+        },
+        "WireImage": {
+          "additionalProperties": false,
+          "description": "One image, inline.",
+          "properties": {
+            "data": {
+              "description": "The image bytes in base64 (standard alphabet, padded), on one line,\nwith no `data:` prefix. At most 2 MiB decoded, and at most 4096 pixels\na side.",
+              "maxLength": 2796204,
+              "type": "string"
+            },
+            "mime": {
+              "description": "The image's media type, which must match its bytes: `image/png`,\n`image/jpeg` or `image/webp`.",
+              "enum": [
+                "image/png",
+                "image/jpeg",
+                "image/webp"
+              ],
+              "type": "string"
+            }
+          },
+          "required": [
+            "mime",
+            "data"
+          ],
+          "type": "object"
+        },
+        "WireQueryVector": {
+          "additionalProperties": false,
+          "description": "A query vector you computed, in this session's embedding space.",
+          "properties": {
+            "contract": {
+              "$ref": "#/$defs/WireEmbeddingContract",
+              "description": "The embedding space the vector was computed in. It must equal this\nsession's `embedding_contract` exactly."
+            },
+            "values": {
+              "description": "The components, `dim` of them. Lambo normalizes the vector to unit\nlength.",
+              "items": {
+                "format": "float",
+                "type": "number"
+              },
+              "maxItems": 4096,
+              "type": "array"
+            }
+          },
+          "required": [
+            "values",
+            "contract"
+          ],
+          "type": "object"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "agent_id": {
+          "description": "Stable caller id: use one stable id for the agent's whole life, never\none per call, task or topic (good: `claude-opus-5-5`, `gpt-5.6`, with a\nstable instance suffix if concurrent; bad: `b1-review`). Caller-asserted\nand unverified; callers sharing an id share soft locks and can release\neach other's.",
+          "maxLength": 16384,
+          "type": "string"
+        },
+        "feedback": {
+          "additionalProperties": false,
+          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, when you know the outcome, on a lambo_recall, lambo_derive or lambo_record_action you make anyway. The first accepted answer stands. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
+          "properties": {
+            "effect": {
+              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick: leave it out. unsure takes either.",
+              "enum": [
+                "changed_plan",
+                "confirmed_plan",
+                "avoided_error",
+                "misleading",
+                "none",
+                "unsure"
+              ],
+              "type": "string"
+            },
+            "pick": {
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on or, when that hit was cut, the id that the recall_id line lists as warned; not an id inside the warning.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "recall_id": {
+              "description": "The recall_id that recall returned.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "recall_id",
+            "effect"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "image": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireImage"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional: recall what is close to this image, for this server to\nembed (when its embedder embeds images). Send at most one of `image`\nand `query_vector`. Not stored. The embedder may resize it\n(EmbeddingGemma 2: to a 768 px longer side); send the same rendition\nof an image when you need identical vectors."
+        },
+        "intent": {
+          "description": "Optional, experimental. Why you are recalling. It is recorded for the recall-feedback experiment and does not change the results. Another value is recorded as absent, with a warning.",
+          "enum": [
+            "check_constraint",
+            "resume_work",
+            "find_precedent",
+            "verify_claim",
+            "other",
+            null
+          ],
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "max_tokens": {
+          "description": "Token budget for the rendered context block.",
+          "format": "uint",
+          "maximum": 100000,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "query": {
+          "default": "",
+          "description": "Natural-language query. Required, unless you send `image` or\n`query_vector`; beside either it is optional and its words still\nmatch concept text.",
+          "maxLength": 16384,
+          "type": "string"
+        },
+        "query_vector": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/WireQueryVector"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Optional: recall what is close to a vector you computed, in this\nsession's embedding space (accepted only when the operator enabled\nclient vectors). Send at most one of `image` and `query_vector`. Not\nstored."
+        },
+        "scope": {
+          "description": "Optional: read one session only. Omit it to read this session\ntogether with its shared layers (when the operator configured any);\nname this session, or one of its layers (as `get_info` lists them),\nto read that session alone.",
+          "maxLength": 16384,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "top_k": {
+          "description": "Hits to return. Defaults to the session config's `default_top_k`.",
+          "format": "uint",
+          "maximum": 100,
+          "minimum": 1,
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "traversal_depth": {
+          "description": "Graph traversal depth for phase 2 expansion.",
+          "format": "uint",
+          "maximum": 5,
+          "minimum": 0,
+          "type": [
+            "integer",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent_id"
+      ],
+      "type": "object"
+    }
+  },
+  "lambo_record_action": {
+    "description": "Record an action the agent took, with what it produces, modifies and depends on. This is where activity goes: name the act in a short line (e.g. 'merged PR #52'), not a narrative. A fact or decision that later work should recall is a concept for lambo_derive. When the action relied on a ruling or decision from memory, cite it by id (the 8 hex characters recall shows) or its declared durable name in depends_on. When the action showed a concept in memory to be wrong, name it the same way in against (dated by this write's event_time, else now; never the action itself). created_at is stamped server-side. event_time is optional RFC3339 historical about-time, such as a commit or document date; omit it for a live fact, which is about now. Returns as soon as the input is validated and ordered — the write is applied in the background and the ack carries a receipt id, resolved the same way as lambo_derive's. scope (optional) writes to one of this session's shared layers instead, where a relative file path is refused; writes to different sessions have no ordering between them. feedback (optional, experimental) says what an earlier recall of yours did for you: once per recall, when you know the outcome; the first answer stands. It never changes or fails this call; its answer is the result's feedback field. A recall_id is not a concept id: never put it in depends_on.",
+    "inputSchema": {
+      "$defs": {
+        "WireReference": {
+          "description": "One `depends_on` or `against` entry: an existing concept, by the id\nrecall shows, its full node id, its durable name, or its exact content.",
+          "maxLength": 16384,
+          "type": "string"
+        },
+        "WireResource": {
+          "description": "One entry in a `lambo_record_action` resource list (`produces`,\n`modifies`, `depends_on`). A plain string on the wire, with the same\nper-string size cap the runtime enforces, so a client can pre-validate an\nentry without a round trip.",
+          "maxLength": 16384,
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "description": "The action taken — becomes a `Resource` concept.",
+          "maxLength": 16384,
+          "type": "string"
+        },
+        "against": {
+          "description": "Optional: up to 8 existing concepts this action contradicts, such as a\nbelief the action showed to be wrong. Name each by its id (the 8 hex\ncharacters recall shows), full node id, durable name, or exact content.\nUnlike `depends_on`, nothing is ever created: each must\nalready exist in the session the write goes to and match exactly one\nconcept other than the action itself, and not one the action's\n`depends_on` names, or the whole call is refused before the ack and\nnothing is written. Recorded as the action contradicting each, dated\nby this write's `event_time` (else when it is written); it adds no\ndependent and changes no score or promotion.",
+          "items": {
+            "$ref": "#/$defs/WireReference"
+          },
+          "maxItems": 8,
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "agent_id": {
+          "description": "Stable caller id: use one stable id for the agent's whole life, never\none per call, task or topic (good: `claude-opus-5-5`, `gpt-5.6`, with a\nstable instance suffix if concurrent; bad: `b1-review`). Caller-asserted\nand unverified; callers sharing an id share soft locks and can release\neach other's.",
+          "maxLength": 16384,
+          "type": "string"
+        },
+        "depends_on": {
+          "description": "Things this action depends on (`Dependency` edges). To cite a ruling\nor decision you relied on, give its id (the 8 hex characters recall\nshows or its full node id) or a declared durable name. An id or declared\ndurable name cites that existing concept; a short id several concepts\nshare is refused. Any other entry — including an unregistered name or an\nid that names no concept — names a concept by its text, created if new.",
+          "items": {
+            "$ref": "#/$defs/WireResource"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "event_time": {
+          "description": "Optional RFC3339 historical about-time for this evidence, such as a\ncommit or document date. Omit it for a live fact, which is about now.\nNo additional date-range bounds are applied.",
+          "format": "date-time",
+          "maxLength": 16384,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "feedback": {
+          "additionalProperties": false,
+          "description": "Optional, experimental. What an earlier lambo_recall of yours did for you: one object, sent once per recall, when you know the outcome, on a lambo_recall, lambo_derive or lambo_record_action you make anyway. The first accepted answer stands. It is accepted only from the agent_id and session that recall answered. It never fails or changes this call: the result's feedback field says accepted, duplicate or refused, with a reason.",
+          "properties": {
+            "effect": {
+              "description": "changed_plan, confirmed_plan, avoided_error and misleading are about one hit and need pick. none (nothing shown was of use) takes no pick: leave it out. unsure takes either.",
+              "enum": [
+                "changed_plan",
+                "confirmed_plan",
+                "avoided_error",
+                "misleading",
+                "none",
+                "unsure"
+              ],
+              "type": "string"
+            },
+            "pick": {
+              "description": "The id of the hit the effect is about, as that recall showed it: the 8 hex characters, or the full node id. For a warning, the hit it was printed on or, when that hit was cut, the id that the recall_id line lists as warned; not an id inside the warning.",
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "recall_id": {
+              "description": "The recall_id that recall returned.",
+              "type": "string"
+            }
+          },
+          "required": [
+            "recall_id",
+            "effect"
+          ],
+          "type": [
+            "object",
+            "null"
+          ]
+        },
+        "modifies": {
+          "description": "Resources this action mutates (`Causal` edges).",
+          "items": {
+            "$ref": "#/$defs/WireResource"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "produces": {
+          "description": "Resources this action creates (`Causal` edges).",
+          "items": {
+            "$ref": "#/$defs/WireResource"
+          },
+          "type": [
+            "array",
+            "null"
+          ]
+        },
+        "repo_scope": {
+          "description": "Optional: the repository this action's path-like `produces`,\n`modifies` and `depends_on` entries, and an `action` text that is a\npath with no whitespace, belong to, so that `README.md` in two repositories is two\nconcepts (the action text is checked against a shared layer the same\nway). Not the session written to (that is\n`scope`). Send one stable id per repository, the same from every clone\nand worktree: its remote as `host/owner/repo` (no scheme, credentials,\nquery or `.git`), or for a local-only repository an agreed unique root\nname: at most 512 bytes, with no whitespace or invisible characters\ninside. Taken as given, never verified; compared exactly after\ntrimming.\nA path is matched as exact text (case and `./` count), never resolved\non disk. With it, path text names only this repository's concept and\nnever falls back to an unscoped one; cite an older concept by its id.\nIn a shared layer it lets a relative path through on the entries it\ncovers. Omit it to keep the unscoped identity.",
+          "maxLength": 16384,
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "scope": {
+          "description": "Optional: the session to write to. Omit it for this session; name\none of its layers (as `get_info` lists them), such as `general`, to\nwrite there instead. Writes to different sessions have no ordering\nbetween them, and every id or text a write cites must name a concept\nin the session it writes to.",
+          "maxLength": 16384,
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "agent_id",
+        "action"
+      ],
+      "type": "object"
+    }
+  }
+}

@@ -396,8 +396,10 @@ def load(paths: Iterable[str]) -> Ledger:
                 try:
                     record = json.loads(raw)
                 except json.JSONDecodeError:
-                    # A torn tail line is the one legitimate case (the process
-                    # was killed mid-write). Recorded, not hidden.
+                    # A torn line is the one legitimate case (the process was
+                    # killed mid-write, or an append failed half way): the last
+                    # one, or one that a later serve wrote on after. Recorded,
+                    # not hidden.
                     out.unparseable.append((lineno, raw[:120]))
                     continue
                 if not isinstance(record, dict):

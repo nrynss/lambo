@@ -12,6 +12,7 @@ use serde_json::json;
 
 use super::scope::Scoped;
 use crate::embed::Modalities;
+use crate::mcp::server::feedback;
 use crate::mcp::server::layers::{LayerHandle, LayerRead, LiveLayer};
 use crate::mcp::server::params::{check_size, RecallParams};
 use crate::mcp::server::response::{
@@ -252,6 +253,18 @@ impl LamboServer {
                 self.layer_names().join(", ")
             ));
         }
+        // #380: with recall feedback on, this successful recall is issued a
+        // handle, from the answer as it is sent. `None` when it is off.
+        let issued = self.issue_recall(
+            &p.agent_id,
+            &query_text,
+            scope.as_deref(),
+            (top_k, max_tokens),
+            &recalled,
+        );
+        if feedback::intent() == Some(crate::feedback::IntentField::Unknown) {
+            warnings.push(feedback::unknown_intent_warning());
+        }
         // #33: every hit of a layered session names its session, whatever
         // the scope; an unlayered session's hits never do (byte-identical).
         let layered = !self.layers().is_empty();
@@ -270,6 +283,11 @@ impl LamboServer {
                 // #33: additive, only when the caller sent a scope.
                 if let Some(scope) = &scope {
                     map.insert("scope".into(), json!(scope));
+                }
+                // #380: additive, only with recall feedback on: the handle
+                // that joins this line to the event file.
+                if let Some(issued) = &issued {
+                    map.insert("recall_id".into(), json!(issued.handle.to_string()));
                 }
             }
             facts
@@ -355,6 +373,10 @@ impl LamboServer {
         // a layer hit's `from <session>` meta (the merge is its one renderer).
         let mut out = CallToolResult::success(vec![ContentBlock::text(recalled.context.clone())]);
         attach_warnings(&mut out, &warnings);
+        // #380: the handle, after the warnings, whose flat lines name no hit.
+        if let Some(issued) = &issued {
+            out.content.push(ContentBlock::text(issued.text()));
+        }
         let mut structured = json!({
             "context": recalled.context,
             "hits": hits,
@@ -375,6 +397,10 @@ impl LamboServer {
             // each available layer's own best per-leg scores.
             if !recalled.layer_top_legs.is_empty() {
                 map.insert("layer_top_legs".into(), json!(recalled.layer_top_legs));
+            }
+            // #380: additive, only with recall feedback on.
+            if let Some(issued) = &issued {
+                map.insert("recall_id".into(), json!(issued.handle.to_string()));
             }
         }
         out.structured_content = Some(structured);

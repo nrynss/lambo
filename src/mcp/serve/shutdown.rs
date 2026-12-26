@@ -18,7 +18,7 @@
 //! | 4 | event pump abort | after the close, in [`close_sessions`], so final-drain events still reach the log | instant |
 //! | 5 | background tasks | [`ProcessTasks::stop`](super::process::ProcessTasks::stop): ledger heartbeat, keep-warm (again), refusal poller; the calibration probe (again) | instant |
 //! | 6 | endpoint release | `hub::Hub::release` per session (`session::AttachedSession::release_endpoint`): stop accepting, end every endpoint session (each cancels its rmcp service and waits for it), then the socket file if still ours | `hub::ENDPOINT_RELEASE_GRACE`, then the stragglers are aborted and joined (unbounded, but milliseconds in practice; the watchdog's 1 s overrun allowance covers it) |
-//! | 7 | ledger close | [`close_ledger`] | the ledger's own shutdown bound |
+//! | 7 | ledger close | [`close_logs`]: the call ledger (`--ledger`) and the recall feedback event file (`--feedback`, #380), side by side | one [`SHUTDOWN_DRAIN`](crate::ledger::SHUTDOWN_DRAIN), each file's own bound (two when the system refuses the second file its thread) |
 //!
 //! Stages 1 to 4 are [`run_and_close_sessions`] (its one-session form,
 //! `run_and_close`, is the seam the "close always runs" tests drive), whose
@@ -33,14 +33,14 @@
 //! * the tail is durable (or honestly lost) before any proxy connection is
 //!   cut, in stage 6. Until then an endpoint session stays connected; a call
 //!   it makes after stage 3 reaches a closed `Memory` and is refused;
-//! * nothing that can write to the ledger is running when stage 7 drains it.
-//!   Stages 4 and 5 abort the event pump and the background tasks; stage 6
-//!   ends the endpoint sessions and waits for them. One residue remains:
-//!   rmcp runs each tool call in a task of its own, which a cancelled
-//!   session waits on for up to 2 s (rmcp's drain) but does not join. A call
-//!   still running past that drain, against a closed `Memory`, can still
-//!   append its line; once stage 7 has begun, the ledger counts it as
-//!   `write_failed`. Bounded and counted, never silent.
+//! * nothing that can write to the ledger or to the feedback event file is
+//!   running when stage 7 drains the two. Stages 4 and 5 abort the event pump
+//!   and the background tasks; stage 6 ends the endpoint sessions and waits
+//!   for them. One residue remains: rmcp runs each tool call in a task of its
+//!   own, which a cancelled session waits on for up to 2 s (rmcp's drain) but
+//!   does not join. A call still running past that drain, against a closed
+//!   `Memory`, can still append its lines; once stage 7 has begun, each file
+//!   counts its own as `write_failed`. Bounded and counted, never silent.
 //!
 //! Not watched: everything after `serve` returns. The watchdog is disarmed
 //! when `serve` ends, before the `Memory`, store and embedder are dropped and
@@ -55,6 +55,7 @@ use std::time::Duration;
 use super::signals::{shutdown_signal, EarlyShutdown};
 use super::stages::{ShutdownProgress, Stage};
 use crate::ledger::Ledger;
+use crate::mcp::server::FeedbackLog;
 use crate::memory::Memory;
 use crate::store::flush::CatchUnwindPoll;
 use crate::store::lease;
@@ -835,7 +836,8 @@ pub(super) async fn release_lease_bounded(mem: &Memory) {
     }
 }
 
-/// Stage 7: drain the call ledger and report what it wrote, last of all.
+/// Stage 7, the call ledger's half of [`close_logs`]: drain it and report what
+/// it wrote, last of all.
 ///
 /// Every task that appends to it has been stopped (stages 4 to 6: the event
 /// pump, the background tasks, the endpoint sessions), and the `lease:lost`
@@ -853,4 +855,52 @@ pub(super) fn close_ledger(ledger: Option<Arc<Ledger>>) {
             "lambo serve: call ledger closed"
         );
     }
+}
+
+/// Stage 7, the other half of [`close_logs`]: drain the recall feedback event
+/// file (#380) and report what it wrote. The table is in memory and is dropped
+/// with the process: every handle it held is unknown to the next one.
+pub(super) fn close_feedback(feedback: Option<Arc<FeedbackLog>>) {
+    if let Some(feedback) = feedback {
+        feedback.shutdown();
+        let events = feedback.events();
+        tracing::info!(
+            written = events.counters().written(),
+            dropped = events.counters().dropped(),
+            path = %events.path().display(),
+            "lambo serve: recall feedback event file closed"
+        );
+    }
+}
+
+/// Stage 7: [`close_ledger`] and [`close_feedback`] at once. Each file has its
+/// own writer, given up on after one `SHUTDOWN_DRAIN`, so side by side the two
+/// keep the stage to one, which is what
+/// [`Stage::bound`](super::stages::Stage::bound) and the watchdog count on.
+/// When the system refuses the thread that takes, they drain one after the
+/// other, the ledger first: at most one `SHUTDOWN_DRAIN` more, which is less
+/// than the watchdog leaves over
+/// ([`SHUTDOWN_WATCHDOG`](super::watchdog::SHUTDOWN_WATCHDOG)).
+pub(super) fn close_logs(ledger: Option<Arc<Ledger>>, feedback: Option<Arc<FeedbackLog>>) {
+    close_logs_beside(std::thread::Builder::new(), ledger, feedback);
+}
+
+/// [`close_logs`], with the thread the event file is drained on given: a test
+/// asks for one that no system starts.
+pub(super) fn close_logs_beside(
+    thread: std::thread::Builder,
+    ledger: Option<Arc<Ledger>>,
+    feedback: Option<Arc<FeedbackLog>>,
+) {
+    if feedback.is_none() {
+        return close_ledger(ledger);
+    }
+    std::thread::scope(|scope| {
+        let beside = feedback.clone();
+        let started = thread.spawn_scoped(scope, move || close_feedback(beside));
+        close_ledger(ledger);
+        if started.is_err() {
+            close_feedback(feedback);
+        }
+    });
 }

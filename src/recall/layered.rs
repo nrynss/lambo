@@ -303,6 +303,12 @@ pub struct LayeredRecall {
     /// for a hit with no leg score (expansion or traversal).
     #[allow(dead_code)] // read by the call ledger in #33 PR 3
     pub(crate) hit_legs: Vec<Option<LegScores>>,
+    /// #380: whether a warning line of the hit, or of a copy of it that was
+    /// merged into it, is in [`Self::warnings`]; parallel to [`Self::hits`].
+    /// Set where the lines are put there, by the session each comes from: two
+    /// sessions can have lines of one text, so the text alone does not say
+    /// whose line was sent.
+    pub(crate) line_sent: Vec<bool>,
     /// #256: the caller's own session's best per-leg scores. Never blended
     /// with a layer's: a layer is another store, of another size.
     pub top_legs: TopLegs,
@@ -343,6 +349,12 @@ impl LayeredRecall {
             .iter()
             .map(|h| detail.legs.get(&h.node_id).copied())
             .collect();
+        let sent = detail.warnings.iter().map(String::as_str).collect();
+        let line_sent = detail
+            .detailed
+            .iter()
+            .map(|d| any_sent(&d.annotations, &sent))
+            .collect();
         let hits = detail
             .hits
             .iter()
@@ -370,7 +382,85 @@ impl LayeredRecall {
             layer_concept_counts: BTreeMap::new(),
             detail,
             hit_legs,
+            line_sent,
         }
+    }
+}
+
+impl LayeredHit {
+    /// The ids this hit's label prints as `also <id>`, in the order the
+    /// label prints them, each with the session it resolves in: the members
+    /// the hit's own session skipped as redundant with it, then each merged
+    /// copy and what its session skipped for it. Only the printed ones: the
+    /// members behind `+N more` are left out, by the same
+    /// [`printed`](crate::recall::redundancy::printed) the label is built
+    /// with. Recall feedback (#380) takes these as shown.
+    pub(crate) fn printed_also(&self) -> Vec<crate::feedback::Also> {
+        use crate::recall::redundancy::printed;
+        let id = |session: &SessionId, node: NodeId| crate::feedback::Also {
+            session: session.as_str().to_owned(),
+            node,
+        };
+        let own = printed(&self.skipped_redundant)
+            .iter()
+            .map(|s| id(&self.session, s.node_id));
+        let copies = self.also.iter().flat_map(|copy| {
+            std::iter::once(id(&copy.session, copy.node_id)).chain(
+                printed(&copy.skipped_redundant)
+                    .iter()
+                    .map(|s| id(&copy.session, s.node_id)),
+            )
+        });
+        own.chain(copies).collect()
+    }
+}
+
+impl LayeredRecall {
+    /// The hits this answer shows the agent, for recall feedback (#380),
+    /// read from what the answer is sent from and nothing else:
+    ///
+    /// * a hit whose whole block is in [`Self::context`], with the ids its
+    ///   label prints beside it ([`LayeredHit::printed_also`]);
+    /// * the first hit when its block is in the context truncated; its
+    ///   `also` ids only when the cut kept the label line;
+    /// * a hit whose block was cut, when a warning line about it was sent
+    ///   ([`Self::line_sent`]): its own, or that of a copy merged into it,
+    ///   which is the same memory. Its label was not printed, so no `also`
+    ///   id. A structural recall keeps a hit's line in its block only, so its
+    ///   cut hits are not shown.
+    ///
+    /// A hit cut by the budget without such a line is left out.
+    pub(crate) fn shown(&self) -> Vec<crate::feedback::Shown> {
+        use crate::feedback::{How, Shown};
+        let label_printed = self.detail.truncation.is_some_and(|t| t.keeps_label());
+        self.hits
+            .iter()
+            .zip(&self.line_sent)
+            .enumerate()
+            .filter_map(|(pos, (hit, &line_sent))| {
+                let (how, also) = if hit.included_in_context {
+                    (How::Whole, hit.printed_also())
+                } else if hit.truncated_in_context {
+                    let also = if label_printed {
+                        hit.printed_also()
+                    } else {
+                        Vec::new()
+                    };
+                    (How::Truncated, also)
+                } else if line_sent {
+                    (How::Warned, Vec::new())
+                } else {
+                    return None;
+                };
+                Some(Shown {
+                    pos,
+                    session: hit.session.as_str().to_owned(),
+                    node: hit.hit.node_id,
+                    also,
+                    how,
+                })
+            })
+            .collect()
     }
 }
 
@@ -437,6 +527,14 @@ fn same_vector(a: &[f32], b: &[f32], threshold: f64) -> bool {
 /// The `[<session>] ` prefix on a layer's warning lines.
 fn prefixed(session: &SessionId, line: &str) -> String {
     format!("[{session}] {line}")
+}
+
+/// Whether one of `annotations` is among `lines`, the warning lines that one
+/// session sends (#380). Both sides are of that one session: there a line's
+/// text settles it, since a session sends the lines of all its hits, or, when
+/// it answered by traversal, of none.
+fn any_sent(annotations: &[Annotation], lines: &HashSet<&str>) -> bool {
+    annotations.iter().any(|a| lines.contains(a.text.as_str()))
 }
 
 /// A candidate of the merge.
@@ -871,6 +969,7 @@ where
     let mut warnings = Vec::new();
     let mut response_annotations = Vec::new();
     let mut unavailable = Vec::new();
+    let mut line_sent = vec![false; groups.len()];
     for (tier, list) in lists.iter().enumerate() {
         let Some(t) = &list.recall else {
             unavailable.push(list.session.clone());
@@ -915,6 +1014,17 @@ where
                 *line = headline.clone();
             }
             a.text = headline;
+        }
+        // #380: `lines` is now what this session sends. A copy counts for
+        // the hit it was merged into. The shown copy's lines are the merged
+        // hit's, without the ones a split pair took (above).
+        let sent = lines.iter().map(String::as_str).collect();
+        for ((said, g), d) in line_sent.iter_mut().zip(&groups).zip(&detailed) {
+            *said |= g.members().filter(|(t, _)| *t == tier).any(|member| {
+                let own = member == g.shown;
+                let d = if own { d } else { &t.recall.detailed[member.1] };
+                any_sent(&d.annotations, &sent)
+            });
         }
         if tier == 0 {
             warnings.extend(lines);
@@ -1014,6 +1124,7 @@ where
             .collect(),
         detail,
         hit_legs,
+        line_sent,
     }
 }
 

@@ -15,9 +15,9 @@
 //! 1. **Pre-lease group** (creates nothing a retry could trip on, runs under
 //!    the default signal disposition): `authorize_bind`, the HTTP credential
 //!    set (`authority::serve_authority`), [`authorize_ledger`],
-//!    the endpoint derivation (`hub::derive_endpoint`), `Ledger::open` and its
-//!    `startup` line, the keep-warm interval, the unarmed `EarlyShutdown`,
-//!    `serve_builder`.
+//!    [`check_log_files`], the endpoint derivation
+//!    (`hub::derive_endpoint`), `Ledger::open` and its `startup` line, the
+//!    keep-warm interval, the unarmed `EarlyShutdown`, `serve_builder`.
 //! 2. **Election** (`roles::resolve_role`): the only lease acquire on the serve
 //!    path. A loser that can forward becomes a proxy (`HubProxy::run`, then its
 //!    ledger drains and it returns); the pre-arm is armed inside the acquire.
@@ -32,9 +32,10 @@
 //!    client ends it.
 //! 5. **Shutdown**, the seven named stages in `shutdown`: transport drain,
 //!    keep-warm abort, the bounded session close, event pump, background
-//!    tasks, endpoint release, ledger close. Each logs when it starts and
-//!    finishes (`stages`, #40). Stages 3, 4 and 6 run over the attached set
-//!    of sessions (`registry::SessionRegistry`).
+//!    tasks, endpoint release, ledger close (the recall feedback event file
+//!    closes with it). Each logs when it starts and finishes (`stages`,
+//!    #40). Stages 3, 4 and 6 run over the attached set of sessions
+//!    (`registry::SessionRegistry`).
 //!
 //! With more than one pinned session, or any session attached on demand
 //! (HTTP only, #32 PRs 4 and 6), steps 2 and 3 differ: there is no
@@ -72,6 +73,7 @@
 //! | `session` | the per-session part (`AttachedSession`, `SessionTasks`) |
 //! | `hub` | every Unix-socket touch: endpoint derivation, bind, accept loop, release, the proxy probe (the #39 seam) |
 //! | `heartbeat` | ledger configuration, the heartbeat, the startup line, the holder refusal poller, the event pump |
+//! | `log_files` | the refusal of one file for `--ledger` and `--feedback` (#380) |
 //! | `authority` | the credential set (`[[serve.credential]]`, the legacy `default`, the implicit `local`) and the default session's authorization (#32 PR 5) |
 //! | `http_guards` | the bearer check, the bind refusal, the rate limit, the session cap, the body ceiling |
 //! | `transport` | stdio, streamable HTTP and its `/mcp` + `/mcp/s/{session}` router, the bounded wind-down both share |
@@ -86,6 +88,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use crate::ledger::Ledger;
+use crate::mcp::server::FeedbackLog;
 use crate::memory::Memory;
 use crate::resolve::ResolvedBackends;
 use crate::types::LamboError;
@@ -103,6 +106,7 @@ mod heartbeat;
 mod http_guards;
 mod hub;
 mod layers;
+mod log_files;
 mod openers;
 mod pinned;
 mod process;
@@ -123,6 +127,7 @@ pub use authority::check_serve_credentials;
 pub use builder::{build_memory, resolve_serve_backends};
 pub use heartbeat::{authorize_ledger, check_ledger};
 pub use layers::plan_layers;
+pub use log_files::check_log_files;
 pub use pinned::{pin_sessions, PinnedSessions};
 
 use authority::{
@@ -145,7 +150,7 @@ use registry::{
 use roles::{resolve_role, Role};
 use session::{session_server, AttachedSession, HostCheck};
 use shutdown::{
-    close_bounded, close_ledger, close_sessions, holder_shutdown, join_all, registry_shutdown,
+    close_bounded, close_logs, close_sessions, holder_shutdown, join_all, registry_shutdown,
     stop_transport, CLOSE_GRACE,
 };
 use signals::shutdown_signal;
@@ -237,6 +242,14 @@ pub struct ServeOptions {
     /// I2 — append a `stats` heartbeat line on this interval. Requires
     /// [`ServeOptions::ledger`]; `None` is off.
     pub ledger_heartbeat: Option<Duration>,
+    /// #380, experimental: turn recall feedback on and append its events to
+    /// this path, a JSONL file of its own. `None` (the default) is off: no
+    /// handle is issued, no argument is accepted, and every schema,
+    /// instruction and result is what it is without the field. It needs no
+    /// [`ServeOptions::ledger`], and one file for both is refused
+    /// ([`check_log_files`]). A serve that ends up proxying to another holder
+    /// ignores it, with one warning: the holder decides.
+    pub feedback: Option<PathBuf>,
     /// The `[serve]` bounds on attached sessions (#32 PR 6): the cap, the
     /// concurrent attaches, the idle detach and the per-session rate.
     /// [`ServeOptions::new`] fills the defaults.
@@ -324,6 +337,7 @@ impl ServeOptions {
             rate_limit_rps: DEFAULT_RATE_LIMIT_RPS,
             ledger: None,
             ledger_heartbeat: None,
+            feedback: None,
             bounds: SessionBounds::default(),
             layers: crate::config::ServeLayers::default(),
         }
@@ -388,6 +402,8 @@ pub async fn serve(opts: ServeOptions, backends: ResolvedBackends) -> Result<(),
     }
     // Same argument as the bind check: refuse before any lease is taken.
     authorize_ledger(&opts)?;
+    // #380: the call ledger holds text, the feedback events must hold none.
+    check_log_files(opts.ledger.as_deref(), opts.feedback.as_deref())?;
     // #32 PR 4: the pinned sessions, refused before any lease too.
     check_pinned(&opts.session, &opts.sessions, opts.transport)?;
     // #33 PR 3: the layers, refused before any lease too. A stdio serve is
@@ -520,6 +536,15 @@ pub async fn serve(opts: ServeOptions, backends: ResolvedBackends) -> Result<(),
         }
         Ok(Role::Proxy(proxy)) => {
             drop(embedder);
+            // #380: a proxy holds no table and judges nothing; its client's
+            // calls are answered by the holder, with the holder's handles.
+            if let Some(path) = &opts.feedback {
+                tracing::warn!(
+                    path = %path.display(),
+                    "lambo serve: --feedback is ignored by a serve that proxies to the session's \
+                     holder; recall feedback is on only if the holder was started with it"
+                );
+            }
             // **The proxy branch is deliberately NOT armed for durability, and
             // this is the design decision the J0 review asked for by name.**
             //
@@ -712,7 +737,10 @@ pub async fn serve(opts: ServeOptions, backends: ResolvedBackends) -> Result<(),
     // The holder startup, below the arming, in the order it has always run:
     // the session's server, the process-wide tasks (which read it), then the
     // rest of the session (its endpoint and event pump).
-    let server = session_server(&mem, &ledger);
+    // #380: recall feedback's table and event file, one for the process,
+    // opened by the holder only. Opening does no I/O (`Ledger::open`).
+    let feedback = open_feedback(&opts);
+    let server = session_server(&mem, &ledger, &feedback);
     // Stopped after the close (and the keep-warm before it); see
     // `process::ProcessTasks` and the stage table in `shutdown`.
     let embedder = embedder.unwrap_or_else(|| Arc::clone(mem.embedder()));
@@ -766,7 +794,20 @@ pub async fn serve(opts: ServeOptions, backends: ResolvedBackends) -> Result<(),
             },
         }
     };
-    close_holder(&registry, transport, tasks, &early, &progress, ledger).await
+    close_holder(
+        &registry, transport, tasks, &early, &progress, ledger, feedback,
+    )
+    .await
+}
+
+/// The process's recall feedback log (#380), when `--feedback` named a path.
+fn open_feedback(opts: &ServeOptions) -> Option<Arc<FeedbackLog>> {
+    let path = opts.feedback.as_ref()?;
+    tracing::info!(
+        path = %path.display(),
+        "lambo serve: recall feedback is on (experimental); its events go to this file"
+    );
+    Some(FeedbackLog::open(path.clone()))
 }
 
 /// `serve` for more than one pinned session (#32 PR 4), or for sessions
@@ -837,6 +878,8 @@ async fn serve_pinned_with(
     let early = seams.early.unwrap_or_else(EarlyShutdown::unarmed);
     let store_cfg = backends.store_cfg.clone();
     let attach_permits = opts.bounds.attach_permits(&store_cfg);
+    // #380: one feedback log for every session this serve attaches.
+    let feedback = open_feedback(&opts);
     let bounds = RegistryBounds {
         attach_permits,
         on_demand: seams.on_demand.then_some(OnDemandBounds {
@@ -867,6 +910,7 @@ async fn serve_pinned_with(
             template,
             store_cfg,
             ledger: ledger.clone(),
+            feedback: feedback.clone(),
             max_sessions: opts.max_sessions,
             host_check: HostCheck::for_authority(Some(&authority)),
             agent: opts.agent.clone(),
@@ -910,7 +954,7 @@ async fn serve_pinned_with(
                     error = %e,
                     "lambo serve: a pinned session could not be attached; refusing to start"
                 );
-                close_ledger(ledger);
+                close_logs(ledger, feedback);
                 return Err(e);
             }
         }
@@ -938,7 +982,7 @@ async fn serve_pinned_with(
             }
         }
         tracing::error!(error = %e, "lambo serve: refusing to start");
-        close_ledger(ledger);
+        close_logs(ledger, feedback);
         return Err(e);
     }
 
@@ -1011,7 +1055,10 @@ async fn serve_pinned_with(
     }
 
     let transport = serve_http(registry.clone(), authority, &opts, shutdown.as_mut());
-    close_holder(&registry, transport, tasks, &early, &progress, ledger).await
+    close_holder(
+        &registry, transport, tasks, &early, &progress, ledger, feedback,
+    )
+    .await
 }
 
 /// The holder's shutdown, in the order `shutdown`'s stage table names, over
@@ -1025,7 +1072,8 @@ async fn serve_pinned_with(
 /// event pumps. The transport's error wins, else the first close error
 /// (`SessionCloses::report`). Stage 5: the
 /// process tasks, the registry's retry loop and each session's watcher.
-/// Stage 6: every session's endpoint. Stage 7: the ledger.
+/// Stage 6: every session's endpoint. Stage 7: the ledger, and the recall
+/// feedback event file beside it (#380).
 async fn close_holder(
     registry: &Arc<SessionRegistry>,
     transport: impl std::future::Future<Output = Result<(), LamboError>>,
@@ -1033,6 +1081,7 @@ async fn close_holder(
     early: &EarlyShutdown,
     progress: &ShutdownProgress,
     ledger: Option<Arc<Ledger>>,
+    feedback: Option<Arc<FeedbackLog>>,
 ) -> Result<(), LamboError> {
     let outcome = stop_transport(transport, || tasks.stop_before_close(), progress).await;
     // One deadline for taking the set and for the wait below (#313). An
@@ -1095,8 +1144,8 @@ async fn close_holder(
     )
     .await;
     progress.end(Stage::EndpointRelease);
-    // Stage 7: the call ledger drains last.
-    progress.run(Stage::LedgerClose, || close_ledger(ledger));
+    // Stage 7: the call ledger drains last, the feedback event file with it.
+    progress.run(Stage::LedgerClose, || close_logs(ledger, feedback));
     progress.complete();
     // The set's handles (each session's server and `Memory`) drop after the
     // watchdog is disarmed (`complete`), as the stage table's "not watched"

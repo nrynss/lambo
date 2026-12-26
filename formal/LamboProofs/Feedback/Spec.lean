@@ -1,9 +1,11 @@
 /-
 # Recall feedback: the handle table (#380)
 
-The table of `src/feedback.rs` (`Table`), which nothing calls yet: the serve
-path that issues handles and carries feedback is the next change. The proofs
-are in `Feedback/Proofs.lean`, concrete cases in `Feedback/Examples.lean`.
+The table of `src/feedback.rs` (`Table`). `lambo serve --feedback` keeps one:
+`src/mcp/server/feedback.rs` issues a handle at each successful recall and
+judges the feedback a later call carries. That wire is not modelled here. The
+proofs are in `Feedback/Proofs.lean`, concrete cases in
+`Feedback/Examples.lean`.
 
 A successful recall is issued a handle and its exposure is kept in one table
 in memory: who asked (agent and session), when, and which ids were shown

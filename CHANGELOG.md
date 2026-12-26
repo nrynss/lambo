@@ -199,7 +199,53 @@
   (#374). It returned the words of the canonical key, and it still compiles
   where that was meant. Use the new `graph::canonical::key_tokens` for anything
   compared with a stored key.
+- **Breaking (library API):** `mcp::ServeOptions` gains
+  `feedback: Option<PathBuf>` (#380). A struct literal must name it;
+  `..ServeOptions::new(..)` keeps compiling.
 - No schema change, no migration, and nothing stored changes.
+
+### Changes
+
+- **Experimental: recall feedback, off by default (#380).**
+  `lambo serve --feedback <PATH>` turns it on. Without the flag nothing
+  changes: schemas, instructions, results, refusals and ledger lines are the
+  same, and `intent` and `feedback` are refused as unknown fields.
+  - With the flag, every successful `lambo_recall` result carries a
+    `recall_id`, in the structured result and as a text block of its own.
+    `lambo_recall` accepts an optional `intent`. `lambo_recall`,
+    `lambo_derive` and `lambo_record_action` accept an optional `feedback`
+    object: the `recall_id`, an `effect` (`changed_plan`, `confirmed_plan`,
+    `avoided_error`, `misleading`, `none`, `unsure`) and, for most effects, a
+    `pick`: the id of one hit that recall showed. For a warning, that is the
+    hit it was printed on or, when that hit was cut, the id that the
+    `recall_id` line lists as warned; not an id inside the warning.
+  - Feedback never fails, delays or changes the call that carries it. The
+    call's result gains `feedback`: `accepted`, `duplicate`, or `refused` with
+    a reason. A call that is itself refused still says so, in its error
+    result.
+  - A feedback is accepted only from the agent id and session of its recall,
+    within 24 hours, and once. Handles live in the memory of the serving
+    process: a restart forgets them, and one table holds 4,096 for all
+    callers. Another caller's handle is answered as one that was never issued.
+  - The events go to `PATH` as JSONL: `exposure`, `feedback` and
+    `feedback_refused`. Nothing reads them yet: no ranking, score,
+    canonization state or access count changes. The file holds ids, positions,
+    counts and enumerated words, never the text of a query, a memory, a name
+    or a warning, and no score. It still names agents and memory ids, so keep
+    it private, like the ledger. The ledger does hold such text, so one file
+    for `--ledger` and `--feedback` refuses the start (exit 2), also when it
+    does not exist yet, or when one path is relative or goes through a link.
+    Two paths that differ only in letter case or Unicode form are refused too
+    while neither file exists, since they could be one file. Dropped lines are
+    counted in `lambo_stats` as `feedback_dropped_lines`, and with `--ledger` a
+    recall's `call` line carries `recall_id`.
+  - A serve that proxies to the holder of the session ignores the flag with
+    one warning. The rule is under "Recall feedback (experimental)" in
+    `docs/reference/mcp.mdx`.
+  - Library: `mcp::FeedbackLog`, `mcp::check_log_files`,
+    `LamboServer::with_feedback` and `LamboServer::feedback_log` are new.
+    Like `lambo::feedback`, they belong to the experiment and may change in
+    any release.
 
 ### Fixed
 
@@ -369,6 +415,14 @@
   because the refused call writes nothing, and sent back it was stored as a new
   concept. The refusal now says that the call creates one of the two, and to
   cite the stored one by its id.
+- **A torn line in the call ledger no longer costs the line after it (#380).**
+  A serve that dies in the middle of a write, or an append that fails half way,
+  leaves a file that ends inside a line. The next line was joined to it, so no
+  reader could use either, and `lambo_stats` counted it as written. `lambo serve
+  --ledger` now starts a new line first when the last byte of the file is not a
+  line feed. The torn line stays, alone on its line. A file that was never torn
+  gets the same bytes as before, and so does one the serve may not read, a FIFO
+  and a device. The file of `--feedback` has the same writer.
 
 ### Development
 
@@ -523,8 +577,8 @@
   - `formal/LamboProofs/Feedback/Spec.lean`, proved in `Feedback/Proofs.lean`
     with concrete cases in `Feedback/Examples.lean` (#380): the handle table of
     recall feedback. It was a planned rule and is now the model of
-    `src/feedback.rs`, a module that nothing calls yet, so nothing changes for
-    a user. Feedback is accepted only for a live handle issued to the same
+    `src/feedback.rs`, the table that `lambo serve --feedback` judges against.
+    Feedback is accepted only for a live handle issued to the same
     agent id and session and inside its lifetime, and it records the only shown
     id that its pick names, or none when it has no pick
     (`accepted_names_one_shown`); the answer is `accepted` exactly when the
