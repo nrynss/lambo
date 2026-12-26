@@ -2265,7 +2265,8 @@ The flush task owns the drained batch. A panicked join can lose that batch
 while the graph log still holds a tail that close can try to flush. The close
 state remembers the panic across attempts, including attempts that were
 cancelled after joining the task. This model covers the returned durability
-verdict. The final tail's durability is supplied by the existing close model. -/
+verdict (`CloseVerdict::result`), which a close cut in its lease release
+reports too (#395). The final tail's durability is supplied by the existing close model. -/
 
 inductive FlushJoinResult where
   | stopped

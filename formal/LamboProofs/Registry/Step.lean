@@ -97,7 +97,9 @@ in their event's own step, though the Rust's store call can land later; no
 attach starts once the shutdown has begun, so there is no later handle whose
 lease it could take. The rule for #313 trusts that a `release_lease` call that
 has returned, `Ok` or `Err`, changes nothing later: `abandRun` is the call
-landing, and nothing lands after it. `saturating_sub` and
+landing, and nothing lands after it. On PostgreSQL and CockroachDB an `Err`
+from a lost connection does not keep that (`Late.lean`, Boundary).
+`saturating_sub` and
 `saturating_mul` are `Nat` arithmetic, so `unplaced_cap(usize::MAX)` is out
 of scope. #273 Track 3's proposed `admission.rs`, `retry.rs` and
 `lifecycle.rs` would each carry the `inv_*` lemmas of their own events, with

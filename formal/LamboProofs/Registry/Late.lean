@@ -58,9 +58,17 @@ fenced and releases nothing. The Rust opens the mark while the slot is still
 slot up; and the Rust counts every release from its issue to its answer, the
 ones answered in time too, which the model applies in their event's step. A
 counted release always takes effect here; one the store answers with an error
-leaves the row at the old token, which fences nobody. On `Held` a failed erase
+leaves the row at the old token, which fences nobody. **Any answer is taken as
+final**: an entry leaves `aband` in the step that applies its release, so
+nothing of a release is left once it is answered. On SQLite that holds. On
+PostgreSQL and CockroachDB it does not when the answer is a lost connection:
+the server may still be running the `UPDATE` (up to its `statement_timeout`,
+20 s) while `PendingReleases` is closed by the `Err`, and one that commits after
+the next grant takes that lease. The theorems below say nothing of that case.
+On `Held` a failed erase
 sends no release, and the model is wider there (`Late.of`). Not modelled: the
-ERROR line after `ATTACH_TIMEOUT`; the process exit, which drops a release
+ERROR line after `ATTACH_TIMEOUT`; what a cut close reports of its flush
+(`Memory::close_result_before_release`); the process exit, which drops a release
 still pending with the runtime (the lease then lapses at its TTL, `rowLapse`);
 a handle built without the hook (a one-session serve), whose release is the
 store call its caller drops; and a panic inside the store call, which ends the
