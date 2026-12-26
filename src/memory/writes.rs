@@ -932,17 +932,22 @@ impl Memory {
             .await)
     }
 
-    /// Context-overflow demotion (spec §7): one `Observation` concept per
+    /// Context-overflow demotion (spec §7): one new `Observation` concept per
     /// sentence of `chunk`, all sharing `chunk_group_id` for T5.2 sibling
-    /// co-retrieval. Returns one concept id per sentence, in sentence order.
+    /// co-retrieval, but for a sentence that is a named concept already.
+    /// Returns one concept id per sentence, in sentence order.
     ///
     /// **The ids are not always new and not always distinct** (#386). A
     /// sentence whose key a durable name holds, written in the word order of
     /// the name's target, is that target: nothing is stored for it again,
     /// and its place in the result holds the target's id, the id of a
     /// concept that existed before the call. A chunk that states the ruling
-    /// twice gets that id twice. Every other sentence is a fresh
-    /// `Observation`, two identical sentences included.
+    /// twice gets that id twice. The ruling does not join the chunk's group,
+    /// so recall does not bring it along as a sibling of the other sentences;
+    /// it gets a `Derives` edge from the call's interaction, which is evidence
+    /// for its promotion as the edge of a derive that restates it is. Every
+    /// other sentence is a fresh `Observation`, two identical sentences
+    /// included.
     ///
     /// **All or nothing** (#386). One write lock and one
     /// [`Graph::transaction`](crate::graph::Graph::transaction) cover the
@@ -952,9 +957,9 @@ impl Memory {
     /// to the epoch, the temporal chain or the search index.
     ///
     /// The interaction opened here carries **no** `prompt_text`: the chunk is
-    /// being demoted precisely because it overflowed the context window, and
-    /// copying it onto the interaction node would put it straight back into
-    /// recall's recent-interactions leg.
+    /// being demoted precisely because it overflowed the context window. Its
+    /// sentences are kept, each as the content of its concept, and the chunk
+    /// itself is kept nowhere.
     ///
     /// An empty or whitespace-only chunk is a no-op — not even an interaction
     /// is opened.
@@ -968,9 +973,12 @@ impl Memory {
     ///   ([`ReferenceRefusalKind::NameOrder`](crate::types::ReferenceRefusalKind::NameOrder),
     ///   which names the ruling), or the name's target is gone
     ///   ([`ReferenceRefusalKind::Retired`](crate::types::ReferenceRefusalKind::Retired)).
-    ///   Its `reference` is the sentence. Reword that sentence, or leave it
-    ///   out of the chunk and cite the ruling in the write that rests on it,
-    ///   then send the chunk again.
+    ///   Its `reference` is the sentence. Where the refusal's
+    ///   [`OwnWords`](crate::types::OwnWords) is not `No`, the ruling's own
+    ///   words are the ruling: write them in the sentence's place, on a line
+    ///   of their own. Otherwise reword the sentence, or leave it out of the
+    ///   chunk and cite the ruling in the write that rests on it. Then send
+    ///   the chunk again.
     /// * An invariant error for an empty `chunk_group_id`.
     /// * The errors of every write: a closed handle, a session whose replay
     ///   is not writable.

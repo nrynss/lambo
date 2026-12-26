@@ -31,7 +31,13 @@
 //!   typed [`ReferenceRefusalKind::NameOrder`], or
 //!   [`ReferenceRefusalKind::Retired`] when the name's target is gone, on the
 //!   field [`ReferenceField::DemotedSentence`]. The refusal names the
-//!   sentence.
+//!   sentence, and offers the target's own words where a `demote` of them is
+//!   the target.
+//!
+//! A sentence that is a name's target does not join the chunk's group: the
+//! target keeps the `chunk_group_id` it had, so recall does not bring it
+//! along as a sibling of the chunk's sentences. The `Derives` edge it gets is
+//! evidence for its promotion, as the edge of a derive that restates it is.
 //!
 //! The registry is asked with the key the Observation would be stored under
 //! (`canonical_key_for`, which follows the sentence's synonym): the insert
@@ -90,8 +96,8 @@ use unicode_segmentation::UnicodeSegmentation;
 use crate::graph::canonical::ordered_stems;
 use crate::graph::{canonical, Graph};
 use crate::types::{
-    AgentId, CanonizationStatus, Concept, ConceptType, LamboError, Node, NodeId, ReferenceField,
-    ReferenceRefusalKind, StoreError,
+    AgentId, CanonizationStatus, Concept, ConceptName, ConceptType, LamboError, Node, NodeId,
+    ReferenceField, ReferenceRefusalKind, StoreError,
 };
 
 /// One planned sentence of a chunk (Lean `Statement.Piece`).
@@ -154,41 +160,67 @@ pub(crate) fn plan(
                 .to_string(),
         )));
     }
-    let mut pieces = Vec::new();
-    for sentence in chunk.split_sentence_bounds() {
-        let sentence = sentence.trim();
-        if sentence.is_empty() {
-            continue;
-        }
-        let key = canonical_key_for(graph, sentence);
-        // The insert gate's own question: the name that holds the key the
-        // Observation would be stored under.
-        let Some(entry) = graph.name_holding(crate::graph::stored_key::lookup_key(&key)) else {
-            pieces.push(Piece::New {
-                content: sentence.to_string(),
-                key,
-            });
-            continue;
-        };
-        if !matches!(graph.node(entry.node_id), Some(Node::Concept(_))) {
-            return Err(crate::surface::resolve::refusal(
-                ReferenceField::DemotedSentence,
-                None,
-                sentence,
-                ReferenceRefusalKind::Retired { target: None },
-            ));
-        }
-        if !graph.name_accepts(ConceptType::Observation, &ordered_stems(sentence), entry) {
-            return Err(graph.name_order_refusal_in(
-                Some(ReferenceField::DemotedSentence),
-                ConceptType::Observation.into(),
-                sentence,
-                entry,
-            ));
-        }
-        pieces.push(Piece::Held(entry.node_id));
+    sentences(chunk)
+        .map(|sentence| piece(graph, sentence).map_err(|entry| refused(graph, sentence, entry)))
+        .collect()
+}
+
+/// The sentences `demote` cuts `chunk` into: the UAX #29 segments, trimmed,
+/// without the empty ones.
+fn sentences(chunk: &str) -> impl Iterator<Item = &str> {
+    chunk
+        .split_sentence_bounds()
+        .map(str::trim)
+        .filter(|sentence| !sentence.is_empty())
+}
+
+/// The plan for one sentence (Lean `Statement.demoteOne`). `Err` is the
+/// durable name that holds the sentence's key and does not accept it, or
+/// whose target is gone.
+fn piece<'g>(graph: &'g Graph, sentence: &str) -> Result<Piece, &'g ConceptName> {
+    let key = canonical_key_for(graph, sentence);
+    // The insert gate's own question: the name that holds the key the
+    // Observation would be stored under.
+    let Some(entry) = graph.name_holding(crate::graph::stored_key::lookup_key(&key)) else {
+        return Ok(Piece::New {
+            content: sentence.to_string(),
+            key,
+        });
+    };
+    if graph.name_accepts(ConceptType::Observation, &ordered_stems(sentence), entry) {
+        Ok(Piece::Held(entry.node_id))
+    } else {
+        Err(entry)
     }
-    Ok(pieces)
+}
+
+/// The refusal of a `sentence` that [`piece`] answers with the name `entry`.
+fn refused(graph: &Graph, sentence: &str, entry: &ConceptName) -> LamboError {
+    if !matches!(graph.node(entry.node_id), Some(Node::Concept(_))) {
+        return crate::surface::resolve::refusal(
+            ReferenceField::DemotedSentence,
+            None,
+            sentence,
+            ReferenceRefusalKind::Retired { target: None },
+        );
+    }
+    graph.name_order_refusal_in(
+        ReferenceField::DemotedSentence,
+        ConceptType::Observation.into(),
+        sentence,
+        entry,
+        |target| restates(graph, target),
+    )
+}
+
+/// Whether the text of `target`, demoted, is `target`
+/// ([`OwnWords`](crate::types::OwnWords) of the refusal): its plan is that one
+/// held concept. It is not when the text does not reach the name, because the
+/// name has other words, and would be a new Observation; nor when `demote`
+/// cuts the text into several sentences.
+fn restates(graph: &Graph, target: &Concept) -> bool {
+    let mut pieces = sentences(&target.content).map(|sentence| piece(graph, sentence));
+    pieces.next() == Some(Ok(Piece::Held(target.id))) && pieces.next().is_none()
 }
 
 /// Apply a [`plan`] made on this graph: one fresh `Observation` per
@@ -324,15 +356,17 @@ fn interaction_created_at(
     }
 }
 
-/// Context-overflow demotion: one `Observation` concept per non-empty
-/// sentence of `chunk`, all sharing `chunk_group_id`; returns one concept id
-/// per sentence, in sentence order.
+/// Context-overflow demotion: one new `Observation` concept per non-empty
+/// sentence of `chunk`, all sharing `chunk_group_id`, but for a sentence that
+/// is a named concept already; returns one concept id per sentence, in
+/// sentence order.
 ///
 /// The ids are not always new and not always distinct (#386). A sentence
 /// whose key a durable name holds, written in the word order of the name's
 /// target, is that target: its place holds the id of a concept that existed
-/// before the call, and two such sentences give the same id twice. Every
-/// other id is a fresh `Observation`, also for two identical sentences.
+/// before the call, and two such sentences give the same id twice. That
+/// concept does not join the chunk's group. Every other id is a fresh
+/// `Observation`, also for two identical sentences.
 ///
 /// The call stores every sentence or nothing: on any error the graph, its
 /// mutation log and its epoch are as they were.
@@ -350,7 +384,9 @@ fn interaction_created_at(
 ///   the word order of the name's target
 ///   ([`ReferenceRefusalKind::NameOrder`]), or the target is gone
 ///   ([`ReferenceRefusalKind::Retired`]). Its reference is the sentence. The
-///   caller rewords that sentence, or leaves it out and cites the ruling.
+///   caller writes that sentence in the target's own words, on a line of its
+///   own, where the refusal's `own_words` says that they are the target;
+///   rewords it; or leaves it out and cites the target.
 ///
 /// # Behavior
 ///
@@ -378,7 +414,9 @@ fn interaction_created_at(
 ///
 /// # Panics
 ///
-/// Inside a [`Graph::transaction`], which does not nest.
+/// Inside a [`Graph::transaction`], which does not nest: call it outside one,
+/// or call `Memory::demote`, which opens the interaction and the transaction
+/// itself.
 pub fn demote(
     graph: &mut Graph,
     interaction: NodeId,

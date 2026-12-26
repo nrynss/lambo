@@ -10,7 +10,7 @@
 use super::statement_order::{memory_with, stored, with_content};
 use super::*;
 use crate::graph::canonical::canonical_key;
-use crate::types::{EdgeType, Node, ReferenceField, ReferenceRefusalKind};
+use crate::types::{EdgeType, Node, OwnWords, ReferenceField, ReferenceRefusalKind};
 use ConceptType::Logic;
 
 /// The ruling every case names.
@@ -116,11 +116,27 @@ fn name_order(err: &LamboError, sentence: &str) -> (String, NodeId) {
         panic!("expected a reference refusal, got {err:?}");
     };
     assert_eq!(refusal.field, ReferenceField::DemotedSentence, "{err}");
-    assert_eq!(refusal.reference, format!("{sentence:?}"), "{err}");
+    // Quoted, and cut like the reference of every other refusal.
+    assert_eq!(refusal.reference, crate::types::shown(sentence), "{err}");
     match &refusal.kind {
         ReferenceRefusalKind::NameOrder { name, target, .. } => (name.clone(), target.node),
         other => panic!("expected NameOrder, got {other:?}"),
     }
+}
+
+/// A refusal says once that nothing was stored, and says it of the chunk.
+fn says_once_that_nothing_was_stored(err: &LamboError) {
+    let message = err.to_string();
+    assert!(
+        message.ends_with("; nothing of the chunk was stored"),
+        "{message}"
+    );
+    assert_eq!(message.matches("nothing").count(), 1, "{message}");
+}
+
+/// The 8 hex characters a message shows for a concept.
+fn short(id: NodeId) -> String {
+    id.0.simple().to_string()[..8].to_string()
 }
 
 fn concept(mem: &Memory, id: NodeId) -> crate::types::Concept {
@@ -155,12 +171,12 @@ async fn a_refused_sentence_anywhere_in_the_chunk_stores_nothing() {
             for part in [
                 "demoted sentence",
                 "single-writer-lease",
-                "nothing of the chunk was stored",
                 "reword the sentence",
                 "cite that concept",
             ] {
                 assert!(message.contains(part), "{what}: {part:?} in {message}");
             }
+            says_once_that_nothing_was_stored(&err);
             assert_eq!(state(&mem), before, "{what}");
             mem.graph.read().assert_invariants().unwrap();
 
@@ -171,6 +187,215 @@ async fn a_refused_sentence_anywhere_in_the_chunk_stores_nothing() {
             mem.close().await.unwrap();
         }
     }
+}
+
+/// The refusal offers the ruling's own words exactly where a `demote` of
+/// them is the ruling, and following it then works: the words on a line of
+/// their own are the ruling, whatever stands before and after them.
+#[tokio::test]
+async fn the_refusal_offers_the_rulings_words_only_where_they_are_the_ruling() {
+    const LONG: &str = "the single writer lease keeps every other process out of the session \
+                        until it expires or its holder gives it back";
+    for (at, (ruling_text, name, refused, own_words)) in [
+        (RULING, NAME, OTHER_ORDER, OwnWords::Shown),
+        // Cut for display: the message shows no text to send.
+        (
+            LONG,
+            LONG,
+            "Until it expires or its holder gives it back the single writer lease keeps every \
+             other process out of the session",
+            OwnWords::Inspect,
+        ),
+        // The name is not the ruling's words, so they reach no name and
+        // would be stored as an Observation of their own.
+        (
+            "each session has one writer at a time",
+            NAME,
+            OWN_ORDER,
+            OwnWords::No,
+        ),
+        // `demote` cuts this ruling in two.
+        (
+            "Renew the lease! One writer holds it",
+            "renew the lease! one writer holds it",
+            "One writer holds it renew the lease!",
+            OwnWords::No,
+        ),
+        // Here the first half alone is the ruling, and the rest would be
+        // stored beside it.
+        (
+            "One writer holds the lease! The",
+            "one writer holds the lease!",
+            "Writer one holds the lease!",
+            OwnWords::No,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let mem = memory(&format!("demote-own-words-{at}")).await;
+        let ruling = stored(&mem, ruling_text, Logic).await;
+        assert!(mem.declare_name(name, ruling).unwrap());
+
+        let err = mem
+            .demote(&format!("First fact.\n{refused}\nLast fact."), "chunk-1")
+            .expect_err(ruling_text);
+        assert_eq!(name_order(&err, refused).1, ruling);
+        let LamboError::Reference(refusal) = &err else {
+            unreachable!()
+        };
+        let ReferenceRefusalKind::NameOrder { own_words: got, .. } = &refusal.kind else {
+            unreachable!()
+        };
+        assert_eq!(*got, own_words, "{ruling_text:?}");
+        let message = err.to_string();
+        says_once_that_nothing_was_stored(&err);
+        let restate = match own_words {
+            OwnWords::Shown => format!(
+                "; to restate that concept, write it as {ruling_text:?} on a line of its own; \
+                 to say something else, "
+            ),
+            OwnWords::Inspect => "; to restate that concept, write it exactly as that concept \
+                                  is written (inspect that id for the full text) on a line of \
+                                  its own; to say something else, "
+                .to_string(),
+            _ => "; to say something else, ".to_string(),
+        };
+        assert!(message.contains(&restate), "{message}");
+        assert_eq!(
+            message.contains("restate"),
+            own_words != OwnWords::No,
+            "{message}"
+        );
+
+        // The ruling's words in the sentence's place, as the message says.
+        let ids = mem
+            .demote(
+                &format!("First fact.\n{ruling_text}\nLast fact."),
+                "chunk-2",
+            )
+            .unwrap();
+        assert_eq!(
+            ids.len() == 3 && ids[1] == ruling,
+            own_words != OwnWords::No,
+            "{ruling_text:?}: {ids:?}"
+        );
+        mem.close().await.unwrap();
+    }
+}
+
+/// The whole message, with and without the ruling's own words.
+#[tokio::test]
+async fn the_refusal_reads_as_a_developer_needs_it() {
+    let refused = |mem: &Memory| {
+        mem.demote("First fact. The lease of the single writer.", "chunk-1")
+            .unwrap_err()
+            .to_string()
+    };
+
+    let mem = memory("demote-message-own-words").await;
+    let ruling = with_ruling(&mem).await;
+    assert_eq!(
+        refused(&mem),
+        format!(
+            "reference refused: demoted sentence \"The lease of the single writer.\" reaches the \
+             durable name \"single-writer-lease\", which belongs to concept {} \"the single \
+             writer lease\", and is not written in that concept's word order, so it is not taken \
+             as the same statement, and it cannot be stored as a separate concept while the name \
+             holds its key; to restate that concept, write it as \"the single writer lease\" on a \
+             line of its own; to say something else, reword the sentence; or leave it out of the \
+             chunk and cite that concept by its id or name in the write that rests on it; nothing \
+             of the chunk was stored",
+            short(ruling)
+        )
+    );
+    // Why a line of its own: after a full stop a lowercase word starts no
+    // sentence (UAX #29), so in the refused sentence's place these words
+    // would run on from the sentence before them.
+    let ids = mem
+        .demote("First fact. the single writer lease. Last fact.", "chunk-2")
+        .unwrap();
+    assert_eq!(ids.len(), 2);
+    assert!(!ids.contains(&ruling));
+    mem.close().await.unwrap();
+
+    let mem = memory("demote-message-no-words").await;
+    let ruling = stored(&mem, "each session has one writer at a time", Logic).await;
+    assert!(mem.declare_name(NAME, ruling).unwrap());
+    assert_eq!(
+        refused(&mem),
+        format!(
+            "reference refused: demoted sentence \"The lease of the single writer.\" reaches the \
+             durable name \"single-writer-lease\", which belongs to concept {} \"each session has \
+             one writer at a time\", and is not written in that concept's word order, so it is not \
+             taken as the same statement, and it cannot be stored as a separate concept while the \
+             name holds its key; to say something else, reword the sentence; or leave it out of \
+             the chunk and cite that concept by its id or name in the write that rests on it; \
+             nothing of the chunk was stored",
+            short(ruling)
+        )
+    );
+    mem.close().await.unwrap();
+}
+
+/// The sentences are kept, each once, as the content of its concept. The
+/// chunk is kept nowhere: not as the prompt text of the call's interaction,
+/// not in the graph or the store, and recall does not show it.
+#[tokio::test]
+async fn the_chunk_itself_is_kept_nowhere() {
+    const SENTENCES: [&str; 2] = [
+        "Walrus migration is planned.",
+        "Nobody has approved the budget.",
+    ];
+    let chunk = SENTENCES.join(" ");
+    let store: Arc<dyn GraphStore> = Arc::new(MemoryStore::new());
+    let mem = memory_on(store.clone(), "demote-chunk-not-kept").await;
+    let ids = mem.demote(&chunk, "chunk-1").unwrap();
+    assert_eq!(ids.len(), 2);
+    let kept_once = |snapshot: &GraphSnapshot| {
+        assert_eq!(snapshot.interactions.len(), 1);
+        assert_eq!(snapshot.interactions[0].prompt_text, None);
+        let text = serde_json::to_string(snapshot).unwrap();
+        for sentence in SENTENCES {
+            assert_eq!(text.matches(sentence).count(), 1, "{sentence:?} in {text}");
+        }
+        assert!(!text.contains(&chunk), "{text}");
+    };
+    kept_once(&mem.graph.read().snapshot());
+
+    let recalled = mem
+        .recall(RecallQuery {
+            query: "walrus migration".into(),
+            top_k: 5,
+            max_tokens: 500,
+            traversal_depth: 1,
+        })
+        .await
+        .unwrap();
+    assert!(
+        recalled.hits.iter().any(|hit| hit.node_id == ids[0]),
+        "{recalled:?}"
+    );
+    let shown = serde_json::to_string(&recalled).unwrap();
+    assert!(!shown.contains(&chunk), "{shown}");
+
+    let session = mem.session().clone();
+    mem.close().await.unwrap();
+    kept_once(&store.load_session(&session).await.unwrap());
+}
+
+/// An empty chunk and one of nothing but whitespace are no call at all: no
+/// ids, no interaction, no entry in the log.
+#[tokio::test]
+async fn an_empty_or_blank_chunk_opens_no_interaction() {
+    let mem = memory("demote-blank").await;
+    with_ruling(&mem).await;
+    let before = state(&mem);
+    for chunk in ["", "   ", "\n\t \n"] {
+        assert_eq!(mem.demote(chunk, "chunk-1").unwrap(), [], "{chunk:?}");
+        assert_eq!(state(&mem), before, "{chunk:?}");
+    }
+    mem.close().await.unwrap();
 }
 
 /// A sentence in the ruling's own word order is the ruling: its id stands at
@@ -297,7 +522,17 @@ async fn a_name_whose_target_was_retracted_refuses_the_chunk() {
                 format!("{:?}", as_stored(sentence, stops))
             );
             assert_eq!(refusal.kind, ReferenceRefusalKind::Retired { target: None });
-            assert!(err.to_string().contains("reword the sentence"), "{err}");
+            assert_eq!(
+                err.to_string(),
+                format!(
+                    "reference refused: demoted sentence {:?} reaches a reserved durable name \
+                     whose concept is no longer available, and it cannot be stored while the \
+                     name holds its key; reword the sentence or leave it out of the chunk; \
+                     nothing of the chunk was stored",
+                    as_stored(sentence, stops)
+                )
+            );
+            says_once_that_nothing_was_stored(&err);
             assert_eq!(state(&mem), before, "{sentence:?}, stops: {stops}");
         }
     }
