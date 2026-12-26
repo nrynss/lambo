@@ -10,8 +10,7 @@
 //! in the order given and each in file order, in one pass, and prints a
 //! report to standard output. It writes nothing, opens no store and uses no
 //! network. Do not point it at a `--ledger` file: that one holds query and
-//! memory text, and none of its lines is an event (they are counted as an
-//! unknown kind).
+//! memory text, and none of its lines is an event (all are skipped).
 //!
 //! The report gives: the lines read and skipped; the recalls and how many
 //! were answered, by intent, by work tag and by whether a hit was shown; the

@@ -24,6 +24,27 @@ Pin `--at` to make two runs over the same copy comparable.
 
 ---
 
+## `feedback_replay/` — what a recall feedback event file holds
+
+An example for the recall feedback experiment (#380). It reads the files that
+`lambo serve --feedback <PATH>` writes, in the order given and in one pass,
+and prints a report: lines read and skipped, recalls and how many were
+answered, refusals, effects, picks per memory id, and an estimate of how often
+a recall helped, per intent and work context. It writes nothing, opens no
+store and prints no text of a query or a memory, since the files hold none.
+The report repeats ids and work tag values, so it is as private as the files.
+What agents report is not the truth; the report ends with its limits.
+
+```text
+cargo run --example feedback_replay -- <events.jsonl>...
+```
+
+Give several files oldest first. The rules are in the header of
+`feedback_replay/replay.rs`, and a synthetic file with its report is in
+`fixtures/feedback/`.
+
+---
+
 ## `canon36_admission.rs` (removed)
 
 Measured #36 PR 3's admission on a copy of a store. It became an operator

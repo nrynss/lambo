@@ -246,6 +246,18 @@
     `LamboServer::with_feedback` and `LamboServer::feedback_log` are new.
     Like `lambo::feedback`, they belong to the experiment and may change in
     any release.
+  - An example reads the event file:
+    `cargo run --example feedback_replay -- <events.jsonl>...`. It is for the
+    experiment and not part of the binary, so no ranking can reach it. It
+    writes nothing and prints a report: lines read and skipped, recalls and
+    how many were answered, refusals by reason, effects by intent and by the
+    picked hit, picks per memory id, the ids reported as misleading, and an
+    estimate of how often a recall helped, per intent and work context. One
+    work tag and intent counts once, `unsure`, refused and missing feedback
+    are unknown and never 0, and a prediction for a recall uses only the
+    lines before it. Orphans, lines that do not parse, unknown kinds and
+    versions and repeated recall ids are counted and not used. See "The event
+    file" in `docs/reference/mcp.mdx`.
 
 ### Fixed
 
