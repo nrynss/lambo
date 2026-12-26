@@ -1,6 +1,6 @@
 # The first measurement on the blind slice (#190, for #174)
 
-**Every number here is labelled by two models of one family (Claude); model labels, not audited.** The labellers were `claude-opus-5-6` and `claude-fable-5-2`, and the questions were written by a third model, `claude-sonnet-5-6`. Two weaknesses belong to each of them (`fixtures/eval/blind/PROTOCOL.md`, section 11). The sessions of the question writers and the labellers held standing agent rules that state facts about the project, so the slice may lean towards what those rules cover; and 20 of the 602 questions do not stand alone, so a `no_answer` label for one of them may mean that nobody could tell what was asked.
+**Every number here is labelled by two models of one family (Claude); model labels, not audited.** The labellers were `claude-opus-5-6` and `claude-fable-5-2`, and the questions were written by a third model, `claude-sonnet-5-6`. Two weaknesses belong to every number (`fixtures/eval/blind/PROTOCOL.md`, section 11). The sessions of the question writers and the labellers held standing agent rules that state facts about the project, so the slice may lean towards what those rules cover; and 20 of the 602 questions do not stand alone, so a `no_answer` label for one of them may mean that nobody could tell what was asked.
 
 **"Works" could not come out.** Each of the 32 disputed evaluation questions is a false answer in one of the two dispute counts or a lost answer in the other, and for "works" those two counts may hold 28 errors together. The slice could show that a rule fails, or leave it open. The plan said so before any score existed (`PLAN.md`, section 1).
 
@@ -21,7 +21,7 @@ A **false answer** is a no-answer question that the rule answers. A **lost answe
 | Disputes as answerable | 25 of 138: 0.181 [0.111, 0.256] | 27 of 58: 0.466 [0.333, 0.610] | does not work: too many lost answers |
 | Agreed, standing alone | 24 of 130: 0.185 [0.110, 0.262] | 9 of 25: 0.360 [0.179, 0.643] | cannot say |
 
-Three of the four counts say "does not work", the agreed questions among them, each time for lost answers. The fourth leaves the outcome open by one question: 9 of 25 are lost, and the word needs 10. Seen afterwards: on the agreed questions the interval of the false answers starts at 0.111, above the 0.10 that the bars promise.
+Three of the four counts say "does not work", the agreed questions among them, each time for lost answers; two of the three rest on the same 10 of 26. The fourth leaves the outcome open by one question: 9 of 25 are lost, and the word needs at least 10. Seen afterwards: on the agreed questions the interval of the false answers starts at 0.111, above the 0.10 that the bars promise.
 
 **`confidence`**: answered when recall's `noisy-or-v0` value is above 0.7646 (α = 0.10). Outcome: **cannot say**.
 
@@ -43,7 +43,7 @@ One of the four counts says "does not work", the one that takes disputes as answ
 | Disputes as answerable | 13 of 138: 0.094 [0.051, 0.156] | 26 of 58: 0.448 [0.317, 0.585] | does not work: too many lost answers |
 | Agreed, standing alone | 13 of 130: 0.100 [0.054, 0.165] | 7 of 25: 0.280 [0.121, 0.500] | cannot say |
 
-One of the four counts says "does not work", the one that takes disputes as answerable. On the agreed questions the interval of the false answers holds the 0.10 that the bar promises.
+One of the four counts says "does not work", the one that takes disputes as answerable. Seen afterwards: on the agreed questions the interval of the false answers runs from 0.051 to 0.156, with the 0.10 that the bar promises inside it, so it shows neither that the promise is kept nor that it is broken.
 
 The bars come from the 124 agreed no-answer questions of the calibration side and decide in all four counts. The reports also give each count under the bars of its own calibration questions, which decide nothing.
 
