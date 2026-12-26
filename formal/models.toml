@@ -249,8 +249,8 @@ rust = [
 # before #304, is insert-or-replace.
 [[model]]
 lean = "formal/LamboProofs/Contract/Reembed.lean"
-read_against = "27b07c1f"
-read_digest = "v2:sha256:8881effafc0180ed5582caabc2f7c93e841c4e56f46999978c97cd9b078b4924"
+read_against = "0f895093"
+read_digest = "v2:sha256:c9db2de34ff6294d39c14f173784445917adbb10bb26151d11a6a8a5a7fc99e3"
 rust = [
   "src/graph/graph/embeddings.rs",
   "src/memory/builder.rs#build_attach",
@@ -287,8 +287,8 @@ rust = [
 # moves into Reembed.lean.
 [[model]]
 lean = "formal/LamboProofs/Contract/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:268800a74860a1fe27b469d63e0ddb15b6cf8f0524dd424c2e46e3af6bf6fc53"
+read_against = "0f895093"
+read_digest = "v2:sha256:58b0e9fe1a8a8fb7bed719049f4a71cd298bcfd88eca556469ecf9198faa590c"
 rust = [
   "src/memory/builder.rs#build_attach",
   "src/graph/graph/embeddings.rs#replace_embedding_with_operator_override",
@@ -737,8 +737,8 @@ rust = [
 # wake-up. Flush/Loop.lean handles the write-behind consequences.
 [[model]]
 lean = "formal/LamboProofs/Registry/Step.lean"
-read_against = "5e73f478"
-read_digest = "v2:sha256:39efa00ebb69810a2369f92c703a555a0652faeeb25c4b83329aa7c6e80d9e22"
+read_against = "0f895093"
+read_digest = "v2:sha256:2105c8da621392d1386fd72b77c0f70b646c85e43d97ca8cc4383252574fc83e"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -751,8 +751,8 @@ rust = [
 # The registry's stateless functions.
 [[model]]
 lean = "formal/LamboProofs/Registry/Pure.lean"
-read_against = "2b5375cf"
-read_digest = "v2:sha256:47fe66320a31ab3221f57764fcd81b7f2ad37a1a134bb3cc2d87dbd43a4c8c58"
+read_against = "0f895093"
+read_digest = "v2:sha256:005265281809c7e7655472ab6d979d3a8797fe5e5a28ac8c2733c46113387931"
 rust = [
   "src/mcp/serve/registry/on_demand.rs",
   "src/mcp/serve/registry/views.rs",
@@ -768,8 +768,8 @@ rust = [
 # Concrete runs of the step relation.
 [[model]]
 lean = "formal/LamboProofs/Registry/Runs.lean"
-read_against = "5e73f478"
-read_digest = "v2:sha256:500b52d13170c17cb32a32f99678bc12b0008ecfd4b3518c1811dfeb00a2ea25"
+read_against = "0f895093"
+read_digest = "v2:sha256:378784a949d7d7cbe70ef9829efbcde716e18284d328909cca805e1a540f7b6b"
 rust = [
   "src/mcp/serve/registry.rs",
   "src/mcp/serve/registry/on_demand.rs",
@@ -784,8 +784,8 @@ rust = [
 # it reads through Registry/Step.lean, whose entry covers it.
 [[model]]
 lean = "formal/LamboProofs/Registry/Late.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:ac76056a02375d4cebf0added90386ce5f0d20ee1f3852814585b6ba9639e9ca"
+read_against = "0f895093"
+read_digest = "v2:sha256:0675ee4d3dfbc541db2c91fda40db5e52247add757a490a0bcc2d4cad9c7c5dd"
 rust = [
   "src/mcp/serve/shutdown.rs#close_bounded_until",
   "src/mcp/serve/shutdown.rs#release_lease_bounded",
