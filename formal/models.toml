@@ -945,6 +945,9 @@ rust = [
 # newly trip, the scoped key of a path, which does not go through it, and the
 # re-key planner with its rows, its placeholder and its blocked cases. The
 # search rule (`normalize_tokens`) is not modelled.
+# Since #386 it also reads `demote`: the plan and its pieces, the write step,
+# the key the registry is asked with and the function that asks it, and
+# `Memory::demote`, which runs both under one lock and one transaction.
 # Statement/Proofs.lean proves this file's propositions and
 # Statement/Examples.lean is concrete cases over it; neither has an entry.
 [[model]]
@@ -994,6 +997,15 @@ rust = [
   "src/graph/graph/names.rs#Graph::name_for_text",
   "src/graph/graph/names.rs#Graph::name_accepts",
   "src/graph/graph/names.rs#Graph::name_order_refusal",
+  "src/graph/graph/names.rs#Graph::name_order_refusal_in",
+  "src/graph/graph/names.rs#Graph::name_holding",
+  "src/graph/demote.rs#Piece",
+  "src/graph/demote.rs#Demoted",
+  "src/graph/demote.rs#plan",
+  "src/graph/demote.rs#write",
+  "src/graph/demote.rs#demote",
+  "src/graph/demote.rs#canonical_key_for",
+  "src/memory/writes.rs#Memory::demote",
   "src/graph/graph.rs#Graph::insert_concept",
   "src/graph/graph/invariants.rs#Graph::assert_invariants",
   "src/graph/graph/txn.rs#plan_relevant_change",
@@ -1064,19 +1076,4 @@ read_against = "7ac9304e"
 read_digest = "v2:sha256:1a7740487025541d13d66c1bd07d0b9580139c32b1c8a5e02d29a6c401ce3a83"
 rust = [
   "src/feedback.rs",
-]
-
-# The rule planned for #386: today's loop and its caller, the key it asks the
-# registry with, the insert gate that refuses a held key, and the name rule
-# the plan will ask.
-[[model]]
-lean = "formal/LamboProofs/Statement/Demote/Planned.lean"
-read_against = "649ad475"
-read_digest = "v2:sha256:cf401f3ae19a8a98dca9d81ece09ed5bc7cf1f622fd44cf88b95112765ceadbc"
-rust = [
-  "src/graph/demote.rs#demote",
-  "src/graph/demote.rs#canonical_key_for",
-  "src/memory/writes.rs#Memory::demote",
-  "src/graph/graph.rs#Graph::insert_concept",
-  "src/graph/graph/names.rs#Graph::name_accepts",
 ]

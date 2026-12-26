@@ -43,8 +43,11 @@ the write path reaches a name (`Graph::name_for_text`, which also follows the
 text's legacy synonym) and the word-order rule it then meets
 (`Graph::name_accepts`, #375, #402): that is `Statement/Spec.lean`. It answers the
 name's target or a refusal, never another concept, so the write path does
-not rebind a name either. A reference is asked as a label and reaches a name
-in any word order; only its key leg reads the order.
+not rebind a name either. `demote` asks the registry with the key a sentence
+would be stored under (`Graph::name_holding`, #386) and answers the name's
+target or a refusal in the same way: also `Statement/Spec.lean`. A reference
+is asked as a label and reaches a name in any word order; only its key leg
+reads the order.
 -/
 
 namespace Lambo.Names

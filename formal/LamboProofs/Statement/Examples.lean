@@ -70,6 +70,15 @@ The stored key of an action (#385):
   action's stored key does not carry its content's word order. The load check refuses them by
   its other part (`ActionRowsOk`).
 
+`demote` (#386):
+* `demote_unnamed`: on a chunk no durable name touches, `demote` does what the loop before #386
+  did (`demoteOld`): the same Observations in the same order, identical sentences included, and
+  the same ids. The cases beside it: that loop kept the sentences before a refused one; the same
+  chunk is now refused and nothing of it is stored; a sentence that states the ruling in its own
+  order is the ruling, so a returned id can be old and can repeat; a name whose target is worded
+  otherwise refuses its own words, and a name whose target is gone refuses every sentence with
+  its key; and a sentence with its full stop reaches a name only since #374.
+
 Boundary: each case is one concrete input; the general statements are in the specification.
 -/
 
@@ -980,5 +989,107 @@ example : setAside ordO1 (fun _ => none) [] ([synAct 1 "ship it.", synAct 2 "shi
     (synAct 1 "ship it.").key ≠ (synAct 2 "ship it").key ∧
     (storedAfter ord1 ordO1 (planned (fun _ => []) (fun _ => none) [] [2])
       (synAct 1 "ship it.")).key = (synAct 2 "ship it").key := by decide
+
+/-! ## Demote (#386)
+
+The loop `demote` was before #386, beside the rule the Rust follows now. The Logic
+`the single writer lease` is stored as concept 1 and named `single-writer-lease`. -/
+
+/-- `demote` before #386: each sentence was inserted in turn, with no plan and no transaction, and
+the insert gate refused the first whose key a name holds (a fresh Observation is never the name's
+target). What was inserted before it stayed. -/
+def demoteOld {ι κ τ : Type} (named : κ → Option (Name ι)) :
+    List (Concept ι κ τ) → List (Item κ τ × ι) → List (Concept ι κ τ) × Option (List ι)
+  | g, [] => (g, some [])
+  | g, p :: rest =>
+    match named p.1.key with
+    | some _ => (g, none)
+    | none =>
+      let r := demoteOld named (g ++ [{ toItem := p.1, id := p.2 }]) rest
+      (r.1, r.2.map (p.2 :: ·))
+
+/-- **An unnamed chunk is stored as before #386.** When no sentence's key is held by a name the
+call does what the loop did: the same Observations in the same order, duplicates included, and
+the same ids. -/
+theorem demote_unnamed {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι)) :
+    ∀ (ss : List (Item κ τ × ι)) (g : List (Concept ι κ τ)),
+      (∀ p ∈ ss, named p.1.key = none) → demote ord named g ss = demoteOld named g ss := by
+  intro ss
+  induction ss with
+  | nil => intro g _; simp [demote, demotePlan, demoteOld]
+  | cons p rest ih =>
+    intro g h
+    have hr : ∀ q ∈ rest, named q.1.key = none := fun q hq => h q (List.mem_cons_of_mem _ hq)
+    have := ih (g ++ [{ toItem := p.1, id := p.2 }]) hr
+    rw [demote_unnamed_stored ord named _ rest hr] at this
+    rw [demote_unnamed_stored ord named g (p :: rest) h]
+    simp [demoteOld, h p (List.mem_cons_self ..), ← this]
+
+/-- The graph of the cases. -/
+def ruling : List (Concept Nat Text String) := [stored 1 .logic "the single writer lease"]
+
+/-- Its durable name. -/
+def rulingName : Text → Option (Name Nat) := named1 "single-writer-lease"
+
+/-- A chunk under the keys before #374, which keep a final full stop: its sentences as
+Observations, with fresh ids from 10. -/
+def chunk (ss : List String) : List (Item Text String × Nat) :=
+  (ss.map (item .observation)).zip (List.range' 10 ss.length)
+
+/-- The same chunk under the keys of #374, which the Rust uses. -/
+def chunkO (ss : List String) : List (Item Text String × Nat) :=
+  (ss.map (itemO .observation)).zip (List.range' 10 ss.length)
+
+-- Before #386: the second line is held by the name, the call failed, and the first line stayed
+-- stored.
+example : demoteOld rulingName ruling
+      (chunk ["First fact.", "The lease of the single writer", "Last fact."]) =
+    (ruling ++ [stored 10 .observation "First fact."], none) := by decide
+
+-- Now the same chunk is refused and nothing is stored.
+example : demote ord1 rulingName ruling
+      (chunk ["First fact.", "The lease of the single writer", "Last fact."]) = (ruling, none) := by
+  decide
+
+-- A line that states the ruling in its own order is the ruling: the others are stored, and the
+-- ruling's id is returned in the line's place. So not every returned id is new.
+example : demote ord1 rulingName ruling
+      (chunk ["First fact.", "The single writer lease", "Last fact."]) =
+    (ruling ++ [stored 10 .observation "First fact.", stored 12 .observation "Last fact."],
+      some [10, 1, 12]) := by decide
+
+-- The ruling stated twice: its id is returned twice. So the returned ids are not distinct.
+example : (demote ord1 rulingName ruling
+    (chunk ["The single writer lease", "the single-writer lease"])).2 = some [1, 1] := by decide
+
+-- Not only another word order is refused. A name need not be spelled in its target's words: when
+-- the target says something else, a line in the name's own words is not the target.
+example : demote ord1 rulingName [stored 1 .logic "each session has one writer at a time"]
+      (chunk ["First fact.", "Single writer lease", "Last fact."]) =
+    ([stored 1 .logic "each session has one writer at a time"], none) := by decide
+
+-- And when the target is gone, every line that holds the name's key is refused: the name stays
+-- reserved.
+example : demote ord1 rulingName [] (chunk ["First fact.", "The single writer lease"]) =
+    ([], none) := by decide
+
+-- Under the keys before #374 a sentence with its full stop did not reach the name: it was
+-- stored, in either order.
+example : demote ord1 rulingName ruling (chunk ["The single writer lease."]) =
+      (ruling ++ [stored 10 .observation "The single writer lease."], some [10]) ∧
+    (demote ord1 rulingName ruling (chunk ["The lease of the single writer."])).2 = some [10] := by
+  decide
+
+-- Since #374 it does: in the ruling's order it is the ruling, in another order the call is
+-- refused, and the loop before #386 would have kept the first sentence. So the refusal is not a
+-- matter of headings and unfinished last lines.
+example : demote ordO1 rulingName ruling (chunkO ["The single writer lease."]) =
+      (ruling, some [1]) ∧
+    demote ordO1 rulingName ruling
+      (chunkO ["First fact.", "The lease of the single writer.", "Last fact."]) = (ruling, none) ∧
+    (demoteOld rulingName ruling
+      (chunkO ["First fact.", "The lease of the single writer.", "Last fact."])).1.length = 2 := by
+  decide
 
 end Lambo.Statement

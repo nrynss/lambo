@@ -1,5 +1,5 @@
 /-
-# Statement identity: when a canonical-key hit is the same concept (#374, #375, #385, #402, #403)
+# Statement identity: when a canonical-key hit is the same concept (#374, #375, #385, #386, #402, #403)
 
 The rule #375's Rust implements. Before #375 every key hit was a match: `canonicalize` returned
 the key's holder without reading its content, so a Logic `the embedder depends on the store` was
@@ -27,6 +27,13 @@ is not empty (`keyKept`) and what is left is not a path (`pathLeft`). The key, t
 the name key and both halves of an action key are `Canonical.keyF` and `orderF` on the trimmed text
 (`keyO`, `orderO`, `nameKeyO`), so every result below that takes the order sequence as a parameter
 holds for `orderO`, and `orderF_eq_tokensF` and `actionKey_iff` are about the trimmed text.
+
+`demote` (#386) stores the sentences of a chunk as Observations, all of them or none. It plans
+every sentence first, reading only (`demotePlan`): a sentence whose key no durable name holds is a
+new Observation; a sentence whose key a name holds is the name's target when the name accepts it
+(`accepts`: it has the word order of the target's own content), and refuses the whole call
+otherwise. The registry is asked with the key the Observation would be stored under, which follows
+the sentence's synonym: the insert gate's own question. One id is returned per sentence, in order.
 
 Rust: every place that decides identity by key or by a durable name.
 * `outer` with `outer_rounds` and `outer_candidate`, `canonical_key` (`keyO`), and `name_key`
@@ -72,6 +79,11 @@ Rust: every place that decides identity by key or by a durable name.
   (`newlyRefused`), of two rows that stay and are one concept the later is set aside (`setAside`,
   `planRows`), and an action key gets its order half again (`storedAfter`, or is reported,
   `stale`);
+* `demote`: the plan (`plan`, which is `demotePlan` and for one sentence `demoteOne`; its
+  `Piece`), the write step `write`, and `demote`, which runs the write in one transaction
+  (`src/graph/demote.rs`); `Memory::demote` (`src/memory/writes.rs`), which plans and writes under
+  one lock and puts its interaction in the same transaction; and `Graph::name_holding`
+  (`src/graph/graph/names.rs`), which asks the registry with a key as the insert gate does;
 * the stored key of an action (`src/graph/stored_key.rs`): `action_key` (`actionKey`),
   `StoredKey::of` (`readKey`), `Concept::lookup_key` and `Concept::is_action` (`ofRow`),
   `Concept::is_label`, and `action_key_error` (`ActionRowsOk`), which the insert gate and the load
@@ -138,6 +150,13 @@ Results:
   when none is blocked, and with a blocked name no keys of the name rows load the session.
   `rekey_action_rows`, `rekey_reads_back`: the action rows pass exactly when none was reported,
   and the stores then read back the plan's rows.
+* `demote`. `demote_refused_unchanged`: a refused call returns the graph it was given.
+  `demote_refused_iff`: a call is refused exactly when a name holds a sentence's key and its target
+  is not in the graph with that sentence's word order. `demote_ids`: one id per sentence, in order,
+  each a new Observation with the sentence's own content or the name's target, which has the
+  sentence's order. `demote_unnamed_stored`: a chunk no name touches stores one Observation per
+  sentence, in order, identical sentences included. `demote_names_ok`, `demote_load_ok`: the names
+  keep their keys and the load check is kept.
 * `index_of_load`: rows that pass the load check satisfy the stores' unique index. The load check
   has two parts for this: `LoadOk` of the rows as read, and that each action key is on a Resource
   and carries the word order of its row's content (`ActionRowsOk`). Writes make only such rows
@@ -194,7 +213,13 @@ key, and can write a plain-key duplicate; and an action text that is a path (`is
 but the path, a label under its scoped key. With whitespace it is an action, except that when no
 concept is the text it is matched to a Resource stored under the scoped key, if the two have one
 word order (`canonicalize_action`). An action stored under a plain key is a `resource` here, a label
-(`old_action_rows` in `Examples.lean`).
+(`old_action_rows` in `Examples.lean`). Of `demote`: the interaction, which the transaction also
+covers; that the transaction undoes a write that fails halfway (`Graph::transaction`), since the
+write of a plan cannot fail here; the re-upsert of a held target and its `Derives` edge (the concept
+list does not change); the index mirror and the daemon; the empty group id and the replay check,
+which refuse before the plan; how a chunk is cut into sentences. Fresh ids are an input. A name
+whose target is gone refuses a sentence as any name that does not accept it does: the model does
+not tell `Retired` from `NameOrder`.
 -/
 
 import LamboProofs.Canonical
@@ -505,6 +530,57 @@ def repeatsObservation (ord : τ → ω) (named : κ → Option (Name ι)) (g : 
       match nameOf named raw a with
       | some n => g.any (fun d => decide (d.id = n.target) && decide (c.key = d.key))
       | none => same ord a c.toItem)
+
+/-! ## Demote (#386) -/
+
+/-- Two lists of one length whose members are related place by place. -/
+inductive Paired {α β : Type} (R : α → β → Prop) : List α → List β → Prop where
+  | nil : Paired R [] []
+  | cons {a : α} {b : β} {as : List α} {bs : List β} :
+    R a b → Paired R as bs → Paired R (a :: as) (b :: bs)
+
+/-- One planned sentence (`Piece`, `src/graph/demote.rs`): a new Observation under a fresh id, or
+the target of the name that holds the sentence's key. -/
+inductive Piece (ι κ τ : Type) where
+  | new (a : Item κ τ) (fresh : ι)
+  | held (target : ι)
+  deriving DecidableEq
+
+/-- The id `demote` returns for a sentence (`Demoted::ids`). -/
+def Piece.id : Piece ι κ τ → ι
+  | .new _ fresh => fresh
+  | .held target => target
+
+/-- The concept a piece stores, if any (`write`). -/
+def Piece.stored : Piece ι κ τ → Option (Concept ι κ τ)
+  | .new a fresh => some { toItem := a, id := fresh }
+  | .held _ => none
+
+/-- The plan for one sentence, the body of `plan`'s loop; `none` is a refusal. `named` is asked
+with the key the Observation would be stored under (`Graph::name_holding`). -/
+def demoteOne (ord : τ → ω) (named : κ → Option (Name ι)) (g : List (Concept ι κ τ))
+    (a : Item κ τ) (fresh : ι) : Option (Piece ι κ τ) :=
+  match named a.key with
+  | none => some (.new a fresh)
+  | some n => if accepts ord g a n then some (.held n.target) else none
+
+/-- The plan for a chunk (`plan`), each sentence with its fresh id; `none` if any sentence is
+refused. It reads the graph and writes nothing. -/
+def demotePlan (ord : τ → ω) (named : κ → Option (Name ι)) (g : List (Concept ι κ τ)) :
+    List (Item κ τ × ι) → Option (List (Piece ι κ τ))
+  | [] => some []
+  | p :: rest =>
+    match demoteOne ord named g p.1 p.2, demotePlan ord named g rest with
+    | some q, some qs => some (q :: qs)
+    | _, _ => none
+
+/-- `demote` and `Memory::demote`: the graph after the call and the ids it returns, or the graph
+it was given and `none` for a refusal. -/
+def demote (ord : τ → ω) (named : κ → Option (Name ι)) (g : List (Concept ι κ τ))
+    (ss : List (Item κ τ × ι)) : List (Concept ι κ τ) × Option (List ι) :=
+  match demotePlan ord named g ss with
+  | none => (g, none)
+  | some qs => (g ++ qs.filterMap Piece.stored, some (qs.map Piece.id))
 
 /-! ## Content references -/
 
@@ -1250,5 +1326,64 @@ abbrev Spec.rekey_reads_back : Prop :=
     (∀ r ∈ rows, KeyOk (plan (ofRow r))) →
     (∀ r ∈ rows, stale ordOld ordNew r = false) →
     (rows.map (storedAfter ordOld ordNew plan)).map ofRow = (rows.map ofRow).map plan
+
+/-- A refused `demote` returns the graph it was given: no sentence of the chunk is stored
+(`a_refused_sentence_anywhere_in_the_chunk_stores_nothing` in `src/memory/tests/demote.rs`). -/
+abbrev Spec.demote_refused_unchanged : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι)) (g : List (Concept ι κ τ)) (ss : List (Item κ τ × ι)),
+    (demote ord named g ss).2 = none → (demote ord named g ss).1 = g
+
+/-- A `demote` is refused exactly when some sentence's key is held by a durable name whose target
+is not in the graph with that sentence's word order; a chunk no name touches, and one that states
+a named ruling in its own order, are never refused. -/
+abbrev Spec.demote_refused_iff : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι)) (g : List (Concept ι κ τ)) (ss : List (Item κ τ × ι)),
+    (∀ p ∈ ss, p.1.kind = .observation) →
+    ((demote ord named g ss).2 = none ↔
+      ∃ p ∈ ss, ∃ n, named p.1.key = some n ∧
+        ∀ d ∈ g, d.id = n.target → ord d.content ≠ ord p.1.content)
+
+/-- A `demote` that succeeds returns one id per sentence, in order: the fresh id of a stored
+Observation with that sentence's own content when no name holds its key, or else the target of
+the name that holds it, a concept that was in the graph and has the sentence's word order
+(`a_sentence_in_the_rulings_own_order_is_the_ruling`). -/
+abbrev Spec.demote_ids : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι)) (g g' : List (Concept ι κ τ)) (ss : List (Item κ τ × ι))
+    (ids : List ι),
+    (∀ p ∈ ss, p.1.kind = .observation) →
+    demote ord named g ss = (g', some ids) →
+    Paired (fun (p : Item κ τ × ι) (i : ι) =>
+      (named p.1.key = none ∧ i = p.2 ∧ ({ toItem := p.1, id := p.2 } : Concept ι κ τ) ∈ g') ∨
+        ∃ n, named p.1.key = some n ∧ i = n.target ∧
+          ∃ d ∈ g, d.id = i ∧ ord d.content = ord p.1.content) ss ids
+
+/-- A chunk no durable name touches stores one new Observation per sentence, in order and after
+what the graph held, two identical sentences as two concepts, and returns their ids
+(`a_chunk_no_name_touches_is_stored_as_before` in `src/graph/demote.rs`). -/
+abbrev Spec.demote_unnamed_stored : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι)) (g : List (Concept ι κ τ)) (ss : List (Item κ τ × ι)),
+    (∀ p ∈ ss, named p.1.key = none) →
+    demote ord named g ss =
+      (g ++ ss.map (fun p => ({ toItem := p.1, id := p.2 } : Concept ι κ τ)),
+        some (ss.map (fun p => p.2)))
+
+/-- After a `demote` no stored concept but a name's target holds the name's key, so the name gate
+of `insert_concept` refuses nothing of a planned chunk and the load check accepts the result. -/
+abbrev Spec.demote_names_ok : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι)) (g : List (Concept ι κ τ)) (ss : List (Item κ τ × ι)),
+    NamesOk named g → NamesOk named (demote ord named g ss).1
+
+/-- A graph that passes the load check still does after a `demote`: what it stores is
+Observations, which the uniqueness rule does not count, identical sentences included. -/
+abbrev Spec.demote_load_ok : Prop :=
+  ∀ {ι κ τ ω : Type} [DecidableEq ι] [DecidableEq κ] [DecidableEq ω] (ord : τ → ω)
+    (named : κ → Option (Name ι)) (g : List (Concept ι κ τ)) (ss : List (Item κ τ × ι)),
+    (∀ p ∈ ss, p.1.kind = .observation) →
+    LoadOk ord g → LoadOk ord (demote ord named g ss).1
 
 end Lambo.Statement
